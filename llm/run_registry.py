@@ -29,7 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = REPO_ROOT / "results" / "run_registry.json"
 
 STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED = "official", "dev-stage2", "archived"
-STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED)
+STATUS_POSTHOC = "post-hoc"  # Amendment 19 C-v2 test cell: never in the official view, refused by the official report
+STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED, STATUS_POSTHOC)
 DEFAULT_VIEW = (STATUS_OFFICIAL,)
 ENTRY_FIELDS = ("run_id", "status", "kind", "condition", "grounding", "alpha", "n", "seed", "generator",
                 "judge_config", "commit", "created_at", "files", "cost_usd", "cost_source", "notes")
@@ -228,10 +229,29 @@ def expected_generation_config(status: str, condition: str) -> dict:
     return exp
 
 
+# Amendment 19 stage 2 (C-v2 on dev-large): a SEPARATE profile; the dev-50 / v4 profile above is untouched. Used only
+# for dev-stage2 files whose config says sample_split == "devlarge".
+A19_STAGE2_ALPHAS = (0.1, 0.25)
+
+
+def expected_generation_config_a19_stage2() -> dict:
+    exp = expected_generation_config(STATUS_DEV_STAGE2, "C")  # same pins for everything not listed here
+    exp.update(sample_split="devlarge", n_sample=150, c_retrieval_version="v5", fusion_w_path_trust=1.0,
+               fusion_w_intrinsic=0.0, semantic_expansion_trust_cap=0.4, require_grounding=True)
+    return exp
+
+
+def expected_generation_config_posthoc_cv2() -> dict:
+    """The C-v2 post-hoc test cell: the dev-large pins on the test sample, alpha = alpha_c_v2 (checked separately)."""
+    exp = expected_generation_config_a19_stage2()
+    exp.update(sample_split="test", n_sample=384)
+    return exp
+
+
 def generation_entry(run_file, status: str) -> dict:
     """A registry entry for a generation run, after checking its config against the frozen values."""
-    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2):
-        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r} or {STATUS_DEV_STAGE2!r}")
+    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC):
+        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r}, {STATUS_DEV_STAGE2!r} or {STATUS_POSTHOC!r}")
     path = archive_paths.resolve(run_file)
     recs = [json.loads(line) for line in open(path) if line.strip()]
     if not recs:
@@ -240,7 +260,10 @@ def generation_entry(run_file, status: str) -> dict:
     if len({json.dumps(r.get("config"), sort_keys=True) for r in recs}) != 1:
         raise RegistryError(f"{path.name}: records carry more than one config")
     cond = cfg.get("condition")
-    exp = expected_generation_config(status, cond)
+    a19 = status == STATUS_DEV_STAGE2 and cfg.get("sample_split") == "devlarge"
+    posthoc = status == STATUS_POSTHOC
+    exp = (expected_generation_config_posthoc_cv2() if posthoc else
+           expected_generation_config_a19_stage2() if a19 else expected_generation_config(status, cond))
     defaults = {"sample_split": "test"}  # keys left out of a config when at their default (config_hash stability)
     wrong = {k: (cfg.get(k, defaults.get(k)), v) for k, v in exp.items() if cfg.get(k, defaults.get(k)) != v}
     if cond == "B" and not str(cfg.get("corpus", "")).startswith("kg_answers"):
@@ -251,7 +274,17 @@ def generation_entry(run_file, status: str) -> dict:
         if official.get("status") != "selected" or cfg.get("alpha") != official.get("alpha_primary"):
             wrong["alpha"] = (cfg.get("alpha"), f"alpha_primary of a 'selected' official_params.json "
                                                 f"({official.get('status')}, {official.get('alpha_primary')})")
-    if status == STATUS_DEV_STAGE2:
+    if posthoc:
+        from llm.c_graphrag.official_params import load_c_v2_params
+        c_v2 = load_c_v2_params() or {}
+        if cond != "C" or c_v2.get("status") != "selected" or cfg.get("alpha") != c_v2.get("alpha_c_v2"):
+            wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha_c_v2 of a 'selected' c_v2_params.json "
+                                        f"({c_v2.get('status')}, {c_v2.get('alpha_c_v2')})")
+    elif a19:
+        if cond != "C" or cfg.get("alpha") not in A19_STAGE2_ALPHAS:
+            wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha in {list(A19_STAGE2_ALPHAS)} "
+                                        "(Amendment 19 stage 2)")
+    elif status == STATUS_DEV_STAGE2:
         from llm.c_graphrag.stage2_candidates import EXPLORATORY_ALPHAS, STAGE2_ALPHAS
         allowed = (*STAGE2_ALPHAS, *EXPLORATORY_ALPHAS)
         if cond != "C" or cfg.get("alpha") not in allowed:
@@ -305,7 +338,7 @@ def main(argv=None) -> int:
     b = sub.add_parser("set-budget", help="Set the DeepInfra budget (USD) the judging guard enforces")
     b.add_argument("usd", type=float)
     r = sub.add_parser("register", help="Register generation run file(s) after checking them against the frozen values")
-    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2], required=True)
+    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC], required=True)
     r.add_argument("run_files", nargs="+")
     sub.add_parser("show", help="Counts, budget and spend")
     args = ap.parse_args(argv)

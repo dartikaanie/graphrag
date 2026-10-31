@@ -61,6 +61,43 @@ def role_for_alpha(official: dict | None, alpha) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------
+# C-v2 post-hoc test cell (Amendment 19): NOT an official run. Its alpha lives in c_v2_params.json (a block of
+# docs/DECISION_C_SCORING.md), never in official_params.json; the official checks above are untouched.
+# ---------------------------------------------------------------------
+C_V2_PARAMS_PATH = Path(__file__).resolve().parent / "c_v2_params.json"
+C_V2_N_SAMPLE = 384
+C_V2_FLAG = "--allow-posthoc-cv2-cell"
+
+
+def load_c_v2_params(path=C_V2_PARAMS_PATH) -> dict | None:
+    path = Path(path)
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def check_cv2_posthoc_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, alpha, n_sample,
+                          require_grounding, leakage_mode, max_hops, edge_types, use_author_trust,
+                          accepted_only) -> None:
+    """Gate of a v5 run on the TEST split: refused unless the explicit flag is given AND the run is exactly the C-v2 cell
+    (n = 384, alpha_c_v2, grounded, leakage thread, the official graph switches). Raises OfficialParamsError."""
+    if not allow_flag:
+        raise OfficialParamsError(
+            f"--c-retrieval-version v5 on the test split is refused: C-v2 is a post-hoc cell, not an official run "
+            f"(Amendment 19). Pass {C_V2_FLAG} to run it deliberately.")
+    if not c_v2 or c_v2.get("status") != STATUS_SELECTED or c_v2.get("alpha_c_v2") is None:
+        raise OfficialParamsError("c_v2_params.json is missing or not 'selected': alpha_c_v2 is not chosen yet.")
+    want = {"alpha": float(c_v2["alpha_c_v2"]), "n_sample": C_V2_N_SAMPLE, "require_grounding": True,
+            "leakage_mode": "thread", "max_hops": 2, "use_author_trust": False, "accepted_only": False}
+    got = {"alpha": None if alpha is None else float(alpha), "n_sample": n_sample, "require_grounding": require_grounding,
+           "leakage_mode": leakage_mode, "max_hops": max_hops, "use_author_trust": use_author_trust,
+           "accepted_only": accepted_only}
+    bad = [f"{k} ({got[k]!r} != {v!r})" for k, v in want.items() if got[k] != v]
+    if official and sorted(edge_types) != sorted(official.get("edge_types") or edge_types):
+        bad.append("edge_types")
+    if bad:
+        raise OfficialParamsError("The C-v2 post-hoc cell differs from its frozen setup on: " + ", ".join(bad))
+
+
 def _norm(key, value):
     if key == "edge_types" and value is not None:
         return sorted(value)

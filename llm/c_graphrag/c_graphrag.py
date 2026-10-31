@@ -1692,7 +1692,8 @@ def clear_failed_empty_run(output_path, log=print) -> bool:
     return True
 
 
-def official_role_for_args(args, official: dict | None = None) -> str | None:
+def official_role_for_args(args, official: dict | None = None, c_v2_params: dict | None = None,
+                           leakage_mode: str | None = None) -> str | None:
     """None for a dev run; else the official role ("c_primary" /
     "c_ablation") of this test-sample run, or OfficialParamsError. Reads
     official_params.json unless `official` is given (tests)."""
@@ -1700,6 +1701,15 @@ def official_role_for_args(args, official: dict | None = None) -> str | None:
         return None
     if official is None:
         official = load_official_params()
+    if args.c_retrieval_version == "v5":  # C-v2 post-hoc cell (Amendment 19): flag-gated, never an official role
+        from llm.c_graphrag.official_params import check_cv2_posthoc_run, load_c_v2_params
+        check_cv2_posthoc_run(
+            c_v2_params if c_v2_params is not None else load_c_v2_params(), official,
+            allow_flag=getattr(args, "allow_posthoc_cv2_cell", False), alpha=args.alpha, n_sample=args.n_sample,
+            require_grounding=args.require_grounding, leakage_mode=leakage_mode, max_hops=args.max_hops,
+            edge_types=tuple(args.edge_types) if args.edge_types else DEFAULT_EDGE_TYPES,
+            use_author_trust=args.use_author_trust, accepted_only=args.accepted_only)
+        return None
     return check_c_test_run(
         official, c_retrieval_version=args.c_retrieval_version, alpha=args.alpha, max_hops=args.max_hops,
         edge_types=tuple(args.edge_types) if args.edge_types else DEFAULT_EDGE_TYPES,
@@ -1794,6 +1804,9 @@ def main():
     parser.add_argument("--dev-offset", type=int, default=385,
                          help="1-indexed start position for --sample-split dev (default 385, i.e. "
                               "positions 385-434 for n=50) -- see docs/DECISION_C_SCORING.md.")
+    parser.add_argument("--allow-posthoc-cv2-cell", action="store_true", default=False,
+                         help="Allow the C-v2 post-hoc test cell (v5, test split, n=384, alpha_c_v2, grounded, leakage "
+                              "thread; Amendment 19). Without it a v5 test-split run is refused. Never an official run.")
     parser.add_argument("--max-hops", type=int, choices=[1, 2], default=DEFAULT_MAX_HOPS,
                          help="v3 exploratory (Step 4b): limit graph traversal depth. Default 2 "
                               "(unchanged). 1 skips the 2-hop (IS_RELATED_TO/TAG_COOCCUR/EMBED_SIM) query.")
@@ -1844,20 +1857,24 @@ def main():
     # Amendment 10: a test-sample run must be one of the two official C runs
     # (llm/c_graphrag/official_params.py); dev runs are not checked.
     try:
-        official_role = official_role_for_args(args)
+        official_role = official_role_for_args(args, leakage_mode=leakage_mode)
     except OfficialParamsError as e:
         log(f"[ERROR] {e}")
         sys.exit(2)
+    posthoc_cv2 = args.sample_split == "test" and args.c_retrieval_version == "v5"  # passed the gate above
+    if posthoc_cv2:
+        log(f"[config] POST-HOC C-v2 cell (alpha={args.alpha}, n={args.n_sample}): not an official run; register it "
+            "with `run_registry register --status post-hoc`")
     if official_role:
         log(f"[config] official C run: {official_role} (alpha={args.alpha}, official_params.json)")
     from llm.official_run_matrix import legacy_cell_error
-    _legacy = legacy_cell_error("C", sample_split=args.sample_split, require_grounding=args.require_grounding,
+    _legacy = legacy_cell_error("C", sample_split="dev" if posthoc_cv2 else args.sample_split, require_grounding=args.require_grounding,
                                 c_role=official_role, allow_legacy=args.allow_legacy_cells)
     if _legacy:
         log(f"[ERROR] {_legacy}")
         sys.exit(2)
     from llm.official_run_matrix import pin_error
-    _pin = pin_error("C", sample_split=args.sample_split, embed_model=args.embed_model,
+    _pin = pin_error("C", sample_split="dev" if posthoc_cv2 else args.sample_split, embed_model=args.embed_model,
                      fusion_w_path_trust=args.fusion_w_path_trust, fusion_w_intrinsic=args.fusion_w_intrinsic,
                      semantic_expansion_trust_cap=args.semantic_expansion_trust_cap)
     if _pin:

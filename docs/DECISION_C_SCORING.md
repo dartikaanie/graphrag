@@ -1253,6 +1253,29 @@ replaces Condition C in any primary result.
 A step is not started if its projected cost, from a dry run, exceeds the remaining credit balance. Stop on any leakage
 assertion failure, on more than 2% unusable judge records, or on a configuration mismatch.
 
+### Selected alpha (machine-readable; recorded 2026-10-31, see `docs/DEVLARGE_ALPHA_SELECTION.md`)
+`alpha_c_v2 = 0.25`, selected on dev-large by the stage-2 primary criterion. This block is separate from `official_params`:
+`alpha_primary`, `alpha_ablation` and `c_retrieval_version` of the official runs are unchanged, and a v5 run on the test split is
+refused unless `--allow-posthoc-cv2-cell` is passed (registered as status `post-hoc`, never official).
+`llm/c_graphrag/c_v2_params.json` is kept identical to this block by `llm/c_graphrag/tests/test_official_params_sync.py`.
+
+```json c_v2_params
+{
+  "status": "selected",
+  "c_retrieval_version": "v5",
+  "alpha_c_v2": 0.25,
+  "selection_record": {
+    "path": "docs/DEVLARGE_ALPHA_SELECTION.md",
+    "commit": null
+  },
+  "sample_split": "test",
+  "n_sample": 384,
+  "require_grounding": true,
+  "leakage": "thread",
+  "posthoc": true
+}
+```
+
 ### Reproducibility
 `c_retrieval_version = "v5"` is part of `config_hash`. The new cell is a run-matrix cell outside the four official cells
 and is refused unless an explicit flag is passed. The frozen-parameter table gets rows for v5, dev-large, the alpha grid

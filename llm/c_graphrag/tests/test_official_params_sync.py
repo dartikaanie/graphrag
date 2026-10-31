@@ -63,3 +63,15 @@ def test_official_params_alphas_null_until_selected():
         assert from_file["selection_record"]["commit"] is None or isinstance(from_file["selection_record"]["commit"], str)
         # stage 2 of 2026-10-25 (docs/STAGE2_RESULT_AND_RUNTIME_NOTE.md): 0.5 won at the tie-break step
         assert (from_file["alpha_primary"], from_file["alpha_ablation"]) == (0.5, 0.25)
+
+
+def test_c_v2_params_json_matches_decision_record_block():
+    """Amendment 19: the alpha of the C-v2 post-hoc cell is a separate block; official_params stays as it was."""
+    markdown = (REPO_ROOT / "docs" / "DECISION_C_SCORING.md").read_text()
+    match = re.search(r"```json c_v2_params\n(.*?)\n```", markdown, re.DOTALL)
+    assert match, "docs/DECISION_C_SCORING.md must contain a ```json c_v2_params fenced block"
+    from_file = json.loads((REPO_ROOT / "llm" / "c_graphrag" / "c_v2_params.json").read_text())
+    assert json.loads(match.group(1)) == from_file
+    assert from_file["status"] == "selected" and from_file["alpha_c_v2"] == 0.25
+    official = json.loads((REPO_ROOT / "llm" / "c_graphrag" / "official_params.json").read_text())
+    assert official["c_retrieval_version"] == "v4" and "alpha_c_v2" not in official

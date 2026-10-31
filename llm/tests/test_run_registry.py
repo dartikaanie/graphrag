@@ -141,3 +141,27 @@ def test_duplicate_question_ids_are_refused_but_file_order_does_not_matter(tmp_p
     p.write_text("".join(lines[:49] + [lines[0]]))            # 50 lines, one id twice (one missing)
     with pytest.raises(rr.RegistryError, match="duplicate question ids"):
         rr.generation_entry(p, "dev-stage2")
+
+
+A19_CFG = {**STAGE2_CFG, "sample_split": "devlarge", "n_sample": 150, "c_retrieval_version": "v5",
+           "fusion_w_path_trust": 1.0, "fusion_w_intrinsic": 0.0, "alpha": 0.1}
+
+
+def test_amendment19_stage2_profile_is_separate_and_strict(tmp_path, reg_path):
+    for alpha in (0.1, 0.25):
+        e = rr.generation_entry(_gen_file(tmp_path, {**A19_CFG, "alpha": alpha}, 150), "dev-stage2")
+        assert e["status"] == "dev-stage2" and e["alpha"] == alpha and e["n"] == 150
+    with pytest.raises(rr.RegistryError, match="alpha"):  # any other alpha
+        rr.generation_entry(_gen_file(tmp_path, {**A19_CFG, "alpha": 0.5}, 150), "dev-stage2")
+    with pytest.raises(rr.RegistryError):  # test-split file
+        rr.generation_entry(_gen_file(tmp_path, {**A19_CFG, "sample_split": "test", "n_sample": 384}, 384), "dev-stage2")
+    with pytest.raises(rr.RegistryError):  # not an official run
+        rr.generation_entry(_gen_file(tmp_path, A19_CFG, 150), "official")
+    for k, v in (("fusion_w_intrinsic", 0.3), ("c_retrieval_version", "v4"), ("require_grounding", False),
+                 ("leakage", "dup")):
+        with pytest.raises(rr.RegistryError):  # any other config difference
+            rr.generation_entry(_gen_file(tmp_path, {**A19_CFG, k: v}, 150), "dev-stage2")
+    with pytest.raises(rr.RegistryError):  # n differs
+        rr.generation_entry(_gen_file(tmp_path, A19_CFG, 149), "dev-stage2")
+    # the old dev-50 / v4 profile is unchanged, and a dev-50 file is still not a dev-large file
+    assert rr.generation_entry(_gen_file(tmp_path, STAGE2_CFG, 50), "dev-stage2")["n"] == 50
