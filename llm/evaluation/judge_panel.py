@@ -671,7 +671,8 @@ def make_clients(judges=None) -> dict:
     return clients
 
 
-def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection: dict, log=print) -> dict:
+def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection: dict, log=print,
+                           posthoc: bool = False) -> dict:
     """Amendment 14 (draft) gate for a panel-v2 judging run (alpha stage 2 or official): judge-v2.3 only; every run
     file registered with the matching status (test sample -> 'official', dev -> 'dev-stage2'); the registry budget
     set and the projected cost (with retries for safety: the worst case is reported, the projection is enforced)
@@ -682,6 +683,8 @@ def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection:
     if spec.prompt_version != "judge-v2.3":
         raise PanelGuardError(f"panel-v2 runs use judge-v2.3 only (got {spec.prompt_version})")
     status = rr.STATUS_OFFICIAL if purpose == PURPOSE_OFFICIAL else rr.STATUS_DEV_STAGE2
+    if posthoc:  # the post-hoc C-v2 cell: registered 'post-hoc', spend booked under that status
+        status = rr.STATUS_POSTHOC
     reg = rr.load()
     try:
         entries = rr.assert_reportable(run_files, (status,), reg=reg)
@@ -697,8 +700,11 @@ def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection:
     log(f"[registry] {len(entries)} {status} run(s); DeepInfra budget remaining ${remaining:.4f}, projected "
         f"${projection['total_usd']:.4f}")
     frozen = rr.frozen_params_hash()
+    extra = {"frozen_params_hash": frozen, "amendment": "Amendment 14", "registry_status": status}
+    if posthoc:
+        extra.update(amendment="Amendment 19 (post-hoc C-v2 cell; not an official run)", posthoc_cell="c_v2")
     return {"status": status, "input_run_ids": [e["run_id"] for e in entries], "remaining_before_usd": remaining,
-            "record_extra": {"frozen_params_hash": frozen, "amendment": "Amendment 14", "registry_status": status}}
+            "record_extra": extra}
 
 
 def register_judge_run(gate: dict, out: Path, panel_path, panel_view: dict, cost: float, started: str, n_items: int,
@@ -759,6 +765,10 @@ def main(argv=None) -> int:
                         help="The pre-registered eligibility rule (Markdown); its SHA-256 is recorded in the history")
     parser.add_argument("--panel", choices=sorted(PANELS), default=PANEL_ID,
                         help="Panel composition (default %(default)s); panel-v2 = Amendment 14 draft")
+    parser.add_argument("--allow-posthoc-cv2-cell", action="store_true",
+                        help="Judge the registered post-hoc C-v2 test cell WITHOUT --official (Amendment 19). Accepted "
+                             "only for that exact cell and a post-hoc output file; any other test-sample file still "
+                             "needs --official. Never combined with --official.")
     parser.add_argument("--official", action="store_true",
                         help="Official test-sample run files (Amendment 14): requires --panel panel-v2, judge-v2.3, "
                              "the Amendment 14 approval flag, registered 'official' runs and the registry budget")
@@ -799,7 +809,21 @@ def main(argv=None) -> int:
         if not archive_paths.resolve(p).exists():
             log(f"[ERROR] run file not found: {p}")
             return 1
-    if args.official:  # data identity: only the frozen test sample, before anything is read further or written
+    posthoc = bool(args.allow_posthoc_cv2_cell)
+    if posthoc:
+        from posthoc_cv2_gate import PosthocGuardError, assert_posthoc_cv2_files, assert_posthoc_output
+        try:
+            if args.official:
+                raise PosthocGuardError("--allow-posthoc-cv2-cell and --official exclude each other")
+            if args.panel != "panel-v2" or args.screen_judge or args.calibration_set:
+                raise PosthocGuardError("the post-hoc exception is for the frozen panel-v2 only")
+            assert_posthoc_cv2_files(args.run_files)
+            assert_posthoc_output(args.out)
+        except PosthocGuardError as e:
+            log(f"[ERROR] {e}")
+            return 2
+        log("[post-hoc] C-v2 cell accepted without --official (Amendment 19); records are labelled post-hoc")
+    if args.official or posthoc:  # data identity: only the frozen test sample, before anything is read further or written
         try:
             assert_official_inputs(args.run_files)
         except PanelGuardError as e:
@@ -809,7 +833,7 @@ def main(argv=None) -> int:
     frozen = None
     try:
         version_purpose = check_run_allowed(spec.prompt_version, args.run_files, log, official=args.official,
-                                            panel_id=None if args.screen_judge else panel_id)
+                                            panel_id=None if args.screen_judge else panel_id, posthoc_cv2=posthoc)
         if args.calibration_set:
             if args.allow_unannotated_calibration or args.question_ids or args.items:
                 raise PanelGuardError("--calibration-set takes no override and no item selection")
@@ -843,7 +867,7 @@ def main(argv=None) -> int:
         return 1
 
     out = Path(args.out)
-    if args.official and out.exists():  # an --out file already holding records of OTHER items (e.g. a stage-2 file)
+    if (args.official or posthoc) and out.exists():  # an --out file already holding records of OTHER items (e.g. a stage-2 file)
         foreign = {r.get("item_id") for r in read_jsonl(out)} - {it["item_id"] for it in items}
         if foreign:
             log(f"[ERROR] --official refused: {out.name} already holds {len(foreign)} record(s) of items that are not "
@@ -877,7 +901,7 @@ def main(argv=None) -> int:
     registry_gate = None
     if panel_id == "panel-v2" and not args.screen_judge:
         try:
-            registry_gate = panel_v2_registry_gate(args.run_files, version_purpose, spec, projection, log)
+            registry_gate = panel_v2_registry_gate(args.run_files, version_purpose, spec, projection, log, posthoc=posthoc)
         except PanelGuardError as e:
             log(f"[ERROR] {e}")
             return 1
@@ -920,16 +944,17 @@ def main(argv=None) -> int:
         "calibration_set": args.calibration_set, "annotation_freeze": frozen,
         "annotation_exclusion": {"keys": excl["keys"], **excl_counts}, "version_purpose": version_purpose,
         "n_calls": len(new), "n_cached": n_cached, "actual_cost_usd": summary["actual_cost_usd_this_run"],
-        "official": args.official, "registry_gate": registry_gate and {k: v for k, v in registry_gate.items()
+        "official": args.official, "posthoc_cv2": posthoc, "registry_gate": registry_gate and {k: v for k, v in registry_gate.items()
                                                                       if k != "record_extra"},
     })
     if registry_gate:
         register_judge_run(registry_gate, out, panel_path, panel_public_view(spec, judges, panel_id),
                            summary["actual_cost_usd_this_run"], started, len(items), log)
-    if args.official and screening is None:  # data identity after every cell
+    if (args.official or posthoc) and screening is None:  # data identity after every cell
         ident = identity_report(out, args.run_files)
-        log(f"[identity] {json.dumps(ident)}")
-        log("[identity] OK" if ident["ok"] else "[identity] MISMATCH: do not use this file before it is explained")
+        tag = "[identity][post-hoc]" if posthoc else "[identity]"
+        log(f"{tag} {json.dumps(ident)}")
+        log(f"{tag} OK" if ident["ok"] else f"{tag} MISMATCH: do not use this file before it is explained")
     return 0
 
 

@@ -80,9 +80,13 @@ class StageError(RuntimeError):
     pass
 
 
-def out_paths(metric: str, out_dir=None) -> dict:
-    d = Path(out_dir) if out_dir else OUT_DIR
-    return {"records": d / f"{metric}_panel_official.jsonl", "panel": d / f"{metric}_panel_official_panel.jsonl"}
+POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
+
+
+def out_paths(metric: str, out_dir=None, tag: str = "official") -> dict:
+    """tag="posthoc" (the post-hoc C-v2 cell, Amendment 19) gives its own files, never the official ones."""
+    d = Path(out_dir) if out_dir else (POSTHOC_DIR if tag == "posthoc" else OUT_DIR)
+    return {"records": d / f"{metric}_panel_{tag}.jsonl", "panel": d / f"{metric}_panel_{tag}_panel.jsonl"}
 
 
 def failures_path_of(out: Path) -> Path:
@@ -181,11 +185,12 @@ def done_keys(metric: str, out: Path) -> set:
 # Plan (dry run): counts and a fixed-size cost estimate, nothing is called
 # ---------------------------------------------------------------------------
 
-def plan(metric: str, runs: dict, out: Path | None = None, judges=None) -> dict:
+def plan(metric: str, runs: dict, out: Path | None = None, judges=None, extra_done: set | None = None) -> dict:
+    """`extra_done` (post-hoc cell): (key, judge_id) pairs that a cache hit will supply, so they are not pending."""
     judges = judges or JUDGES
     tin, tout = METRICS[metric]["est_tokens"]
     n_keys = len(expected_keys(metric, runs))
-    done = done_keys(metric, out) if out else set()
+    done = (done_keys(metric, out) if out else set()) | (extra_done or set())
     per_judge = {}
     for j in judges:
         pending = n_keys - sum(1 for (_, jid) in done if jid == j.judge_id)
@@ -235,6 +240,30 @@ def make_record(metric: str, item: dict, judge, out: dict, spec: RequestSpec) ->
     rec["n_paid_attempts"] = len(paid)
     rec["estimated_cost_usd"] = cost
     return rec
+
+
+def official_cache_hits(metric: str, keys: set, official_out: Path | None = None) -> list[dict]:
+    """Usable records of the OFFICIAL ctxrel panel whose (question, answer, text) triple is among `keys` (ctxrel only:
+    an answer-relevance key names a run file, so nothing carries over). Returned unchanged; read-only."""
+    if metric != "ctxrel":
+        return []
+    path = Path(official_out) if official_out else out_paths("ctxrel")["records"]
+    return [r for r in sm._read_tolerant(path) if r.get("parse_ok") and r.get("label") is not None
+            and key_of(r, metric) in keys]
+
+
+def seed_posthoc_cache(metric: str, keys: set, out: Path, official_out: Path | None = None) -> int:
+    """Copies the cache hits into the post-hoc output file (cost 0: they were paid, and booked, by the official run) so
+    run_stage treats them as done. Returns how many records were added."""
+    have = done_keys(metric, out)
+    add = [r for r in official_cache_hits(metric, keys, official_out) if (key_of(r, metric), r.get("judge_id")) not in have]
+    if add:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with open(out, "a", encoding="utf-8") as f:
+            for r in add:
+                f.write(json.dumps({**r, "cached_from": "official ctxrel panel", "estimated_cost_usd": 0.0,
+                                    "n_paid_attempts": 0}, default=str) + "\n")
+    return len(add)
 
 
 def run_stage(metric: str, items: list[dict], clients: dict, out: Path, guard, concurrency: int = 6,
@@ -629,7 +658,7 @@ def register_stage(status: str, metric: str, runs: dict, paths: dict, cost: floa
         log(f"[WARN] secondary panel run not registered: {e}")
 
 
-def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None) -> int:
+def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, posthoc: bool = False) -> int:
     import judge_versions as jv
     import judge_panel as jp
     from llm.common.resume import repair_torn_tail
@@ -638,10 +667,20 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None) -
         print("[ERROR] --run needs --max-cost-usd")
         return 2
     official = jv.run_purpose(files) == jv.PURPOSE_OFFICIAL
-    if official and args.out_dir:
+    if posthoc:  # the post-hoc C-v2 cell (Amendment 19): its own files and status, never the official ones
+        from posthoc_cv2_gate import PosthocGuardError, assert_posthoc_cv2_files, assert_posthoc_output
+        paths = out_paths(metric, args.out_dir, "posthoc")
+        try:
+            assert_posthoc_cv2_files(files)
+            assert_posthoc_output(paths["records"])
+        except PosthocGuardError as e:
+            print(f"[ERROR] {e}")
+            return 2
+    elif official and args.out_dir:
         print("[ERROR] official run files write to results/official_secondary_panel only (no --out-dir)")
         return 2
-    paths = out_paths(metric, args.out_dir)
+    if not posthoc:
+        paths = out_paths(metric, args.out_dir)
     out = paths["records"]
     ids = getattr(args, "judges", None)
     judges = tuple(j for j in JUDGES if ids is None or j.judge_id in ids)
@@ -653,23 +692,31 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None) -
         print(f"[ERROR] stage {metric} covers conditions {METRICS[metric]['conditions']}; got {bad}")
         return 2
     status, remaining = None, None
+    official = official or posthoc  # both go through the registry / identity / ledger path below
     if official:
         from llm import run_registry as rr
 
+        status = rr.STATUS_POSTHOC if posthoc else rr.STATUS_OFFICIAL
         try:
             jp.assert_official_inputs(files)
-            entries = rr.assert_reportable(files, (rr.STATUS_OFFICIAL,))
+            entries = rr.assert_reportable(files, (status,))
             assert_no_foreign_records(metric, runs, out)
         except Exception as e:  # PanelGuardError, RegistryError, SecondaryGuardError
             print(f"[ERROR] {e}")
             return 2
-        status, remaining = rr.STATUS_OFFICIAL, rr.deepinfra_remaining()
+        remaining = rr.deepinfra_remaining()
         print(f"[registry] {len(entries)} {status} run(s); DeepInfra budget remaining ${remaining:.4f}")
     for f in (out, failures_path_of(out), paths["panel"]):
         repair_torn_tail(f)
     if official:
         jp.reconcile_ledger(out, status, log)
-    p = plan(metric, runs, out, judges)
+    extra_done = None
+    if posthoc and metric == "ctxrel":  # triples already judged by the official panel are reused, not re-billed
+        hits = official_cache_hits(metric, expected_keys(metric, runs))
+        extra_done = {(key_of(r, metric), r.get("judge_id")) for r in hits}
+        print(f"[cache] {len({k for k, _ in extra_done})} triple(s) already judged by the official ctxrel panel: reused")
+        seed_posthoc_cache(metric, expected_keys(metric, runs), out)
+    p = plan(metric, runs, out, judges, extra_done)
     print(plan_text(p))
     projected = p["pending_projected_usd"]
     print(f"[plan] pending projected ${projected:.4f}; limit ${args.max_cost_usd:.4f}")
@@ -703,8 +750,9 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None) -
         jp.reconcile_ledger(out, status, log)
         register_stage(status, metric, runs, paths, cost, started, stats["calls"], judges=judges)
         ident = identity_report(metric, runs, out, judges)
-        print(f"[identity] {json.dumps(ident)}")
-        print("[identity] OK" if ident["ok"] else "[identity] MISMATCH: do not use this file before it is explained")
+        tag = "[identity][post-hoc]" if posthoc else "[identity]"
+        print(f"{tag} {json.dumps(ident)}")
+        print(f"{tag} OK" if ident["ok"] else f"{tag} MISMATCH: do not use this file before it is explained")
     return 0
 
 
@@ -736,6 +784,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max-cost-usd", type=float, default=None)
     ap.add_argument("--out-dir", default=None, help="tests / smoke only; refused for official run files")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--allow-posthoc-cv2-cell", action="store_true",
+                    help="judge the registered post-hoc C-v2 test cell without being an official run (Amendment 19): "
+                         "own output files (results/posthoc_cv2_panel), status post-hoc, official ctxrel triples reused")
     ap.add_argument("--judges", default=None, help="comma-separated subset of the panel to call (default: all three), e.g. llama,deepseek")
     args = ap.parse_args(argv)
     if args.judges is not None:
@@ -755,13 +806,27 @@ def main(argv=None) -> int:
         print("[ERROR] no run files and no official generation run registered")
         return 2
     runs = {k: v for k, v in runs.items() if v[0] in METRICS[args.metric]["conditions"]}
+    posthoc = bool(args.allow_posthoc_cv2_cell)
+    if posthoc:
+        from posthoc_cv2_gate import PosthocGuardError, assert_posthoc_cv2_files
+        try:
+            assert_posthoc_cv2_files([p for _, p in runs.values()])
+        except PosthocGuardError as e:
+            print(f"[ERROR] {e}")
+            return 2
     if not args.run:
-        print(plan_text(plan(args.metric, runs, out_paths(args.metric, args.out_dir)["records"],
-                             tuple(j for j in JUDGES if args.judges is None or j.judge_id in args.judges))))
+        out = out_paths(args.metric, args.out_dir, "posthoc" if posthoc else "official")["records"]
+        extra = None
+        if posthoc and args.metric == "ctxrel":
+            extra = {(key_of(r, "ctxrel"), r.get("judge_id"))
+                     for r in official_cache_hits("ctxrel", expected_keys("ctxrel", runs))}
+            print(f"[cache] {len({k for k, _ in extra})} triple(s) already judged by the official ctxrel panel: reused")
+        print(plan_text(plan(args.metric, runs, out,
+                             tuple(j for j in JUDGES if args.judges is None or j.judge_id in args.judges), extra)))
         return 0
     files = [p for _, p in runs.values()]
     sm._gate(files)
-    return run_guarded(args.metric, runs, files, args)
+    return run_guarded(args.metric, runs, files, args, posthoc=posthoc)
 
 
 if __name__ == "__main__":
