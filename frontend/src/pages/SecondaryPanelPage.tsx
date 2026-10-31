@@ -28,7 +28,7 @@ export function SecondaryPanelPage() {
         return (
           <div key={m.metric} className="mb-8">
             <h2 className="text-sm font-medium text-text-secondary mb-1">
-              {METRIC_TITLE[m.metric] ?? m.metric} ({m.metric})
+              {METRIC_TITLE[m.metric] ?? m.metric} ({m.metric}) — {m.file}
             </h2>
             <p className="text-xs text-text-muted mb-2">
               Judges present: {m.judges.join(', ')} · total cost ${m.total_cost_usd.toFixed(4)}

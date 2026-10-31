@@ -16,6 +16,26 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HALL_PANEL_DIR = REPO_ROOT / "llm" / "evaluation" / "results"
 SECONDARY_DIR = REPO_ROOT / "results" / "official_secondary_panel"
+# Post-hoc cells (e.g. the C-v2 run) keep their judge output apart from the official
+# files; both are read, official first, and run ids never overlap between them.
+POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
+
+
+def _hall_panel_files() -> list[Path]:
+    return (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3_panel.jsonl"))
+            + sorted(POSTHOC_DIR.glob("panel_posthoc_*_panel.jsonl")))
+
+
+def _hall_raw_files() -> list[Path]:
+    """Per-judge hallucination/faithfulness records (not the aggregated _panel or _failures files)."""
+    cands = (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3.jsonl"))
+             + sorted(POSTHOC_DIR.glob("panel_posthoc_*.jsonl")))
+    return [p for p in cands if not p.name.endswith(("_panel.jsonl", "_failures.jsonl"))]
+
+
+def _secondary_files(metric: str | None = None) -> list[Path]:
+    pat = f"{metric or '*'}_panel_%s.jsonl"
+    return (sorted(SECONDARY_DIR.glob(pat % "official")) + sorted(POSTHOC_DIR.glob(pat % "posthoc")))
 
 HALL_LABELS = ["FAKTUAL", "HALUSINASI_SEBAGIAN", "HALUSINASI_PENUH", "ABSTAIN"]
 
@@ -39,7 +59,7 @@ def hallucination_by_run() -> dict[str, dict[str, Any]]:
     judge_agreement.compute_run_label_summary: hall = SEBAGIAN + PENUH;
     'excl' drops ABSTAIN from the denominator, 'incl' counts ABSTAIN as non-factual."""
     out: dict[str, dict[str, Any]] = {}
-    for path in sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3_panel.jsonl")):
+    for path in _hall_panel_files():
         by_run: dict[str, list[dict]] = defaultdict(list)
         for r in _read_jsonl(path):
             by_run[r["run_id"]].append(r)
@@ -74,9 +94,9 @@ def secondary_panel() -> dict[str, Any]:
     simply shown with its own n -- completeness is the reader's call, and the
     CLI report (secondary_panel.py) still owns the 'all three judges done' gate."""
     metrics: dict[str, Any] = {}
-    if not SECONDARY_DIR.exists():
+    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists():
         return {"metrics": metrics}
-    for path in sorted(SECONDARY_DIR.glob("*_panel_official.jsonl")):
+    for path in _secondary_files():
         recs = _read_jsonl(path)
         if not recs:
             continue
@@ -110,7 +130,7 @@ def secondary_panel() -> dict[str, Any]:
         fail_by_judge: dict[str, int] = defaultdict(int)
         for fr in failures:
             fail_by_judge[fr.get("judge_id", "?")] += 1
-        metrics[metric] = {
+        metrics[metric if path.parent == SECONDARY_DIR else f"{metric}-posthoc"] = {
             "metric": metric,
             "file": path.name,
             "judges": sorted({r["judge_id"] for r in out_rows}),
@@ -158,9 +178,7 @@ def _hallucination_detail() -> tuple[dict[str, dict], dict[str, str]]:
     summary = hallucination_by_run()
     detail: dict[str, dict] = {}
     basename_to_run: dict[str, str] = {}
-    for path in sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3.jsonl")):
-        if path.name.endswith("_panel.jsonl") or path.name.endswith("_failures.jsonl"):
-            continue
+    for path in _hall_raw_files():
         by_run_judge: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
         for r in _read_jsonl(path):
             by_run_judge[r["run_id"]][r["judge_id"]].append(r)
@@ -181,9 +199,9 @@ def _hallucination_detail() -> tuple[dict[str, dict], dict[str, str]]:
 def _secondary_by_run(basename_to_run: dict[str, str]) -> dict[str, dict[str, dict]]:
     """metric -> run_id -> {panel, per_judge, judges_present, complete}."""
     out: dict[str, dict[str, dict]] = {}
-    if not SECONDARY_DIR.exists():
+    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists():
         return out
-    for path in sorted(SECONDARY_DIR.glob("*_panel_official.jsonl")):
+    for path in _secondary_files():
         recs = _read_jsonl(path)
         if not recs:
             continue
@@ -197,7 +215,7 @@ def _secondary_by_run(basename_to_run: dict[str, str]) -> dict[str, dict[str, di
             run_id = basename_to_run.get(Path(r.get("source_file", "")).name)
             if run_id:
                 by_run[run_id].append(r)
-        out[metric] = {}
+        out.setdefault(metric, {})
         for run_id, rr in by_run.items():
             per_judge, items = [], defaultdict(dict)
             for jid in sorted({r["judge_id"] for r in rr}):
@@ -303,7 +321,10 @@ def _run_context_items(run_id: str) -> list[tuple] | None:
         detail = history_service.get_history_detail(run_id)
     except Exception:
         return None
-    path = history_service.resolve_output_path((detail or {}).get("output_path"), run_id.split("-", 1)[0])
+    raw_path = (detail or {}).get("output_path")
+    path = history_service.resolve_output_path(raw_path, run_id.split("-", 1)[0])
+    if not path and raw_path and (REPO_ROOT / raw_path).exists():
+        path = REPO_ROOT / raw_path  # post-hoc runs record a repo-root-relative path
     if not path:
         return None
     items = []
@@ -315,8 +336,7 @@ def _run_context_items(run_id: str) -> list[tuple] | None:
 
 
 def _ctxrel_by_run(run_ids: list[str]) -> dict[str, dict | None]:
-    path = SECONDARY_DIR / "ctxrel_panel_official.jsonl"
-    recs = _read_jsonl(path) if path.exists() else []
+    recs = [r for path in _secondary_files("ctxrel") for r in _read_jsonl(path)]
     order = _ORDINAL["ctxrel"]
     by_judge: dict[str, dict[tuple, dict]] = defaultdict(dict)
     meta: dict[str, dict] = {}
@@ -416,9 +436,7 @@ def _claim_counts(recs: list[dict]) -> dict[str, Any]:
 
 def _faithfulness_by_run(run_ids: list[str]) -> dict[str, dict | None]:
     by_run_judge: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
-    for path in sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3.jsonl")):
-        if path.name.endswith("_panel.jsonl") or path.name.endswith("_failures.jsonl"):
-            continue
+    for path in _hall_raw_files():
         for r in _read_jsonl(path):
             by_run_judge[r["run_id"]][r["judge_id"]].append(r)
     out: dict[str, dict | None] = {}
