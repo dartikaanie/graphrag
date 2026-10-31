@@ -74,8 +74,11 @@ def test_dev_split_is_never_checked():
 
 def test_main_calls_the_check_before_any_data_or_neo4j_work():
     src = inspect.getsource(cg.main)
-    assert src.index("official_role_for_args(args)") < src.index("get_candidate_questions(")
-    assert src.index("official_role_for_args(args)") < src.index("connect_neo4j(")
+    # the call now also passes leakage_mode (the C-v2 post-hoc flag check runs inside it), so match its prefix
+    call = src.index("official_role_for_args(args")
+    assert call < src.index("get_candidate_questions(")
+    assert call < src.index("connect_neo4j(")
+    assert call < src.index("duckdb.connect(")  # no data connection before the check either
 
 
 def test_real_official_params_refuse_every_test_run_while_pending():
