@@ -75,15 +75,10 @@ def load_c_v2_params(path=C_V2_PARAMS_PATH) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def check_cv2_posthoc_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, alpha, n_sample,
-                          require_grounding, leakage_mode, max_hops, edge_types, use_author_trust,
-                          accepted_only) -> None:
-    """Gate of a v5 run on the TEST split: refused unless the explicit flag is given AND the run is exactly the C-v2 cell
-    (n = 384, alpha_c_v2, grounded, leakage thread, the official graph switches). Raises OfficialParamsError."""
-    if not allow_flag:
-        raise OfficialParamsError(
-            f"--c-retrieval-version v5 on the test split is refused: C-v2 is a post-hoc cell, not an official run "
-            f"(Amendment 19). Pass {C_V2_FLAG} to run it deliberately.")
+def _cv2_frozen_mismatches(c_v2: dict | None, official: dict | None, *, alpha, n_sample, require_grounding,
+                           leakage_mode, max_hops, edge_types, use_author_trust, accepted_only) -> list[str]:
+    """The C-v2 frozen setup (n = 384, alpha_c_v2, grounded, leakage thread, the official graph switches), shared by
+    the post-hoc cell and the C-noTrust ablation cell. Returns the mismatching keys; raises when alpha_c_v2 is unset."""
     if not c_v2 or c_v2.get("status") != STATUS_SELECTED or c_v2.get("alpha_c_v2") is None:
         raise OfficialParamsError("c_v2_params.json is missing or not 'selected': alpha_c_v2 is not chosen yet.")
     want = {"alpha": float(c_v2["alpha_c_v2"]), "n_sample": C_V2_N_SAMPLE, "require_grounding": True,
@@ -94,8 +89,55 @@ def check_cv2_posthoc_run(c_v2: dict | None, official: dict | None, *, allow_fla
     bad = [f"{k} ({got[k]!r} != {v!r})" for k, v in want.items() if got[k] != v]
     if official and sorted(edge_types) != sorted(official.get("edge_types") or edge_types):
         bad.append("edge_types")
+    return bad
+
+
+def check_cv2_posthoc_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, alpha, n_sample,
+                          require_grounding, leakage_mode, max_hops, edge_types, use_author_trust,
+                          accepted_only, binary_trust: bool = False) -> None:
+    """Gate of a v5 run on the TEST split: refused unless the explicit flag is given AND the run is exactly the C-v2 cell
+    (n = 384, alpha_c_v2, grounded, leakage thread, the official graph switches). A binary-trust run is never the C-v2
+    cell (it has its own gate, check_cv2_binarytrust_run). Raises OfficialParamsError."""
+    if binary_trust:
+        raise OfficialParamsError(f"--binary-trust is the C-noTrust ablation cell, not the C-v2 post-hoc cell: pass "
+                                  f"{ABLATION_FLAG}, not {C_V2_FLAG}.")
+    if not allow_flag:
+        raise OfficialParamsError(
+            f"--c-retrieval-version v5 on the test split is refused: C-v2 is a post-hoc cell, not an official run "
+            f"(Amendment 19). Pass {C_V2_FLAG} to run it deliberately.")
+    bad = _cv2_frozen_mismatches(c_v2, official, alpha=alpha, n_sample=n_sample, require_grounding=require_grounding,
+                                 leakage_mode=leakage_mode, max_hops=max_hops, edge_types=edge_types,
+                                 use_author_trust=use_author_trust, accepted_only=accepted_only)
     if bad:
         raise OfficialParamsError("The C-v2 post-hoc cell differs from its frozen setup on: " + ", ".join(bad))
+
+
+# ---------------------------------------------------------------------
+# C-noTrust ablation cell (docs/ABLATION_CV2_BINARYTRUST.md): C-v2 with the binary answer weight. Exploratory, never an
+# official run; registered with status "ablation". The net-score-filter-on variant is a retrieval-only diagnostic.
+# ---------------------------------------------------------------------
+ABLATION_FLAG = "--allow-ablation-cell"
+
+
+def check_cv2_binarytrust_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, binary_trust: bool,
+                              net_score_filter: bool, retrieval_only: bool, alpha, n_sample, require_grounding,
+                              leakage_mode, max_hops, edge_types, use_author_trust, accepted_only) -> None:
+    """Gate of a v5 --binary-trust run on the TEST split: refused unless the explicit flag is given AND the run is the
+    C-v2 frozen setup with only the answer weight changed. Keeping the net-score filter is allowed for retrieval only
+    (the diagnostic). Raises OfficialParamsError."""
+    if not binary_trust:
+        raise OfficialParamsError(f"{ABLATION_FLAG} is only for the C-noTrust cell (--binary-trust).")
+    if not allow_flag:
+        raise OfficialParamsError(
+            f"--binary-trust on the test split is refused: C-noTrust is an exploratory ablation cell, not an official "
+            f"run. Pass {ABLATION_FLAG} to run it deliberately.")
+    if net_score_filter and not retrieval_only:
+        raise OfficialParamsError("--keep-net-score-filter is a retrieval-only diagnostic: add --retrieval-only.")
+    bad = _cv2_frozen_mismatches(c_v2, official, alpha=alpha, n_sample=n_sample, require_grounding=require_grounding,
+                                 leakage_mode=leakage_mode, max_hops=max_hops, edge_types=edge_types,
+                                 use_author_trust=use_author_trust, accepted_only=accepted_only)
+    if bad:
+        raise OfficialParamsError("The C-noTrust ablation cell differs from the C-v2 frozen setup on: " + ", ".join(bad))
 
 
 def _norm(key, value):

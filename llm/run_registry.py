@@ -30,7 +30,8 @@ REGISTRY_PATH = REPO_ROOT / "results" / "run_registry.json"
 
 STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED = "official", "dev-stage2", "archived"
 STATUS_POSTHOC = "post-hoc"  # Amendment 19 C-v2 test cell: never in the official view, refused by the official report
-STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED, STATUS_POSTHOC)
+STATUS_ABLATION = "ablation"  # C-noTrust exploratory cell (docs/ABLATION_CV2_BINARYTRUST.md): same exclusions as post-hoc
+STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED, STATUS_POSTHOC, STATUS_ABLATION)
 DEFAULT_VIEW = (STATUS_OFFICIAL,)
 ENTRY_FIELDS = ("run_id", "status", "kind", "condition", "grounding", "alpha", "n", "seed", "generator",
                 "judge_config", "commit", "created_at", "files", "cost_usd", "cost_source", "notes")
@@ -248,10 +249,18 @@ def expected_generation_config_posthoc_cv2() -> dict:
     return exp
 
 
+def expected_generation_config_ablation_cv2() -> dict:
+    """The C-noTrust ablation cell: the C-v2 post-hoc cell with the binary answer weight and no net-score filter."""
+    exp = expected_generation_config_posthoc_cv2()
+    exp.update(binary_trust=True)
+    return exp
+
+
 def generation_entry(run_file, status: str) -> dict:
     """A registry entry for a generation run, after checking its config against the frozen values."""
-    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC):
-        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r}, {STATUS_DEV_STAGE2!r} or {STATUS_POSTHOC!r}")
+    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION):
+        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r}, {STATUS_DEV_STAGE2!r}, {STATUS_POSTHOC!r} "
+                            f"or {STATUS_ABLATION!r}")
     path = archive_paths.resolve(run_file)
     recs = [json.loads(line) for line in open(path) if line.strip()]
     if not recs:
@@ -261,8 +270,10 @@ def generation_entry(run_file, status: str) -> dict:
         raise RegistryError(f"{path.name}: records carry more than one config")
     cond = cfg.get("condition")
     a19 = status == STATUS_DEV_STAGE2 and cfg.get("sample_split") == "devlarge"
-    posthoc = status == STATUS_POSTHOC
-    exp = (expected_generation_config_posthoc_cv2() if posthoc else
+    ablation = status == STATUS_ABLATION
+    posthoc = status == STATUS_POSTHOC or ablation  # the ablation cell is the C-v2 cell plus the binary answer weight
+    exp = (expected_generation_config_ablation_cv2() if ablation else
+           expected_generation_config_posthoc_cv2() if posthoc else
            expected_generation_config_a19_stage2() if a19 else expected_generation_config(status, cond))
     defaults = {"sample_split": "test"}  # keys left out of a config when at their default (config_hash stability)
     wrong = {k: (cfg.get(k, defaults.get(k)), v) for k, v in exp.items() if cfg.get(k, defaults.get(k)) != v}
@@ -280,6 +291,10 @@ def generation_entry(run_file, status: str) -> dict:
         if cond != "C" or c_v2.get("status") != "selected" or cfg.get("alpha") != c_v2.get("alpha_c_v2"):
             wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha_c_v2 of a 'selected' c_v2_params.json "
                                         f"({c_v2.get('status')}, {c_v2.get('alpha_c_v2')})")
+        if not ablation and cfg.get("binary_trust"):
+            wrong["binary_trust"] = (True, "absent (a binary-trust run is the ablation cell, not the post-hoc cell)")
+        if ablation and (cfg.get("v5") or {}).get("filter") != "none":
+            wrong["v5.filter"] = ((cfg.get("v5") or {}).get("filter"), "none (the filter-on run is a diagnostic only)")
     elif a19:
         if cond != "C" or cfg.get("alpha") not in A19_STAGE2_ALPHAS:
             wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha in {list(A19_STAGE2_ALPHAS)} "
@@ -338,7 +353,8 @@ def main(argv=None) -> int:
     b = sub.add_parser("set-budget", help="Set the DeepInfra budget (USD) the judging guard enforces")
     b.add_argument("usd", type=float)
     r = sub.add_parser("register", help="Register generation run file(s) after checking them against the frozen values")
-    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC], required=True)
+    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION],
+                   required=True)
     r.add_argument("run_files", nargs="+")
     sub.add_parser("show", help="Counts, budget and spend")
     args = ap.parse_args(argv)
