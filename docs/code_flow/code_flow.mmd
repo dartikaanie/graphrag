@@ -1,0 +1,296 @@
+%%{init: {"flowchart": {"htmlLabels": true, "nodeSpacing": 28, "rankSpacing": 48, "curve": "basis"}, "themeVariables": {"fontSize": "13px"}}}%%
+flowchart TB
+
+%% ====================================================================
+%% LEGEND
+%% ====================================================================
+subgraph LEG["LEGEND"]
+  direction LR
+  L1["SHARED module: ONE node, edges from every condition that uses it. Its first line says [USED BY ...]"]:::shared
+  L2["Condition A (pure LLM)"]:::condA
+  L3["Condition B (FAISS RAG)"]:::condB
+  L4["Condition C-v2 (c_retrieval_version v5)"]:::condC
+  L5["Condition D (dual-level, v5)"]:::condD
+  L6[("Data store: file / parquet / FAISS / Neo4j / log")]:::store
+  L7{"Branch / guard"}:::branch
+  L8["Offline step (run before the evaluation runs)"]:::offline
+end
+
+%% ====================================================================
+%% ENTRY POINTS
+%% ====================================================================
+subgraph ENTRY["ENTRY POINTS"]
+  RUN["run.py menu (subprocess, cwd = llm/COND)<br/>run.py:164 A, :173 B, :183 C, :199 D<br/>_condition_c_default_args() run.py:27 passes --c-retrieval-version v3 (NOT v5)<br/>C-v2 is started by hand: c_graphrag.py --c-retrieval-version v5 --alpha 0.25<br/>--allow-posthoc-cv2-cell (c_graphrag.py:1807)"]:::entry
+  API["FastAPI POST /api/runs backend/app/routers/runs.py:58<br/>engine_service.run_condition_a :622, _b :753, _c :953, _d :1182<br/>calls the same process_sample() as the CLI"]:::entry
+end
+
+%% ====================================================================
+%% SHARED INPUT
+%% ====================================================================
+subgraph SHIN["SHARED INPUT: sampling and ground truth"]
+  PQ[("QUESTIONS_PARQUET + ANSWERS_PARQUET (.env)<br/>SORD merged parquet, read with DuckDB read_parquet")]:::store
+  SAMP["SAMPLING BLOCK [USED BY A B C D] (same code copied into 4 files)<br/>get_candidate_questions() then filter_by_token_limit() then sample_questions[_split]()<br/>A a_baseline_replication.py:193/245/271 | B b_condition_b_rag.py:232/254/275<br/>C c_graphrag.py:317/338/375 | D d_lightrag.py:245/266/283<br/>n_sample=384 seed=42 oversample_pool=1536 (384x4) TOKEN_LIMIT=2048 split=test<br/>reservoir sample 1536 rows (seed 42) → keep n_tokens ≤ 2048 → permutation random_state=42 → head(n) = NESTED prefix<br/>returns DataFrame[Id,Title,Body,Tags,AcceptedAnswerId,ViewCount,Score,n_tokens]"]:::shared
+  FROZEN[("llm/sample_ids/test_ids_v1.json (384) · dev_ids_v1.json (50) · devlarge_ids_v1.json (150)")]:::store
+  VER{"verify_sample() llm/sample_split.py:129 [USED BY A B C D]<br/>ids must equal the frozen list, else SampleMismatchError → exit 2"}:::shared
+  GT["get_accepted_answers() [USED BY A B C D]<br/>A:301 B:290 C:409 D:294 (copies)<br/>merge AcceptedAnswerBody, drop rows without it<br/>returns sample_df + ground_truth text"]:::shared
+end
+
+%% ====================================================================
+%% SHARED STORES / INFRA
+%% ====================================================================
+subgraph SHINF["SHARED KNOWLEDGE STORES AND INFRA"]
+  NEO[("Neo4j database graphrag (backend/.env.example:7; code default 'neo4j')<br/>Question / Answer / Tag / User, trustScore v3-logscore")]:::store
+  CONN["connect_neo4j() [USED BY C D] c_graphrag.py:449, d_lightrag.py:334 (copies)<br/>NEO4J_URI/USER/PASSWORD/DATABASE from .env<br/>returns (driver, database)"]:::shared
+  FQ[("Question FAISS IVF cache 01_data_cleaning/_kg_workspace/<br/>question_embeddings_ivf.faiss + _ids.npy + question_embeddings.f32 (384-d)")]:::store
+  LOADF["load_faiss_cache() [USED BY C D] c_graphrag.py:465, d_lightrag.py:350<br/>read_question_index() llm/common/question_index.py:21 (nprobe must be 32)<br/>returns (index, ids_arr, embeddings memmap[N,384], id_to_row)"]:::shared
+  KGS[("llm/b_rag/index_cache/kg_answers_v1_tok400_all-MiniLM-L6-v2<br/>kg_answers.parquet + embeddings.f32 + IndexFlatIP + meta")]:::store
+  KGBUILD["OFFLINE build_kg_answer_index.py --stage all (b_rag/build_kg_answer_index.py:365)<br/>export (Neo4j, read-only) :149 → encode :246 → index :323<br/>one row per KG Answer: doc_text = Q: title + A: body, cut to 400 tokens"]:::offline
+  KGIDX["load_kg_answer_index() kg_corpus.py:220 → KGAnswerIndex :143 [USED BY B, C-v2]<br/>.search(query_emb, top_k, exclusion) :179 exact search, exclusion applied BEFORE the cut<br/>.fetch_docs() :207 · .thread_answer_ids() :164<br/>returns hits list[(row, cosine)]"]:::shared
+  EMB["SentenceTransformer all-MiniLM-L6-v2, 384-d, device cpu [USED BY A B C D]<br/>--embed-model default (c_graphrag.py:1739), pinned in official_run_matrix.py:45"]:::shared
+end
+
+%% ====================================================================
+%% SHARED LEAKAGE
+%% ====================================================================
+subgraph SHLEAK["SHARED LEAKAGE PREVENTION (not used by A)"]
+  EXCL["LeakageContext.exclusion_for() llm/common/leakage.py:213 → build_exclusion() :117 [USED BY B C D]<br/>mode 'thread' (official, Amendment 15): exclude eval question + EVERY answer of its thread incl. accepted<br/>returns LeakageExclusion(question_ids, answer_ids) frozensets"]:::shared
+  ASSERT{"assert_no_leakage(retrieved, exclusion) leakage.py:137 [USED BY B C D]<br/>retrieved ∩ exclusion must be empty, else LeakageError"}:::shared
+end
+
+%% ====================================================================
+%% CONDITION A
+%% ====================================================================
+subgraph CA["CONDITION A  Pure LLM baseline (no retrieval, no Neo4j, no FAISS, no leakage filter)"]
+  A1["main() a_baseline_replication.py:480<br/>--n-sample 384 --seed 42 --provider openai --model gpt-4o-mini<br/>test split: sample_questions() :567"]:::condA
+  A2["process_sample() :340 loop per question<br/>t_query_start :373 → build_base_messages() :374<br/>no context, no citation instruction"]:::condA
+  A3["record dict, write :420<br/>keys: question_id, condition 'A', prompt_messages, llm_answer, cosine_similarity, latency<br/>NO retrieved_context, NO has_citation / has_valid_citation<br/>retrieval_latency_sec = None, log line retrieval_sec=NA"]:::condA
+end
+
+%% ====================================================================
+%% CONDITION B
+%% ====================================================================
+subgraph CB["CONDITION B  Conventional RAG (dense FAISS over the same KG answer set, no Neo4j at runtime)"]
+  B1["main() b_condition_b_rag.py:804<br/>--corpus kg_answers (:829) --top-k 5 --token-chunk-limit 400<br/>--require-citation true, --require-grounding default false (:858), official B-grounded passes it<br/>load_kg_answer_index() :989, process_sample() :1037"]:::condB
+  B2["query: build_query_text() text.py:23 + encode_query() kg_corpus.py:132 (b:606-607)<br/>text = Title + ' ' + Body[:1000]<br/>returns query_emb float32[1,384] L2-normalised"]:::condB
+  B3["retrieve_context_kg() b_condition_b_rag.py:489, top_k=5<br/>kg.search() → fetch_docs() → add_vector_only_provenance() :434<br/>returns list[5 dict]: answer_id, question_id, question_title, chunk_text, score,<br/>is_accepted, source_stage 'vector_only', hop None, trust_weight None"]:::condB
+  B4{"len(retrieved) lt top_k ?<br/>b:619 leakage_log final_k_lt_k = True + WARN"}:::branch
+  B5["build_rag_messages(require_citation=True, require_grounding) prompts.py:356<br/>context label [SO-question_id] + chunk_text<br/>returns messages list[4 dict]"]:::condB
+  B6["record dict, write :715 (fsync)<br/>retrieved_context, query_text, leakage, prompt_messages, llm_answer,<br/>cosine_similarity, has_citation, has_valid_citation, retrieval_latency_sec<br/>retrieval latency = only the search (t_retrieval_start :604, :613)"]:::condB
+end
+
+%% ====================================================================
+%% CONDITION C-v2
+%% ====================================================================
+subgraph CC["CONDITION C-v2  Trust-weighted GraphRAG (c_retrieval_version v5, Amendment 19, post-hoc cell)"]
+  C0{"GATE official_role_for_args() c_graphrag.py:1695 → check_cv2_posthoc_run() official_params.py:78<br/>test split + v5 needs --allow-posthoc-cv2-cell, alpha=0.25 (c_v2_params.json), n=384, grounded, leakage thread<br/>V5_FUSION_PINS c_graphrag.py:214: w_path_trust 1.0, w_intrinsic 0.0, expansion_trust_cap 0.4 (override any CLI value)"}:::branch
+  C1["main() c_graphrag.py:1720 → process_sample() :1173 (called :2014)<br/>top_k=5 n_anchor=3 n_semantic_expansion=3 token_chunk_limit=400 max_hops=2 alpha=0.25<br/>query_emb = query_vector(faiss_embeddings, id_to_row[qid]) :1268 (cached question vector, not re-encoded)"]:::condC
+  C2["STAGE a ENTITY ANCHORING (answer-level, same index as B)<br/>select_answer_level_anchors() llm/common/anchors.py:103, n=3<br/>B answer search top N_B_ANSWERS=10 → 3 best DISTINCT parent questions by best answer cosine (scan up to 50 answers if fewer)<br/>returns anchors list[(question_id, cosine)] + b_hits list[(row, score)]<br/>fetch_answer_pool() c_graphrag.py:619 → b_candidates (B's 10 answers as candidate rows)"]:::condC
+  C3["STAGE b GRAPH TRAVERSAL traverse_graph() c_graphrag.py:532, trust_weights=True<br/>1-hop: anchor -HAS_ACCEPTED_ANSWER|HAS_ANSWER→ Answer<br/>2-hop: anchor -IS_RELATED_TO|TAG_COOCCUR|EMBED_SIM→ Question2 → Answer, ORDER BY weight DESC, LIMIT 50 (:605)<br/>answer weight = 1.0 if accepted else a.trustScore (_qa_weight_cypher :223), 2-hop edge_weight = r2.weight x answer weight<br/>returns graph_candidates list[dict: answer_id, answer_body, edge_weight, hop 1/2, rel_type, answer_score]"]:::condC
+  C4["STAGE c SEMANTIC EXPANSION semantic_expansion() c_graphrag.py:736, trust_weights=True<br/>seeds = first 3 unique via_questions of graph_candidates; n_semantic_expansion=3 per seed<br/>require_answer=True, EXPANSION_OVERFETCH=20 → _select_answerable_expansion() :675 (question FAISS IVF)<br/>returns expansion_candidates list[dict, hop 'semantic'], b_candidates are NOT used as seeds"]:::condC
+  C5["FUSION fuse_and_rank() c_graphrag.py:932, v5 branch<br/>pool = b_candidates + graph + expansion (expansion edge_weight x trust_cap 0.4)<br/>trust = 1.0 x min(edge_weight, 1) + 0.0 x intrinsic :995; dedup by answer_id (max trust)<br/>sim = cosine(query, chunk_text) :1089, sim_norm = min-max over pool :1090<br/>final_score = (1-alpha) x sim_norm + alpha x trust  (alpha 0.25) :1099, sort (-final, answer_id)<br/>filter: not accepted AND answer_score lt 0 dropped, refill by sim :1107-1114"]:::condC
+  C6{"retrieved empty ? (no anchors / no answers)<br/>n_no_context += 1 :1344, prompt uses GROUNDED_EMPTY_CONTEXT 'no sources found'<br/>NOTE pct_no_retrieval counts n_anchors == 0 (:2112)"}:::branch
+  C7["build_graphrag_messages() prompts.py:234 (grounded)<br/>context '[SO-question_id] chunk_text', no trust/hop shown to the model"]:::condC
+  C8["record dict, write :1496 (fsync)<br/>retrieved_context[5] with sim, sim_norm, trust, final_score, alpha, hop, rel_type, source_stage, path<br/>v5_n_filtered, v5_n_refilled, n_b_answers, candidate_pool_size, leakage, latencies<br/>retrieval latency = from t_query_start :1252 to :1342 (incl. exclusion + query vector)"]:::condC
+end
+
+%% ====================================================================
+%% TRUST SCORE (offline)
+%% ====================================================================
+subgraph TS["OFFLINE trustScore (stored on Answer nodes, read by C-v2)"]
+  TF["trust_answer() 01_data_cleaning/trust_formulas.py:85 (TRUST_SCORE_VERSION v3-logscore :28)<br/>trust_A = 0.5 x norm_log(score; P99) + 0.3 x is_accepted + 0.2 x w_auth<br/>norm_log = clip(log1p(max(score,0)) / log1p(P99), 0, 1) :57; w_auth = log-normalised reputation :76<br/>written to Neo4j by 14_apply_logscore_trust.py (SET n.trustScore, n.trustScoreVersion :97)"]:::offline
+end
+
+%% ====================================================================
+%% CONDITION D
+%% ====================================================================
+subgraph CD["CONDITION D  LightRAG-adapted dual-level retrieval on the SAME KG (no trust, v5)"]
+  D1["main() d_lightrag.py:1152 → process_sample() :846 (called :1304)<br/>top_k=5 n_low_level=3 n_high_level=3 token_chunk_limit=400 d_retrieval_version=v5<br/>query_emb = query_vector(...) :903 (cached question vector)"]:::condD
+  D2["ENTITY ANCHORING select_answerable_anchors() llm/common/anchors.py:41, n=max(3,3)=3 (call :910)<br/>scans the question FAISS list (depth 400), keeps questions with ≥1 non-excluded answer<br/>returns anchors list[(question_id, cosine)]"]:::condD
+  D3["LOW LEVEL retrieve_low_level_v4() d_lightrag.py:548 (call :923), anchors[:3]<br/>1-hop answers of the anchors; relevance_score = cosine(query, anchor Question vector) question_scores() :533<br/>returns low_level_candidates list[dict: answer_id, relevance_score, hop 1]"]:::condD
+  D4["HIGH LEVEL retrieve_high_level_v5() d_lightrag.py:649 (call :928), anchors[:3]<br/>neighbours via IS_RELATED_TO|TAG_COOCCUR|EMBED_SIM with ≥1 answer, cap 100 (:205)<br/>top n_high_level=3 by cosine, then more until ≥ k=5 distinct answers (select_high_level_fill :634)<br/>returns high_level_candidates list[dict: relevance_score, hop 2]"]:::condD
+  D5["FUSION fuse_dual_level() d_lightrag.py:734 (call :950)<br/>dedup by answer_id keep highest relevance_score, sort (-score, answer_id), top 5, cut 400 tokens<br/>NO trustScore, NO accepted bonus, NO semantic expansion, trust_weight = None<br/>returns retrieved list[5 dict, source_stage low_level/high_level]"]:::condD
+  D6["build_lightrag_messages() prompts.py:302 (grounded)<br/>same text blocks as B-grounded and C"]:::condD
+  D7["record dict, write :1064<br/>retrieved_context, anchor_question_ids, n_low_level_candidates, n_high_level_candidates,<br/>high_level_cap_hit, leakage, latencies (retrieval from t_query_start :893 to :952)"]:::condD
+end
+
+%% ====================================================================
+%% SHARED GENERATION + STORAGE
+%% ====================================================================
+subgraph SHGEN["SHARED GENERATION, PARSING AND STORAGE"]
+  PRM["llm/prompts.py PROMPT_VERSION v3 [USED BY A B C D]<br/>A build_base_messages :215 | B build_rag_messages :356 | C build_graphrag_messages :234 | D build_lightrag_messages :302<br/>B C D share _format_context_block :153, _grounded_context_section :167 (byte-identical text)<br/>returns messages list[4 dict: system, user, assistant, user]"]:::shared
+  LLM["get_llm_client() client_factory.py:205 + call_llm_openai_with_meta() :40 [USED BY A B C D]<br/>provider openai, model gpt-4o-mini, temperature and max_tokens NOT sent (provider defaults)<br/>returns dict{content, response_id, usage_full, request_params, finish_reason, ...}"]:::shared
+  CIT["extract_citations() llm/citations.py:30 [USED BY B C D, not A]<br/>regex [SO-id] → has_citation (any [SO..] token), has_valid_citation (id ∈ retrieved question_ids)<br/>returns (has_citation, cited_ids, has_valid_citation, valid_ids)"]:::shared
+  COS["compute_similarity() [USED BY A B C D] (4 copies)<br/>A:329 B:531 C:1158 D:823 · cosine(embed(llm_answer), embed(AcceptedAnswerBody))<br/>returns float cosine_similarity"]:::shared
+  REC["llm/record_schema.py r3 [USED BY A B C D]<br/>record_header() :45, latency_fields() :49, answer_timing() :57<br/>retrieval_latency_sec, generation_latency_sec, total_latency_sec, end_to_end_latency_sec"]:::shared
+  MAN["Run bookkeeping [USED BY A B C D]<br/>compute_config_hash() manifest.py:120 · prepare_resume() common/resume.py:114 (resume by question_id)<br/>write_manifest() manifest.py:225 · run_provenance() common/provenance.py:112 · append_run_history()"]:::shared
+  RES[("Result JSONL per run: llm/COND/results/condition_*.jsonl (+ .manifest.json, .invocations.jsonl)<br/>1 line per answered question; C-v2 test cell dir: results/c_v2_posthoc_test/")]:::store
+  LOGS[("llm/COND/logs/TIMESTAMP_openai_gpt-4o-mini.log (file_log, '[latency] cond=X Id=.. retrieval_sec=.. total_sec=..')<br/>llm/COND/logs/run_history.jsonl (one summary line per run)")]:::store
+end
+
+%% ====================================================================
+%% SHARED EVALUATION
+%% ====================================================================
+subgraph EVAL["SHARED EVALUATION (reads stored results, A B C D)"]
+  REG["run_registry.py (results/run_registry.json) · register() :75 [USED BY A B C D]<br/>official cells R1 A, R3 B-grounded, R5 C-primary-grounded, R9 D-grounded (official_run_matrix.py:54)<br/>C-v2 test cell is registered as status post-hoc, not official"]:::shared
+  JP["judge_panel.py main() :734 [USED BY A B C D]<br/>load_panel_items() :169 → plan_tasks() :569 → run_tasks() :622 → call_judge() :291<br/>judge-v2.3 prompt (judge_prompt_v2_3.build_messages :122), blind, temperature 0, max_tokens 2000<br/>3 judges via DeepInfra: Llama-3.3-70B, DeepSeek-V3.2, Qwen3-235B (panel-v2, judge_panel_config.py:114)<br/>A is judged with has_context False (llm_judge_hallucination_v2_2.py:62)"]:::shared
+  AGG{"aggregate_labels() judge_panel_aggregate.py:78, 2-of-3<br/>labels ABSTAIN / FAKTUAL / HALUSINASI_SEBAGIAN / HALUSINASI_PENUH / UNRESOLVED<br/>panel_category() :116 → ABSTAIN / NOT_HALLUCINATED / HALLUCINATED<br/>hallucination rate EXCLUDES ABSTAIN (primary), second figure counts ABSTAIN as failed"}:::branch
+  PAN[("results/panel_*.jsonl and *_panel.jsonl (per-judge and panel records)")]:::store
+  REP["official_report.build() llm/evaluation/official_report.py:691 [USED BY A B C D]<br/>cosine mean/median (:420) · NF2 = share has_valid_citation (:459) · NF3 = p95 of end_to_end_latency_sec, C only, ≤ 15 s (nf3 :478)<br/>comparisons C vs A, C vs B, C vs D (R5 vs R1/R3/R9, :60) with McNemar exact :549"]:::shared
+  LAT["latency_report.py read_latencies() :34 parses '[latency]' log lines<br/>p50 / p95 / max per condition"]:::shared
+  OUT[("results/official_report/official_report.json and .md")]:::store
+end
+
+%% ====================================================================
+%% EDGES: entry
+%% ====================================================================
+RUN -->|"CLI args n_sample, seed, model"| A1
+RUN -->|"CLI args"| B1
+RUN -->|"CLI args (v3 default!)"| C0
+RUN -->|"CLI args"| D1
+API -.->|"params dict"| A1
+API -.->|"params dict"| B1
+API -.->|"params dict"| C1
+API -.->|"params dict"| D1
+
+%% sampling
+PQ -->|"parquet rows"| SAMP
+SAMP -->|"DataFrame 384 rows"| VER
+FROZEN -->|"frozen Id list"| VER
+VER -->|"verified sample_df"| GT
+PQ -->|"accepted answer bodies"| GT
+A1 -->|"n_sample 384, seed 42, pool 1536, split test"| SAMP
+B1 -->|"same parameters"| SAMP
+C1 -->|"same parameters"| SAMP
+D1 -->|"same parameters"| SAMP
+GT -->|"sample_df + AcceptedAnswerBody"| A2
+GT -->|"sample_df"| B2
+GT -->|"sample_df + answer_ids per question (get_all_answer_ids_for_questions C:426 D:311)"| C1
+GT -->|"sample_df + answer_ids per question"| D1
+
+%% infra
+KGBUILD -->|"export, read-only Cypher"| NEO
+NEO -->|"Answer nodes"| KGBUILD
+KGBUILD -->|"kg_answers.parquet + IndexFlatIP"| KGS
+KGS -->|"index + parquet"| KGIDX
+NEO --> CONN
+CONN -->|"driver, database"| C2
+CONN -->|"driver, database"| C3
+CONN -->|"driver, database"| C4
+CONN -->|"driver, database"| D2
+CONN -->|"driver"| D3
+CONN -->|"driver"| D4
+FQ -->|"index, ids, embeddings"| LOADF
+LOADF -->|"faiss_index, ids, embeddings, id_to_row"| C1
+LOADF -->|"faiss_index, ids (expansion)"| C4
+LOADF -->|"faiss_index, ids, embeddings"| D1
+LOADF -->|"faiss_index, ids"| D2
+LOADF -->|"embeddings (question_scores)"| D3
+LOADF -->|"embeddings (question_scores)"| D4
+TF -->|"SET trustScore on Answer nodes"| NEO
+EMB -->|"encoder"| B2
+EMB -->|"encoder (sim, expansion)"| C5
+EMB -->|"encoder (sim)"| COS
+
+%% leakage
+GT -->|"eval question id, thread answer ids, AcceptedAnswerId"| EXCL
+EXCL -->|"exclusion"| B3
+EXCL -->|"exclusion (before the cut)"| C2
+EXCL -->|"exclude_question_ids, exclude_answer_ids"| C3
+EXCL -->|"exclude ids"| C4
+EXCL -->|"exclude ids"| D2
+EXCL -->|"exclude ids"| D3
+EXCL -->|"exclude ids"| D4
+B3 -->|"retrieved"| ASSERT
+C5 -->|"retrieved"| ASSERT
+D5 -->|"retrieved"| ASSERT
+EXCL -->|"exclusion"| ASSERT
+ASSERT -->|"ok"| B4
+ASSERT -->|"ok"| C6
+ASSERT -->|"ok"| D6
+
+%% condition A
+A1 --> A2
+A2 -->|"title, body, tags"| PRM
+PRM -->|"messages (A)"| LLM
+LLM -->|"llm_answer + metadata"| A3
+A3 -->|"llm_answer, ground truth"| COS
+
+%% condition B
+B1 --> KGIDX
+B1 --> B2
+KGIDX -->|"KGAnswerIndex"| B3
+B2 -->|"query_emb [1,384]"| B3
+B3 --> ASSERT
+B4 --> B5
+B5 -->|"retrieved list[5]"| PRM
+PRM -->|"messages (B)"| LLM
+LLM -->|"llm_answer"| CIT
+CIT -->|"has_citation, valid ids (B)"| B6
+B3 -->|"retrieved_context"| B6
+
+%% condition C-v2
+C0 -->|"passes, alpha 0.25"| C1
+KGIDX -->|"KGAnswerIndex (same index as B)"| C2
+C1 -->|"query_emb [1,384], exclusion"| C2
+C2 -->|"anchor_ids list[3 question ids]"| C3
+C2 -->|"b_candidates list[dict] (10 answers)"| C5
+C3 -->|"graph_candidates list[dict]"| C4
+C3 -->|"graph_candidates list[dict]"| C5
+C4 -->|"expansion_candidates list[dict]"| C5
+NEO -->|"trustScore, isAccepted, score, edge weights (Cypher)"| C3
+C5 --> C6
+C6 -->|"retrieved list[≤5]"| C7
+C7 -->|"retrieved"| PRM
+PRM -->|"messages (C)"| LLM
+LLM -->|"llm_answer"| CIT
+CIT -->|"has_citation, valid ids (C)"| C8
+
+%% condition D
+D1 --> D2
+D2 -->|"anchors list[3]"| D3
+D2 -->|"anchors list[3]"| D4
+D3 -->|"low_level_candidates"| D4
+D3 -->|"low_level_candidates"| D5
+D4 -->|"high_level_candidates"| D5
+D5 --> D6
+D6 -->|"retrieved"| PRM
+PRM -->|"messages (D)"| LLM
+LLM -->|"llm_answer"| CIT
+CIT -->|"has_citation, valid ids (D)"| D7
+
+%% record writing
+COS -->|"cosine_similarity"| B6
+COS -->|"cosine_similarity"| C8
+COS -->|"cosine_similarity"| D7
+B6 --> REC
+C8 --> REC
+D7 --> REC
+A3 --> REC
+REC -->|"record + latency fields"| MAN
+MAN -->|"1 JSONL line per question"| RES
+MAN -->|"run summary, [latency] lines"| LOGS
+
+%% evaluation
+RES -->|"result file path"| REG
+REG -->|"registered runs"| JP
+RES -->|"llm_answer, retrieved_context, ground_truth"| JP
+JP -->|"per-judge records"| AGG
+AGG -->|"panel_label, panel_category"| PAN
+PAN -->|"panel records"| REP
+RES -->|"cosine, has_valid_citation, end_to_end_latency_sec"| REP
+LOGS -->|"[latency] lines"| LAT
+LAT -->|"p50 / p95"| REP
+REP -->|"report"| OUT
+
+%% ====================================================================
+%% STYLES
+%% ====================================================================
+classDef shared fill:#ffcc80,stroke:#e65100,stroke-width:4px,color:#000;
+classDef condA fill:#eceff1,stroke:#455a64,stroke-width:2px,color:#000;
+classDef condB fill:#bbdefb,stroke:#1565c0,stroke-width:2px,color:#000;
+classDef condC fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px,color:#000;
+classDef condD fill:#e1bee7,stroke:#6a1b9a,stroke-width:2px,color:#000;
+classDef store fill:#fff9c4,stroke:#f9a825,stroke-width:2px,color:#000;
+classDef branch fill:#ffcdd2,stroke:#c62828,stroke-width:2px,color:#000;
+classDef offline fill:#f5f5f5,stroke:#757575,stroke-width:2px,stroke-dasharray: 5 4,color:#000;
+classDef entry fill:#ffffff,stroke:#000000,stroke-width:2px,color:#000;

@@ -312,6 +312,15 @@ def _ctx_stats(items: list[tuple], label_of: dict[tuple, str]) -> dict[str, Any]
     }
 
 
+def resolve_run_output(raw_path: str | None, condition: str) -> Path | None:
+    from app.services import history_service
+
+    path = history_service.resolve_output_path(raw_path, condition)
+    if not path and raw_path and (REPO_ROOT / raw_path).exists():
+        path = REPO_ROOT / raw_path  # post-hoc runs record a repo-root-relative path
+    return path
+
+
 def _run_context_items(run_id: str) -> list[tuple] | None:
     """[(key, question_id, rank)] from the run's output file; None if no file."""
     import hashlib
@@ -321,10 +330,7 @@ def _run_context_items(run_id: str) -> list[tuple] | None:
         detail = history_service.get_history_detail(run_id)
     except Exception:
         return None
-    raw_path = (detail or {}).get("output_path")
-    path = history_service.resolve_output_path(raw_path, run_id.split("-", 1)[0])
-    if not path and raw_path and (REPO_ROOT / raw_path).exists():
-        path = REPO_ROOT / raw_path  # post-hoc runs record a repo-root-relative path
+    path = resolve_run_output((detail or {}).get("output_path"), run_id.split("-", 1)[0])
     if not path:
         return None
     items = []
@@ -544,3 +550,64 @@ def evaluation_for_runs(run_ids: list[str]) -> dict[str, Any]:
          "runs": ctx},
     ]
     return {"run_ids": run_ids, "metrics": metrics}
+
+
+# ---------------------------------------------------------------------------
+# NF2 excluding ABSTAIN: valid-citation answers / (N - answers whose
+# hallucination-panel label is ABSTAIN), joined per question_id with the same
+# run's panel file.
+# ---------------------------------------------------------------------------
+
+def _panel_labels_by_run() -> dict[str, dict[Any, dict]]:
+    out: dict[str, dict[Any, dict]] = defaultdict(dict)
+    for path in _hall_panel_files():
+        for r in _read_jsonl(path):
+            out[r["run_id"]][r["question_id"]] = r
+    return out
+
+
+def _report_nf2():
+    """llm/evaluation/posthoc_cv2_report.nf2 -- the one definition of NF2 used by the
+    post-hoc report, so the dashboard and results/posthoc_cv2_report.md cannot drift."""
+    import sys
+
+    for p in (REPO_ROOT / "llm" / "evaluation", REPO_ROOT):
+        if str(p) not in sys.path:
+            sys.path.insert(0, str(p))
+    import posthoc_cv2_report
+
+    return posthoc_cv2_report.nf2
+
+
+def nf2_excl_abstain(run_id: str, condition: str, output_path: str | None,
+                     panel_labels: dict[str, dict[Any, dict]] | None = None) -> dict[str, Any]:
+    """Share of NON-ABSTAIN answers (hallucination-panel label) that carry a valid
+    citation: valid-and-not-ABSTAIN / non-ABSTAIN, both computed by the report's
+    nf2(). status: 'ok' | 'n/a' (condition A: no citations) | 'missing' (no panel
+    file or run output) | 'incomplete' (panel doesn't cover every answer, or a
+    record is incomplete / has no label)."""
+    if condition == "A":
+        return {"status": "n/a"}
+    labels = (panel_labels if panel_labels is not None else _panel_labels_by_run()).get(run_id)
+    path = resolve_run_output(output_path, condition)
+    if not labels or not path:
+        return {"status": "missing"}
+    answers = _read_jsonl(path)
+    if not answers:
+        return {"status": "missing"}
+    pq: dict[str, str] = {}
+    for a in answers:
+        p = labels.get(a.get("question_id"))
+        if p is None or p.get("panel_incomplete") or not p.get("panel_label"):
+            return {"status": "incomplete"}
+        pq[str(a["question_id"])] = "ABSTAIN" if p["panel_label"] == "ABSTAIN" else p["panel_label"]
+    res = _report_nf2()(answers, pq, True)
+    n, rate = res["n"], res["rate"]
+    valid = round(rate * n) if rate is not None else 0  # rate is rounded to 4 d.p.; exact for n < 1000
+    abstain_valid = sum(1 for a in answers if a.get("has_valid_citation") and pq[str(a["question_id"])] == "ABSTAIN")
+    return {
+        "status": "ok", "valid": valid, "denominator": n, "n": len(answers),
+        "n_abstain": sum(1 for v in pq.values() if v == "ABSTAIN"),
+        "n_abstain_with_valid_citation": abstain_valid,
+        "pct": round(100 * rate, 1) if rate is not None else None,
+    }

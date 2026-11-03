@@ -18,7 +18,7 @@ import {
 import { PanelEvaluationSection, panelEvaluationMarkdown } from '@/components/PanelEvaluationSection'
 import { JudgeV1ResultsSection } from '@/components/JudgeV1ResultsSection'
 import { downloadMarkdown, mdTable } from '@/lib/markdown'
-import { fmtDuration } from '@/lib/format'
+import { fmtDuration, fmtNf2ExclAbstain, v2Suffix } from '@/lib/format'
 import type { RunState } from '@/types/run'
 
 interface MetricRow {
@@ -26,6 +26,8 @@ interface MetricRow {
   get: (run: RunState) => number | null | undefined
   fmt: (v: number) => string
   higherIsBetter: boolean
+  // Overrides fmt() for the cell text (e.g. "88.6% (273/308)", "n/a"); `get` still drives best-value highlighting.
+  display?: (run: RunState) => string
 }
 
 const ROWS: MetricRow[] = [
@@ -33,6 +35,12 @@ const ROWS: MetricRow[] = [
   { label: 'Avg Cosine Similarity', get: (r) => r.summary?.cosine_similarity_mean, fmt: (v) => v.toFixed(4), higherIsBetter: true },
   { label: '% Similarity > 0.5', get: (r) => r.summary?.pct_similarity_above_0_5, fmt: (v) => `${v.toFixed(1)}%`, higherIsBetter: true },
   { label: 'NF2 — Valid Citation %', get: (r) => r.summary?.pct_with_valid_citation, fmt: (v) => `${v.toFixed(1)}%`, higherIsBetter: true },
+  {
+    label: 'NF2 excl. ABSTAIN (panel label)',
+    get: (r) => (r.nf2_excl_abstain?.status === 'ok' ? r.nf2_excl_abstain.pct : null),
+    fmt: (v) => `${v.toFixed(1)}%`, higherIsBetter: true,
+    display: (r) => fmtNf2ExclAbstain(r.nf2_excl_abstain),
+  },
   // 3-way citation split -- the other two slices of the same 100% as
   // "Valid Citation %" above, plus a precision score across the whole run.
   { label: 'NoCit %', get: (r) => r.summary?.pct_citation_no_citation, fmt: (v) => `${v.toFixed(1)}%`, higherIsBetter: false },
@@ -123,7 +131,7 @@ const PARAM_ROWS: ParamRow[] = [
 ]
 
 function columnLabel(run: RunState): string {
-  return `Condition ${run.condition} (${run.run_id})`
+  return `Condition ${run.condition}${v2Suffix(run.condition, run.params.c_retrieval_version)} (${run.run_id})`
 }
 
 interface ConsistencyBanner {
@@ -179,7 +187,7 @@ function buildComparisonMarkdown(
   const metricHeader = ['Metric', ...runs.map(columnLabel)]
   const metricRows = ROWS.map((row) => {
     const values = runs.map((r) => row.get(r))
-    return [row.label, ...values.map((v) => (typeof v === 'number' ? row.fmt(v) : '—'))]
+    return [row.label, ...values.map((v, i) => (row.display ? row.display(runs[i]) : typeof v === 'number' ? row.fmt(v) : '—'))]
   })
 
   const banner = consistencyBanner(consistency)
@@ -188,7 +196,7 @@ function buildComparisonMarkdown(
     '# Run Comparison',
     '',
     `Generated: ${new Date().toISOString()}`,
-    `Runs compared: ${runs.map((r) => `${r.condition} (${r.run_id})`).join(', ')}`,
+    `Runs compared: ${runs.map((r) => `${r.condition}${v2Suffix(r.condition, r.params.c_retrieval_version)} (${r.run_id})`).join(', ')}`,
     '',
     ...(banner ? [`**Sample consistency**: ${banner.text}`, ''] : []),
     '## Parameters',
@@ -200,7 +208,7 @@ function buildComparisonMarkdown(
     mdTable(metricHeader, metricRows),
     '',
     ...panelEvaluationMarkdown(
-      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r?.run_label ?? id },
+      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version)}` : id },
     ),
   ]
 
@@ -374,7 +382,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Parameter</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -403,7 +411,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Metric</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -425,7 +433,7 @@ export function HistoryComparePage() {
                             key={runs[i].run_id}
                             className={`px-4 py-2.5 ${isBest ? 'font-semibold bg-success/10 text-success' : 'text-text-primary'}`}
                           >
-                            {typeof v === 'number' ? row.fmt(v) : '—'}
+                            {row.display ? row.display(runs[i]) : typeof v === 'number' ? row.fmt(v) : '—'}
                           </td>
                         )
                       })}
@@ -438,7 +446,7 @@ export function HistoryComparePage() {
 
           <PanelEvaluationSection
             runIds={ids}
-            runNames={Object.fromEntries(runs.map((r) => [r.run_id, r.run_label ?? `Condition ${r.condition}`]))}
+            runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version)}`]))}
           />
 
           <JudgeV1ResultsSection runLabels={runs.map((r) => r.run_label).filter((l): l is string => !!l)} />

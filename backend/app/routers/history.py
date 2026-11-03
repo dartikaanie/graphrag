@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services import batch_grouping_service, graph_service, history_service as svc
+from app.services import batch_grouping_service, graph_service, history_service as svc, panel_results_service
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
@@ -37,6 +37,10 @@ def get_history(
     if condition and condition.upper() not in ("A", "B", "C", "D"):
         raise HTTPException(status_code=400, detail="condition must be A, B, C, or D")
     items, total = svc.list_history(condition, date_from, date_to, page, page_size, show_superseded, include_archive)
+    labels = panel_results_service._panel_labels_by_run()
+    for it in items:
+        it["nf2_excl_abstain"] = panel_results_service.nf2_excl_abstain(
+            it["history_id"], it["condition"], it.get("output_path"), labels)
     return {
         "items": items,
         "meta": {"page": page, "page_size": page_size, "total": total, "total_pages": svc.total_pages(total, page_size)},
@@ -62,6 +66,8 @@ def get_history_detail(history_id: str):
         raise HTTPException(status_code=409, detail=str(e))
     if not detail:
         raise HTTPException(status_code=404, detail="History entry not found")
+    detail["nf2_excl_abstain"] = panel_results_service.nf2_excl_abstain(
+        history_id, detail["condition"], detail.get("output_path"))
     return detail
 
 

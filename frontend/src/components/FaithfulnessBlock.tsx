@@ -4,17 +4,18 @@ import { mdTable } from '@/lib/markdown'
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`)
 const TH = 'text-left font-medium px-3 py-2 whitespace-nowrap'
 const TD = 'px-3 py-2 whitespace-nowrap'
-const BEST = 'bg-success/10 text-success font-semibold'
+export const BEST = 'bg-success/10 text-success font-semibold'
 
 type Name = (id: string) => string
 
 /** Runs with the highest value of `get` among runs that have a panel verdict
  * (only meaningful with ≥2 candidates; ties all count as best). */
-function bestIds(runIds: string[], runs: Record<string, PanelMetricRun | null>, get: (r: PanelMetricRun) => number | null | undefined): Set<string> {
+export function bestIds(runIds: string[], runs: Record<string, PanelMetricRun | null>, get: (r: PanelMetricRun) => number | null | undefined, lowerIsBetter = false): Set<string> {
   const vals = runIds.map((id) => [id, runs[id]?.panel ? get(runs[id]!) : null] as const).filter(([, v]) => v != null)
   if (vals.length < 2) return new Set()
-  const max = Math.max(...vals.map(([, v]) => v as number))
-  return new Set(vals.filter(([, v]) => v === max).map(([id]) => id))
+  const nums = vals.map(([, v]) => v as number)
+  const best = lowerIsBetter ? Math.min(...nums) : Math.max(...nums)
+  return new Set(vals.filter(([, v]) => v === best).map(([id]) => id))
 }
 
 export function FaithfulnessBlock({ title, definition, runIds, runs, name }: {

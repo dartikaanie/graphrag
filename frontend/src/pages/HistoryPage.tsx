@@ -4,7 +4,7 @@ import { useDeleteHistory, useHistory, usePanelEvaluation, usePanelHallucination
 import { Pagination } from '@/components/Pagination'
 import { Badge } from '@/components/Badge'
 import { fmtPanelRate } from '@/components/PanelEvaluationSection'
-import { fmtDuration } from '@/lib/format'
+import { fmtDuration, fmtNf2ExclAbstain, isCV2 } from '@/lib/format'
 import type { HistoryItem } from '@/types/history'
 
 const PAGE_SIZE = 20
@@ -121,6 +121,7 @@ export function HistoryPage() {
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Model</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Avg Similarity</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">NF2%</th>
+              <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="Valid-citation answers / (N − ABSTAIN by 3-judge panel)">NF2 excl. ABSTAIN</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="3-judge panel, excl. ABSTAIN">Halluc.%</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="3-judge panel, claim-level (micro). Highest on this page is highlighted.">Faithful.%</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Duration</th>
@@ -146,6 +147,9 @@ export function HistoryPage() {
                 </td>
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   {item.condition}
+                  {isCV2(item.condition, item.c_retrieval_version) && (
+                    <span className="ml-1 px-1.5 py-0.5 text-xs rounded bg-primary-soft border border-primary-border text-primary">(v2)</span>
+                  )}
                   {item.is_dev && (
                     <span className="ml-2 px-1.5 py-0.5 text-xs rounded bg-white border border-warning/40 text-warning">dev</span>
                   )}
@@ -164,6 +168,9 @@ export function HistoryPage() {
                 </td>
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   {item.pct_with_valid_citation != null ? `${item.pct_with_valid_citation.toFixed(1)}%` : '—'}
+                </td>
+                <td className="px-3 py-2.5 cursor-pointer whitespace-nowrap" onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {fmtNf2ExclAbstain(item.nf2_excl_abstain)}
                 </td>
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   {fmtPanelRate(panelHall?.runs?.[item.history_id]?.hall_rate_excl_abstain)}

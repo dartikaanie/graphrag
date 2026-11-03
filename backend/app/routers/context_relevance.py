@@ -6,6 +6,7 @@ backend/ -> llm/ only, never the reverse.
 """
 
 import threading
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
@@ -91,8 +92,20 @@ def results_summary(run_id: str, judge_id: str = "primary"):
     mod = engine_service._context_relevance_v1_module()
     out_path, _, _ = engine_service.ctxrel_v1_output_paths(judge_id)
     ctxrel_by_key = mod.load_ctxrel_records([out_path]) if out_path.exists() else {}
-    metrics = mod.compute_run_context_relevance(detail["output_path"], ctxrel_by_key)
+    metrics = mod.compute_run_context_relevance(_resolve_run_output_path(detail["output_path"]), ctxrel_by_key)
     return {"run_id": run_id, "run_label": detail.get("run_label"), "judge_id": judge_id, "metrics": metrics}
+
+
+def _resolve_run_output_path(output_path: str) -> str:
+    """Run history stores CLI-run paths relative to the condition folder
+    (e.g. results/condition_b_*.jsonl under llm/b_rag/), not the backend cwd."""
+    p = Path(output_path)
+    if p.is_absolute() or p.exists():
+        return str(p)
+    for cand in sorted((engine_service.REPO_ROOT / "llm").glob(f"*/{output_path}")):
+        if cand.exists():
+            return str(cand)
+    return output_path
 
 
 def _compute_link_to_outcomes_rows(output_path: str, ctxrel_by_key: dict, jv1_by_qid: dict) -> list[dict]:
@@ -164,7 +177,7 @@ def results_link_to_outcomes(run_id: str, context_judge_id: str = "primary", hal
     jv1_records = jv1_mod.load_judge_records([str(jv1_out)]) if jv1_out.exists() else []
     jv1_by_qid = {r["question_id"]: r for r in jv1_records if r.get("run_id") == run_id}
 
-    rows = _compute_link_to_outcomes_rows(detail["output_path"], ctxrel_by_key, jv1_by_qid)
+    rows = _compute_link_to_outcomes_rows(_resolve_run_output_path(detail["output_path"]), ctxrel_by_key, jv1_by_qid)
     run_label = detail.get("run_label") or ""
     grounded = run_label.endswith("-grounded")
     tables = _aggregate_link_to_outcomes(rows, grounded)

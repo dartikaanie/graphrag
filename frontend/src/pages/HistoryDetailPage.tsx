@@ -3,6 +3,7 @@ import { useHistoryDetail } from '@/api/hooks'
 import { MetricSummaryCards } from '@/components/MetricSummaryCards'
 import { DataTable, type Column } from '@/components/DataTable'
 import { Badge } from '@/components/Badge'
+import { v2Suffix } from '@/lib/format'
 import { PanelEvaluationSection } from '@/components/PanelEvaluationSection'
 import { MetricInfoLink } from '@/components/MetricInfoLink'
 import type { RunResultItem } from '@/types/run'
@@ -35,7 +36,7 @@ export function HistoryDetailPage() {
         </Link>
       </div>
       <h1 className="text-lg font-semibold text-text-primary mb-1">
-        Run {run.run_id} — Condition {run.condition}
+        Run {run.run_id} — Condition {run.condition}{v2Suffix(run.condition, run.params.c_retrieval_version)}
       </h1>
       <p className="text-sm text-text-secondary mb-4">
         {new Date(run.created_at).toLocaleString()} · Mode: {run.mode} · Provider: {run.params.provider} · Model:{' '}

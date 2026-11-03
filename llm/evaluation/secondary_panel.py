@@ -637,7 +637,7 @@ def assert_no_foreign_records(metric: str, runs: dict, out: Path) -> None:
 
 
 def register_stage(status: str, metric: str, runs: dict, paths: dict, cost: float, started: str, n_calls: int, log=print,
-                   judges=None) -> None:
+                   judges=None, note: str = "") -> None:
     import subprocess
     from llm import run_registry as rr
 
@@ -652,7 +652,7 @@ def register_stage(status: str, metric: str, runs: dict, paths: dict, cost: floa
                      "commit": head or None, "created_at": started,
                      "files": {"records": rr._rel(paths["records"]), "panel": rr._rel(paths["panel"])},
                      "cost_usd": cost, "cost_source": "sum of estimated_cost_usd of this run's records",
-                     "notes": f"inputs: {sorted(runs)}; judges: {[j.judge_id for j in (judges or JUDGES)]}", "frozen_params_hash": rr.frozen_params_hash()})
+                     "notes": f"inputs: {sorted(runs)}; judges: {[j.judge_id for j in (judges or JUDGES)]}" + (f"; {note}" if note else ""), "frozen_params_hash": rr.frozen_params_hash()})
         log(f"[registry] secondary panel run {run_id} registered ({status}); spend ${cost:.4f} recorded")
     except rr.RegistryError as e:
         log(f"[WARN] secondary panel run not registered: {e}")
@@ -731,6 +731,11 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
     guard = jp.BudgetGuard(args.max_cost_usd, spec.max_tokens,
                            lambda msgs: sum(len(m["content"]) for m in msgs) / jp.CHARS_PER_TOKEN_EST)
     items = build_items(metric, runs)
+    if getattr(args, "only_conditions", None):  # targeted retry: only the missing pairs of these runs are called
+        pend = pending_retry(metric, runs, out, judges, args.only_conditions)
+        wanted = {k for _, _, k in pend}
+        items = [it for it in items if key_of(it, metric) in wanted]
+        print(f"[retry-only {args.only_conditions}] {len(pend)} pending pair(s) in {len(items)} item(s)")
     before = _stored_cost(out)
     stats = run_stage(metric, items, clients or jp.make_clients(judges), out, guard, args.workers, judges=judges)
     cost = round(_stored_cost(out) - before, 6)
@@ -748,12 +753,26 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
         print(f"[PANEL] incomplete: {_incomplete_text(states)}; no panel file, panel label, agreement or panel mean computed")
     if official:
         jp.reconcile_ledger(out, status, log)
-        register_stage(status, metric, runs, paths, cost, started, stats["calls"], judges=judges)
+        register_stage(status, metric, runs, paths, cost, started, stats["calls"], judges=judges,
+                       note=(f"targeted retry of missing votes, conditions {args.only_conditions}"
+                             if getattr(args, "only_conditions", None) else ""))
         ident = identity_report(metric, runs, out, judges)
         tag = "[identity][post-hoc]" if posthoc else "[identity]"
         print(f"{tag} {json.dumps(ident)}")
         print(f"{tag} OK" if ident["ok"] else f"{tag} MISMATCH: do not use this file before it is explained")
     return 0
+
+
+def pending_retry(metric: str, runs: dict, out: Path, judges, conditions) -> list[tuple]:
+    """(condition, judge_id, key) of the missing / unparseable pairs of the runs of `conditions` only (a targeted retry of
+    the existing resume path; existing usable votes and the other runs are not touched)."""
+    done = done_keys(metric, out)
+    keys_of = {}
+    for _, (cond, path) in runs.items():
+        if cond in conditions:
+            keys_of[cond] = expected_keys(metric, {cond: (cond, path)})
+    return sorted((c, j.judge_id, k) for c, ks in keys_of.items() for k in ks for j in judges
+                  if (k, j.judge_id) not in done)
 
 
 def _stored_cost(out: Path) -> float:
@@ -787,6 +806,9 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-posthoc-cv2-cell", action="store_true",
                     help="judge the registered post-hoc C-v2 test cell without being an official run (Amendment 19): "
                          "own output files (results/posthoc_cv2_panel), status post-hoc, official ctxrel triples reused")
+    ap.add_argument("--only-conditions", default=None,
+                    help="comma-separated conditions (e.g. A,B,D): call only the missing pairs of those runs; the panel file is "
+                         "still rebuilt from all runs. The dry run lists the exact pairs")
     ap.add_argument("--judges", default=None, help="comma-separated subset of the panel to call (default: all three), e.g. llama,deepseek")
     args = ap.parse_args(argv)
     if args.judges is not None:
@@ -795,6 +817,8 @@ def main(argv=None) -> int:
         if unknown:
             print(f"[ERROR] unknown judge(s) {unknown}; panel: {[j.judge_id for j in JUDGES]}")
             return 2
+    args.only_conditions = ([x.strip().upper() for x in args.only_conditions.split(",") if x.strip()]
+                            if args.only_conditions else None)
     runs = _runs_from_args(args)
     if args.report:
         print(json.dumps(report(runs or None, args.out_dir), indent=1, default=str))
@@ -823,6 +847,15 @@ def main(argv=None) -> int:
             print(f"[cache] {len({k for k, _ in extra})} triple(s) already judged by the official ctxrel panel: reused")
         print(plan_text(plan(args.metric, runs, out,
                              tuple(j for j in JUDGES if args.judges is None or j.judge_id in args.judges), extra)))
+        if args.only_conditions:
+            pend = pending_retry(args.metric, runs, out, tuple(j for j in JUDGES if args.judges is None
+                                                               or j.judge_id in args.judges), args.only_conditions)
+            tin, tout = METRICS[args.metric]["est_tokens"]
+            price = {j.judge_id: (tin * j.price_per_m_input + tout * j.price_per_m_output) / 1e6 for j in JUDGES}
+            print(f"[retry-only {args.only_conditions}] {len(pend)} pending call(s), projected "
+                  f"${sum(price[j] for _, j, _ in pend):.4f}:")
+            for c, j, k in pend:
+                print(f"  {c}  {j}  question_id={k[1]}")
         return 0
     files = [p for _, p in runs.values()]
     sm._gate(files)

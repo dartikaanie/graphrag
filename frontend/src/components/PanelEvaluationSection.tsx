@@ -1,6 +1,6 @@
 import { usePanelEvaluation, type PanelEvaluation, type PanelJudgeBreakdown, type PanelMetricDefinition, type PanelMetricRun } from '@/api/hooks'
 import { mdTable } from '@/lib/markdown'
-import { FaithfulnessBlock, faithfulnessMarkdown } from '@/components/FaithfulnessBlock'
+import { BEST, bestIds, FaithfulnessBlock, faithfulnessMarkdown } from '@/components/FaithfulnessBlock'
 
 const HALL_LABELS = ['FAKTUAL', 'HALUSINASI_SEBAGIAN', 'HALUSINASI_PENUH', 'ABSTAIN']
 const REL_LABELS: Record<string, string[]> = {
@@ -21,12 +21,28 @@ function cell(dist: Record<string, number>, label: string, n: number): string {
 
 type CtxExtraSource = { pct_questions_with_relevant?: number | null; mean_score_rank1?: number | null; mean_score_rank2plus?: number | null; n_unjudged?: number }
 /** Context-relevance-only columns (shared by the page tables and the markdown export). */
-const CTX_EXTRA: Array<{ h: string; get: (x: CtxExtraSource) => string }> = [
-  { h: 'Questions with ≥1 RELEVANT', get: (x) => (x.pct_questions_with_relevant == null ? '—' : `${x.pct_questions_with_relevant.toFixed(1)}%`) },
-  { h: 'Mean score rank 1', get: (x) => fmtScore(x.mean_score_rank1) },
-  { h: 'Mean score rank 2+', get: (x) => fmtScore(x.mean_score_rank2plus) },
+const CTX_EXTRA: Array<{ h: string; get: (x: CtxExtraSource) => string; num?: (x: CtxExtraSource) => number | null | undefined }> = [
+  { h: 'Questions with ≥1 RELEVANT', get: (x) => (x.pct_questions_with_relevant == null ? '—' : `${x.pct_questions_with_relevant.toFixed(1)}%`), num: (x) => x.pct_questions_with_relevant },
+  { h: 'Mean score rank 1', get: (x) => fmtScore(x.mean_score_rank1), num: (x) => x.mean_score_rank1 },
+  { h: 'Mean score rank 2+', get: (x) => fmtScore(x.mean_score_rank2plus), num: (x) => x.mean_score_rank2plus },
   { h: 'Unjudged items', get: (x) => String(x.n_unjudged ?? 0) },
 ]
+
+/** Best run per summary column among the compared runs (≥2 runs with a panel verdict;
+ * lowest hallucination, highest relevance). Keyed by column header. */
+function summaryBest(metric: string, runIds: string[], runs: Record<string, PanelMetricRun | null>): Record<string, Set<string>> {
+  if (metric === 'hallucination') {
+    return {
+      excl: bestIds(runIds, runs, (r) => r.panel?.hall_rate_excl_abstain, true),
+      incl: bestIds(runIds, runs, (r) => r.panel?.hall_rate_incl_abstain, true),
+    }
+  }
+  const out: Record<string, Set<string>> = { mean: bestIds(runIds, runs, (r) => r.panel?.mean_score) }
+  if (metric === 'ctxrel') {
+    for (const e of CTX_EXTRA) if (e.num) out[e.h] = bestIds(runIds, runs, (r) => (r.panel ? e.num!(r.panel) : null))
+  }
+  return out
+}
 
 function DefinitionBox({ def }: { def: PanelMetricDefinition }) {
   return (
@@ -89,6 +105,7 @@ function MetricBlock({
   const isHall = metric === 'hallucination'
   const isCtx = metric === 'ctxrel'
   const labels = isHall ? HALL_LABELS : REL_LABELS[metric] ?? []
+  const best = summaryBest(metric, runIds, runs)
   const anyData = runIds.some((id) => runs[id] && !runs[id]!.note)
 
   return (
@@ -102,7 +119,10 @@ function MetricBlock({
         </div>
       ) : (
         <>
-          <div className="text-xs text-text-secondary mb-1">Panel summary</div>
+          <div className="text-xs text-text-secondary mb-1">
+            Panel summary
+            {runIds.length > 1 && <span className="text-text-muted"> — green = best among compared runs ({isHall ? 'lowest hallucination' : 'highest score'})</span>}
+          </div>
           <div className="overflow-x-auto border border-border rounded-lg mb-3">
             <table className="w-full text-xs">
               <thead>
@@ -149,15 +169,15 @@ function MetricBlock({
                                 <td className={TD}>{n}</td>
                                 {isHall ? (
                                   <>
-                                    <td className={`${TD} font-medium`}>{fmtPanelRate(p.hall_rate_excl_abstain)}</td>
-                                    <td className={`${TD} font-medium`}>{fmtPanelRate(p.hall_rate_incl_abstain)}</td>
+                                    <td className={`${TD} ${best.excl.has(id) ? BEST : 'font-medium'}`}>{fmtPanelRate(p.hall_rate_excl_abstain)}</td>
+                                    <td className={`${TD} ${best.incl.has(id) ? BEST : 'font-medium'}`}>{fmtPanelRate(p.hall_rate_incl_abstain)}</td>
                                     <td className={TD}>{fmtPanelRate(p.abstention_rate)}</td>
                                     <td className={TD}>{fmtPanelRate(p.unanimous_rate)}</td>
                                   </>
                                 ) : (
                                   <>
-                                    <td className={`${TD} font-medium`}>{fmtScore(p.mean_score)}</td>
-                                    {isCtx && CTX_EXTRA.map((e) => <td key={e.h} className={TD}>{e.get(p)}</td>)}
+                                    <td className={`${TD} ${best.mean.has(id) ? BEST : 'font-medium'}`}>{fmtScore(p.mean_score)}</td>
+                                    {isCtx && CTX_EXTRA.map((e) => <td key={e.h} className={`${TD} ${best[e.h]?.has(id) ? BEST : ''}`}>{e.get(p)}</td>)}
                                   </>
                                 )}
                                 {labels.map((l) => <td key={l} className={TD}>{cell(p.label_distribution, l, n)}</td>)}
@@ -282,6 +302,8 @@ export function panelEvaluationMarkdown(
     const summaryHeader = isHall
       ? ['Run', 'N', 'Halluc. (excl. ABSTAIN)', 'Halluc. (incl. ABSTAIN)', 'Abstain', 'Unanimous', ...labels]
       : ['Run', 'N', 'Mean score', ...(isCtx ? CTX_EXTRA.map((e) => e.h) : []), ...labels, 'Status']
+    const best = summaryBest(m.metric, runIds, m.runs)
+    const mark = (set: Set<string> | undefined, id: string, v: string) => (set?.has(id) ? `**${v}**` : v)
     const summaryRows = runIds.map((id) => {
       const r = m.runs[id]
       const p = r?.panel
@@ -292,13 +314,13 @@ export function panelEvaluationMarkdown(
       }
       const n = p.n ?? p.n_decided ?? 0
       return isHall
-        ? [name(id), String(n), fmtPanelRate(p.hall_rate_excl_abstain), fmtPanelRate(p.hall_rate_incl_abstain),
+        ? [name(id), String(n), mark(best.excl, id, fmtPanelRate(p.hall_rate_excl_abstain)), mark(best.incl, id, fmtPanelRate(p.hall_rate_incl_abstain)),
             fmtPanelRate(p.abstention_rate), fmtPanelRate(p.unanimous_rate), ...labels.map((l) => cell(p.label_distribution, l, n))]
-        : [name(id), String(n), fmtScore(p.mean_score), ...(isCtx ? CTX_EXTRA.map((e) => e.get(p)) : []),
+        : [name(id), String(n), mark(best.mean, id, fmtScore(p.mean_score)), ...(isCtx ? CTX_EXTRA.map((e) => mark(best[e.h], id, e.get(p))) : []),
             ...labels.map((l) => cell(p.label_distribution, l, n)),
             panelStatus(p)]
     })
-    lines.push('**Panel summary**', '', mdTable(summaryHeader, summaryRows), '')
+    lines.push('**Panel summary**' + (runIds.length > 1 ? ' (bold = best among compared runs)' : ''), '', mdTable(summaryHeader, summaryRows), '')
 
     const judgeHeader = isHall
       ? ['Run', 'Judge', 'Model', 'Provider', 'Temp', 'N', 'Halluc. (excl.)', 'Halluc. (incl.)', 'Abstain', ...labels]

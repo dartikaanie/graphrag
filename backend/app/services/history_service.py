@@ -316,6 +316,14 @@ def get_history_detail(history_id: str) -> dict[str, Any] | None:
         summary["fabricated_citation_rate"] = citation_report["fabricated_citation_rate"]
         summary["citation_precision"] = citation_report["citation_precision"]
 
+    # Mean per-question retrieval + LLM latency. run_history.jsonl never carried
+    # it for CLI/official runs, so derive it from the output file's records.
+    if "avg_end_to_end_latency_sec" not in summary:
+        e2e = [row["end_to_end_latency_sec"] for row in rows
+               if isinstance(row.get("end_to_end_latency_sec"), (int, float))]
+        if e2e:
+            summary["avg_end_to_end_latency_sec"] = round(sum(e2e) / len(e2e), 3)
+
     n_context_counts = [row["n_context_items_used"] for row in rows if isinstance(row.get("n_context_items_used"), int)]
     if n_context_counts:
         summary["n_context_items_used_mean"] = round(sum(n_context_counts) / len(n_context_counts), 2)

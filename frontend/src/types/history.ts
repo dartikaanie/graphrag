@@ -1,4 +1,17 @@
+/** NF2 excluding ABSTAIN (hallucination-panel label): valid-citation answers / (N - ABSTAIN).
+ * 'missing' = no panel file / run output, 'incomplete' = panel doesn't cover every answer,
+ * 'n/a' = condition A (no citations). */
+export interface Nf2ExclAbstain {
+  status: 'ok' | 'n/a' | 'missing' | 'incomplete'
+  valid?: number
+  denominator?: number
+  n?: number
+  n_abstain?: number
+  pct?: number | null
+}
+
 export interface HistoryItem {
+  nf2_excl_abstain?: Nf2ExclAbstain
   run_started_at: string
   condition: 'A' | 'B' | 'C' | 'D'
   status: string

@@ -101,7 +101,10 @@ export interface RunSummary {
   n_context_items_used_min?: number
 }
 
+import type { Nf2ExclAbstain } from '@/types/history'
+
 export interface RunState {
+  nf2_excl_abstain?: Nf2ExclAbstain
   run_id: string
   condition: RunCondition
   mode: RunMode
