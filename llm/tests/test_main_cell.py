@@ -193,10 +193,62 @@ def test_main_output_must_be_a_main_file(tmp_path):
 
 # ---- secondary panel: own paths, shared ctxrel cache ---------------------------------------------------------------
 
-def test_main_paths_are_separate():
-    m = sp.out_paths("ctxrel", tag="main")
-    assert m["records"].name == "ctxrel_panel_main.jsonl" and m["records"].parent == sp.MAIN_DIR
+def test_main_paths_are_separate_per_cell():
+    a, v = sp.out_paths("ctxrel", tag="main", cell="cacc"), sp.out_paths("ctxrel", tag="main", cell="cacc_vote")
+    assert a["records"].name == "ctxrel_panel_main_cacc.jsonl" and a["panel"].name == "ctxrel_panel_main_cacc_panel.jsonl"
+    assert v["records"].name == "ctxrel_panel_main_cacc_vote.jsonl" and a["records"].parent == v["records"].parent == sp.MAIN_DIR
+    assert a["records"] != v["records"]
+    assert sp.out_paths("ansrel", tag="main", cell="cacc_vote")["records"].name == "ansrel_panel_main_cacc_vote.jsonl"
+    with pytest.raises(ValueError):
+        sp.out_paths("ctxrel", tag="main")  # no cell, no shared file
     assert sp.out_paths("ctxrel")["records"].parent == sp.OUT_DIR and sp.out_paths("ctxrel", tag="posthoc")["records"].parent == sp.POSTHOC_DIR
+
+
+def _run_file(tmp_path, name, **cfg):
+    f = tmp_path / name
+    f.write_text(json.dumps({"question_id": 1, "config": cfg}) + "\n")
+    return f
+
+
+def test_cell_name_comes_from_the_run_files_own_config(tmp_path):
+    assert gate.main_cell_name(_run_file(tmp_path, "a.jsonl", binary_trust=True)) == "cacc"
+    assert gate.main_cell_name(_run_file(tmp_path, "b.jsonl", vote_trust=True)) == "cacc_vote"
+    for bad in ({}, {"binary_trust": True, "vote_trust": True}):
+        with pytest.raises(gate.MainCellGuardError):
+            gate.main_cell_name(_run_file(tmp_path, "c.jsonl", **bad))
+
+
+def test_a_second_cell_is_not_refused_as_foreign_records(tmp_path, monkeypatch):
+    """The old shared file made the second cell fail assert_no_foreign_records; per-cell files do not."""
+    monkeypatch.setattr(sp, "MAIN_DIR", tmp_path)
+    ka, kv = {(1, 10, "h10"), (1, 11, "h11")}, {(1, 11, "h11"), (1, 12, "h12")}
+    fa = sp.out_paths("ctxrel", tag="main", cell="cacc")["records"]
+    fa.write_text("".join(json.dumps({"metric": "ctxrel", "judge_id": "llama", "question_id": q, "answer_id": a, "text_hash": h,
+                                      "label": "RELEVANT", "parse_ok": True}) + "\n" for q, a, h in ka))
+    fv = sp.out_paths("ctxrel", tag="main", cell="cacc_vote")["records"]
+    monkeypatch.setattr(sp, "expected_keys", lambda m, r: kv)
+    sp.assert_no_foreign_records("ctxrel", {}, fv)            # its own (not yet existing) file: fine
+    with pytest.raises(sp.sm.SecondaryGuardError):
+        sp.assert_no_foreign_records("ctxrel", {}, fa)        # the other cell's keys in the wrong file are still refused
+
+
+def test_the_other_cells_triples_are_reused_but_not_its_own_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(sp, "MAIN_DIR", tmp_path)
+    monkeypatch.setattr(sp, "OUT_DIR", tmp_path / "none_official")
+    monkeypatch.setattr(sp, "POSTHOC_DIR", tmp_path / "none_posthoc")
+    def rec(aid):
+        return {"metric": "ctxrel", "judge_id": "llama", "question_id": 1, "answer_id": aid, "text_hash": f"h{aid}",
+                "label": "PARTIAL", "parse_ok": True, "estimated_cost_usd": 0.01}
+    fa = sp.out_paths("ctxrel", tag="main", cell="cacc")["records"]
+    fv = sp.out_paths("ctxrel", tag="main", cell="cacc_vote")["records"]
+    fa.write_text(json.dumps(rec(10)) + "\n")
+    (tmp_path / "ctxrel_panel_main_cacc_panel.jsonl").write_text("{}\n")        # aggregated files are not sources
+    (tmp_path / "ctxrel_panel_main_cacc_failures.jsonl").write_text("{}\n")
+    assert sp.main_cell_ctxrel_files(exclude=fv) == [fa]
+    assert sp.main_cell_ctxrel_files(exclude=fa) == []
+    hits = sp.main_cache_hits("ctxrel", {(1, 10, "h10"), (1, 99, "h99")}, fv)
+    assert [h["answer_id"] for h in hits] == [10]
+    assert sp.seed_main_cache("ctxrel", {(1, 10, "h10")}, fv) == 1 and sp.seed_main_cache("ctxrel", {(1, 10, "h10")}, fv) == 0
 
 
 def test_ctxrel_cache_is_shared_from_official_and_posthoc_and_not_rebilled(tmp_path, monkeypatch):
@@ -206,7 +258,7 @@ def test_ctxrel_cache_is_shared_from_official_and_posthoc_and_not_rebilled(tmp_p
     off, post = tmp_path / "official.jsonl", tmp_path / "posthoc.jsonl"
     off.write_text("".join(json.dumps(rec(1, j)) + "\n" for j in ("llama", "deepseek", "qwen3-235b")))
     post.write_text("".join(json.dumps(rec(2, j)) + "\n" for j in ("llama", "deepseek", "qwen3-235b")))
-    monkeypatch.setattr(sp, "main_cache_sources", lambda: [off, post])
+    monkeypatch.setattr(sp, "main_cache_sources", lambda exclude=None: [off, post])
     keys = {(7, 1, "h1"), (7, 2, "h2"), (7, 3, "h3")}
     assert len(sp.main_cache_hits("ctxrel", keys)) == 6
     assert sp.main_cache_hits("ansrel", keys) == []
@@ -233,3 +285,22 @@ def test_dashboard_reads_the_main_directory_only_by_explicit_name():
     assert ps.MAIN_DIR == ROOT / "results" / "main_cells_panel"
     src = (ROOT / "backend" / "app" / "services" / "panel_results_service.py").read_text()
     assert "rglob" not in src and '"**' not in src
+
+
+def test_dashboard_glob_reads_each_main_cell_file_only(tmp_path, monkeypatch):
+    from app.services import panel_results_service as ps
+    monkeypatch.setattr(ps, "MAIN_DIR", tmp_path)
+    monkeypatch.setattr(ps, "SECONDARY_DIR", tmp_path / "none1")
+    monkeypatch.setattr(ps, "POSTHOC_DIR", tmp_path / "none2")
+    monkeypatch.setattr(ps, "HALL_PANEL_DIR", tmp_path / "none3")
+    monkeypatch.setattr(ps, "ABLATION_DIR", tmp_path / "none4")
+    names = ["ctxrel_panel_main_cacc.jsonl", "ctxrel_panel_main_cacc_vote.jsonl", "ansrel_panel_main_cacc_vote.jsonl",
+             "ctxrel_panel_main_cacc_panel.jsonl", "ctxrel_panel_main_cacc_vote_failures.jsonl", "panel_main_cacc_vote.jsonl",
+             "panel_main_cacc_vote_panel.jsonl", "other.jsonl"]
+    for n in names:
+        (tmp_path / n).write_text("")
+    assert [p.name for p in ps._secondary_files("ctxrel")] == ["ctxrel_panel_main_cacc.jsonl", "ctxrel_panel_main_cacc_vote.jsonl"]
+    assert sorted(p.name for p in ps._secondary_files()) == sorted(
+        ["ansrel_panel_main_cacc_vote.jsonl", "ctxrel_panel_main_cacc.jsonl", "ctxrel_panel_main_cacc_vote.jsonl"])
+    assert [p.name for p in ps._hall_panel_files()] == ["panel_main_cacc_vote_panel.jsonl"]
+    assert [p.name for p in ps._hall_raw_files()] == ["panel_main_cacc_vote.jsonl"]

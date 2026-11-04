@@ -37,6 +37,27 @@ def assert_main_files(run_files, reg=None) -> dict:
     return entry
 
 
+CELL_NAMES = {"binary_trust": "cacc", "vote_trust": "cacc_vote"}
+
+
+def main_cell_name(run_file) -> str:
+    """'cacc' (C-Acc, --binary-trust) or 'cacc_vote' (C-Acc+Vote, --vote-trust) from the run file's own config. Each main cell
+    writes its own secondary-panel files (ctxrel_panel_main_<cell>.jsonl, ...) in one folder. Raises MainCellGuardError when
+    the file carries neither or both switches."""
+    import json
+
+    from llm import archive_paths
+
+    path = archive_paths.resolve(run_file)
+    with open(path, encoding="utf-8") as f:
+        first = next((json.loads(line) for line in f if line.strip()), None)
+    cfg = (first or {}).get("config") or {}
+    on = [name for key, name in CELL_NAMES.items() if cfg.get(key)]
+    if len(on) != 1:
+        raise MainCellGuardError(f"{run_file}: expected exactly one of binary_trust / vote_trust in the config, got {on}")
+    return on[0]
+
+
 def assert_main_output(out, reg=None) -> None:
     """The output file is clearly a main-cell file, outside the official panel folder, and not listed by an official,
     post-hoc or ablation run."""

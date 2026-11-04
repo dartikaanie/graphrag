@@ -84,10 +84,15 @@ POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
 MAIN_DIR = REPO_ROOT / "results" / "main_cells_panel"  # Amendment 20: C-Acc / C-Acc+Vote judge output, apart from every other cell
 
 
-def out_paths(metric: str, out_dir=None, tag: str = "official") -> dict:
-    """tag="posthoc" (the post-hoc C-v2 cell, Amendment 19) gives its own files, never the official ones."""
+def out_paths(metric: str, out_dir=None, tag: str = "official", cell: str | None = None) -> dict:
+    """tag="posthoc" (the post-hoc C-v2 cell, Amendment 19) gives its own files, never the official ones. tag="main"
+    (Amendment 20) needs `cell` ("cacc" or "cacc_vote"): every main cell writes its OWN files in the same folder,
+    <metric>_panel_main_<cell>.jsonl and <metric>_panel_main_<cell>_panel.jsonl."""
+    if tag == "main" and not cell:
+        raise ValueError("out_paths(tag='main') needs the cell name ('cacc' or 'cacc_vote')")
     d = Path(out_dir) if out_dir else (POSTHOC_DIR if tag == "posthoc" else MAIN_DIR if tag == "main" else OUT_DIR)
-    return {"records": d / f"{metric}_panel_{tag}.jsonl", "panel": d / f"{metric}_panel_{tag}_panel.jsonl"}
+    stem = f"{metric}_panel_{tag}" + (f"_{cell}" if tag == "main" else "")
+    return {"records": d / f"{stem}.jsonl", "panel": d / f"{stem}_panel.jsonl"}
 
 
 def failures_path_of(out: Path) -> Path:
@@ -267,15 +272,23 @@ def seed_posthoc_cache(metric: str, keys: set, out: Path, official_out: Path | N
     return len(add)
 
 
-def main_cache_sources() -> list[Path]:
-    """ctxrel panel files whose already-judged (question, answer, text) triples a main cell may reuse: the official panel and
-    the post-hoc C-v2 panel (same judges, prompt and request, so a triple judged there is the same judgment)."""
-    return [out_paths("ctxrel")["records"], out_paths("ctxrel", tag="posthoc")["records"]]
+def main_cell_ctxrel_files(exclude: Path | None = None) -> list[Path]:
+    """The other main cells' ctxrel record files (explicit name pattern, panel / failures files left out)."""
+    skip = Path(exclude).resolve() if exclude else None
+    return [p for p in sorted(MAIN_DIR.glob("ctxrel_panel_main_*.jsonl"))
+            if not p.name.endswith(("_panel.jsonl", "_failures.jsonl")) and p.resolve() != skip]
 
 
-def main_cache_hits(metric: str, keys: set) -> list[dict]:
+def main_cache_sources(exclude: Path | None = None) -> list[Path]:
+    """ctxrel panel files whose already-judged (question, answer, text) triples a main cell may reuse: the official panel,
+    the post-hoc C-v2 panel and the other main cells' files (same judges, prompt and request, so a triple judged there is
+    the same judgment). `exclude` = the cell's own output file."""
+    return [out_paths("ctxrel")["records"], out_paths("ctxrel", tag="posthoc")["records"], *main_cell_ctxrel_files(exclude)]
+
+
+def main_cache_hits(metric: str, keys: set, exclude: Path | None = None) -> list[dict]:
     hits, seen = [], set()
-    for src in main_cache_sources():
+    for src in main_cache_sources(exclude):
         for r in official_cache_hits(metric, keys, src):
             k = (key_of(r, metric), r.get("judge_id"))
             if k not in seen:
@@ -288,7 +301,7 @@ def seed_main_cache(metric: str, keys: set, out: Path) -> int:
     """Copies the cache hits into the main-cell output file (cost 0: paid and booked by the run that judged them), so
     run_stage treats them as done. Idempotent. Returns how many records were added."""
     have = done_keys(metric, out)
-    add = [r for r in main_cache_hits(metric, keys) if (key_of(r, metric), r.get("judge_id")) not in have]
+    add = [r for r in main_cache_hits(metric, keys, out) if (key_of(r, metric), r.get("judge_id")) not in have]
     if add:
         out.parent.mkdir(parents=True, exist_ok=True)
         with open(out, "a", encoding="utf-8") as f:
@@ -710,12 +723,12 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
             print(f"[ERROR] {e}")
             return 2
     elif main:  # Amendment 20 main C cells: their own files and status
-        from main_cell_gate import MainCellGuardError, assert_main_files, assert_main_output
-        paths = out_paths(metric, args.out_dir, "main")
+        from main_cell_gate import MainCellGuardError, assert_main_files, assert_main_output, main_cell_name
         try:
             if posthoc:
                 raise MainCellGuardError("main and post-hoc cells exclude each other")
             assert_main_files(files)
+            paths = out_paths(metric, args.out_dir, "main", cell=main_cell_name(files[0]))
             assert_main_output(paths["records"])
         except MainCellGuardError as e:
             print(f"[ERROR] {e}")
@@ -760,8 +773,8 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
         extra_done = {(key_of(r, metric), r.get("judge_id")) for r in hits}
         print(f"[cache] {len({k for k, _ in extra_done})} triple(s) already judged by the official ctxrel panel: reused")
         seed_posthoc_cache(metric, expected_keys(metric, runs), out)
-    if main and metric == "ctxrel":  # triples already judged by the official or post-hoc ctxrel panel are reused, not re-billed
-        hits = main_cache_hits(metric, expected_keys(metric, runs))
+    if main and metric == "ctxrel":  # triples already judged by the official, post-hoc or another main cell's panel are reused
+        hits = main_cache_hits(metric, expected_keys(metric, runs), out)
         extra_done = {(key_of(r, metric), r.get("judge_id")) for r in hits}
         print(f"[cache] {len({k for k, _ in extra_done})} triple(s) already judged by the official / post-hoc ctxrel panel: reused")
         seed_main_cache(metric, expected_keys(metric, runs), out)
@@ -884,6 +897,7 @@ def main(argv=None) -> int:
     runs = {k: v for k, v in runs.items() if v[0] in METRICS[args.metric]["conditions"]}
     posthoc = bool(args.allow_posthoc_cv2_cell)
     main_cell = bool(args.allow_main_cell)
+    files_for_name = [p for _, p in runs.values()]
     if main_cell and posthoc:
         print("[ERROR] --allow-main-cell and --allow-posthoc-cv2-cell exclude each other")
         return 2
@@ -902,10 +916,15 @@ def main(argv=None) -> int:
             print(f"[ERROR] {e}")
             return 2
     if not args.run:
-        out = out_paths(args.metric, args.out_dir, "main" if main_cell else "posthoc" if posthoc else "official")["records"]
+        if main_cell:
+            from main_cell_gate import main_cell_name
+            out = out_paths(args.metric, args.out_dir, "main", cell=main_cell_name(files_for_name[0]))["records"]
+        else:
+            out = out_paths(args.metric, args.out_dir, "posthoc" if posthoc else "official")["records"]
         extra = None
         if main_cell and args.metric == "ctxrel":
-            extra = {(key_of(r, "ctxrel"), r.get("judge_id")) for r in main_cache_hits("ctxrel", expected_keys("ctxrel", runs))}
+            extra = {(key_of(r, "ctxrel"), r.get("judge_id"))
+                     for r in main_cache_hits("ctxrel", expected_keys("ctxrel", runs), out)}
             print(f"[cache] {len({k for k, _ in extra})} triple(s) already judged by the official / post-hoc ctxrel panel: reused")
         if posthoc and args.metric == "ctxrel":
             extra = {(key_of(r, "ctxrel"), r.get("judge_id"))

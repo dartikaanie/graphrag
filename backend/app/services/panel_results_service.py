@@ -43,8 +43,11 @@ def _hall_raw_files() -> list[Path]:
 
 def _secondary_files(metric: str | None = None) -> list[Path]:
     pat = f"{metric or '*'}_panel_%s.jsonl"
-    return (sorted(SECONDARY_DIR.glob(pat % "official")) + sorted(POSTHOC_DIR.glob(pat % "posthoc"))
-            + sorted(MAIN_DIR.glob(pat % "main")))
+    # main cells (Amendment 20): one file per cell, <metric>_panel_main_<cell>.jsonl in one folder; the aggregated
+    # *_panel.jsonl and *_failures.jsonl files that share the prefix are not record files
+    main = [p for p in sorted(MAIN_DIR.glob(f"{metric or '*'}_panel_main*.jsonl"))
+            if not p.name.endswith(("_panel.jsonl", "_failures.jsonl"))]
+    return sorted(SECONDARY_DIR.glob(pat % "official")) + sorted(POSTHOC_DIR.glob(pat % "posthoc")) + main
 
 HALL_LABELS = ["FAKTUAL", "HALUSINASI_SEBAGIAN", "HALUSINASI_PENUH", "ABSTAIN"]
 
@@ -139,8 +142,9 @@ def secondary_panel() -> dict[str, Any]:
         fail_by_judge: dict[str, int] = defaultdict(int)
         for fr in failures:
             fail_by_judge[fr.get("judge_id", "?")] += 1
+        cell = path.stem.split("_panel_main_", 1)[-1] if path.parent == MAIN_DIR and "_panel_main_" in path.stem else None
         metrics[metric if path.parent == SECONDARY_DIR else
-                f"{metric}-main" if path.parent == MAIN_DIR else f"{metric}-posthoc"] = {
+                f"{metric}-main-{cell}" if cell else f"{metric}-main" if path.parent == MAIN_DIR else f"{metric}-posthoc"] = {
             "metric": metric,
             "file": path.name,
             "judges": sorted({r["judge_id"] for r in out_rows}),
