@@ -83,6 +83,17 @@ _B_LEGACY_FUSION_MODE_AS_GROUNDING = {"plain": "off", "grounded": "on"}
 _HISTORICAL_DEFAULT_GROUNDING = {"A": None, "B": "off", "C": "on", "D": "on"}
 
 
+def derive_variant(condition: str, record: dict[str, Any]) -> str | None:
+    """Variant flag shown in History/Compare (Amendment 20; docs/ABLATION_CV2_BINARYTRUST.md). Kept apart from run_label on
+    purpose (run_label is a synced copy of llm/evaluation/_run_metadata.py). "C-Acc" = binary answer weight (accepted = 1,
+    else 0; formerly called C-noTrust); "C-Acc+Vote" = 0.7 * accepted + 0.3 * norm_log(upvote score). Net-score filter off;
+    the filter-on retrieval-only run is a diagnostic."""
+    if condition != "C" or not (record.get("binary_trust") or record.get("vote_trust")):
+        return None
+    name = "C-Acc+Vote" if record.get("vote_trust") else "C-Acc"
+    return f"{name} (filter-on diagnostic)" if record.get("net_score_filter") else name
+
+
 def derive_run_label(condition: str, record: dict[str, Any]) -> dict[str, Any]:
     """See llm/evaluation/_run_metadata.py::derive_run_label() -- EXACT
     SAME formula, kept here as a manually-synced duplicate."""
@@ -188,6 +199,7 @@ def _read_history_file(path: Path, condition: str, archived: bool) -> list[dict[
             record["fusion_mode"] = label_info["fusion_mode"]
             record["is_dev"] = label_info["is_dev"]
             record["archived"] = archived
+            record["variant"] = derive_variant(condition, record)
             records.append(record)
     return records
 
@@ -379,6 +391,12 @@ def get_history_detail(history_id: str) -> dict[str, Any] | None:
             "c_retrieval_version": (
                 _infer_version(record, "c_retrieval_version", C_D_RETRIEVAL_FIX_CUTOFF) if condition == "C" else None
             ),
+            # C-noTrust ablation flag (absent/None for every other run)
+            "binary_trust": bool(record.get("binary_trust")) if condition == "C" else None,
+            "vote_trust": bool(record.get("vote_trust")) if condition == "C" else None,
+            "net_score_filter": (record.get("net_score_filter")
+                                 if condition == "C" and (record.get("binary_trust") or record.get("vote_trust")) else None),
+            "variant": derive_variant(condition, record),
         },
         "created_at": started_at,
         "started_at": started_at,

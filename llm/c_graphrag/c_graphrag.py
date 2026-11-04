@@ -221,7 +221,22 @@ def alpha_ranking(c_retrieval_version: str) -> bool:
 
 # v5 answer weight (question -> answer), read at query time: accepted -> 1.0, else the stored trustScore.
 # binary=True (C-noTrust ablation, docs/ABLATION_CV2_BINARYTRUST.md): accepted -> 1.0, else 0.0 -- no trustScore read.
-def _qa_weight_cypher(rel_var: str, binary: bool = False) -> str:
+# C-Acc+Vote (docs/c_acc_vote_setup.md): w = 0.7 * accepted + 0.3 * norm_log(a.score; P99_A), P99_A = 46.0 (Amendment 6,
+# 01_data_cleaning/trust_formulas.norm_log: clip(log1p(max(score, 0)) / log1p(P99), 0, 1)). No reputation term.
+VOTE_P99_A = 46.0
+VOTE_W_ACCEPTED, VOTE_W_VOTES = 0.7, 0.3
+
+
+def _vote_norm_cypher(ans_var: str = "a") -> str:
+    d = f"log(1.0 + {VOTE_P99_A})"
+    return (f"(CASE WHEN {ans_var}.score IS NULL OR {ans_var}.score <= 0 THEN 0.0 "
+            f"WHEN log(1.0 + {ans_var}.score) >= {d} THEN 1.0 ELSE log(1.0 + {ans_var}.score) / {d} END)")
+
+
+def _qa_weight_cypher(rel_var: str, binary: bool = False, vote: bool = False) -> str:
+    if vote:
+        return (f"({VOTE_W_ACCEPTED} * CASE WHEN type({rel_var}) = 'HAS_ACCEPTED_ANSWER' THEN 1.0 ELSE 0.0 END "
+                f"+ {VOTE_W_VOTES} * {_vote_norm_cypher()})")
     if binary:
         return f"CASE WHEN type({rel_var}) = 'HAS_ACCEPTED_ANSWER' THEN 1.0 ELSE 0.0 END"
     return f"CASE WHEN type({rel_var}) = 'HAS_ACCEPTED_ANSWER' THEN 1.0 ELSE coalesce(a.trustScore, 0.0) END"
@@ -546,7 +561,7 @@ def anchor_via_vector_search(query_emb: np.ndarray, index, ids_arr: np.ndarray,
 def traverse_graph(driver, database, anchor_ids: list, exclude_question_ids: set,
                     exclude_answer_ids: set, max_hops: int = DEFAULT_MAX_HOPS,
                     edge_types: tuple | None = None, trust_weights: bool = False, binary_trust: bool = False,
-                    net_score_filter: bool = True) -> list:
+                    net_score_filter: bool = True, vote_trust: bool = False) -> list:
     """`trust_weights` (v5 only; default False = the stored edge weights, the query text of v4 unchanged): the
     answer weight is 1.0 for HAS_ACCEPTED_ANSWER and a.trustScore otherwise (also in the 2-hop product and its
     LIMIT 50 ordering), and a.score is returned as answer_score for the net-score filter.
@@ -583,9 +598,9 @@ def traverse_graph(driver, database, anchor_ids: list, exclude_question_ids: set
         return candidates
 
     fetch_pattern = "|".join(fetch_types)
-    w1, w3, sc = (_qa_weight_cypher("r", binary_trust), _qa_weight_cypher("r3", binary_trust),
+    w1, w3, sc = (_qa_weight_cypher("r", binary_trust, vote_trust), _qa_weight_cypher("r3", binary_trust, vote_trust),
                   _v5_score_col(net_score_filter)) if trust_weights else ("r.weight", "r3.weight", "")
-    tcol = _trust_col(trust_weights and binary_trust)
+    tcol = _trust_col(trust_weights and (binary_trust or vote_trust))
     with driver.session(database=database) as session:
         # 1-hop: jawaban langsung milik anchor
         result = session.run(
@@ -635,14 +650,14 @@ def traverse_graph(driver, database, anchor_ids: list, exclude_question_ids: set
 
 
 def fetch_answer_pool(driver, database, answer_ids: list, exclude_question_ids: set, exclude_answer_ids: set,
-                      binary_trust: bool = False, net_score_filter: bool = True) -> list:
+                      binary_trust: bool = False, net_score_filter: bool = True, vote_trust: bool = False) -> list:
     """v5: the candidates for B's top answers, shaped like traverse_graph()'s 1-hop rows (the answer's own question
     is its via question and anchor; w_qq' = 1, so edge_weight is the answer weight alone). The exclusion is applied
     again in the query, on top of the one the answer search already applied. `binary_trust`/`net_score_filter`: as in
     traverse_graph()."""
     if not answer_ids:
         return []
-    tcol = _trust_col(binary_trust)
+    tcol = _trust_col(binary_trust or vote_trust)
     with driver.session(database=database) as session:
         result = session.run(
             f"""
@@ -651,7 +666,7 @@ def fetch_answer_pool(driver, database, answer_ids: list, exclude_question_ids: 
             RETURN q.id AS via_question_id, q.title AS via_question_title,
                    a.id AS answer_id, a.body AS answer_body, {tcol} AS answer_trust_score,
                    a.isAccepted AS is_accepted{_v5_score_col(net_score_filter)},
-                   {_qa_weight_cypher("r", binary_trust)} AS edge_weight, 1 AS hop,
+                   {_qa_weight_cypher("r", binary_trust, vote_trust)} AS edge_weight, 1 AS hop,
                    type(r) AS rel_type
             ORDER BY a.id ASC
             """,
@@ -761,7 +776,7 @@ def semantic_expansion(driver, database, traversal_candidates: list, index, ids_
                         edge_types: tuple | None = None, stats: dict | None = None,
                         require_answer: bool = False, overfetch: int = EXPANSION_OVERFETCH,
                         trust_weights: bool = False, binary_trust: bool = False,
-                        net_score_filter: bool = True) -> list:
+                        net_score_filter: bool = True, vote_trust: bool = False) -> list:
     """`trust_weights` (v5 only): same answer weight as traverse_graph(trust_weights=True); `binary_trust`/
     `net_score_filter` likewise.
 
@@ -821,9 +836,9 @@ def semantic_expansion(driver, database, traversal_candidates: list, index, ids_
 
     exclude_a = list(exclude_answer_ids) or [-1]
     fetch_pattern = "|".join(fetch_types)
-    w1, sc = (_qa_weight_cypher("r", binary_trust), _v5_score_col(net_score_filter)) if trust_weights \
+    w1, sc = (_qa_weight_cypher("r", binary_trust, vote_trust), _v5_score_col(net_score_filter)) if trust_weights \
         else ("r.weight", "")
-    tcol = _trust_col(trust_weights and binary_trust)
+    tcol = _trust_col(trust_weights and (binary_trust or vote_trust))
     candidates = []
     with driver.session(database=database) as session:
         result = session.run(
@@ -1220,7 +1235,7 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                     embedding_cache=None, retrieval_only: bool = False,
                     leakage: LeakageContext | None = None, expansion_require_answer: bool = False,
                     run_id: str | None = None, kg_index=None, binary_trust: bool = False,
-                    net_score_filter: bool = True) -> tuple[list[dict], dict]:
+                    net_score_filter: bool = True, vote_trust: bool = False) -> tuple[list[dict], dict]:
     """`kg_index` (llm.b_rag.kg_corpus.KGAnswerIndex): required for c_retrieval_version="v5" (B's answer search).
     `binary_trust` / `net_score_filter` (v5 only; C-noTrust ablation, docs/ABLATION_CV2_BINARYTRUST.md): answer weight
     1.0 accepted / 0.0 otherwise, and the net-score filter on/off; defaults = C-v2.
@@ -1255,8 +1270,10 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
     already_done = already_done or set()
     run_id = run_id or new_run_id()
     v5 = c_retrieval_version == "v5"
-    if (binary_trust or not net_score_filter) and not v5:
-        raise ValueError("binary_trust / net_score_filter=False are v5-only switches")
+    if (binary_trust or vote_trust or not net_score_filter) and not v5:
+        raise ValueError("binary_trust / vote_trust / net_score_filter=False are v5-only switches")
+    if binary_trust and vote_trust:
+        raise ValueError("binary_trust and vote_trust are different answer weights; pick one")
     if v5:
         if kg_index is None:
             raise ValueError("c_retrieval_version='v5' needs kg_index (B's answer index)")
@@ -1314,7 +1331,8 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                                                                   stats=leak_stats)
                     b_candidates = fetch_answer_pool(driver, database, [int(kg_index.answer_ids[r]) for r, _ in b_hits],
                                                      exclude_question_ids, exclude_answer_ids,
-                                                     binary_trust=binary_trust, net_score_filter=net_score_filter)
+                                                     binary_trust=binary_trust, net_score_filter=net_score_filter,
+                                                     vote_trust=vote_trust)
                 elif c_retrieval_version == "v4":  # answerable-only seeds, shared with D v5 (llm/common/anchors.py)
                     anchors = select_answerable_anchors(
                         query_emb, faiss_index, faiss_ids, n_anchor, exclude_question_ids, exclude_answer_ids,
@@ -1332,7 +1350,7 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                     graph_candidates = traverse_graph(
                         driver, database, anchor_ids, exclude_question_ids, exclude_answer_ids,
                         max_hops=max_hops, edge_types=edge_types, trust_weights=v5,
-                        binary_trust=binary_trust, net_score_filter=net_score_filter,
+                        binary_trust=binary_trust, net_score_filter=net_score_filter, vote_trust=vote_trust,
                     )
 
                 # --- c. Semantic Expansion (ablation: skippable via enable_semantic_expansion) ---
@@ -1343,6 +1361,7 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                         n_semantic_expansion, seen_qids, exclude_question_ids, exclude_answer_ids,
                         edge_types=edge_types, stats=leak_stats, require_answer=expansion_require_answer,
                         trust_weights=v5, binary_trust=binary_trust, net_score_filter=net_score_filter,
+                        vote_trust=vote_trust,
                     )
                 else:
                     expansion_candidates = []
@@ -1571,7 +1590,8 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
         "n_no_valid_citation": n_no_valid_citation,
         "interrupted": interrupted,
         **({"c_v2": {"c_retrieval_version": "v5", **v5_totals,
-                     **({"binary_trust": True, "net_score_filter": net_score_filter} if binary_trust else {})}}
+                     **({"binary_trust": True, "net_score_filter": net_score_filter} if binary_trust else {}),
+                     **({"vote_trust": True, "net_score_filter": net_score_filter} if vote_trust else {})}}
            if v5 else {}),
     }
     return results, stats
@@ -1599,7 +1619,7 @@ def build_config(provider: str, model: str, n_sample: int, seed: int, oversample
                   accepted_only: bool = DEFAULT_ACCEPTED_ONLY, leakage_mode: str | None = None,
                   expansion_require_answer: bool = False,
                   provenance_version: str | None = iprov.PROVENANCE_VERSION,
-                  binary_trust: bool = False, net_score_filter: bool = True) -> dict:
+                  binary_trust: bool = False, net_score_filter: bool = True, vote_trust: bool = False) -> dict:
     """The full set of parameters that affect Condition C's answers -- see
     llm/a_pure_llm/a_baseline_replication.py::build_config()'s docstring
     for why this exists. Includes c_retrieval_version since a retrieval
@@ -1622,10 +1642,12 @@ def build_config(provider: str, model: str, n_sample: int, seed: int, oversample
     `binary_trust` / `net_score_filter` (C-noTrust ablation, v5 only): written ONLY when binary_trust is on, so the
     C-v2 hash (dc94ff58f6 test, a1c5494fee dev-large) is unchanged.
     """
-    if (binary_trust or not net_score_filter) and c_retrieval_version != "v5":
-        raise ValueError("binary_trust / net_score_filter=False are v5-only switches")
-    if not net_score_filter and not binary_trust:
-        raise ValueError("net_score_filter=False is only defined together with binary_trust")
+    if (binary_trust or vote_trust or not net_score_filter) and c_retrieval_version != "v5":
+        raise ValueError("binary_trust / vote_trust / net_score_filter=False are v5-only switches")
+    if binary_trust and vote_trust:
+        raise ValueError("binary_trust and vote_trust are different answer weights; pick one")
+    if not net_score_filter and not (binary_trust or vote_trust):
+        raise ValueError("net_score_filter=False is only defined together with binary_trust or vote_trust")
     edge_types = tuple(edge_types) if edge_types is not None else DEFAULT_EDGE_TYPES
     if c_retrieval_version == "v5":  # the v5 cell has its own fusion pins whatever the CLI says
         fusion_w_path_trust, fusion_w_intrinsic = V5_FUSION_PINS["w_path_trust"], V5_FUSION_PINS["w_intrinsic"]
@@ -1651,6 +1673,11 @@ def build_config(provider: str, model: str, n_sample: int, seed: int, oversample
         if not net_score_filter:
             config["v5"]["filter"] = "none"
         config["binary_trust"] = True
+    if vote_trust:  # C-Acc+Vote only (docs/c_acc_vote_setup.md); absent otherwise, so no existing hash changes
+        config["v5"]["answer_weight"] = (f"{VOTE_W_ACCEPTED}*accepted+{VOTE_W_VOTES}*norm_log(score;P99_A={VOTE_P99_A})")
+        if not net_score_filter:
+            config["v5"]["filter"] = "none"
+        config["vote_trust"] = True
     if sample_split != DEFAULT_SAMPLE_SPLIT:
         config["sample_split"] = sample_split
     if max_hops != DEFAULT_MAX_HOPS:
@@ -1688,7 +1715,7 @@ def build_output_path(output_dir: str, provider: str, model: str, n_sample: int,
                        accepted_only: bool = DEFAULT_ACCEPTED_ONLY, leakage_mode: str | None = None,
                        expansion_require_answer: bool = False,
                        provenance_version: str | None = iprov.PROVENANCE_VERSION,
-                       binary_trust: bool = False, net_score_filter: bool = True) -> Path:
+                       binary_trust: bool = False, net_score_filter: bool = True, vote_trust: bool = False) -> Path:
     """Nama file menyertakan fusion mode/bobot supaya run ablasi (mis.
     --fusion-mode uniform vs --fusion-mode trust_weighted dgn bobot
     berbeda) tidak saling menimpa file .jsonl satu sama lain -- pola sama
@@ -1717,6 +1744,8 @@ def build_output_path(output_dir: str, provider: str, model: str, n_sample: int,
         suffix += f"_{c_retrieval_version}-alpha{_fmt_weight_for_filename(alpha if alpha is not None else 1.0)}"
     if binary_trust:  # C-noTrust ablation; "-filter" = the retrieval-only diagnostic that keeps the net-score filter
         suffix += "_binarytrust" if not net_score_filter else "_binarytrust-filter"
+    if vote_trust:
+        suffix += "_votetrust" if not net_score_filter else "_votetrust-filter"
     if sample_split != DEFAULT_SAMPLE_SPLIT:
         suffix += f"_{sample_split}"
     config_hash = compute_config_hash(build_config(
@@ -1726,7 +1755,7 @@ def build_output_path(output_dir: str, provider: str, model: str, n_sample: int,
         alpha=alpha, sample_split=sample_split, max_hops=max_hops, edge_types=edge_types,
         use_author_trust=use_author_trust, accepted_only=accepted_only, leakage_mode=leakage_mode,
         expansion_require_answer=expansion_require_answer, provenance_version=provenance_version,
-        binary_trust=binary_trust, net_score_filter=net_score_filter,
+        binary_trust=binary_trust, net_score_filter=net_score_filter, vote_trust=vote_trust,
     ))
     return Path(output_dir) / f"{base}_{suffix}_{PROMPT_VERSION}_{config_hash}.jsonl"
 
@@ -1760,6 +1789,19 @@ def official_role_for_args(args, official: dict | None = None, c_v2_params: dict
         return None
     if official is None:
         official = load_official_params()
+    if getattr(args, "allow_main_cell", False) or getattr(args, "vote_trust", False):  # Amendment 20 main cells
+        from llm.c_graphrag.official_params import check_main_cell_run, load_c_v2_params
+        others = tuple(f for f, on in (("--allow-ablation-cell", getattr(args, "allow_ablation_cell", False)),
+                                       ("--allow-posthoc-cv2-cell", getattr(args, "allow_posthoc_cv2_cell", False))) if on)
+        check_main_cell_run(
+            c_v2_params if c_v2_params is not None else load_c_v2_params(), official,
+            allow_flag=getattr(args, "allow_main_cell", False), binary_trust=bool(getattr(args, "binary_trust", False)),
+            vote_trust=bool(getattr(args, "vote_trust", False)), net_score_filter=args.net_score_filter,
+            c_retrieval_version=args.c_retrieval_version, alpha=args.alpha, n_sample=args.n_sample,
+            require_grounding=args.require_grounding, leakage_mode=leakage_mode, max_hops=args.max_hops,
+            edge_types=tuple(args.edge_types) if args.edge_types else DEFAULT_EDGE_TYPES,
+            use_author_trust=args.use_author_trust, accepted_only=args.accepted_only, other_cell_flags=others)
+        return None
     if args.c_retrieval_version == "v5":  # C-v2 post-hoc / C-noTrust ablation cell: flag-gated, never an official role
         from llm.c_graphrag.official_params import (check_cv2_binarytrust_run, check_cv2_posthoc_run,
                                                     load_c_v2_params)
@@ -1875,8 +1917,16 @@ def main():
     parser.add_argument("--binary-trust", action="store_true", default=False,
                          help="v5 only, C-noTrust ablation (docs/ABLATION_CV2_BINARYTRUST.md): answer weight 1.0 for "
                               "HAS_ACCEPTED_ANSWER, 0.0 otherwise (no trustScore), and the net-score filter off.")
+    parser.add_argument("--vote-trust", action="store_true", default=False,
+                         help="v5 only, C-Acc+Vote (docs/c_acc_vote_setup.md): answer weight 0.7*accepted + 0.3*"
+                              "norm_log(upvote score; P99_A=46), no reputation term, net-score filter off. Dev/devlarge "
+                              "splits only for now (the test-split gate is not wired).")
     parser.add_argument("--keep-net-score-filter", action="store_true", default=False,
                          help="With --binary-trust: keep the net-score filter (retrieval-only diagnostic).")
+    parser.add_argument("--allow-main-cell", action="store_true", default=False,
+                         help="Amendment 20: run a main C cell (C-Acc = --binary-trust, C-Acc+Vote = --vote-trust) on the test "
+                              "split. Exactly one of the two switches; every other mode is rejected. Register the result with "
+                              "`run_registry register --status main`.")
     parser.add_argument("--allow-ablation-cell", action="store_true", default=False,
                          help="Allow the C-noTrust ablation cell (--binary-trust) on the test split: the C-v2 frozen "
                               "setup with only the answer weight changed. Exploratory, never an official run.")
@@ -1911,11 +1961,17 @@ def main():
     leakage_mode = leakage_mode_from_args(args)
     if args.binary_trust and args.c_retrieval_version != "v5":
         parser.error("--binary-trust needs --c-retrieval-version v5")
-    if args.keep_net_score_filter and not args.binary_trust:
-        parser.error("--keep-net-score-filter is only meaningful with --binary-trust")
+    if args.vote_trust and args.c_retrieval_version != "v5":
+        parser.error("--vote-trust needs --c-retrieval-version v5")
+    if args.vote_trust and args.binary_trust:
+        parser.error("--vote-trust and --binary-trust are different answer weights; pick one")
+    if args.keep_net_score_filter and not (args.binary_trust or args.vote_trust):
+        parser.error("--keep-net-score-filter is only meaningful with --binary-trust or --vote-trust")
+    if args.allow_main_cell and (args.allow_posthoc_cv2_cell or args.allow_ablation_cell):
+        parser.error("--allow-main-cell excludes --allow-posthoc-cv2-cell and --allow-ablation-cell")
     if args.binary_trust and args.allow_posthoc_cv2_cell:
         parser.error("--binary-trust is the ablation cell: use --allow-ablation-cell, not --allow-posthoc-cv2-cell")
-    args.net_score_filter = (not args.binary_trust) or args.keep_net_score_filter
+    args.net_score_filter = (not (args.binary_trust or args.vote_trust)) or args.keep_net_score_filter
 
     global log
     logger, log_path = setup_logging(args.provider, args.model)
@@ -1942,7 +1998,10 @@ def main():
         log(f"[ERROR] {e}")
         sys.exit(2)
     posthoc_cv2 = args.sample_split == "test" and args.c_retrieval_version == "v5"  # passed the gate above
-    if posthoc_cv2 and args.binary_trust:
+    if posthoc_cv2 and args.allow_main_cell:
+        log(f"[config] MAIN C cell {'C-Acc' if args.binary_trust else 'C-Acc+Vote'} (alpha={args.alpha}, n={args.n_sample}, "
+            "Amendment 20): post-hoc evidence, not an official run; register it with `run_registry register --status main`")
+    elif posthoc_cv2 and args.binary_trust:
         log(f"[config] ABLATION C-noTrust cell (alpha={args.alpha}, n={args.n_sample}, net_score_filter="
             f"{args.net_score_filter}): exploratory, not an official run; register it with "
             "`run_registry register --status ablation`")
@@ -1992,7 +2051,8 @@ def main():
                                              edge_types=args.edge_types, use_author_trust=args.use_author_trust,
                                              accepted_only=args.accepted_only, leakage_mode=leakage_mode,
                                              expansion_require_answer=args.expansion_require_answer,
-                                             binary_trust=args.binary_trust, net_score_filter=args.net_score_filter))
+                                             binary_trust=args.binary_trust, net_score_filter=args.net_score_filter,
+                                             vote_trust=args.vote_trust))
         log(f"[config] output auto-generated -> '{args.output}'")
 
     if not args.questions_parquet or not args.answers_parquet:
@@ -2075,7 +2135,7 @@ def main():
         sample_split=args.sample_split, max_hops=args.max_hops, edge_types=args.edge_types,
         use_author_trust=args.use_author_trust, accepted_only=args.accepted_only, leakage_mode=leakage_mode,
         expansion_require_answer=args.expansion_require_answer,
-        binary_trust=args.binary_trust, net_score_filter=args.net_score_filter,
+        binary_trust=args.binary_trust, net_score_filter=args.net_score_filter, vote_trust=args.vote_trust,
     )
     config_hash = compute_config_hash(config)
     leakage = LeakageContext.from_mode(leakage_mode)
@@ -2115,7 +2175,7 @@ def main():
         run_id=run_id,
         embedding_cache=embedding_cache, retrieval_only=args.retrieval_only, leakage=leakage,
         expansion_require_answer=args.expansion_require_answer, kg_index=kg_index,
-        binary_trust=args.binary_trust, net_score_filter=args.net_score_filter,
+        binary_trust=args.binary_trust, net_score_filter=args.net_score_filter, vote_trust=args.vote_trust,
     )
     interrupted = stats["interrupted"]
     if "c_v2" in stats:  # filter counts + version into the manifest (provenance is written with it)
@@ -2153,6 +2213,7 @@ def main():
             "use_author_trust": args.use_author_trust, "accepted_only": args.accepted_only,
             "leakage_mode": leakage_mode, "expansion_require_answer": args.expansion_require_answer,
             **({"binary_trust": True, "net_score_filter": args.net_score_filter} if args.binary_trust else {}),
+            **({"vote_trust": True, "net_score_filter": args.net_score_filter} if args.vote_trust else {}),
             "run_started_at": run_started_at.isoformat(), "condition": "C", "status": "no_results",
             "provider": args.provider, "model": args.model, "n_sample_target": args.n_sample,
             "seed": args.seed, "output_path": str(output_path), "log_path": str(log_path),
@@ -2239,6 +2300,7 @@ def main():
         "use_author_trust": args.use_author_trust, "accepted_only": args.accepted_only,
         "leakage_mode": leakage_mode, "expansion_require_answer": args.expansion_require_answer,
         **({"binary_trust": True, "net_score_filter": args.net_score_filter} if args.binary_trust else {}),
+        **({"vote_trust": True, "net_score_filter": args.net_score_filter} if args.vote_trust else {}),
         "run_started_at": run_started_at.isoformat(), "condition": "C",
         "status": "interrupted" if interrupted else "success",
         "provider": args.provider, "model": args.model, "n_sample_target": args.n_sample,

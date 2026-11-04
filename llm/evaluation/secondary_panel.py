@@ -81,11 +81,12 @@ class StageError(RuntimeError):
 
 
 POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
+MAIN_DIR = REPO_ROOT / "results" / "main_cells_panel"  # Amendment 20: C-Acc / C-Acc+Vote judge output, apart from every other cell
 
 
 def out_paths(metric: str, out_dir=None, tag: str = "official") -> dict:
     """tag="posthoc" (the post-hoc C-v2 cell, Amendment 19) gives its own files, never the official ones."""
-    d = Path(out_dir) if out_dir else (POSTHOC_DIR if tag == "posthoc" else OUT_DIR)
+    d = Path(out_dir) if out_dir else (POSTHOC_DIR if tag == "posthoc" else MAIN_DIR if tag == "main" else OUT_DIR)
     return {"records": d / f"{metric}_panel_{tag}.jsonl", "panel": d / f"{metric}_panel_{tag}_panel.jsonl"}
 
 
@@ -263,6 +264,37 @@ def seed_posthoc_cache(metric: str, keys: set, out: Path, official_out: Path | N
             for r in add:
                 f.write(json.dumps({**r, "cached_from": "official ctxrel panel", "estimated_cost_usd": 0.0,
                                     "n_paid_attempts": 0}, default=str) + "\n")
+    return len(add)
+
+
+def main_cache_sources() -> list[Path]:
+    """ctxrel panel files whose already-judged (question, answer, text) triples a main cell may reuse: the official panel and
+    the post-hoc C-v2 panel (same judges, prompt and request, so a triple judged there is the same judgment)."""
+    return [out_paths("ctxrel")["records"], out_paths("ctxrel", tag="posthoc")["records"]]
+
+
+def main_cache_hits(metric: str, keys: set) -> list[dict]:
+    hits, seen = [], set()
+    for src in main_cache_sources():
+        for r in official_cache_hits(metric, keys, src):
+            k = (key_of(r, metric), r.get("judge_id"))
+            if k not in seen:
+                seen.add(k)
+                hits.append({**r, "_source": src.name})
+    return hits
+
+
+def seed_main_cache(metric: str, keys: set, out: Path) -> int:
+    """Copies the cache hits into the main-cell output file (cost 0: paid and booked by the run that judged them), so
+    run_stage treats them as done. Idempotent. Returns how many records were added."""
+    have = done_keys(metric, out)
+    add = [r for r in main_cache_hits(metric, keys) if (key_of(r, metric), r.get("judge_id")) not in have]
+    if add:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with open(out, "a", encoding="utf-8") as f:
+            for r in add:
+                src = r.pop("_source")
+                f.write(json.dumps({**r, "cached_from": src, "estimated_cost_usd": 0.0, "n_paid_attempts": 0}, default=str) + "\n")
     return len(add)
 
 
@@ -658,7 +690,8 @@ def register_stage(status: str, metric: str, runs: dict, paths: dict, cost: floa
         log(f"[WARN] secondary panel run not registered: {e}")
 
 
-def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, posthoc: bool = False) -> int:
+def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, posthoc: bool = False,
+                main: bool = False) -> int:
     import judge_versions as jv
     import judge_panel as jp
     from llm.common.resume import repair_torn_tail
@@ -676,10 +709,21 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
         except PosthocGuardError as e:
             print(f"[ERROR] {e}")
             return 2
+    elif main:  # Amendment 20 main C cells: their own files and status
+        from main_cell_gate import MainCellGuardError, assert_main_files, assert_main_output
+        paths = out_paths(metric, args.out_dir, "main")
+        try:
+            if posthoc:
+                raise MainCellGuardError("main and post-hoc cells exclude each other")
+            assert_main_files(files)
+            assert_main_output(paths["records"])
+        except MainCellGuardError as e:
+            print(f"[ERROR] {e}")
+            return 2
     elif official and args.out_dir:
         print("[ERROR] official run files write to results/official_secondary_panel only (no --out-dir)")
         return 2
-    if not posthoc:
+    if not posthoc and not main:
         paths = out_paths(metric, args.out_dir)
     out = paths["records"]
     ids = getattr(args, "judges", None)
@@ -692,11 +736,11 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
         print(f"[ERROR] stage {metric} covers conditions {METRICS[metric]['conditions']}; got {bad}")
         return 2
     status, remaining = None, None
-    official = official or posthoc  # both go through the registry / identity / ledger path below
+    official = official or posthoc or main  # all go through the registry / identity / ledger path below
     if official:
         from llm import run_registry as rr
 
-        status = rr.STATUS_POSTHOC if posthoc else rr.STATUS_OFFICIAL
+        status = rr.STATUS_MAIN if main else rr.STATUS_POSTHOC if posthoc else rr.STATUS_OFFICIAL
         try:
             jp.assert_official_inputs(files)
             entries = rr.assert_reportable(files, (status,))
@@ -716,6 +760,11 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
         extra_done = {(key_of(r, metric), r.get("judge_id")) for r in hits}
         print(f"[cache] {len({k for k, _ in extra_done})} triple(s) already judged by the official ctxrel panel: reused")
         seed_posthoc_cache(metric, expected_keys(metric, runs), out)
+    if main and metric == "ctxrel":  # triples already judged by the official or post-hoc ctxrel panel are reused, not re-billed
+        hits = main_cache_hits(metric, expected_keys(metric, runs))
+        extra_done = {(key_of(r, metric), r.get("judge_id")) for r in hits}
+        print(f"[cache] {len({k for k, _ in extra_done})} triple(s) already judged by the official / post-hoc ctxrel panel: reused")
+        seed_main_cache(metric, expected_keys(metric, runs), out)
     p = plan(metric, runs, out, judges, extra_done)
     print(plan_text(p))
     projected = p["pending_projected_usd"]
@@ -757,7 +806,7 @@ def run_guarded(metric: str, runs: dict, files: list[str], args, clients=None, p
                        note=(f"targeted retry of missing votes, conditions {args.only_conditions}"
                              if getattr(args, "only_conditions", None) else ""))
         ident = identity_report(metric, runs, out, judges)
-        tag = "[identity][post-hoc]" if posthoc else "[identity]"
+        tag = "[identity][main]" if main else "[identity][post-hoc]" if posthoc else "[identity]"
         print(f"{tag} {json.dumps(ident)}")
         print(f"{tag} OK" if ident["ok"] else f"{tag} MISMATCH: do not use this file before it is explained")
     return 0
@@ -806,6 +855,9 @@ def main(argv=None) -> int:
     ap.add_argument("--allow-posthoc-cv2-cell", action="store_true",
                     help="judge the registered post-hoc C-v2 test cell without being an official run (Amendment 19): "
                          "own output files (results/posthoc_cv2_panel), status post-hoc, official ctxrel triples reused")
+    ap.add_argument("--allow-main-cell", action="store_true",
+                    help="judge a registered main C cell (C-Acc or C-Acc+Vote, Amendment 20) without being an official run: "
+                         "own output files (results/main_cells_panel), status main, already-judged ctxrel triples reused")
     ap.add_argument("--only-conditions", default=None,
                     help="comma-separated conditions (e.g. A,B,D): call only the missing pairs of those runs; the panel file is "
                          "still rebuilt from all runs. The dry run lists the exact pairs")
@@ -831,6 +883,10 @@ def main(argv=None) -> int:
         return 2
     runs = {k: v for k, v in runs.items() if v[0] in METRICS[args.metric]["conditions"]}
     posthoc = bool(args.allow_posthoc_cv2_cell)
+    main_cell = bool(args.allow_main_cell)
+    if main_cell and posthoc:
+        print("[ERROR] --allow-main-cell and --allow-posthoc-cv2-cell exclude each other")
+        return 2
     if posthoc:
         from posthoc_cv2_gate import PosthocGuardError, assert_posthoc_cv2_files
         try:
@@ -838,9 +894,19 @@ def main(argv=None) -> int:
         except PosthocGuardError as e:
             print(f"[ERROR] {e}")
             return 2
+    if main_cell:
+        from main_cell_gate import MainCellGuardError, assert_main_files
+        try:
+            assert_main_files([p for _, p in runs.values()])
+        except MainCellGuardError as e:
+            print(f"[ERROR] {e}")
+            return 2
     if not args.run:
-        out = out_paths(args.metric, args.out_dir, "posthoc" if posthoc else "official")["records"]
+        out = out_paths(args.metric, args.out_dir, "main" if main_cell else "posthoc" if posthoc else "official")["records"]
         extra = None
+        if main_cell and args.metric == "ctxrel":
+            extra = {(key_of(r, "ctxrel"), r.get("judge_id")) for r in main_cache_hits("ctxrel", expected_keys("ctxrel", runs))}
+            print(f"[cache] {len({k for k, _ in extra})} triple(s) already judged by the official / post-hoc ctxrel panel: reused")
         if posthoc and args.metric == "ctxrel":
             extra = {(key_of(r, "ctxrel"), r.get("judge_id"))
                      for r in official_cache_hits("ctxrel", expected_keys("ctxrel", runs))}
@@ -859,7 +925,7 @@ def main(argv=None) -> int:
         return 0
     files = [p for _, p in runs.values()]
     sm._gate(files)
-    return run_guarded(args.metric, runs, files, args, posthoc=posthoc)
+    return run_guarded(args.metric, runs, files, args, posthoc=posthoc, main=main_cell)
 
 
 if __name__ == "__main__":

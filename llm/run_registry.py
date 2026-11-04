@@ -31,7 +31,9 @@ REGISTRY_PATH = REPO_ROOT / "results" / "run_registry.json"
 STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED = "official", "dev-stage2", "archived"
 STATUS_POSTHOC = "post-hoc"  # Amendment 19 C-v2 test cell: never in the official view, refused by the official report
 STATUS_ABLATION = "ablation"  # C-noTrust exploratory cell (docs/ABLATION_CV2_BINARYTRUST.md): same exclusions as post-hoc
-STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED, STATUS_POSTHOC, STATUS_ABLATION)
+STATUS_MAIN = "main"  # Amendment 20: C-Acc / C-Acc+Vote, the main C conditions (post-hoc evidence); not in DEFAULT_VIEW
+STATUSES = (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_ARCHIVED, STATUS_POSTHOC, STATUS_ABLATION, STATUS_MAIN)
+MAIN_ALPHA = 0.25  # Amendment 20: inherited from the C-v2 dev-large selection, never re-selected
 DEFAULT_VIEW = (STATUS_OFFICIAL,)
 ENTRY_FIELDS = ("run_id", "status", "kind", "condition", "grounding", "alpha", "n", "seed", "generator",
                 "judge_config", "commit", "created_at", "files", "cost_usd", "cost_source", "notes")
@@ -256,11 +258,27 @@ def expected_generation_config_ablation_cv2() -> dict:
     return exp
 
 
+def expected_generation_config_main(cfg: dict) -> tuple[dict, dict]:
+    """Amendment 20 main cells: the C-v2 post-hoc pins with EXACTLY ONE of binary_trust (C-Acc) / vote_trust (C-Acc+Vote).
+    Returns (expected, wrong): `wrong` is non-empty when neither or both switches are present."""
+    exp = expected_generation_config_posthoc_cv2()
+    bt, vt = bool(cfg.get("binary_trust")), bool(cfg.get("vote_trust"))
+    wrong = {}
+    if bt == vt:
+        wrong["binary_trust/vote_trust"] = ((bt, vt), "exactly one of binary_trust (C-Acc) or vote_trust (C-Acc+Vote)")
+    if bt and not vt:
+        exp.update(binary_trust=True)
+    elif vt and not bt:
+        exp.update(vote_trust=True)
+    exp["alpha"] = MAIN_ALPHA
+    return exp, wrong
+
+
 def generation_entry(run_file, status: str) -> dict:
     """A registry entry for a generation run, after checking its config against the frozen values."""
-    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION):
-        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r}, {STATUS_DEV_STAGE2!r}, {STATUS_POSTHOC!r} "
-                            f"or {STATUS_ABLATION!r}")
+    if status not in (STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION, STATUS_MAIN):
+        raise RegistryError(f"new runs are registered as {STATUS_OFFICIAL!r}, {STATUS_DEV_STAGE2!r}, {STATUS_POSTHOC!r}, "
+                            f"{STATUS_ABLATION!r} or {STATUS_MAIN!r}")
     path = archive_paths.resolve(run_file)
     recs = [json.loads(line) for line in open(path) if line.strip()]
     if not recs:
@@ -271,8 +289,12 @@ def generation_entry(run_file, status: str) -> dict:
     cond = cfg.get("condition")
     a19 = status == STATUS_DEV_STAGE2 and cfg.get("sample_split") == "devlarge"
     ablation = status == STATUS_ABLATION
-    posthoc = status == STATUS_POSTHOC or ablation  # the ablation cell is the C-v2 cell plus the binary answer weight
-    exp = (expected_generation_config_ablation_cv2() if ablation else
+    main = status == STATUS_MAIN
+    posthoc = status == STATUS_POSTHOC or ablation or main  # the ablation / main cells are the C-v2 cell plus a new answer weight
+    main_wrong = {}
+    if main:
+        main_exp, main_wrong = expected_generation_config_main(cfg)
+    exp = (main_exp if main else expected_generation_config_ablation_cv2() if ablation else
            expected_generation_config_posthoc_cv2() if posthoc else
            expected_generation_config_a19_stage2() if a19 else expected_generation_config(status, cond))
     defaults = {"sample_split": "test"}  # keys left out of a config when at their default (config_hash stability)
@@ -291,10 +313,13 @@ def generation_entry(run_file, status: str) -> dict:
         if cond != "C" or c_v2.get("status") != "selected" or cfg.get("alpha") != c_v2.get("alpha_c_v2"):
             wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha_c_v2 of a 'selected' c_v2_params.json "
                                         f"({c_v2.get('status')}, {c_v2.get('alpha_c_v2')})")
-        if not ablation and cfg.get("binary_trust"):
-            wrong["binary_trust"] = (True, "absent (a binary-trust run is the ablation cell, not the post-hoc cell)")
-        if ablation and (cfg.get("v5") or {}).get("filter") != "none":
+        if not ablation and not main and (cfg.get("binary_trust") or cfg.get("vote_trust")):
+            wrong["binary_trust/vote_trust"] = (True, "absent (a binary-/vote-trust run is not the C-v2 post-hoc cell)")
+        if (ablation or main) and (cfg.get("v5") or {}).get("filter") != "none":
             wrong["v5.filter"] = ((cfg.get("v5") or {}).get("filter"), "none (the filter-on run is a diagnostic only)")
+        if ablation and cfg.get("vote_trust"):
+            wrong["vote_trust"] = (True, "absent (C-Acc+Vote is registered as a main cell)")
+        wrong.update(main_wrong)
     elif a19:
         if cond != "C" or cfg.get("alpha") not in A19_STAGE2_ALPHAS:
             wrong["condition/alpha"] = ((cond, cfg.get("alpha")), f"C with alpha in {list(A19_STAGE2_ALPHAS)} "
@@ -346,6 +371,32 @@ def set_budget(usd: float, who: str = "author", path: Path | None = None) -> dic
     return reg
 
 
+def reclassify_to_main(run_ids, note: str, path: Path | None = None) -> list[dict]:
+    """Amendment 20: moves entries from 'ablation' to 'main' (same run, same files, same hash) and records why. A generation
+    entry is re-checked against the main profile first; nothing else is edited and no run file is touched. Atomic: either
+    every entry moves or none does."""
+    if not note.strip():
+        raise RegistryError("a reclassification needs a note")
+    reg = load(path)
+    by_id = {r["run_id"]: r for r in reg["runs"]}
+    todo = []
+    for rid in run_ids:
+        e = by_id.get(rid)
+        if e is None:
+            raise RegistryError(f"{rid}: not in the registry")
+        if e["status"] != STATUS_ABLATION:
+            raise RegistryError(f"{rid}: status {e['status']!r}, only {STATUS_ABLATION!r} can be reclassified to {STATUS_MAIN!r}")
+        if e.get("kind") == "generation":
+            generation_entry((e.get("files") or {}).get("output"), STATUS_MAIN)  # raises RegistryError if it does not fit
+        todo.append(e)
+    at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for e in todo:
+        e["reclassified"] = {"from": STATUS_ABLATION, "to": STATUS_MAIN, "at": at, "note": note}
+        e["status"] = STATUS_MAIN
+    save(reg, path)
+    return todo
+
+
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description="results/run_registry.json: budget, registration, overview")
@@ -353,9 +404,13 @@ def main(argv=None) -> int:
     b = sub.add_parser("set-budget", help="Set the DeepInfra budget (USD) the judging guard enforces")
     b.add_argument("usd", type=float)
     r = sub.add_parser("register", help="Register generation run file(s) after checking them against the frozen values")
-    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION],
+    r.add_argument("--status", choices=[STATUS_OFFICIAL, STATUS_DEV_STAGE2, STATUS_POSTHOC, STATUS_ABLATION, STATUS_MAIN],
                    required=True)
     r.add_argument("run_files", nargs="+")
+    rc = sub.add_parser("reclassify", help="Move registry entries from 'ablation' to 'main' (Amendment 20), with a note; "
+                                           "no run file is touched")
+    rc.add_argument("run_ids", nargs="+")
+    rc.add_argument("--note", required=True)
     sub.add_parser("show", help="Counts, budget and spend")
     args = ap.parse_args(argv)
     if args.cmd == "set-budget":
@@ -371,6 +426,14 @@ def main(argv=None) -> int:
             except RegistryError as err:
                 print(f"[REFUSED] {err}")
                 return 2
+    elif args.cmd == "reclassify":
+        try:
+            done = reclassify_to_main(args.run_ids, args.note)
+        except RegistryError as err:
+            print(f"[REFUSED] {err}")
+            return 2
+        for e in done:
+            print(f"[reclassified] {e['run_id']} ablation -> main")
     else:
         reg = load()
         print({s: sum(1 for x in reg["runs"] if x["status"] == s) for s in STATUSES}, "budget", reg.get("budget"),

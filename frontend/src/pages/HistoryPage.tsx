@@ -4,7 +4,7 @@ import { useDeleteHistory, useHistory, usePanelEvaluation, usePanelHallucination
 import { Pagination } from '@/components/Pagination'
 import { Badge } from '@/components/Badge'
 import { fmtPanelRate } from '@/components/PanelEvaluationSection'
-import { fmtDuration, fmtNf2ExclAbstain, isCV2 } from '@/lib/format'
+import { fmtDuration, fmtNf2ExclAbstain, isCAcc, isCV2 } from '@/lib/format'
 import type { HistoryItem } from '@/types/history'
 
 const PAGE_SIZE = 20
@@ -147,7 +147,15 @@ export function HistoryPage() {
                 </td>
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   {item.condition}
-                  {isCV2(item.condition, item.c_retrieval_version) && (
+                  {isCAcc(item.condition, item.binary_trust, item.vote_trust) && (
+                    <span
+                      className="ml-1 px-1.5 py-0.5 text-xs rounded bg-white border border-warning/40 text-warning"
+                      title="Main C cell (Amendment 20): C-Acc = accepted 1 else 0; C-Acc+Vote = 0.7*accepted + 0.3*log-normalised upvotes. No author reputation."
+                    >
+                      {item.variant ?? 'C-Acc'}
+                    </span>
+                  )}
+                  {!isCAcc(item.condition, item.binary_trust, item.vote_trust) && isCV2(item.condition, item.c_retrieval_version) && (
                     <span className="ml-1 px-1.5 py-0.5 text-xs rounded bg-primary-soft border border-primary-border text-primary">(v2)</span>
                   )}
                   {item.is_dev && (

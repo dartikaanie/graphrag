@@ -37,6 +37,11 @@ export interface HistoryItem {
   enable_semantic_expansion?: boolean
   prompt_version?: string | null
   c_retrieval_version?: string | null
+  /** C-Acc flag (binary answer weight, formerly C-noTrust); set by history_service.derive_variant */
+  binary_trust?: boolean
+  vote_trust?: boolean
+  net_score_filter?: boolean
+  variant?: string | null
   d_retrieval_version?: string | null
   // 3-axis factorial label (docs/GROUNDING_FACTOR_UI.md), e.g. "A",
   // "B-plain", "C-uniform-grounded" -- single source of truth is

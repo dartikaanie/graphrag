@@ -140,6 +140,47 @@ def check_cv2_binarytrust_run(c_v2: dict | None, official: dict | None, *, allow
         raise OfficialParamsError("The C-noTrust ablation cell differs from the C-v2 frozen setup on: " + ", ".join(bad))
 
 
+# ---------------------------------------------------------------------
+# Main C cells (docs/DECISION_C_SCORING.md, Amendment 20): C-Acc (--binary-trust) and C-Acc+Vote (--vote-trust). One gate,
+# one flag, exactly one of the two answer weights, everything else frozen. Registered with status "main".
+# ---------------------------------------------------------------------
+MAIN_FLAG = "--allow-main-cell"
+MAIN_ALPHA = 0.25  # inherited from the C-v2 dev-large selection, never re-selected for these weights
+
+
+def check_main_cell_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, binary_trust: bool,
+                        vote_trust: bool, net_score_filter: bool, c_retrieval_version: str, alpha, n_sample,
+                        require_grounding, leakage_mode, max_hops, edge_types, use_author_trust, accepted_only,
+                        other_cell_flags: tuple = ()) -> str:
+    """Gate of a test-split run of a main C cell. Accepts exactly one of binary_trust (C-Acc) / vote_trust (C-Acc+Vote) and
+    REJECTS every other mode: the C-v2 weight (neither switch), both switches, a retrieval version other than v5, the net-score
+    filter on, accepted_only / use_author_trust on, alpha other than 0.25, n other than 384, grounding off, a leakage mode other
+    than 'thread', max_hops / edge_types off the frozen values, or another cell's flag together with this one. Returns the
+    cell name ("C-Acc" / "C-Acc+Vote"); raises OfficialParamsError."""
+    if not allow_flag:
+        raise OfficialParamsError(f"a main C cell on the test split needs the explicit flag {MAIN_FLAG} (Amendment 20).")
+    bad = []
+    if binary_trust == vote_trust:
+        bad.append("exactly one of --binary-trust (C-Acc) or --vote-trust (C-Acc+Vote) is required "
+                   f"(got binary_trust={binary_trust}, vote_trust={vote_trust})")
+    if c_retrieval_version != "v5":
+        bad.append(f"c_retrieval_version ({c_retrieval_version!r} != 'v5')")
+    if net_score_filter:
+        bad.append("net_score_filter (on != off)")
+    if alpha is None or float(alpha) != MAIN_ALPHA:
+        bad.append(f"alpha ({alpha!r} != {MAIN_ALPHA})")
+    if other_cell_flags:
+        bad.append(f"{MAIN_FLAG} excludes {', '.join(other_cell_flags)}")
+    if bad:
+        raise OfficialParamsError("The main C cell differs from its frozen setup: " + "; ".join(bad))
+    mism = _cv2_frozen_mismatches(c_v2, official, alpha=alpha, n_sample=n_sample, require_grounding=require_grounding,
+                                  leakage_mode=leakage_mode, max_hops=max_hops, edge_types=edge_types,
+                                  use_author_trust=use_author_trust, accepted_only=accepted_only)
+    if mism:
+        raise OfficialParamsError("The main C cell differs from its frozen setup on: " + ", ".join(mism))
+    return "C-Acc" if binary_trust else "C-Acc+Vote"
+
+
 def _norm(key, value):
     if key == "edge_types" and value is not None:
         return sorted(value)

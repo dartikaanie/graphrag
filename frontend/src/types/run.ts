@@ -44,6 +44,11 @@ export interface RunCreateParams {
    * docs/DECISION_C_SCORING.md) and also returned on a response record
    * (null for every other condition). */
   c_retrieval_version?: string | null
+  /** C-Acc (binary answer weight) / C-Acc+Vote flags, response-only (history_service.derive_variant) */
+  binary_trust?: boolean | null
+  vote_trust?: boolean | null
+  net_score_filter?: boolean | null
+  variant?: string | null
   /** Condition C v3 only. */
   alpha?: number | null
   /** Condition C only -- "test" (default) or "dev" (Dev (n=50) preset). */

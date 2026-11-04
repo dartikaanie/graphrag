@@ -83,6 +83,18 @@ const PARAM_ROWS: ParamRow[] = [
     get: (r) => (r.condition === 'C' ? r.params.c_retrieval_version ?? '—' : '—'),
   },
   {
+    label: 'Answer Weight (C)',
+    get: (r) => (r.condition === 'C'
+      ? (r.params.vote_trust ? '0.7*accepted + 0.3*norm_log(upvotes) (C-Acc+Vote)'
+        : r.params.binary_trust ? 'accepted=1, else 0 (C-Acc)' : 'trustScore')
+      : '—'),
+  },
+  {
+    label: 'Net-score Filter (C-Acc, C-Acc+Vote)',
+    get: (r) => (r.condition === 'C' && (r.params.binary_trust || r.params.vote_trust)
+      ? (r.params.net_score_filter ? 'on (diagnostic)' : 'off') : '—'),
+  },
+  {
     label: 'D Retrieval Version',
     get: (r) => (r.condition === 'D' ? r.params.d_retrieval_version ?? '—' : '—'),
   },
@@ -131,7 +143,7 @@ const PARAM_ROWS: ParamRow[] = [
 ]
 
 function columnLabel(run: RunState): string {
-  return `Condition ${run.condition}${v2Suffix(run.condition, run.params.c_retrieval_version)} (${run.run_id})`
+  return `Condition ${run.condition}${v2Suffix(run.condition, run.params.c_retrieval_version, run.params.binary_trust, run.params.vote_trust)} (${run.run_id})`
 }
 
 interface ConsistencyBanner {
@@ -196,7 +208,7 @@ function buildComparisonMarkdown(
     '# Run Comparison',
     '',
     `Generated: ${new Date().toISOString()}`,
-    `Runs compared: ${runs.map((r) => `${r.condition}${v2Suffix(r.condition, r.params.c_retrieval_version)} (${r.run_id})`).join(', ')}`,
+    `Runs compared: ${runs.map((r) => `${r.condition}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)} (${r.run_id})`).join(', ')}`,
     '',
     ...(banner ? [`**Sample consistency**: ${banner.text}`, ''] : []),
     '## Parameters',
@@ -208,7 +220,7 @@ function buildComparisonMarkdown(
     mdTable(metricHeader, metricRows),
     '',
     ...panelEvaluationMarkdown(
-      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version)}` : id },
+      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}` : id },
     ),
   ]
 
@@ -382,7 +394,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Parameter</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version)}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -411,7 +423,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Metric</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version)}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -446,7 +458,7 @@ export function HistoryComparePage() {
 
           <PanelEvaluationSection
             runIds={ids}
-            runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version)}`]))}
+            runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}`]))}
           />
 
           <JudgeV1ResultsSection runLabels={runs.map((r) => r.run_label).filter((l): l is string => !!l)} />

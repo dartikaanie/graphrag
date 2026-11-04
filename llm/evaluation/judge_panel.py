@@ -672,7 +672,7 @@ def make_clients(judges=None) -> dict:
 
 
 def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection: dict, log=print,
-                           posthoc: bool = False, ablation: bool = False) -> dict:
+                           posthoc: bool = False, ablation: bool = False, main: bool = False) -> dict:
     """Amendment 14 (draft) gate for a panel-v2 judging run (alpha stage 2 or official): judge-v2.3 only; every run
     file registered with the matching status (test sample -> 'official', dev -> 'dev-stage2'); the registry budget
     set and the projected cost (with retries for safety: the worst case is reported, the projection is enforced)
@@ -687,6 +687,8 @@ def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection:
         status = rr.STATUS_POSTHOC
     if ablation:  # the C-noTrust ablation cell: registered 'ablation', spend booked under that status
         status = rr.STATUS_ABLATION
+    if main:  # Amendment 20 main C cells (C-Acc, C-Acc+Vote): registered 'main'
+        status = rr.STATUS_MAIN
     reg = rr.load()
     try:
         entries = rr.assert_reportable(run_files, (status,), reg=reg)
@@ -705,6 +707,8 @@ def panel_v2_registry_gate(run_files: list[str], purpose: str, spec, projection:
     extra = {"frozen_params_hash": frozen, "amendment": "Amendment 14", "registry_status": status}
     if posthoc:
         extra.update(amendment="Amendment 19 (post-hoc C-v2 cell; not an official run)", posthoc_cell="c_v2")
+    if main:
+        extra.update(amendment="Amendment 20 (main C cell; post-hoc evidence, not an official run)", main_cell=True)
     if ablation:
         extra.update(amendment="docs/ABLATION_CV2_BINARYTRUST.md Amendment 1 (C-noTrust ablation cell; not an official run)",
                      ablation_cell="c_notrust")
@@ -774,6 +778,10 @@ def main(argv=None) -> int:
                         help="Judge the registered post-hoc C-v2 test cell WITHOUT --official (Amendment 19). Accepted "
                              "only for that exact cell and a post-hoc output file; any other test-sample file still "
                              "needs --official. Never combined with --official.")
+    parser.add_argument("--allow-main-cell", action="store_true",
+                        help="Judge a registered main C cell (C-Acc or C-Acc+Vote, Amendment 20) WITHOUT --official. Accepted "
+                             "only for one registry-status 'main' run file and an output file named *main*. Never combined with "
+                             "--official, --allow-posthoc-cv2-cell or --allow-ablation-cell.")
     parser.add_argument("--allow-ablation-cell", action="store_true",
                         help="Judge the registered C-noTrust ablation test cell (hallucination panel) WITHOUT --official "
                              "(docs/ABLATION_CV2_BINARYTRUST.md). Accepted only for that exact cell and an ablation output "
@@ -819,6 +827,20 @@ def main(argv=None) -> int:
             log(f"[ERROR] run file not found: {p}")
             return 1
     posthoc = bool(args.allow_posthoc_cv2_cell)
+    main_cell = bool(args.allow_main_cell)
+    if main_cell:
+        from main_cell_gate import MainCellGuardError, assert_main_files, assert_main_output
+        try:
+            if args.official or posthoc or args.allow_ablation_cell:
+                raise MainCellGuardError("--allow-main-cell excludes --official, --allow-posthoc-cv2-cell and --allow-ablation-cell")
+            if args.panel != "panel-v2" or args.screen_judge or args.calibration_set:
+                raise MainCellGuardError("the main-cell exception is for the frozen panel-v2 only")
+            assert_main_files(args.run_files)
+            assert_main_output(args.out)
+        except MainCellGuardError as e:
+            log(f"[ERROR] {e}")
+            return 2
+        log("[main] main C cell accepted without --official (Amendment 20); records are labelled main")
     ablation = bool(args.allow_ablation_cell)
     if ablation:
         from ablation_cv2_gate import AblationGuardError, assert_ablation_cv2_files, assert_ablation_output
@@ -846,7 +868,7 @@ def main(argv=None) -> int:
             log(f"[ERROR] {e}")
             return 2
         log("[post-hoc] C-v2 cell accepted without --official (Amendment 19); records are labelled post-hoc")
-    if args.official or posthoc or ablation:  # data identity: only the frozen test sample, before anything is read further or written
+    if args.official or posthoc or ablation or main_cell:  # data identity: only the frozen test sample, before anything is read further or written
         try:
             assert_official_inputs(args.run_files)
         except PanelGuardError as e:
@@ -857,7 +879,7 @@ def main(argv=None) -> int:
     try:
         version_purpose = check_run_allowed(spec.prompt_version, args.run_files, log, official=args.official,
                                             panel_id=None if args.screen_judge else panel_id, posthoc_cv2=posthoc,
-                                            ablation_cv2=ablation)
+                                            ablation_cv2=ablation, main_cell=main_cell)
         if args.calibration_set:
             if args.allow_unannotated_calibration or args.question_ids or args.items:
                 raise PanelGuardError("--calibration-set takes no override and no item selection")
@@ -891,7 +913,7 @@ def main(argv=None) -> int:
         return 1
 
     out = Path(args.out)
-    if (args.official or posthoc or ablation) and out.exists():  # an --out file already holding records of OTHER items (e.g. a stage-2 file)
+    if (args.official or posthoc or ablation or main_cell) and out.exists():  # an --out file already holding records of OTHER items (e.g. a stage-2 file)
         foreign = {r.get("item_id") for r in read_jsonl(out)} - {it["item_id"] for it in items}
         if foreign:
             log(f"[ERROR] --official refused: {out.name} already holds {len(foreign)} record(s) of items that are not "
@@ -926,7 +948,7 @@ def main(argv=None) -> int:
     if panel_id == "panel-v2" and not args.screen_judge:
         try:
             registry_gate = panel_v2_registry_gate(args.run_files, version_purpose, spec, projection, log, posthoc=posthoc,
-                                                    ablation=ablation)
+                                                    ablation=ablation, main=main_cell)
         except PanelGuardError as e:
             log(f"[ERROR] {e}")
             return 1
@@ -969,15 +991,15 @@ def main(argv=None) -> int:
         "calibration_set": args.calibration_set, "annotation_freeze": frozen,
         "annotation_exclusion": {"keys": excl["keys"], **excl_counts}, "version_purpose": version_purpose,
         "n_calls": len(new), "n_cached": n_cached, "actual_cost_usd": summary["actual_cost_usd_this_run"],
-        "official": args.official, "posthoc_cv2": posthoc, "ablation_cv2": ablation, "registry_gate": registry_gate and {k: v for k, v in registry_gate.items()
+        "official": args.official, "posthoc_cv2": posthoc, "ablation_cv2": ablation, "main_cell": main_cell, "registry_gate": registry_gate and {k: v for k, v in registry_gate.items()
                                                                       if k != "record_extra"},
     })
     if registry_gate:
         register_judge_run(registry_gate, out, panel_path, panel_public_view(spec, judges, panel_id),
                            summary["actual_cost_usd_this_run"], started, len(items), log)
-    if (args.official or posthoc or ablation) and screening is None:  # data identity after every cell
+    if (args.official or posthoc or ablation or main_cell) and screening is None:  # data identity after every cell
         ident = identity_report(out, args.run_files)
-        tag = "[identity][ablation]" if ablation else "[identity][post-hoc]" if posthoc else "[identity]"
+        tag = "[identity][main]" if main_cell else "[identity][ablation]" if ablation else "[identity][post-hoc]" if posthoc else "[identity]"
         log(f"{tag} {json.dumps(ident)}")
         log(f"{tag} OK" if ident["ok"] else f"{tag} MISMATCH: do not use this file before it is explained")
     return 0

@@ -15,7 +15,20 @@ export function isCV2(condition: string, cRetrievalVersion: string | null | unde
   return condition === 'C' && cRetrievalVersion === 'v5'
 }
 
-export function v2Suffix(condition: string, cRetrievalVersion: string | null | undefined): string {
+/** Main C cells (Amendment 20): C-Acc = binary answer weight (accepted = 1, else 0; formerly "C-noTrust"),
+ * C-Acc+Vote = 0.7 * accepted + 0.3 * norm_log(upvote score). */
+export function isCAcc(condition: string, binaryTrust: boolean | null | undefined, voteTrust?: boolean | null): boolean {
+  return condition === 'C' && (!!binaryTrust || !!voteTrust)
+}
+
+export function v2Suffix(
+  condition: string,
+  cRetrievalVersion: string | null | undefined,
+  binaryTrust?: boolean | null,
+  voteTrust?: boolean | null,
+): string {
+  if (condition === 'C' && voteTrust) return ' (Acc+Vote)'
+  if (isCAcc(condition, binaryTrust)) return ' (Acc)'
   return isCV2(condition, cRetrievalVersion) ? ' (v2)' : ''
 }
 

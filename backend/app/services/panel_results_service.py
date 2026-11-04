@@ -19,23 +19,32 @@ SECONDARY_DIR = REPO_ROOT / "results" / "official_secondary_panel"
 # Post-hoc cells (e.g. the C-v2 run) keep their judge output apart from the official
 # files; both are read, official first, and run ids never overlap between them.
 POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
+# C-noTrust ablation cell (docs/ABLATION_CV2_BINARYTRUST.md): hallucination panel only (no answer/context relevance).
+ABLATION_DIR = REPO_ROOT / "results" / "ablation_cv2_panel"
+# Main C cells (Amendment 20: C-Acc, C-Acc+Vote): their full-panel judge output, apart from every other cell.
+MAIN_DIR = REPO_ROOT / "results" / "main_cells_panel"
 
 
 def _hall_panel_files() -> list[Path]:
     return (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3_panel.jsonl"))
-            + sorted(POSTHOC_DIR.glob("panel_posthoc_*_panel.jsonl")))
+            + sorted(POSTHOC_DIR.glob("panel_posthoc_*_panel.jsonl"))
+            + sorted(ABLATION_DIR.glob("panel_ablation_*_panel.jsonl"))
+            + sorted(MAIN_DIR.glob("panel_main_*_panel.jsonl")))
 
 
 def _hall_raw_files() -> list[Path]:
     """Per-judge hallucination/faithfulness records (not the aggregated _panel or _failures files)."""
     cands = (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3.jsonl"))
-             + sorted(POSTHOC_DIR.glob("panel_posthoc_*.jsonl")))
+             + sorted(POSTHOC_DIR.glob("panel_posthoc_*.jsonl"))
+             + sorted(ABLATION_DIR.glob("panel_ablation_*.jsonl"))
+             + sorted(MAIN_DIR.glob("panel_main_*.jsonl")))
     return [p for p in cands if not p.name.endswith(("_panel.jsonl", "_failures.jsonl"))]
 
 
 def _secondary_files(metric: str | None = None) -> list[Path]:
     pat = f"{metric or '*'}_panel_%s.jsonl"
-    return (sorted(SECONDARY_DIR.glob(pat % "official")) + sorted(POSTHOC_DIR.glob(pat % "posthoc")))
+    return (sorted(SECONDARY_DIR.glob(pat % "official")) + sorted(POSTHOC_DIR.glob(pat % "posthoc"))
+            + sorted(MAIN_DIR.glob(pat % "main")))
 
 HALL_LABELS = ["FAKTUAL", "HALUSINASI_SEBAGIAN", "HALUSINASI_PENUH", "ABSTAIN"]
 
@@ -94,7 +103,7 @@ def secondary_panel() -> dict[str, Any]:
     simply shown with its own n -- completeness is the reader's call, and the
     CLI report (secondary_panel.py) still owns the 'all three judges done' gate."""
     metrics: dict[str, Any] = {}
-    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists():
+    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists() and not MAIN_DIR.exists():
         return {"metrics": metrics}
     for path in _secondary_files():
         recs = _read_jsonl(path)
@@ -130,7 +139,8 @@ def secondary_panel() -> dict[str, Any]:
         fail_by_judge: dict[str, int] = defaultdict(int)
         for fr in failures:
             fail_by_judge[fr.get("judge_id", "?")] += 1
-        metrics[metric if path.parent == SECONDARY_DIR else f"{metric}-posthoc"] = {
+        metrics[metric if path.parent == SECONDARY_DIR else
+                f"{metric}-main" if path.parent == MAIN_DIR else f"{metric}-posthoc"] = {
             "metric": metric,
             "file": path.name,
             "judges": sorted({r["judge_id"] for r in out_rows}),
@@ -199,7 +209,7 @@ def _hallucination_detail() -> tuple[dict[str, dict], dict[str, str]]:
 def _secondary_by_run(basename_to_run: dict[str, str]) -> dict[str, dict[str, dict]]:
     """metric -> run_id -> {panel, per_judge, judges_present, complete}."""
     out: dict[str, dict[str, dict]] = {}
-    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists():
+    if not SECONDARY_DIR.exists() and not POSTHOC_DIR.exists() and not MAIN_DIR.exists():
         return out
     for path in _secondary_files():
         recs = _read_jsonl(path)

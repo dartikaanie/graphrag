@@ -36,12 +36,13 @@ export function HistoryDetailPage() {
         </Link>
       </div>
       <h1 className="text-lg font-semibold text-text-primary mb-1">
-        Run {run.run_id} — Condition {run.condition}{v2Suffix(run.condition, run.params.c_retrieval_version)}
+        Run {run.run_id} — Condition {run.condition}{v2Suffix(run.condition, run.params.c_retrieval_version, run.params.binary_trust, run.params.vote_trust)}
       </h1>
       <p className="text-sm text-text-secondary mb-4">
         {new Date(run.created_at).toLocaleString()} · Mode: {run.mode} · Provider: {run.params.provider} · Model:{' '}
         {run.params.model} · Prompt: {run.params.prompt_version ?? '—'}
         {run.condition === 'C' && <> · C retrieval: {run.params.c_retrieval_version ?? '—'}</>}
+        {run.params.variant && <> · Variant: <Badge tone="warning">{run.params.variant}</Badge></>}
         {run.condition === 'D' && <> · D retrieval: {run.params.d_retrieval_version ?? '—'}</>} · Status:{' '}
         <Badge tone={run.status === 'success' || run.status === 'completed' ? 'success' : 'warning'}>{run.status}</Badge>
       </p>
