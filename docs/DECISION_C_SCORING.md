@@ -1289,3 +1289,130 @@ sample, and the `trustScore` values stored in the graph.
 ### Record
 - Confirmation by the author: [ ]
 - Commit: [ ]
+
+
+---
+
+## Amendment 20 (2026-11-04): C-Acc and C-Acc+Vote as the main C conditions (post-hoc)
+
+**Status: approved by the author on 2026-11-04. Written on commit `b0263d4` before any C-Acc+Vote output exists and before the gate and
+registry changes of section 6 are implemented.** This amendment replaces the single-C design of Amendment 16 as far as the main C
+conditions are concerned; it does not edit any earlier amendment, run, report or stored result.
+
+### 1. What changes
+
+| Condition | Role in the final design | Status of the evidence |
+|---|---|---|
+| A (no retrieval) | frozen, unchanged | unchanged |
+| B (RAG, grounded) | frozen, unchanged | unchanged |
+| **C-Acc** | main graph condition 1 | post-hoc (chosen after seeing C-v2 test results); run `C-92b3dad87c` already exists |
+| **C-Acc+Vote** | main graph condition 2 | post-hoc; not run yet |
+| C-v2 (answer weight = `trustScore`) | no longer a main condition; kept as a reference cell | post-hoc, unchanged, never deleted |
+
+A and B are frozen conditions and are not touched by this amendment. **Condition D (LightRAG) is not used in the thesis analysis**; its
+runs and data stay in the repository and are neither edited nor deleted. The final report lists **A, B, C-Acc and C-Acc+Vote only**. The earlier single-C design (retrieval v4, `alpha_primary`) is replaced
+by the two v5 conditions below as the main C conditions. The v4 cell stays reproducible; its past results are not edited.
+
+### 2. Definitions (both conditions)
+
+Common to both: retrieval version v5 (anchors from B's answer search, n_anchor 3, B pool 10, hop-1/hop-2 including `r2.weight`,
+semantic expansion n = 3 with cap 0.4, fusion pins 1.0 / 0.0 / 0.4), rerank `(1 - alpha) * sim_norm + alpha * w`, top_k 5, net-score filter
+**off**, `accepted_only` off, `use_author_trust` off, leakage `thread`, grounding on, prompt v3, gpt-4o-mini with API defaults, seed 42,
+the frozen n = 384 test list. Final ranking tie-break: score descending, then answer id ascending.
+
+| | answer weight `w` (edge weight question -> answer) |
+|---|---|
+| **C-Acc** (`--binary-trust`) | `w = 1` if the answer is accepted, else `0`. Non-accepted answers stay candidates. |
+| **C-Acc+Vote** (`--vote-trust`) | `w = 0.7 * accepted + 0.3 * norm_log(score_A; P99_A)` with `accepted` in {0, 1} |
+
+Log-normalisation (the Amendment 6 function, `01_data_cleaning/trust_formulas.norm_log`):
+`norm_log(score; P99) = clip(log1p(max(score, 0)) / log1p(P99), 0, 1)`, **P99_A = 46.0**, negative scores give 0. It is evaluated in the
+graph query from the stored `Answer.score` and was tested against `trust_formulas.norm_log` on 24,000 answers (max difference < 1e-9).
+**No reputation term, no `trustScore`, no `w_auth` anywhere.** Bounds: `w` in [0, 1]; accepted answers have `w` in [0.7, 1.0], non-accepted in
+[0.0, 0.3], so an accepted answer always has the larger weight. In the final score, similarity can still reorder them.
+
+The 2-hop product `r2.weight * w` and its `ORDER BY edge_weight DESC, a.id ASC LIMIT 50` use the same `w`; with C-Acc every non-accepted
+2-hop candidate ties at weight 0 and the cut falls to the lowest answer id when the limit binds (a stated limitation, pool size changed for 5
+of 384 questions in the C-Acc run).
+
+#### 2.1 Leakage rule (checked 2026-11-04)
+
+The rule is `thread` (`llm/common/leakage.py`, `LeakageContext.from_mode("thread")`): excluded are the evaluation question, **every answer of its
+thread** (all answers with `ParentId` = the question, not only the accepted one) and its accepted answer, and **nothing else**; Duplicate, Linked
+and near-duplicate questions stay retrievable.
+
+| Condition | Leakage rule found | Evidence |
+|---|---|---|
+| A | not applicable: no retrieval, no context | run file has no context or leakage field |
+| B | `thread` | all 384 records of `condition_b_..._grounded_v3_4313f6c578.jsonl`: `config.leakage = "thread"`, per-record `leakage.mode = "thread"` |
+| C-Acc | `thread` | all 384 records of `C-92b3dad87c`: `config.leakage = "thread"`, `leakage.mode = "thread"` |
+| C-Acc+Vote | `thread` by gate | not run yet; the frozen setup in the generation gate requires `thread`; its 50-question dev retrieval-only runs also recorded `thread` |
+
+B and C call the same module and both assert per query that the retrieved items do not intersect the exclusion set. **No mismatch found.** (The
+C-v2 reference cell also uses `thread`.)
+
+### 3. Alpha
+
+`alpha = 0.25` for both conditions. It is **inherited** from the C-v2 selection on the development set (dev-large, 150 questions,
+`docs/DEVLARGE_ALPHA_SELECTION.md`, `c_v2_params.json`), not re-selected for either weight. No alpha was selected on dev positions 385-434
+and no judge call was spent on it. The dev retrieval-only runs made for that purpose (`results/cacc_vote_alpha_select/`) are not used for any
+decision. Consequence, stated as a limitation: 0.25 may not be the best value for either new weight.
+
+Context for that limitation (descriptive, from the retrieval-only dev runs, positions 385-434, n = 50, alpha 0.25): the mean top-5 overlap between
+C-Acc and C-Acc+Vote is **0.92** (identical ordered contexts for 8 of 50 questions; accepted share of the items 76.4 % vs 72.4 %). At
+alpha 0.25 the two weights therefore retrieve largely the same answers, and the choice of alpha affects both in a similar way. The overlap was
+computed from retrieval only and was not used to select anything.
+
+### 4. Post-hoc status and limitations (to be stated wherever the results appear)
+
+- C-Acc and C-Acc+Vote were defined after the C-v2 test results were seen. Their results are not a confirmation of a pre-registered hypothesis.
+- Alpha is inherited, not selected for these weights.
+- The contrast C-Acc vs C-Acc+Vote measures only the added value of the log-normalised upvote score over the accepted status; at alpha 0.25
+  the two retrieve largely the same top-5 (mean overlap 0.92 on the dev positions 385-434, section 3), so the contexts, and with them the
+  answers, differ for a minority of the items.
+- C-v2 (answer weight = `trustScore`) is kept in the repository as a reference cell only. It is not part of the thesis analysis and no claim
+  about it, or about C-Acc relative to it, appears in the thesis text.
+- The graph's coverage still carries community curation (which questions and answers exist, which answer is accepted).
+- Generation and judging are not repeatable one-to-one: in an earlier pair of runs with identical contexts, about a quarter of the paired answers
+  changed their panel label. Small differences between two runs are therefore not attributed to the weight.
+
+### 5. Evaluation of the conditions
+
+Same judge configuration as the other runs (panel-v2, judge-v2.3, temperature 0): hallucination, faithfulness and citation support, answer
+relevance, context relevance, for A, B, C-Acc and C-Acc+Vote. The comparison between C-Acc and C-Acc+Vote is **descriptive only**: raw rates and
+counts per label (FAKTUAL, SEBAGIAN, PENUH, ABSTAIN), the per-metric means, and the number of questions whose panel label changed
+(split by whether the retrieved context was identical or different). No significance tests, no bootstrap intervals and no p-values are
+computed or reported.
+
+### 6. Gate and code changes required (nothing done yet)
+
+Current state: the registry gate for a main-condition status accepts retrieval v4 only; `--vote-trust` is refused on the test split;
+C-Acc is registered with status `ablation`.
+
+1. **Registry (`llm/run_registry.py`)**: add a status for the main conditions (proposed name `main`; not in the default view of historical
+   runs, but read by the final report), and an expected-config profile that accepts retrieval v5 with `alpha = 0.25` and exactly one of
+   `binary_trust` or `vote_trust`. The existing profiles and statuses stay unchanged.
+2. **Generation gate (`llm/c_graphrag/official_params.py`, `c_graphrag.py`)**: a test-split v5 run is accepted only with the explicit flag
+   `--allow-main-cell`, and the flag accepts **exactly one** of `binary_trust` (C-Acc) or `vote_trust` (C-Acc+Vote) and **rejects every other
+   mode**: the C-v2 weight (neither flag), both flags together, retrieval versions other than v5, net-score filter on, `accepted_only` or
+   `use_author_trust` on, alpha other than 0.25, n other than 384, grounding off, or a leakage mode other than `thread`. The check is the frozen
+   setup of section 2. The flag does not apply to dev splits. The current ablation gate stays untouched for its past run.
+3. **Judge gates (`llm/evaluation/ablation_cv2_gate.py`, `judge_panel.py`, `secondary_panel.py`, `judge_versions.py`)**: accept the new status
+   for the full panel (hallucination, answer relevance, context relevance) with the frozen judge version and panel; the current rule that
+   `secondary_panel.py` refuses the ablation cell is replaced by an explicit allowance for the new status only.
+4. **Reclassification of C-Acc (`C-92b3dad87c`)**: change its registry status from `ablation` to the new status with a note "chosen after the
+   C-v2 test results, post-hoc; same run, same file, same hash 7048606315". Its generation file and the panel files are not modified.
+5. **Dashboard**: label C-Acc and C-Acc+Vote from the config (`binary_trust` / `vote_trust`), read only the explicitly configured result
+   directories (add the C-Acc+Vote panel directory to `panel_results_service.py`; no recursive globs).
+6. **Reports**: the final report script lists **A, B, C-Acc and C-Acc+Vote only**. Condition D (LightRAG) is not used in the thesis analysis; its
+   data stays in the repository, and C-v2 stays as a repository reference. Neither is deleted; C-v2, when archived (later, on the author's
+   instruction), is only moved with its path map updated.
+7. **Tests**: config-hash tests for all existing modes (`dc94ff58f6`, `a1c5494fee`, `7048606315`), gate tests for the new flag and status,
+   and the existing live default-equivalence tests.
+
+### 7. Record (fill in after the run)
+
+- Approved by / date:
+- Commit adding the gate changes:
+- C-Acc+Vote run file, config hash, commit, SHA-256:
+- Registry entries (C-Acc reclassification, C-Acc+Vote):
