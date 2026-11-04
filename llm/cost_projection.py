@@ -56,6 +56,8 @@ STAGE2_RUNS = [("S2-a0.25-on", "C", True), ("S2-a0.25-off", "C", False), ("S2-a0
 # Amendment 16: the four official runs (cell ids of llm/official_run_matrix.py)
 OFFICIAL_RUNS = [("R1", "A", None), ("R3", "B", True), ("R5", "C", True), ("R9", "D", True)]
 # the five LEGACY cells, projected only for reference (no official run uses them)
+# C-noTrust ablation (docs/ABLATION_CV2_BINARYTRUST.md, Amendment 1): ONE cell, 384 answers, generation + hallucination panel only
+ABLATION_RUNS = [("ABL-cnotrust", "C", True)]
 LEGACY_RUNS = [("R2", "B", False), ("R4", "C", False), ("R6", "C", False), ("R7", "C", True), ("R8", "D", False)]
 
 
@@ -128,6 +130,7 @@ def build() -> dict:
                   "judging": {f"{j}|{k}": v for (j, k), v in jt.items()}},
         "alpha_stage2": project(STAGE2_RUNS, N_DEV, gen, jt),
         "official": project(OFFICIAL_RUNS, N_TEST, gen, jt),
+        "ablation_cnotrust": project(ABLATION_RUNS, N_TEST, gen, jt),
         "legacy_cells_reference_only": project(LEGACY_RUNS, N_TEST, gen, jt),
         "secondary_metrics": _secondary(),
     }
@@ -149,6 +152,7 @@ def markdown(p: dict) -> str:
              "token means of B's records of the same grounding (no C/D judge-v2.3 records exist).", ""]
     for key, title in (("alpha_stage2", "Alpha stage 2 (4 x 50 dev answers)"),
                        ("official", "Official: R1 A, R3 B-grounded, R5 C-primary-grounded, R9 D-grounded (4 x 384)"),
+                       ("ablation_cnotrust", "C-noTrust ablation: 1 x 384, generation + hallucination panel only (no ansrel / ctxrel)"),
                        ("legacy_cells_reference_only", "Legacy cells, reference only (not run): R2, R4, R6, R7, R8 (5 x 384)")):
         s = p[key]
         lines += [f"## {title}", "", "| Run | n | Generation | Llama | DeepSeek | Qwen3-235B | Judging |", "|---|---|---|---|---|---|---|"]

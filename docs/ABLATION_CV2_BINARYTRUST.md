@@ -88,6 +88,24 @@ both pooled:
   context relevance (question-level means);
 - no multiplicity correction; all p-values are descriptive.
 
+## Amendment 1 (2026-11-04): stop rule triggered, scope changed
+
+Retrieval-only on the test sample (commit `5a1076a`, C-noTrust `7048606315`, filter diagnostic `3a1de71feb`) gave
+**190 differing questions (> 180)**: the stop rule above triggered and generation/judging was held until the owner
+decided. Decision (2026-11-04), which **supersedes the "Judging scope" section above**:
+
+- Generate all 384 questions.
+- Judge **all 384** with the **hallucination panel only** (3 judges). **No noise stratum** (the seed `20261103` /
+  60-question draw is dropped; the differing / identical split of the retrieval comparison is instead used as a
+  *post-hoc analysis stratum* on the full 384).
+- **Answer relevance and context relevance are not run** for now; the bootstrap analyses of answer relevance and
+  context relevance in the analysis plan are therefore not performed. Faithfulness comes from the hallucination panel.
+- Stages: generation, then (after confirmation of the generation result) the panel. DeepInfra budget for this ablation: $3.
+- Report after the panel: hallucination (ABSTAIN excluded and counted as failure), ABSTAIN rate, exact McNemar vs C-v2,
+  paired bootstrap for faithfulness, identical-vs-different-context strata.
+- Hypotheses R1-R6 and E1 are unchanged; they were written before any output. R3 (~120 or fewer differing) was wrong
+  (observed 190).
+
 ## Results
 
 (not yet available)

@@ -113,18 +113,20 @@ def check_version(version: str, purpose: str, log_path: Path = REVISION_LOG,
 
 
 def check_run_allowed(version: str, run_files: list[str], log=print, official: bool = False,
-                      panel_id: str | None = None, posthoc_cv2: bool = False) -> str:
+                      panel_id: str | None = None, posthoc_cv2: bool = False,
+                      ablation_cv2: bool = False) -> str:
     """The runner's guard: returns the purpose, or raises JudgeVersionError. `official` is the runner's explicit
     --official flag (Amendment 14): required for test-sample files, refused for any other files.
     `posthoc_cv2` (the caller has ALREADY verified the file is the registered post-hoc C-v2 cell, see
-    posthoc_cv2_gate.py) replaces --official for that one cell; the version, approval and panel checks still apply."""
+    posthoc_cv2_gate.py) replaces --official for that one cell; `ablation_cv2` is the same for the registered C-noTrust ablation cell
+    (ablation_cv2_gate.py). The version, approval and panel checks still apply."""
     purpose = run_purpose(run_files)
     frozen = None
     if official and purpose != PURPOSE_OFFICIAL:
         raise JudgeVersionError(f"--official given, but the run files are a {purpose} run, not test-sample runs")
     if purpose == PURPOSE_OFFICIAL:
         if panel_id is not None:  # the panel runner: Amendment 14 path
-            if not official and not posthoc_cv2:
+            if not official and not posthoc_cv2 and not ablation_cv2:
                 raise JudgeVersionError("test-sample run files need the explicit --official flag (Amendment 14)")
             if not AMENDMENT14_APPROVED:
                 raise JudgeVersionError("Amendment 14 is not approved yet (judge_versions.AMENDMENT14_APPROVED); "
