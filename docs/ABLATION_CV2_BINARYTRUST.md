@@ -108,4 +108,77 @@ decided. Decision (2026-11-04), which **supersedes the "Judging scope" section a
 
 ## Results
 
-(not yet available)
+Added 2026-11-04 after the panel finished. **Exploratory / post-hoc; no multiplicity correction; all p-values are
+descriptive.** Hallucination panel only (panel-v2, judge-v2.3, 3 judges); answer relevance and context relevance were
+not run.
+
+### Artifacts
+
+- Generated file (C-noTrust, 384 records, config hash `7048606315`):
+  `llm/c_graphrag/results/ablation_cv2_binarytrust_test/condition_c_openai_gpt-4o-mini_n384_seed42_fw1-0-0-0_v5-alpha0-25_binarytrust_v3_7048606315.jsonl`,
+  SHA-256 `158cb12415c6147ca0cc3b04df73904047edb638158721d2a8b15754ad356586` (identical before and after the panel).
+- Panel: `results/ablation_cv2_panel/panel_ablation_cv2_binarytrust.jsonl` (+ `_panel.jsonl`, `_failures.jsonl`);
+  1,152 of 1,152 judge records after one resume (one Qwen3-235B call had timed out; resumed once, $0.0011).
+  Actual cost $1.3637 (registry status `ablation`).
+- Report JSON: `results/ablation_cv2_report/ablation_report.json` (script `llm/evaluation/ablation_cv2_report.py`;
+  self-check: C-v2 panel vs itself gives zero deltas and McNemar p = 1 in all strata).
+- Retrieval comparison: `llm/c_graphrag/results/ablation_cv2_binarytrust_report/retrieval_comparison.json`.
+
+### Retrieval (cheap gate)
+
+R1 confirmed (accepted share of the top-5 72.9 % -> 77.9 %). R2 confirmed (all 128 all-accepted C-v2 questions
+identical). R3 was wrong: 190 questions differ (expected ~120 or fewer); the stop rule triggered, see Amendment 1.
+Mean Jaccard vs C-v2 0.835; vs B 0.463. Candidate pool size changed for 5 questions only.
+
+### Hallucination, C-noTrust vs C-v2 (all 384, paired)
+
+| | C-noTrust | C-v2 |
+|---|---|---|
+| hallucinated / not hallucinated / ABSTAIN | 60 / 259 / 65 | 59 / 249 / 76 |
+| hallucination, ABSTAIN excluded | 18.8 % | 19.2 % |
+| hallucination, ABSTAIN counted as failure | 32.6 % | 35.2 % |
+| ABSTAIN rate | 16.9 % | 19.8 % |
+
+- Excluded version: 300 pairs; hallucinated only in C-noTrust 35, only in C-v2 36; exact McNemar p = 1.0.
+- ABSTAIN-as-failure version: 384 pairs; 42 vs 52 discordant; exact McNemar p = 0.35.
+- ABSTAIN as its own outcome: abstain only in C-noTrust 8, only in C-v2 19; exact McNemar p = 0.052. **This is an
+  uncorrected, exploratory hint** (one of several looks, not pre-registered as a primary test, borderline); it points
+  to C-noTrust abstaining less often and is not a finding.
+- Faithfulness (headline, micro: sum YES / sum rated claims, 3 judges pooled): 0.5781 vs 0.5799. Paired bootstrap on
+  the per-question pooled ratio (used for the bootstrap only; 311 questions, 10,000 resamples, seed 20261103):
+  mean difference (C-noTrust - C-v2) -0.0019, 95 % interval [-0.025, +0.022].
+
+### Strata (post-hoc, defined by the retrieval comparison)
+
+| | identical context (194) | different context (190) |
+|---|---|---|
+| hallucination, ABSTAIN excluded (C-noTrust vs C-v2) | 20.6 % vs 18.6 % | 17.0 % vs 19.7 % |
+| discordant pairs, excluded version | 19 vs 18 (McNemar p = 1.0) | 16 vs 18 (p = 0.86) |
+| McNemar p, ABSTAIN as failure | 1.0 | 0.18 |
+| ABSTAIN only in C-noTrust vs only in C-v2 | 5 vs 9 (p = 0.42) | 3 vs 10 (p = 0.09) |
+| faithfulness bootstrap difference [95 % interval] | -0.013 [-0.046, +0.022] | +0.009 [-0.023, +0.042] |
+
+**Noise-floor note.** The identical-context stratum received the same contexts in both runs, yet 37 of its 151 usable
+pairs (about a quarter) disagree on hallucination between the runs: this is generator + judge variation alone. The
+different-context stratum shows the same size of disagreement (34 of 149 pairs), and its 2-to-3-point rate difference is
+smaller than that noise. Differences of this size cannot be attributed to the retrieval change.
+
+### Reading against the hypotheses
+
+- **E1** (hallucination of C-noTrust not lower than C-v2): the point estimate is nominally the opposite (18.8 % vs
+  19.2 %; 32.6 % vs 35.2 % with ABSTAIN as failure), but not significant in either version and inside the noise floor.
+  No evidence either way on the added value of upvotes + reputation.
+- **E2** (faithfulness): no clear difference (interval contains zero). Answer relevance and context relevance: not run.
+- **E3** (noise stratum as reference): not run as a sampled stratum; the full identical-context stratum (194) serves as
+  the reference, see the noise-floor note.
+
+### Limitations
+
+- The contrast measures only the added value of upvotes + author reputation over the binary accepted status, inside the
+  C-v2 pipeline. It is not the total effect of trust and not the effect of the graph.
+- The variant was chosen after the C-v2 test results were seen: exploratory. KG coverage still carries community
+  curation (which questions and answers exist, which answer is accepted).
+- Low sensitivity: with this many pairs and this noise floor only large differences would be detectable.
+- Pool-size shifts from the binary 2-hop LIMIT-50 ordering affected 5 questions; the net-score filter is off, so 5
+  negative-score non-accepted items entered a top-5 (the filter-on diagnostic changes 5 of 384 questions).
+- Hallucination panel only; strata are post-hoc; no multiplicity correction.
