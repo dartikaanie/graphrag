@@ -16,6 +16,7 @@ import type { RunCreateParams, RunResultDetail, RunState } from '@/types/run'
 import type { HistoryBatchesResponse, HistoryListResponse } from '@/types/history'
 import type { JudgeAvailableInput, JudgeEvaluationSummary, JudgeRun, JudgeRunCreateParams } from '@/types/judge'
 import type { SettingsState, TestConnectionResult } from '@/types/settings'
+import type { CommonDenominatorData } from '@/lib/commonDenominator'
 import type {
   DecisionsResponse,
   LiveResponse,
@@ -679,15 +680,16 @@ export function useRunResultDetail(runId: string, questionId: number | string) {
 /** includeArchive: the explicit "show archive" toggle -- pre-official runs
  * archived on 2026-10-19 are never listed by default. */
 export function useHistory(
-  condition: string | undefined, page: number, pageSize: number, showSuperseded = false, includeArchive = false,
+  condition: string | undefined, page: number, pageSize: number, showSuperseded = false, includeArchive = false, showDev = false,
 ) {
   return useQuery({
-    queryKey: ['history', condition, page, pageSize, showSuperseded, includeArchive],
+    queryKey: ['history', condition, page, pageSize, showSuperseded, includeArchive, showDev],
     queryFn: () =>
       apiGet<HistoryListResponse>('/api/history', {
         condition, page, page_size: pageSize,
         ...(showSuperseded ? { show_superseded: 'true' } : {}),
         ...(includeArchive ? { include_archive: 'true' } : {}),
+        ...(showDev ? { show_dev: 'true' } : {}),
       }),
     placeholderData: (prev) => prev,
   })
@@ -1193,5 +1195,14 @@ export function usePanelEvaluation(runIds: string[]) {
     queryKey: ['panel-evaluation', ids],
     queryFn: () => apiGet<PanelEvaluation>('/api/panel/evaluation', { ids }),
     enabled: runIds.length > 0,
+  })
+}
+
+/** Hallucination analysis on the common denominator S (A, B, C-Acc, C-Acc+Vote); read-only, counts and rates only. */
+export function useCommonDenominator() {
+  return useQuery({
+    queryKey: ['common-denominator'],
+    queryFn: () => apiGet<CommonDenominatorData>('/api/compare/common-denominator'),
+    staleTime: 60_000,
   })
 }

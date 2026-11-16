@@ -1,6 +1,10 @@
 import { usePanelEvaluation, type PanelEvaluation, type PanelJudgeBreakdown, type PanelMetricDefinition, type PanelMetricRun } from '@/api/hooks'
 import { mdTable } from '@/lib/markdown'
 import { BEST, bestIds, FaithfulnessBlock, faithfulnessMarkdown } from '@/components/FaithfulnessBlock'
+import { InfoTooltip } from '@/components/InfoTooltip'
+import {
+  COMMON_TOOLTIP, fmtOnS, hallucinatedAndAbstain, type CommonCells, type DenominatorMode,
+} from '@/lib/commonDenominator'
 
 const HALL_LABELS = ['FAKTUAL', 'HALUSINASI_SEBAGIAN', 'HALUSINASI_PENUH', 'ABSTAIN']
 const REL_LABELS: Record<string, string[]> = {
@@ -70,30 +74,43 @@ const TD = 'px-3 py-2 whitespace-nowrap'
 /** Every panel metric (hallucination, answer relevance, context relevance) for
  * one or more History runs: a panel summary table plus a per-judge breakdown
  * with judge identity. Used on History detail (one run) and Compare (many). */
-export function PanelEvaluationSection({ runIds, runNames }: { runIds: string[]; runNames?: Record<string, string> }) {
+export function PanelEvaluationSection({ runIds, runNames, common, mode = 'own', only }: {
+  runIds: string[]
+  runNames?: Record<string, string>
+  /** Rate on S for the selected runs (Compare page). Without it the S column is left out. */
+  common?: CommonCells
+  /** "common": the main rate column shows the rate on S instead of the own-denominator rate. */
+  mode?: DenominatorMode
+  /** Render just this metric (Compare's tabs) and skip the section heading. */
+  only?: string
+}) {
   const { data, isLoading, isError } = usePanelEvaluation(runIds)
   const name = (id: string) => runNames?.[id] ?? id
 
   return (
-    <div className="mt-6 mb-6">
-      <h2 className="text-sm font-medium text-text-secondary mb-1">Evaluation metrics — 3-judge panel</h2>
-      <p className="text-xs text-text-muted mb-3">
-        Panel = majority vote of the judges (median on the ordinal scale if all three differ). Each metric shows the panel
-        summary first, then the breakdown per judge. The combined verdict is withheld until all three judges have results; items a judge failed on are decided by the other two when they agree, and counted in Status.
-      </p>
+    <div className={only ? undefined : 'mt-6 mb-6'}>
+      {!only && (
+        <>
+          <h2 className="text-sm font-medium text-text-secondary mb-1">Evaluation metrics — 3-judge panel</h2>
+          <p className="text-xs text-text-muted mb-3">
+            Panel = majority vote of the judges (median on the ordinal scale if all three differ). Each metric shows the panel
+            summary first, then the breakdown per judge. The combined verdict is withheld until all three judges have results; items a judge failed on are decided by the other two when they agree, and counted in Status.
+          </p>
+        </>
+      )}
       {isLoading && <div className="text-sm text-text-muted">Loading...</div>}
       {isError && <div className="text-sm text-danger">Failed to load panel evaluation.</div>}
-      {data?.metrics.map((m) => m.metric === 'faithfulness' ? (
+      {data?.metrics.filter((m) => !only || m.metric === only).map((m) => m.metric === 'faithfulness' ? (
         <FaithfulnessBlock key={m.metric} title={m.title} definition={m.definition} runIds={runIds} runs={m.runs} name={name} />
       ) : (
-        <MetricBlock key={m.metric} metric={m.metric} title={m.title} definition={m.definition} runIds={runIds} runs={m.runs} name={name} />
+        <MetricBlock key={m.metric} metric={m.metric} title={m.title} definition={m.definition} runIds={runIds} runs={m.runs} name={name} common={common} mode={mode} />
       ))}
     </div>
   )
 }
 
 function MetricBlock({
-  metric, title, definition, runIds, runs, name,
+  metric, title, definition, runIds, runs, name, common, mode,
 }: {
   metric: string
   title: string
@@ -101,12 +118,15 @@ function MetricBlock({
   runIds: string[]
   runs: Record<string, PanelMetricRun | null>
   name: (id: string) => string
+  common?: CommonCells
+  mode?: DenominatorMode
 }) {
   const isHall = metric === 'hallucination'
   const isCtx = metric === 'ctxrel'
   const labels = isHall ? HALL_LABELS : REL_LABELS[metric] ?? []
   const best = summaryBest(metric, runIds, runs)
   const anyData = runIds.some((id) => runs[id] && !runs[id]!.note)
+  const showCommon = isHall && common !== undefined
 
   return (
     <div className="mb-6">
@@ -131,8 +151,17 @@ function MetricBlock({
                   <th className={TH}>N</th>
                   {isHall ? (
                     <>
-                      <th className={TH}>Halluc. (excl. ABSTAIN)</th>
+                      <th className={TH}>{showCommon && mode === 'common' ? 'Halluc. rate (S)' : 'Halluc. (excl. ABSTAIN)'}</th>
                       <th className={TH}>Halluc. (incl. ABSTAIN)</th>
+                      <th className={TH}>Hallucinated (count)</th>
+                      {showCommon && (
+                        <th className={TH}>
+                          <span className="inline-flex items-center gap-1.5">
+                            Halluc. on S{common?.nS != null ? ` (|S| = ${common.nS})` : ''} <InfoTooltip text={COMMON_TOOLTIP} />
+                          </span>
+                        </th>
+                      )}
+                      <th className={TH}>ABSTAIN (count)</th>
                       <th className={TH}>Abstain</th>
                       <th className={TH}>Unanimous</th>
                     </>
@@ -154,9 +183,9 @@ function MetricBlock({
                     <tr key={id} className="border-b border-border last:border-b-0">
                       <td className={`${TD} font-medium text-text-primary`}>{name(id)}</td>
                       {!r || r.note ? (
-                        <td colSpan={labels.length + 6 + (isCtx ? 4 : 0)} className="px-3 py-2 text-text-muted">{r?.note ?? 'not run'}</td>
+                        <td colSpan={labels.length + 9 + (isCtx ? 4 : 0)} className="px-3 py-2 text-text-muted">{r?.note ?? 'not run'}</td>
                       ) : !p ? (
-                        <td colSpan={labels.length + 6 + (isCtx ? 4 : 0)} className="px-3 py-2 text-warning">
+                        <td colSpan={labels.length + 9 + (isCtx ? 4 : 0)} className="px-3 py-2 text-warning">
                           Panel verdict withheld — only {(r.judges_present ?? []).length} of 3 judges have results ({(r.judges_present ?? []).join(', ') || 'none'}).
                           See the per-judge breakdown below.
                         </td>
@@ -169,8 +198,19 @@ function MetricBlock({
                                 <td className={TD}>{n}</td>
                                 {isHall ? (
                                   <>
-                                    <td className={`${TD} ${best.excl.has(id) ? BEST : 'font-medium'}`}>{fmtPanelRate(p.hall_rate_excl_abstain)}</td>
+                                    {showCommon && mode === 'common' && common?.enabled ? (
+                                      <td className={`${TD} ${common.lowest.has(id) ? BEST : 'font-medium'}`}>{fmtOnS(common.byRun[id])}</td>
+                                    ) : (
+                                      <td className={`${TD} ${best.excl.has(id) ? BEST : 'font-medium'}`}>{fmtPanelRate(p.hall_rate_excl_abstain)}</td>
+                                    )}
                                     <td className={`${TD} ${best.incl.has(id) ? BEST : 'font-medium'}`}>{fmtPanelRate(p.hall_rate_incl_abstain)}</td>
+                                    <td className={TD}>{hallucinatedAndAbstain(p.label_distribution).hallucinated}</td>
+                                    {showCommon && (
+                                      <td className={`${TD} ${common?.lowest.has(id) ? BEST : common?.enabled ? 'font-medium' : 'text-text-muted'}`}>
+                                        {fmtOnS(common?.byRun[id])}
+                                      </td>
+                                    )}
+                                    <td className={TD}>{hallucinatedAndAbstain(p.label_distribution).abstain}</td>
                                     <td className={TD}>{fmtPanelRate(p.abstention_rate)}</td>
                                     <td className={TD}>{fmtPanelRate(p.unanimous_rate)}</td>
                                   </>
@@ -270,6 +310,7 @@ function MetricBlock({
  * breakdown per metric), for History Compare's "Export as Markdown". */
 export function panelEvaluationMarkdown(
   data: PanelEvaluation | undefined, runIds: string[], name: (id: string) => string,
+  common?: CommonCells, mode: DenominatorMode = 'own',
 ): string[] {
   if (!data) return ['## Evaluation metrics — 3-judge panel', '', '(panel evaluation not loaded)', '']
   const lines = [
@@ -300,7 +341,8 @@ export function panelEvaluationMarkdown(
       continue
     }
     const summaryHeader = isHall
-      ? ['Run', 'N', 'Halluc. (excl. ABSTAIN)', 'Halluc. (incl. ABSTAIN)', 'Abstain', 'Unanimous', ...labels]
+      ? ['Run', 'N', common && mode === 'common' ? 'Halluc. rate (S)' : 'Halluc. (excl. ABSTAIN)', 'Halluc. (incl. ABSTAIN)', 'Hallucinated (count)',
+          ...(common ? [`Halluc. on S${common.nS != null ? ` (|S| = ${common.nS})` : ''}`] : []), 'ABSTAIN (count)', 'Abstain', 'Unanimous', ...labels]
       : ['Run', 'N', 'Mean score', ...(isCtx ? CTX_EXTRA.map((e) => e.h) : []), ...labels, 'Status']
     const best = summaryBest(m.metric, runIds, m.runs)
     const mark = (set: Set<string> | undefined, id: string, v: string) => (set?.has(id) ? `**${v}**` : v)
@@ -314,7 +356,10 @@ export function panelEvaluationMarkdown(
       }
       const n = p.n ?? p.n_decided ?? 0
       return isHall
-        ? [name(id), String(n), mark(best.excl, id, fmtPanelRate(p.hall_rate_excl_abstain)), mark(best.incl, id, fmtPanelRate(p.hall_rate_incl_abstain)),
+        ? [name(id), String(n),
+            common && mode === 'common' && common.enabled ? mark(common.lowest, id, fmtOnS(common.byRun[id])) : mark(best.excl, id, fmtPanelRate(p.hall_rate_excl_abstain)),
+            mark(best.incl, id, fmtPanelRate(p.hall_rate_incl_abstain)), String(hallucinatedAndAbstain(p.label_distribution).hallucinated),
+            ...(common ? [mark(common.lowest, id, fmtOnS(common.byRun[id]))] : []), String(hallucinatedAndAbstain(p.label_distribution).abstain),
             fmtPanelRate(p.abstention_rate), fmtPanelRate(p.unanimous_rate), ...labels.map((l) => cell(p.label_distribution, l, n))]
         : [name(id), String(n), mark(best.mean, id, fmtScore(p.mean_score)), ...(isCtx ? CTX_EXTRA.map((e) => mark(best[e.h], id, e.get(p))) : []),
             ...labels.map((l) => cell(p.label_distribution, l, n)),

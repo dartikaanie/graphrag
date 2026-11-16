@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  useCommonDenominator,
   useCompareConsistency,
   useContextRelevanceLinkToOutcomesMulti,
   useContextRelevanceV1SummaryMulti,
@@ -15,8 +17,14 @@ import {
   type JudgeV1RunLabelSummary,
   type SampleConsistencyResult,
 } from '@/api/hooks'
-import { PanelEvaluationSection, panelEvaluationMarkdown } from '@/components/PanelEvaluationSection'
+import { panelEvaluationMarkdown } from '@/components/PanelEvaluationSection'
 import { JudgeV1ResultsSection } from '@/components/JudgeV1ResultsSection'
+import { CompareMetricPanel, type MetricKey } from '@/components/CompareCharts'
+import { CommonDenominatorSection } from '@/components/CommonDenominatorSection'
+import { InfoTooltip } from '@/components/InfoTooltip'
+import {
+  COMMON_TOOLTIP, commonAvailability, commonCells, type CommonCells, effectiveMode, labelFromConfig, orderedLabels, type DenominatorMode,
+} from '@/lib/commonDenominator'
 import { downloadMarkdown, mdTable } from '@/lib/markdown'
 import { fmtDuration, fmtNf2ExclAbstain, v2Suffix } from '@/lib/format'
 import type { RunState } from '@/types/run'
@@ -191,7 +199,7 @@ interface JudgeV1ExportData {
 
 function buildComparisonMarkdown(
   runs: RunState[], consistency: SampleConsistencyResult | undefined, judgeV1: JudgeV1ExportData | undefined,
-  panelEvaluation: PanelEvaluation | undefined,
+  panelEvaluation: PanelEvaluation | undefined, common?: CommonCells, mode?: DenominatorMode,
 ): string {
   const header = ['Parameter', ...runs.map(columnLabel)]
   const paramRows = PARAM_ROWS.map((row) => [row.label, ...runs.map((r) => row.get(r))])
@@ -221,6 +229,7 @@ function buildComparisonMarkdown(
     '',
     ...panelEvaluationMarkdown(
       panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}` : id },
+      common, mode,
     ),
   ]
 
@@ -306,7 +315,17 @@ function buildComparisonMarkdown(
   return lines.join('\n')
 }
 
+const COMPARE_TABS: { key: 'parameters' | 'metrics' | MetricKey; label: string }[] = [
+  { key: 'parameters', label: 'Parameters' },
+  { key: 'metrics', label: 'Metrics' },
+  { key: 'hallucination', label: 'Hallucination rate' },
+  { key: 'faithfulness', label: 'Faithfulness & Citation Support' },
+  { key: 'ansrel', label: 'Answer Relevance' },
+  { key: 'ctxrel', label: 'Context Relevance' },
+]
+
 export function HistoryComparePage() {
+  const [tab, setTab] = useState<(typeof COMPARE_TABS)[number]['key']>('parameters')
   const [searchParams] = useSearchParams()
   const ids = (searchParams.get('ids') ?? '').split(',').filter(Boolean)
 
@@ -317,6 +336,17 @@ export function HistoryComparePage() {
   const { data: consistency } = useCompareConsistency(ids)
   const { data: panelEvaluation } = usePanelEvaluation(ids)
   const banner = consistencyBanner(consistency)
+
+  // "Denominator" toggle: Own (each run excludes its own ABSTAIN) or Common (S). Common needs all four conditions selected.
+  const [denomMode, setDenomMode] = useState<DenominatorMode>('own')
+  const { data: commonData } = useCommonDenominator()
+  const commonAvail = commonAvailability(ids, commonData?.available ? commonData.runs : undefined)
+  const shownMode = effectiveMode(denomMode, commonAvail)
+  // Rate on S next to the existing rates: always shown, matched by run config (condition + binary_trust / vote_trust)
+  const commonRate = commonCells(
+    runs.map((r) => ({ id: r.run_id, label: labelFromConfig(r.condition, r.params.binary_trust, r.params.vote_trust) })),
+    commonData,
+  )
 
   const runLabels = runs.map((r) => r.run_label).filter((l): l is string => !!l)
   const { data: primarySummary } = useJudgeV1Summary('primary')
@@ -343,7 +373,7 @@ export function HistoryComparePage() {
     const md = buildComparisonMarkdown(runs, consistency, {
       runLabels, primarySummary: primarySummary?.summary, secondarySummary: secondarySummary?.summary,
       agreement, disagreements: disagreementsForCompare, contextRelevance, contextRelevanceLinkRows,
-    }, panelEvaluation)
+    }, panelEvaluation, commonRate, shownMode)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
     downloadMarkdown(`run-comparison_${runs.map((r) => r.condition).join('')}_${stamp}.md`, md)
   }
@@ -386,6 +416,19 @@ export function HistoryComparePage() {
 
       {runs.length > 0 && (
         <>
+          <div role="tablist" className="flex flex-wrap border-b border-border-strong mb-4" data-testid="compare-tabs">
+            {COMPARE_TABS.map((t) => (
+              <button
+                key={t.key} role="tab" type="button" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+                className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === t.key ? 'border-primary text-primary font-medium' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'parameters' && (
+            <>
           <h2 className="text-sm font-medium text-text-secondary mb-2">Parameters</h2>
           <div className="overflow-x-auto border border-border rounded-lg mb-6">
             <table className="w-full text-sm">
@@ -414,7 +457,11 @@ export function HistoryComparePage() {
               </tbody>
             </table>
           </div>
+            </>
+          )}
 
+          {tab === 'metrics' && (
+            <>
           <h2 className="text-sm font-medium text-text-secondary mb-2">Metrics</h2>
           <div className="overflow-x-auto border border-border rounded-lg">
             <table className="w-full text-sm">
@@ -455,14 +502,50 @@ export function HistoryComparePage() {
               </tbody>
             </table>
           </div>
+            </>
+          )}
 
-          <PanelEvaluationSection
-            runIds={ids}
-            runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}`]))}
-          />
+          {tab !== 'parameters' && tab !== 'metrics' && (
+            <CompareMetricPanel
+              metric={tab} runs={runs} panel={panelEvaluation} common={commonRate} mode={shownMode}
+              runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}`]))}
+              before={tab === 'hallucination' ? (
+                <>
+          <div className="flex flex-wrap items-center gap-3 mb-4" data-testid="denominator-toggle">
+            <span className="text-sm font-medium text-text-secondary inline-flex items-center gap-1.5">
+              Denominator <InfoTooltip text={COMMON_TOOLTIP} />
+            </span>
+            <div role="group" aria-label="Denominator" className="inline-flex border border-border-strong rounded-md overflow-hidden text-sm">
+              <button
+                type="button" aria-pressed={shownMode === 'own'} onClick={() => setDenomMode('own')}
+                className={`px-3 py-1.5 ${shownMode === 'own' ? 'bg-primary-soft text-text-primary font-medium' : 'bg-white text-text-secondary hover:bg-bg'}`}
+              >
+                Own (excl. ABSTAIN)
+              </button>
+              <button
+                type="button" aria-pressed={shownMode === 'common'} disabled={!commonAvail.enabled}
+                title={commonAvail.reason ?? COMMON_TOOLTIP} onClick={() => setDenomMode('common')}
+                className={`px-3 py-1.5 border-l border-border-strong ${shownMode === 'common' ? 'bg-primary-soft text-text-primary font-medium' : 'bg-white text-text-secondary hover:bg-bg'} disabled:text-text-muted disabled:cursor-not-allowed disabled:hover:bg-white`}
+              >
+                Common (S)
+              </button>
+            </div>
+            {!commonAvail.enabled && (
+              <span className="text-xs text-text-muted" data-testid="common-disabled-reason">
+                {commonData && !commonData.available ? (commonData.reason ?? 'Unavailable.') : commonAvail.reason}
+              </span>
+            )}
+          </div>
 
-          <JudgeV1ResultsSection runLabels={runs.map((r) => r.run_label).filter((l): l is string => !!l)} />
-
+          {shownMode === 'common' && commonData?.available && (
+            <CommonDenominatorSection data={commonData} labels={orderedLabels(ids, commonAvail.labelByRunId)} />
+          )}
+                </>
+              ) : undefined}
+              after={tab === 'hallucination' ? (
+                <JudgeV1ResultsSection runLabels={runs.map((r) => r.run_label).filter((l): l is string => !!l)} />
+              ) : tab === 'ctxrel' ? (
+                <>
           {contextRelevance.length > 0 && (
             <div className="mt-6">
               <h2 className="text-sm font-medium text-text-secondary mb-2">Context relevance (primary judge)</h2>
@@ -506,6 +589,10 @@ export function HistoryComparePage() {
                 </table>
               </div>
             </div>
+          )}
+                </>
+              ) : undefined}
+            />
           )}
         </>
       )}

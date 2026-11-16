@@ -31,14 +31,36 @@ export function HistoryPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [showSuperseded, setShowSuperseded] = useState(false)
   const [showArchive, setShowArchive] = useState(false)
+  const [showDev, setShowDev] = useState(false)
   const navigate = useNavigate()
-  const { data, isLoading, isError } = useHistory(condition, page, PAGE_SIZE, showSuperseded, showArchive)
+  const { data, isLoading, isError } = useHistory(condition, page, PAGE_SIZE, showSuperseded, showArchive, showDev)
   const deleteHistory = useDeleteHistory()
   const { data: panelHall } = usePanelHallucination()
   const { data: panelEval } = usePanelEvaluation((data?.items ?? []).map((i) => i.history_id))
   const faithRuns = panelEval?.metrics.find((m) => m.metric === 'faithfulness')?.runs
   const faithOf = (id: string) => faithRuns?.[id]?.panel?.faithfulness_micro ?? null
-  const bestFaith = Math.max(-1, ...(data?.items ?? []).map((i) => faithOf(i.history_id) ?? -1))
+  // Best value per column among the rows on this page (ties all highlighted; needs >=2 comparable rows).
+  const metrics: Record<string, { get: (i: HistoryItem) => number | null | undefined; better: 'max' | 'min' }> = {
+    sim: { get: (i) => i.cosine_similarity_mean, better: 'max' },
+    nf2: { get: (i) => i.pct_with_valid_citation, better: 'max' },
+    nf2x: { get: (i) => (i.nf2_excl_abstain?.status === 'ok' ? i.nf2_excl_abstain.pct : null), better: 'max' },
+    hall: { get: (i) => panelHall?.runs?.[i.history_id]?.hall_rate_excl_abstain, better: 'min' },
+    faith: { get: (i) => faithOf(i.history_id), better: 'max' },
+    dur: { get: (i) => (i.status === 'success' ? i.duration_sec : null), better: 'min' },
+  }
+  const bestOf = (key: string): number | null => {
+    const m = metrics[key]
+    const vals = (data?.items ?? []).map(m.get).filter((v): v is number => v != null)
+    if (vals.length < 2) return null
+    return m.better === 'max' ? Math.max(...vals) : Math.min(...vals)
+  }
+  const best = Object.fromEntries(Object.keys(metrics).map((k) => [k, bestOf(k)]))
+  const isBest = (key: string, item: HistoryItem) => {
+    const v = metrics[key].get(item)
+    return v != null && best[key] != null && v === best[key]
+  }
+  const bestCls = (key: string, item: HistoryItem) => (isBest(key, item) ? 'bg-success/10 font-semibold text-success' : '')
+  const star = (key: string, item: HistoryItem) => (isBest(key, item) ? ' ★' : '')
 
   const handleDelete = (e: MouseEvent, id: string) => {
     e.stopPropagation()
@@ -106,6 +128,14 @@ export function HistoryPage() {
           />
           Show archive (pre-official runs, archived 2026-10-19)
         </label>
+        <label className="flex items-center gap-1.5 text-xs text-text-secondary">
+          <input
+            type="checkbox"
+            checked={showDev}
+            onChange={(e) => { setShowDev(e.target.checked); setPage(1) }}
+          />
+          Show dev/diagnostic runs
+        </label>
       </div>
 
       {isError && <div className="text-sm text-danger mb-4">Failed to load history.</div>}
@@ -122,7 +152,7 @@ export function HistoryPage() {
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Avg Similarity</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">NF2%</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="Valid-citation answers / (N − ABSTAIN by 3-judge panel)">NF2 excl. ABSTAIN</th>
-              <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="3-judge panel, excl. ABSTAIN">Halluc.%</th>
+              <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="3-judge panel, excl. ABSTAIN. Lowest on this page is highlighted.">Halluc.%</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5" title="3-judge panel, claim-level (micro). Highest on this page is highlighted.">Faithful.%</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Duration</th>
               <th className="text-left font-medium text-text-secondary px-3 py-2.5">Status</th>
@@ -156,7 +186,7 @@ export function HistoryPage() {
                     </span>
                   )}
                   {!isCAcc(item.condition, item.binary_trust, item.vote_trust) && isCV2(item.condition, item.c_retrieval_version) && (
-                    <span className="ml-1 px-1.5 py-0.5 text-xs rounded bg-primary-soft border border-primary-border text-primary">(v2)</span>
+                    <span className="ml-1 px-1.5 py-0.5 text-xs rounded bg-primary-soft border border-primary-border text-primary">{item.reference_label ?? '(v2)'}</span>
                   )}
                   {item.is_dev && (
                     <span className="ml-2 px-1.5 py-0.5 text-xs rounded bg-white border border-warning/40 text-warning">dev</span>
@@ -171,27 +201,26 @@ export function HistoryPage() {
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   {item.provider}/{item.model}
                 </td>
-                <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
-                  {item.cosine_similarity_mean != null ? item.cosine_similarity_mean.toFixed(4) : '—'}
+                <td className={`px-3 py-2.5 cursor-pointer ${bestCls('sim', item)}`} onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {item.cosine_similarity_mean != null ? item.cosine_similarity_mean.toFixed(4) : '—'}{star('sim', item)}
                 </td>
-                <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
-                  {item.pct_with_valid_citation != null ? `${item.pct_with_valid_citation.toFixed(1)}%` : '—'}
+                <td className={`px-3 py-2.5 cursor-pointer ${bestCls('nf2', item)}`} onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {item.pct_with_valid_citation != null ? `${item.pct_with_valid_citation.toFixed(1)}%` : '—'}{star('nf2', item)}
                 </td>
-                <td className="px-3 py-2.5 cursor-pointer whitespace-nowrap" onClick={() => navigate(`/history/${item.history_id}`)}>
-                  {fmtNf2ExclAbstain(item.nf2_excl_abstain)}
+                <td className={`px-3 py-2.5 cursor-pointer whitespace-nowrap ${bestCls('nf2x', item)}`} onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {fmtNf2ExclAbstain(item.nf2_excl_abstain)}{star('nf2x', item)}
                 </td>
-                <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
-                  {fmtPanelRate(panelHall?.runs?.[item.history_id]?.hall_rate_excl_abstain)}
+                <td className={`px-3 py-2.5 cursor-pointer ${bestCls('hall', item)}`} onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {fmtPanelRate(panelHall?.runs?.[item.history_id]?.hall_rate_excl_abstain)}{star('hall', item)}
                 </td>
                 <td
-                  className={`px-3 py-2.5 cursor-pointer ${faithOf(item.history_id) != null && faithOf(item.history_id) === bestFaith ? 'bg-success/10 font-semibold text-success' : ''}`}
+                  className={`px-3 py-2.5 cursor-pointer ${bestCls('faith', item)}`}
                   onClick={() => navigate(`/history/${item.history_id}`)}
                 >
-                  {fmtPanelRate(faithOf(item.history_id))}
-                  {faithOf(item.history_id) != null && faithOf(item.history_id) === bestFaith && ' ★'}
+                  {fmtPanelRate(faithOf(item.history_id))}{star('faith', item)}
                 </td>
-                <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
-                  {fmtDuration(item.duration_sec)}
+                <td className={`px-3 py-2.5 cursor-pointer ${bestCls('dur', item)}`} onClick={() => navigate(`/history/${item.history_id}`)}>
+                  {fmtDuration(item.duration_sec)}{star('dur', item)}
                 </td>
                 <td className="px-3 py-2.5 cursor-pointer" onClick={() => navigate(`/history/${item.history_id}`)}>
                   <Badge tone={STATUS_TONE[item.status] ?? 'neutral'}>{item.status}</Badge>

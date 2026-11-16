@@ -94,6 +94,39 @@ def derive_variant(condition: str, record: dict[str, Any]) -> str | None:
     return f"{name} (filter-on diagnostic)" if record.get("net_score_filter") else name
 
 
+def _is_retrieval_only(record: dict[str, Any]) -> bool:
+    """Retrieval-only runs (no generation, no metrics) write to a results dir named *_retrieval."""
+    parent = Path(str(record.get("output_path") or "")).parent.name
+    return parent.endswith("_retrieval")
+
+
+def _is_cv2_reference(condition: str, record: dict[str, Any]) -> bool:
+    """The single C-v2 test run (n=384, v5 retrieval, no binary/vote weight): the reference for C-Acc."""
+    return (condition == "C" and record.get("c_retrieval_version") == "v5" and record.get("sample_split") == "test"
+            and record.get("n_sample_target") == 384 and not record.get("binary_trust") and not record.get("vote_trust")
+            and not _is_retrieval_only(record))
+
+
+def default_visibility(condition: str, record: dict[str, Any]) -> str | None:
+    """None = shown by default. Otherwise a short reason the run sits in the dev/diagnostic group (hidden unless
+    show_dev). Visible by default: A, B (non-dev), C-Acc / C-Acc+Vote (test, n=384, v5, with generation), and the
+    C-v2 reference. Display-only: no run data or run_history.jsonl line is changed."""
+    if record.get("sample_split") in ("dev", "devlarge") or record.get("is_dev"):
+        return "development-set run"
+    if _is_retrieval_only(record):
+        return "retrieval-only run"
+    if record.get("net_score_filter"):
+        return "filter-on diagnostic"
+    if condition in ("A", "B"):
+        return None
+    if condition == "D":
+        return "D (not a main cell)"
+    if (record.get("c_retrieval_version") == "v5" and record.get("sample_split") == "test"
+            and record.get("n_sample_target") == 384):
+        return None
+    return "earlier C version"
+
+
 def derive_run_label(condition: str, record: dict[str, Any]) -> dict[str, Any]:
     """See llm/evaluation/_run_metadata.py::derive_run_label() -- EXACT
     SAME formula, kept here as a manually-synced duplicate."""
@@ -200,13 +233,16 @@ def _read_history_file(path: Path, condition: str, archived: bool) -> list[dict[
             record["is_dev"] = label_info["is_dev"]
             record["archived"] = archived
             record["variant"] = derive_variant(condition, record)
+            record["hide_reason"] = default_visibility(condition, record)
+            record["hidden_by_default"] = record["hide_reason"] is not None
+            record["reference_label"] = "C-v2 (reference)" if _is_cv2_reference(condition, record) else None
             records.append(record)
     return records
 
 
 def list_history(
     condition: str | None, date_from: str | None, date_to: str | None, page: int, page_size: int,
-    show_superseded: bool = False, include_archive: bool = False,
+    show_superseded: bool = False, include_archive: bool = False, show_dev: bool = True,
 ) -> tuple[list[dict[str, Any]], int]:
     conditions = [condition.upper()] if condition else list(HISTORY_PATHS.keys())
     all_records: list[dict[str, Any]] = []
@@ -230,6 +266,11 @@ def list_history(
         superseded_ids = superseded_runs_service.load_superseded_run_ids()
         if superseded_ids:
             all_records = [r for r in all_records if r["history_id"] not in superseded_ids]
+
+    # Dev-split runs and the filter-on diagnostic are display-hidden when show_dev=False (History page default);
+    # run_history.jsonl and the run files are untouched.
+    if not show_dev:
+        all_records = [r for r in all_records if not r["hidden_by_default"]]
 
     if date_from:
         all_records = [r for r in all_records if str(r.get("run_started_at", "")) >= date_from]

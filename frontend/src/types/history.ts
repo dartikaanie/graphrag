@@ -42,6 +42,10 @@ export interface HistoryItem {
   vote_trust?: boolean
   net_score_filter?: boolean
   variant?: string | null
+  /** "C-v2 (reference)" for the single C-v2 test run (n=384) */
+  reference_label?: string | null
+  hidden_by_default?: boolean
+  hide_reason?: string | null
   d_retrieval_version?: string | null
   // 3-axis factorial label (docs/GROUNDING_FACTOR_UI.md), e.g. "A",
   // "B-plain", "C-uniform-grounded" -- single source of truth is

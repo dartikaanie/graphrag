@@ -65,3 +65,67 @@ def test_list_history_hides_superseded_by_default_but_shows_when_asked(tmp_path,
     items, total = history_service.list_history("C", None, None, 1, 25, show_superseded=True)
     assert total == 2
     assert any(item["history_id"] == old_id for item in items)
+
+
+def _rec(**kw):
+    base = {"condition": "C", "status": "success", "provider": "openai", "model": "gpt-4o-mini",
+            "n_sample_target": 384, "n_processed": 384, "seed": 42, "duration_sec": 1.0,
+            "sample_split": "test", "c_retrieval_version": "v5"}
+    base.update(kw)
+    return base
+
+
+def _setup(tmp_path, monkeypatch, per_condition):
+    for cond, recs in per_condition.items():
+        path = tmp_path / cond / "logs" / "run_history.jsonl"
+        _write_history(path, recs)
+        monkeypatch.setitem(history_service.HISTORY_PATHS, cond, path)
+    monkeypatch.setattr(superseded_runs_service, "SUPERSEDED_RUNS_PATH", tmp_path / "s.jsonl")
+
+
+def test_default_group_keeps_only_a_b_cacc_cvote_and_cv2_reference(tmp_path, monkeypatch):
+    t = str(tmp_path)
+    ts = lambda n, **kw: _rec(run_started_at=f"2026-11-0{n}T00:00:00+00:00", output_path=f"{t}/x{n}/r{n}.jsonl", **kw)
+    c = [
+        ts(1, binary_trust=True),                                            # C-Acc 384 -> visible
+        ts(2, vote_trust=True),                                              # C-Acc+Vote -> visible
+        ts(3),                                                               # C-v2 reference -> visible
+        ts(4, sample_split="devlarge", n_sample_target=150),                 # C-v2 dev n=150 -> hidden
+        ts(5, sample_split="devlarge", n_sample_target=3),                   # smoke test -> hidden
+        ts(6, sample_split="dev", n_sample_target=50, binary_trust=True),    # dev -> hidden
+        ts(7, c_retrieval_version="v4"),                                     # Oct-26 style C -> hidden
+        _rec(run_started_at="2026-11-08T00:00:00+00:00", binary_trust=True,  # retrieval-only twin of C-Acc -> hidden
+             output_path=f"{t}/ablation_cv2_binarytrust_retrieval/r8.jsonl"),
+        ts(9, binary_trust=True, net_score_filter=True),                     # filter-on diagnostic -> hidden
+    ]
+    a = [_rec(condition="A", run_started_at="2026-10-26T08:00:00+00:00", output_path=f"{t}/a.jsonl", c_retrieval_version=None)]
+    b = [_rec(condition="B", run_started_at="2026-10-26T09:00:00+00:00", output_path=f"{t}/b.jsonl", c_retrieval_version=None)]
+    d = [_rec(condition="D", run_started_at="2026-10-26T10:00:00+00:00", output_path=f"{t}/d.jsonl", c_retrieval_version=None)]
+    _setup(tmp_path, monkeypatch, {"A": a, "B": b, "C": c, "D": d})
+
+    shown, total = history_service.list_history(None, None, None, 1, 100, show_dev=False)
+    assert sorted(r["output_path"].rsplit("/", 1)[1] for r in shown) == ["a.jsonl", "b.jsonl", "r1.jsonl", "r2.jsonl", "r3.jsonl"]
+    labels = {r["output_path"].rsplit("/", 1)[1]: r["reference_label"] for r in shown}
+    assert labels["r3.jsonl"] == "C-v2 (reference)" and labels["r1.jsonl"] is None
+
+    everything, total_all = history_service.list_history(None, None, None, 1, 100, show_dev=True)
+    assert total_all == 12  # nothing is dropped, only grouped
+    assert sum(len(open(history_service.HISTORY_PATHS[k]).read().splitlines()) for k in "ABCD") == 12
+
+
+def test_hiding_d_and_old_c_does_not_change_a_and_b(tmp_path, monkeypatch):
+    t = str(tmp_path)
+    a = [_rec(condition="A", run_started_at="2026-10-26T08:00:00+00:00", output_path=f"{t}/a.jsonl", c_retrieval_version=None)]
+    b = [_rec(condition="B", run_started_at="2026-10-26T09:00:00+00:00", output_path=f"{t}/b.jsonl", c_retrieval_version=None)]
+    d = [_rec(condition="D", run_started_at="2026-10-26T10:00:00+00:00", output_path=f"{t}/d.jsonl", c_retrieval_version=None)]
+    c = [_rec(run_started_at="2026-10-26T09:50:00+00:00", output_path=f"{t}/c.jsonl", c_retrieval_version="v4")]
+    _setup(tmp_path, monkeypatch, {"A": a, "B": b, "C": c, "D": d})
+
+    def ab(show_dev):
+        items, _ = history_service.list_history(None, None, None, 1, 100, show_dev=show_dev)
+        return sorted((r for r in items if r["condition"] in "AB"), key=lambda r: r["condition"])
+
+    assert ab(False) == ab(True)  # A and B records identical whether or not the dev/diagnostic group is shown
+    assert {r["condition"] for r in history_service.list_history(None, None, None, 1, 100, show_dev=False)[0]} == {"A", "B"}
+    # service default stays "everything" for batch grouping / judge / context-relevance callers
+    assert history_service.list_history(None, None, None, 1, 100)[1] == 4
