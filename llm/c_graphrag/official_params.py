@@ -145,32 +145,37 @@ def check_cv2_binarytrust_run(c_v2: dict | None, official: dict | None, *, allow
 # one flag, exactly one of the two answer weights, everything else frozen. Registered with status "main".
 # ---------------------------------------------------------------------
 MAIN_FLAG = "--allow-main-cell"
+FILTER_FLAG = "--allow-filter-cell"  # exploratory filter-on variants of the main cells (docs/filter_cell_setup.md); never a main run
 MAIN_ALPHA = 0.25  # inherited from the C-v2 dev-large selection, never re-selected for these weights
 
 
 def check_main_cell_run(c_v2: dict | None, official: dict | None, *, allow_flag: bool, binary_trust: bool,
                         vote_trust: bool, net_score_filter: bool, c_retrieval_version: str, alpha, n_sample,
                         require_grounding, leakage_mode, max_hops, edge_types, use_author_trust, accepted_only,
-                        other_cell_flags: tuple = ()) -> str:
+                        other_cell_flags: tuple = (), uniform_trust: bool = False, filter_cell: bool = False) -> str:
     """Gate of a test-split run of a main C cell. Accepts exactly one of binary_trust (C-Acc) / vote_trust (C-Acc+Vote) and
     REJECTS every other mode: the C-v2 weight (neither switch), both switches, a retrieval version other than v5, the net-score
     filter on, accepted_only / use_author_trust on, alpha other than 0.25, n other than 384, grounding off, a leakage mode other
     than 'thread', max_hops / edge_types off the frozen values, or another cell's flag together with this one. Returns the
     cell name ("C-Acc" / "C-Acc+Vote"); raises OfficialParamsError."""
+    flag = FILTER_FLAG if filter_cell else MAIN_FLAG
     if not allow_flag:
-        raise OfficialParamsError(f"a main C cell on the test split needs the explicit flag {MAIN_FLAG} (Amendment 20).")
+        raise OfficialParamsError(f"a {'filter-on exploratory' if filter_cell else 'main'} C cell on the test split needs the "
+                                  f"explicit flag {flag}" + ("" if filter_cell else " (Amendment 20)."))
     bad = []
-    if binary_trust == vote_trust:
-        bad.append("exactly one of --binary-trust (C-Acc) or --vote-trust (C-Acc+Vote) is required "
-                   f"(got binary_trust={binary_trust}, vote_trust={vote_trust})")
+    if filter_cell and uniform_trust:
+        bad.append("--uniform-trust has no filter-on cell (only --binary-trust and --vote-trust)")
+    if int(binary_trust) + int(vote_trust) + int(uniform_trust) != 1:
+        bad.append("exactly one of --binary-trust (C-Acc), --vote-trust (C-Acc+Vote) or --uniform-trust (C-0) is required "
+                   f"(got binary_trust={binary_trust}, vote_trust={vote_trust}, uniform_trust={uniform_trust})")
     if c_retrieval_version != "v5":
         bad.append(f"c_retrieval_version ({c_retrieval_version!r} != 'v5')")
-    if net_score_filter:
-        bad.append("net_score_filter (on != off)")
+    if bool(net_score_filter) != bool(filter_cell):
+        bad.append(f"net_score_filter ({'on' if net_score_filter else 'off'} != {'on' if filter_cell else 'off'})")
     if alpha is None or float(alpha) != MAIN_ALPHA:
         bad.append(f"alpha ({alpha!r} != {MAIN_ALPHA})")
     if other_cell_flags:
-        bad.append(f"{MAIN_FLAG} excludes {', '.join(other_cell_flags)}")
+        bad.append(f"{flag} excludes {', '.join(other_cell_flags)}")
     if bad:
         raise OfficialParamsError("The main C cell differs from its frozen setup: " + "; ".join(bad))
     mism = _cv2_frozen_mismatches(c_v2, official, alpha=alpha, n_sample=n_sample, require_grounding=require_grounding,
@@ -178,7 +183,8 @@ def check_main_cell_run(c_v2: dict | None, official: dict | None, *, allow_flag:
                                   use_author_trust=use_author_trust, accepted_only=accepted_only)
     if mism:
         raise OfficialParamsError("The main C cell differs from its frozen setup on: " + ", ".join(mism))
-    return "C-Acc" if binary_trust else "C-Acc+Vote"
+    name = "C-Acc" if binary_trust else "C-0" if uniform_trust else "C-Acc+Vote"
+    return name + "-filter" if filter_cell else name
 
 
 def _norm(key, value):

@@ -1,0 +1,243 @@
+"""Deep-dive comparisons between B, B-Acc, C-Acc (and C-Acc+Vote where registered). No API, no judge, nothing generated.
+
+    python3 llm/evaluation/cell_deep_dive.py [--spec results/six_cell_table/specs_bacc.json] [--out-dir results/cell_deep_dive]
+
+1. paired bootstrap B-Acc vs C-Acc (and C-Acc+Vote vs C-Acc) on every metric of six_cell_table.py
+2. per-question win / loss / tie (hallucinated -> supported and back) for B -> B-Acc, B -> C-Acc, B-Acc -> C-Acc
+3. accepted share and accepted-answer rank in the final top-5
+4. source stage of the top-5 items (C only) and hallucination split by "context has a graph-only item"
+5. strata: question length, view count, first tag
+Reuses six_cell_table (per-question units, bootstrap) and main_cells_report (spec loading). Descriptive analysis, as in Amendment 20.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+EVAL_DIR = Path(__file__).resolve().parent
+REPO_ROOT = EVAL_DIR.parents[1]
+for _p in (EVAL_DIR, REPO_ROOT):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import main_cells_report as mcr  # noqa: E402
+import six_cell_table as st  # noqa: E402
+
+CELLS = ["B", "B-Acc", "C-Acc", "C-Acc+Vote"]
+K = 5
+
+
+def _cat(units: dict, q: int):
+    """'hall' / 'ok' / 'abstain' / None, from the per-question units of six_cell_table."""
+    ex = units.get("halluc_excl_abstain", {}).get(q)
+    ab = units.get("abstain_rate", {}).get(q)
+    if ex is None or ab is None or ab[1] == 0:
+        return None
+    if ab[0]:
+        return "abstain"
+    return "hall" if ex[0] else "ok"
+
+
+def _fmt(r, pct=True):
+    if r is None:
+        return "n/a"
+    f = (lambda x: f"{100 * x:+.1f}") if pct else (lambda x: f"{x:+.3f}")
+    return f"{f(r['diff'])} ({f(r['ci_low'])}..{f(r['ci_high'])})"
+
+
+def pairwise(units, a, b, n_boot):
+    """cell a minus cell b."""
+    rows = []
+    for key, label, hi in st.METRICS:
+        ua, ub = units[a].get(key), units[b].get(key)
+        res = st.paired_bootstrap(ua, ub, n_boot) if ua and ub else None
+        rows.append((key, label, hi, res))
+    return rows
+
+
+def transitions(units, a, b):
+    """a -> b: counts of (category in a, category in b)."""
+    c = Counter()
+    for q in sorted(set(units[a].get("halluc_excl_abstain", {})) & set(units[b].get("halluc_excl_abstain", {}))):
+        ca, cb = _cat(units[a], q), _cat(units[b], q)
+        if ca and cb:
+            c[(ca, cb)] += 1
+    return c
+
+
+def context_stats(run_file):
+    """Per question: accepted share, accepted ranks, source stages, has_graph_only."""
+    out = {}
+    for r in mcr._read(run_file):
+        items = r.get("retrieved_context") or []
+        if isinstance(items, str):
+            items = ast.literal_eval(items)
+        items = items[:K]
+        acc = [i for i in items if i.get("is_accepted")]
+        out[int(r["question_id"])] = {
+            "n": len(items), "n_acc": len(acc),
+            "acc_ranks": [pos + 1 for pos, i in enumerate(items) if i.get("is_accepted")],
+            "stages": [i.get("source_stage") for i in items],
+            "ids": [int(i["answer_id"]) for i in items],
+            "tags": r.get("tags"), "n_tokens": r.get("n_tokens"), "view_count": r.get("view_count"),
+        }
+    return out
+
+
+def tertiles(values):
+    v = sorted(x for x in values if x is not None)
+    return v[len(v) // 3], v[2 * len(v) // 3]
+
+
+def band(x, cuts):
+    if x is None:
+        return None
+    return "low" if x <= cuts[0] else ("mid" if x <= cuts[1] else "high")
+
+
+def first_tag(tags):
+    t = [x for x in str(tags or "").replace(">", "").split("<") if x]
+    return t[0] if t else None
+
+
+def rate(units, qs, key="halluc_excl_abstain"):
+    num = sum(units[key][q][0] for q in qs if q in units.get(key, {}))
+    den = sum(units[key][q][1] for q in qs if q in units.get(key, {}))
+    return (num / den, den) if den else (None, 0)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--spec", default=str(REPO_ROOT / "results/six_cell_table/specs_bacc.json"))
+    ap.add_argument("--out-dir", default=str(REPO_ROOT / "results/cell_deep_dive"))
+    ap.add_argument("--n-boot", type=int, default=10000)
+    args = ap.parse_args(argv)
+
+    specs = st.load_specs(args.spec)
+    cells = [c for c in CELLS if c in specs]
+    units = {c: st.cell_units(specs[c]) for c in cells}
+    ctx = {c: context_stats(specs[c]["run_file"]) for c in cells}
+    for c in cells:  # "changed" = the top-5 holds an answer that is not in B's top-5 for the same question
+        for q, x in ctx[c].items():
+            x["graph_only"] = bool(set(x["ids"]) - set(ctx["B"].get(q, {}).get("ids", [])))
+    L = ["# Deep-dive comparison of B, B-Acc, C-Acc", "",
+         f"Generated by llm/evaluation/cell_deep_dive.py. Same 384 questions in every cell. Bootstrap: {args.n_boot} resamples, seed 42. "
+         "Descriptive (Amendment 20). Differences are first cell minus second cell, in %-points (scores in score units).", ""]
+
+    # 1 -------------------------------------------------------------------------------------------------------------
+    L += ["## 1. Direct paired comparison (cell minus reference, 95 % CI)", ""]
+    pairs = [("C-Acc", "B-Acc")] + ([("C-Acc+Vote", "C-Acc")] if "C-Acc+Vote" in units else [])
+    L += ["| Metric | " + " | ".join(f"{a} - {b}" for a, b in pairs) + " |", "|---|" + "---|" * len(pairs)]
+    res = {p: dict((k, r) for k, _l, _h, r in pairwise(units, p[0], p[1], args.n_boot)) for p in pairs}
+    for key, label, hi in st.METRICS:
+        pct = key not in ("ansrel", "ctxrel_mean", "cosine")
+        L.append(f"| {label} | " + " | ".join(_fmt(res[p].get(key), pct) for p in pairs) + " |")
+    L.append("")
+
+    # 2 -------------------------------------------------------------------------------------------------------------
+    L += ["## 2. Per-question transitions (hallucination judgement, panel label)", "",
+          "Rows: category in the first cell; columns: category in the second. hall = hallucinated, ok = not hallucinated, abstain.", ""]
+    for a, b in [("B", "B-Acc"), ("B", "C-Acc"), ("B-Acc", "C-Acc")]:
+        if a not in units or b not in units:
+            continue
+        t = transitions(units, a, b)
+        n = sum(t.values())
+        L += [f"### {a} -> {b} ({n} questions)", "", "| from \\ to | hall | ok | abstain |", "|---|---|---|---|"]
+        for ca in ("hall", "ok", "abstain"):
+            L.append(f"| {ca} | " + " | ".join(str(t[(ca, cb)]) for cb in ("hall", "ok", "abstain")) + " |")
+        better = t[("hall", "ok")] + t[("hall", "abstain")]
+        worse = t[("ok", "hall")] + t[("abstain", "hall")]
+        L += ["", f"hallucinated -> not hallucinated or abstain: {better}; supported or abstain -> hallucinated: {worse}; "
+                  f"hallucinated in both: {t[('hall', 'hall')]}; net {better - worse:+d}.", ""]
+
+    # 3 -------------------------------------------------------------------------------------------------------------
+    L += ["## 3. Accepted answers in the final top-5", "",
+          "| Cell | mean accepted items / 5 | questions with >= 1 accepted | questions with 0 accepted | mean rank of accepted items |",
+          "|---|---|---|---|---|"]
+    for c in cells:
+        s = ctx[c].values()
+        n = len(ctx[c])
+        ranks = [r for x in s for r in x["acc_ranks"]]
+        L.append(f"| {c} | {sum(x['n_acc'] for x in s) / n:.2f} | {100 * sum(x['n_acc'] > 0 for x in s) / n:.1f} % | "
+                 f"{100 * sum(x['n_acc'] == 0 for x in s) / n:.1f} % | {sum(ranks) / len(ranks):.2f} |")
+    L.append("")
+    L += ["Hallucination rate (ABSTAIN excluded) by number of accepted items in the context:", "",
+          "| Cell | 0 accepted | 1 | 2 | 3+ |", "|---|---|---|---|---|"]
+    for c in cells:
+        cols = []
+        for lo, hi in ((0, 0), (1, 1), (2, 2), (3, 9)):
+            qs = [q for q, x in ctx[c].items() if lo <= x["n_acc"] <= hi]
+            r, d = rate(units[c], qs)
+            cols.append("n/a" if r is None else f"{100 * r:.1f} % (n={d})")
+        L.append(f"| {c} | " + " | ".join(cols) + " |")
+    L.append("")
+
+    # 4 -------------------------------------------------------------------------------------------------------------
+    L += ["## 4. Where C's context comes from (source stage of the top-5 items)", ""]
+    for c in cells:
+        cnt = Counter(s for x in ctx[c].values() for s in x["stages"])
+        tot = sum(cnt.values())
+        L.append(f"- **{c}**: " + ", ".join(f"{k} {100 * v / tot:.1f} %" for k, v in cnt.most_common()))
+    L += ["", "Hallucination rate (ABSTAIN excluded) split by whether the top-5 holds at least one item that is not in B's top-5 for that question (new item):", "",
+          "| Cell | top-5 identical to B's set | >= 1 new item vs B |", "|---|---|---|"]
+    for c in cells:
+        a = [q for q, x in ctx[c].items() if not x["graph_only"]]
+        b = [q for q, x in ctx[c].items() if x["graph_only"]]
+        ra, da = rate(units[c], a)
+        rb, db = rate(units[c], b)
+        f = lambda r, d: "n/a" if r is None else f"{100 * r:.1f} % (n={d})"
+        L.append(f"| {c} | {f(ra, da)} | {f(rb, db)} |")
+    L.append("")
+    L += ["Same split for B on the same two question groups of C-Acc (does B already do worse on the questions where C changes the context?):", ""]
+    if "C-Acc" in cells and "B" in cells:
+        a = [q for q, x in ctx["C-Acc"].items() if not x["graph_only"]]
+        b = [q for q, x in ctx["C-Acc"].items() if x["graph_only"]]
+        L += ["| Cell | C-Acc set equals B's | C-Acc has >= 1 new item |", "|---|---|---|"]
+        for c in cells:
+            ra, da = rate(units[c], a)
+            rb, db = rate(units[c], b)
+            L.append(f"| {c} | {'n/a' if ra is None else f'{100 * ra:.1f} % (n={da})'} | {'n/a' if rb is None else f'{100 * rb:.1f} % (n={db})'} |")
+        L.append("")
+
+    # 5 -------------------------------------------------------------------------------------------------------------
+    L += ["## 5. Strata (hallucination rate, ABSTAIN excluded; small groups are noisy)", ""]
+    base_ctx = ctx["B"]
+    toks = [int(x["n_tokens"]) for x in base_ctx.values() if x["n_tokens"] is not None]
+    views = [int(x["view_count"]) for x in base_ctx.values() if x["view_count"] is not None]
+    tc, vc = tertiles(toks), tertiles(views)
+    groups = {
+        f"question length (tokens): low <= {tc[0]}": lambda x: band(int(x["n_tokens"]), tc) == "low" if x["n_tokens"] is not None else False,
+        f"question length: mid <= {tc[1]}": lambda x: band(int(x["n_tokens"]), tc) == "mid" if x["n_tokens"] is not None else False,
+        f"question length: high > {tc[1]}": lambda x: band(int(x["n_tokens"]), tc) == "high" if x["n_tokens"] is not None else False,
+        f"view count: low <= {vc[0]}": lambda x: band(int(x["view_count"]), vc) == "low" if x["view_count"] is not None else False,
+        f"view count: mid <= {vc[1]}": lambda x: band(int(x["view_count"]), vc) == "mid" if x["view_count"] is not None else False,
+        f"view count: high > {vc[1]}": lambda x: band(int(x["view_count"]), vc) == "high" if x["view_count"] is not None else False,
+    }
+    tagc = Counter(first_tag(x["tags"]) for x in base_ctx.values())
+    for t, n in tagc.most_common(6):
+        if t and n >= 15:
+            groups[f"first tag: {t}"] = (lambda tt: lambda x: first_tag(x["tags"]) == tt)(t)
+    L += ["| Stratum | n | " + " | ".join(cells) + " |", "|---|---|" + "---|" * len(cells)]
+    for name, fn in groups.items():
+        qs = [q for q, x in base_ctx.items() if fn(x)]
+        cols = []
+        for c in cells:
+            r, _d = rate(units[c], qs)
+            cols.append("n/a" if r is None else f"{100 * r:.1f} %")
+        L.append(f"| {name} | {len(qs)} | " + " | ".join(cols) + " |")
+    L.append("")
+
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "cell_deep_dive.md").write_text("\n".join(L))
+    print("\n".join(L))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

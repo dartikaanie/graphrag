@@ -31,7 +31,15 @@ def assert_main_files(run_files, reg=None) -> dict:
         rr.generation_entry(files[0], rr.STATUS_MAIN)
     except rr.RegistryError as e:
         raise MainCellGuardError(f"{files[0]}: not a registered main C cell: {e}")
-    bad = [k for k, want in (("condition", "C"), ("n", 384), ("alpha", rr.MAIN_ALPHA)) if entry.get(k) != want]
+    if entry.get("condition") == "B":  # B-Acc / B-Acc+Vote: a registered main B cell with a rerank mode (no alpha field)
+        bad = [k for k, want in (("n", 384),) if entry.get(k) != want]
+        try:
+            if main_cell_name(files[0]) not in ("bacc", "bacc_vote"):
+                bad.append("rerank")
+        except Exception:  # unreadable file / no rerank mode in its config: not a B-Acc cell
+            bad.append("rerank")
+    else:
+        bad = [k for k, want in (("condition", "C"), ("n", 384), ("alpha", rr.MAIN_ALPHA)) if entry.get(k) != want]
     if bad:
         raise MainCellGuardError(f"{files[0]}: registry entry differs from the main cell on {bad}")
     return entry
@@ -52,6 +60,8 @@ def main_cell_name(run_file) -> str:
     with open(path, encoding="utf-8") as f:
         first = next((json.loads(line) for line in f if line.strip()), None)
     cfg = (first or {}).get("config") or {}
+    if cfg.get("condition") == "B" and cfg.get("rerank"):
+        return {"acc": "bacc", "acc_vote": "bacc_vote"}[cfg["rerank"]["mode"]]
     on = [name for key, name in CELL_NAMES.items() if cfg.get(key)]
     if len(on) != 1:
         raise MainCellGuardError(f"{run_file}: expected exactly one of binary_trust / vote_trust in the config, got {on}")

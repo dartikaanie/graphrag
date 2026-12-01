@@ -290,9 +290,15 @@ def generation_entry(run_file, status: str) -> dict:
     a19 = status == STATUS_DEV_STAGE2 and cfg.get("sample_split") == "devlarge"
     ablation = status == STATUS_ABLATION
     main = status == STATUS_MAIN
-    posthoc = status == STATUS_POSTHOC or ablation or main  # the ablation / main cells are the C-v2 cell plus a new answer weight
+    # B-Acc / B-Acc+Vote (docs/c_0_b_acc_setup.md): Condition B (grounded, KG corpus) with a `rerank` mode; the B official pins
+    b_main = main and cond == "B" and bool(cfg.get("rerank"))
+    posthoc = status == STATUS_POSTHOC or ablation or (main and not b_main)  # the ablation / main cells are the C-v2 cell plus a new answer weight
     main_wrong = {}
-    if main:
+    if b_main:
+        main_exp = {**expected_generation_config(STATUS_OFFICIAL, "B"), "require_grounding": True}
+        if (cfg.get("rerank") or {}).get("mode") not in ("acc", "acc_vote"):
+            main_wrong["rerank"] = (cfg.get("rerank"), "mode acc or acc_vote")
+    elif main:
         main_exp, main_wrong = expected_generation_config_main(cfg)
     exp = (main_exp if main else expected_generation_config_ablation_cv2() if ablation else
            expected_generation_config_posthoc_cv2() if posthoc else
@@ -319,6 +325,8 @@ def generation_entry(run_file, status: str) -> dict:
             wrong["v5.filter"] = ((cfg.get("v5") or {}).get("filter"), "none (the filter-on run is a diagnostic only)")
         if ablation and cfg.get("vote_trust"):
             wrong["vote_trust"] = (True, "absent (C-Acc+Vote is registered as a main cell)")
+        wrong.update(main_wrong)
+    elif b_main:
         wrong.update(main_wrong)
     elif a19:
         if cond != "C" or cfg.get("alpha") not in A19_STAGE2_ALPHAS:

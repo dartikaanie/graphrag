@@ -23,13 +23,16 @@ POSTHOC_DIR = REPO_ROOT / "results" / "posthoc_cv2_panel"
 ABLATION_DIR = REPO_ROOT / "results" / "ablation_cv2_panel"
 # Main C cells (Amendment 20: C-Acc, C-Acc+Vote): their full-panel judge output, apart from every other cell.
 MAIN_DIR = REPO_ROOT / "results" / "main_cells_panel"
+# Filter-on exploratory cells (docs/filter_cell_setup.md): hallucination panel only, post hoc, not a registered run.
+EXPLORATORY_DIR = REPO_ROOT / "results" / "exploratory_panel"
 
 
 def _hall_panel_files() -> list[Path]:
     return (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3_panel.jsonl"))
             + sorted(POSTHOC_DIR.glob("panel_posthoc_*_panel.jsonl"))
             + sorted(ABLATION_DIR.glob("panel_ablation_*_panel.jsonl"))
-            + sorted(MAIN_DIR.glob("panel_main_*_panel.jsonl")))
+            + sorted(MAIN_DIR.glob("panel_main_*_panel.jsonl"))
+            + sorted(EXPLORATORY_DIR.glob("panel_exploratory_*_panel.jsonl")))
 
 
 def _hall_raw_files() -> list[Path]:
@@ -37,7 +40,8 @@ def _hall_raw_files() -> list[Path]:
     cands = (sorted(HALL_PANEL_DIR.glob("panel_official_*_judge-v2.3.jsonl"))
              + sorted(POSTHOC_DIR.glob("panel_posthoc_*.jsonl"))
              + sorted(ABLATION_DIR.glob("panel_ablation_*.jsonl"))
-             + sorted(MAIN_DIR.glob("panel_main_*.jsonl")))
+             + sorted(MAIN_DIR.glob("panel_main_*.jsonl"))
+             + sorted(EXPLORATORY_DIR.glob("panel_exploratory_*.jsonl")))
     return [p for p in cands if not p.name.endswith(("_panel.jsonl", "_failures.jsonl"))]
 
 

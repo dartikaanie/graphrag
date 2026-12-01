@@ -518,6 +518,54 @@ def retrieve_full_candidate_ids_kg(kg: KGAnswerIndex, query_emb: np.ndarray, poo
 
 
 # ---------------------------------------------------------------------
+# B-Acc / B-Acc+Vote (docs/c_0_b_acc_setup.md): vector retrieval as B, then the SAME trust formula as C-Acc / C-Acc+Vote
+# (c_retrieval_version v5: score = (1 - alpha) * sim_norm + alpha * w, sim_norm = min-max cosine over the pool, w = the
+# Cypher weight of c_graphrag._qa_weight_cypher via fetch_answer_pool; ties by answer id) over B's top-10 answers (the
+# pool C v5 takes from B's search, llm.common.anchors.N_B_ANSWERS), keeping top_k. No traversal, no expansion.
+# Opt-in (--rerank); the default path above is untouched. This path reads the weights from Neo4j (B proper never does).
+# ---------------------------------------------------------------------
+RERANK_MODES = ("acc", "acc_vote")  # acc = C-Acc weight (accepted 1/0), acc_vote = C-Acc+Vote weight
+RERANK_POOL = 10                    # == llm.common.anchors.N_B_ANSWERS
+RERANK_LABELS = {"acc": "B-Acc", "acc_vote": "B-Acc+Vote"}
+
+
+def rerank_by_trust(pool: list[dict], weights: dict, alpha: float, top_k: int) -> list[dict]:
+    """Pure: `pool` = B hits in cosine order (item["score"] = cosine), `weights` = answer_id -> w (missing = 0.0).
+    Returns the top_k items by (-final_score, answer_id), each with sim_norm / trust / final_score / alpha / pool_rank."""
+    from llm.c_graphrag.c_graphrag import min_max_normalize  # the very function C uses
+
+    norms = min_max_normalize([float(r["score"]) for r in pool])
+    scored = []
+    for pool_rank, (r, sn) in enumerate(zip(pool, norms), start=1):
+        w = float(weights.get(int(r["answer_id"]), 0.0))
+        scored.append(((1 - alpha) * sn + alpha * w, r, sn, w, pool_rank))
+    scored.sort(key=lambda t: (-t[0], int(t[1]["answer_id"])))
+    out = []
+    for fs, r, sn, w, pool_rank in scored[:top_k]:
+        item = dict(r)
+        item.update({"sim_norm": round(float(sn), 4), "trust": round(w, 4), "final_score": round(float(fs), 4),
+                     "alpha": alpha, "pool_rank": pool_rank})
+        out.append(item)
+    return out
+
+
+def retrieve_context_kg_reranked(embed_model, kg: KGAnswerIndex, query_text: str, top_k: int, exclusion, rerank: str,
+                                 driver, database, query_emb: np.ndarray | None = None,
+                                 stats: dict | None = None) -> list[dict]:
+    from llm.c_graphrag.c_graphrag import fetch_answer_pool
+    from llm.c_graphrag.official_params import MAIN_ALPHA
+
+    if rerank not in RERANK_MODES:
+        raise ValueError(f"rerank must be one of {RERANK_MODES}, got {rerank!r}")
+    pool = retrieve_context_kg(embed_model, kg, query_text, max(RERANK_POOL, top_k), exclusion, query_emb, stats=stats)
+    rows = fetch_answer_pool(driver, database, [r["answer_id"] for r in pool], set(), set(),
+                             binary_trust=(rerank == "acc"), net_score_filter=False, vote_trust=(rerank == "acc_vote"))
+    weights = {int(r["answer_id"]): float(r["edge_weight"] or 0.0) for r in rows}
+    final = rerank_by_trust(pool, weights, MAIN_ALPHA, top_k)
+    return add_vector_only_provenance(final)  # ranks 1..k = the reranked order
+
+
+# ---------------------------------------------------------------------
 # 7. Prompt retrieval-augmented & pemanggilan model -- lihat
 #    llm/prompts.py (build_rag_messages) dan llm/client_factory.py
 #    (dipakai bersama semua kondisi eksperimen)
@@ -544,8 +592,12 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                     on_progress=None, check_cancel=None, require_citation: bool = True,
                     require_grounding: bool = False, log_full_candidates: bool = False,
                     config: dict | None = None, config_hash: str | None = None,
-                    leakage: LeakageContext | None = None, run_id: str | None = None) -> list[dict]:
-    """Proses satu-per-satu sample_df: retrieval top-k + prompt RAG + hitung
+                    leakage: LeakageContext | None = None, run_id: str | None = None,
+                    rerank: str | None = None, neo4j_handle: tuple | None = None) -> list[dict]:
+    """`rerank` ("acc" / "acc_vote", KG corpus only; `neo4j_handle` = (driver, database)): B-Acc / B-Acc+Vote, see
+    retrieve_context_kg_reranked(). None (default) = Condition B unchanged.
+
+    Proses satu-per-satu sample_df: retrieval top-k + prompt RAG + hitung
     cosine similarity, tulis ke output_path (append, resumable). Diekstrak
     dari main() dengan pola SAMA PERSIS dengan process_sample() Kondisi A
     (llm/a_pure_llm/a_baseline_replication.py) supaya CLI dan dashboard
@@ -587,6 +639,8 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
     # exclusion per query: dari kg_answers.parquet (korpus KG) -- tidak
     # pernah dari Neo4j.
     use_kg = isinstance(index, KGAnswerIndex)
+    if rerank and not (use_kg and neo4j_handle):
+        raise ValueError("rerank needs the KG corpus and a (driver, database) neo4j_handle")
     thread_answer_ids = index.thread_answer_ids(sample_df["Id"].astype(int).tolist()) if use_kg else {}
     with open(output_path, "a") as f_out:
         for i, row in sample_df.iterrows():
@@ -605,8 +659,12 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
             if use_kg:
                 query_text = build_query_text(row["Title"], row["Body"])
                 query_emb = encode_query(embed_model, query_text)
-                retrieved = retrieve_context_kg(embed_model, index, query_text, top_k, exclusion, query_emb,
-                                                stats=leak_stats)
+                if rerank:
+                    retrieved = retrieve_context_kg_reranked(embed_model, index, query_text, top_k, exclusion, rerank,
+                                                             neo4j_handle[0], neo4j_handle[1], query_emb, stats=leak_stats)
+                else:
+                    retrieved = retrieve_context_kg(embed_model, index, query_text, top_k, exclusion, query_emb,
+                                                    stats=leak_stats)
             else:
                 query_text = f"{row['Title']}\n{row['Body']}"  # format pilot lama, reproduksi saja
                 retrieved = retrieve_context(embed_model, index, meta_df, query_text, top_k)
@@ -701,6 +759,7 @@ def process_sample(sample_df: pd.DataFrame, llm_client, call_llm_fn, embed_model
                     "require_grounding": require_grounding,
                 } if require_citation else {}),
                 **({"all_candidate_question_ids": all_candidate_question_ids} if log_full_candidates else {}),
+                **({"rerank": rerank} if rerank else {}),
             }
             try:
                 line = json.dumps(record, default=str)
@@ -735,8 +794,10 @@ def build_config(provider: str, model: str, n_sample: int, seed: int, oversample
                   top_k: int, require_citation: bool, require_grounding: bool,
                   sample_split: str = "test", corpus: str = CORPUS_KG, token_chunk_limit: int = 400,
                   leakage_mode: str | None = None,
-                  provenance_version: str | None = iprov.PROVENANCE_VERSION) -> dict:
-    """The full set of parameters that affect Condition B's answers -- see
+                  provenance_version: str | None = iprov.PROVENANCE_VERSION, rerank: str | None = None) -> dict:
+    """`rerank` (B-Acc / B-Acc+Vote, docs/c_0_b_acc_setup.md): written ONLY when set, so every existing B hash is unchanged.
+
+    The full set of parameters that affect Condition B's answers -- see
     llm/a_pure_llm/a_baseline_replication.py::build_config()'s docstring
     for why this exists (stored in every record/manifest AND hashed into
     the output filename).
@@ -759,6 +820,10 @@ def build_config(provider: str, model: str, n_sample: int, seed: int, oversample
     config.update(config_leakage_key(leakage_mode))  # None (pre-Amendment-8 run) -> absent, earlier hashes unchanged; "thread" is written
     if provenance_version is not None:  # part of config_hash; None = a run made before provenance existed
         config["provenance_version"] = provenance_version
+    if rerank:
+        if rerank not in RERANK_MODES or corpus != CORPUS_KG:
+            raise ValueError(f"rerank {rerank!r} needs one of {RERANK_MODES} and the KG corpus")
+        config["rerank"] = {"mode": rerank, "pool": RERANK_POOL, "formula": "c_retrieval_v5 (1-alpha)*sim_norm+alpha*w"}
     return add_split_to_config(config, sample_split)  # sample_split only present when not "test" -- existing hashes unchanged
 
 
@@ -767,7 +832,7 @@ def build_output_path(output_dir: str, provider: str, model: str, n_sample: int,
                        oversample_pool: int | None = None, top_k: int = 5,
                        sample_split: str = "test", corpus: str = CORPUS_KG,
                        token_chunk_limit: int = 400, leakage_mode: str | None = None,
-                       provenance_version: str | None = iprov.PROVENANCE_VERSION) -> Path:
+                       provenance_version: str | None = iprov.PROVENANCE_VERSION, rerank: str | None = None) -> Path:
     """Nama file JSONL otomatis dari provider+model+n_sample+seed -- identik
     pola Kondisi A, format:
     condition_b_{provider}_{safe_model}_n{n_sample}_seed{seed}.jsonl.
@@ -795,8 +860,10 @@ def build_output_path(output_dir: str, provider: str, model: str, n_sample: int,
     suffix = ("_grounded" if require_grounding else "_plain") if require_citation else ""
     config_hash = compute_config_hash(
         build_config(provider, model, n_sample, seed, oversample_pool, top_k, require_citation, require_grounding,
-                     sample_split, corpus, token_chunk_limit, leakage_mode, provenance_version)
+                     sample_split, corpus, token_chunk_limit, leakage_mode, provenance_version, rerank)
     )
+    if rerank:
+        suffix += f"_rerank-{rerank.replace('_', '-')}"
     from llm.sample_split import split_filename_tag
     return Path(output_dir) / f"{base}{suffix}{split_filename_tag(sample_split)}_{PROMPT_VERSION}_{config_hash}.jsonl"
 
@@ -869,6 +936,10 @@ def main():
                               "mempengaruhi retrieved_context yang dipakai prompt. Dipakai supaya run "
                               "BERIKUTNYA bisa dihitung Recall@k sesungguhnya di analyze_retrieval_quality.py "
                               "(versi saat ini belum menghitungnya). Default: nonaktif.")
+    parser.add_argument("--rerank", choices=list(RERANK_MODES), default=None,
+                         help="B-Acc (acc) / B-Acc+Vote (acc_vote), docs/c_0_b_acc_setup.md: rerank B's top-10 answers with the "
+                              "C-Acc / C-Acc+Vote weight formula (alpha 0.25), keep top-k. KG corpus only; reads the weights "
+                              "from Neo4j. Default: off = Condition B.")
     from llm.sample_split import add_split_arguments
     add_split_arguments(parser)
     add_leakage_arguments(parser)
@@ -887,6 +958,8 @@ def main():
         print(f"[ERROR] {_pin}")
         sys.exit(2)
     leakage_mode = leakage_mode_from_args(args)
+    if args.rerank and args.corpus != CORPUS_KG:
+        parser.error("--rerank needs --corpus kg_answers")
     dev_tag = "" if args.sample_split == "test" else f" [{args.sample_split}]"
 
     global log
@@ -919,7 +992,8 @@ def main():
                                              require_grounding=args.require_grounding,
                                              oversample_pool=oversample_pool, top_k=args.top_k,
                                              sample_split=args.sample_split, corpus=args.corpus,
-                                             token_chunk_limit=args.token_chunk_limit, leakage_mode=leakage_mode))
+                                             token_chunk_limit=args.token_chunk_limit, leakage_mode=leakage_mode,
+                                             rerank=args.rerank))
         log(f"[config] output auto-generated dari provider='{args.provider}' "
               f"model='{args.model}' -> '{args.output}'")
 
@@ -1013,7 +1087,13 @@ def main():
     from llm.manifest import compute_config_hash
     config = build_config(args.provider, args.model, args.n_sample, args.seed, oversample_pool,
                            args.top_k, args.require_citation, args.require_grounding, args.sample_split,
-                           args.corpus, args.token_chunk_limit, leakage_mode)
+                           args.corpus, args.token_chunk_limit, leakage_mode, rerank=args.rerank)
+    neo4j_handle = None
+    if args.rerank:
+        from llm.c_graphrag.c_graphrag import connect_neo4j
+        neo4j_handle = connect_neo4j(log)
+        log(f"[config] rerank={args.rerank} ({RERANK_LABELS[args.rerank]}): B top-{RERANK_POOL} -> top-{args.top_k} by the "
+            "C v5 trust formula (weights from Neo4j)")
     leakage = LeakageContext.from_mode(leakage_mode)
     log(f"[config] leakage mode = {leakage_mode} (llm/common/leakage.py)")
     config_hash = compute_config_hash(config)
@@ -1038,7 +1118,10 @@ def main():
                     args.model, output_path, already_done, require_citation=args.require_citation,
                     require_grounding=args.require_grounding,
                     log_full_candidates=args.log_full_candidates,
-                    config=config, config_hash=config_hash, leakage=leakage, run_id=run_id)
+                    config=config, config_hash=config_hash, leakage=leakage, run_id=run_id,
+                    rerank=args.rerank, neo4j_handle=neo4j_handle)
+    if neo4j_handle:
+        neo4j_handle[0].close()
 
     log("[8/8] Selesai memproses seluruh sample.")
 
@@ -1067,13 +1150,14 @@ def main():
             "leakage_mode": leakage_mode,
             "index_pool": args.index_pool if args.corpus == CORPUS_LEGACY else None,
             "top_k": args.top_k,
+            **({"rerank": args.rerank} if args.rerank else {}),
             "config_hash": config_hash,
             "output_path": str(output_path),
             "log_path": str(log_path),
             "duration_sec": round((datetime.now(timezone.utc) - run_started_at).total_seconds(), 1),
         })
         log(f"[logging] Ringkasan run (gagal) dicatat -> {history_path}")
-        run_label = (("B-grounded" if args.require_grounding else "B-plain") if args.require_citation else "B") + dev_tag
+        run_label = (RERANK_LABELS[args.rerank] if args.rerank else (("B-grounded" if args.require_grounding else "B-plain") if args.require_citation else "B")) + dev_tag
         finished_at = datetime.now(timezone.utc)
         manifest_path = write_manifest(
             output_path, run_id=run_id, provenance=provenance, run_label=run_label, status="failed",
@@ -1106,13 +1190,14 @@ def main():
             "leakage_mode": leakage_mode,
             "index_pool": args.index_pool if args.corpus == CORPUS_LEGACY else None,
             "top_k": args.top_k,
+            **({"rerank": args.rerank} if args.rerank else {}),
             "config_hash": config_hash,
             "output_path": str(output_path),
             "log_path": str(log_path),
             "duration_sec": round((datetime.now(timezone.utc) - run_started_at).total_seconds(), 1),
         })
         log(f"[logging] Ringkasan run (gagal) dicatat -> {history_path}")
-        run_label = (("B-grounded" if args.require_grounding else "B-plain") if args.require_citation else "B") + dev_tag
+        run_label = (RERANK_LABELS[args.rerank] if args.rerank else (("B-grounded" if args.require_grounding else "B-plain") if args.require_citation else "B")) + dev_tag
         finished_at = datetime.now(timezone.utc)
         manifest_path = write_manifest(
             output_path, run_id=run_id, provenance=provenance, run_label=run_label, status="failed",
@@ -1188,6 +1273,7 @@ def main():
         "leakage_mode": leakage_mode,
         "index_pool": args.index_pool if args.corpus == CORPUS_LEGACY else None,
         "top_k": args.top_k,
+        **({"rerank": args.rerank} if args.rerank else {}),
         "token_chunk_limit": args.token_chunk_limit,
         "require_citation": args.require_citation,
         "require_grounding": args.require_grounding,
@@ -1216,7 +1302,7 @@ def main():
         run_label = "B-grounded" if args.require_grounding else "B-plain"
     else:
         run_label = "B"
-    run_label += dev_tag
+    run_label = (RERANK_LABELS[args.rerank] if args.rerank else run_label) + dev_tag
     manifest_path = write_manifest(
         output_path, run_id=run_id, provenance=provenance,
         run_label=run_label,
