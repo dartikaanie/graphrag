@@ -1,0 +1,176 @@
+{
+ "question_id": "73154001",
+ "decision": "accepted",
+ "language": "Azure Data Factory",
+ "topic": "Lookup 5000-row limit workaround",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "Lookup returns at most 5000 rows / 4 MB",
+   "ForEach cannot be nested in ForEach",
+   "Workaround: split list into <=5000-item JSON files, Lookup each in parent ForEach, Execute Pipeline with array parameter, inner ForEach in child pipeline"
+  ],
+  "expected": "Documented limits and two-level pipeline workaround",
+  "observed": "Docs state the 5000-row/4 MB Lookup limit, the no-nested-ForEach limit and the two-level pipeline workaround via Execute Pipeline",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-lookup-activity",
+    "section": "Supported capabilities; Limitations and workarounds; Use the Lookup activity result",
+    "version": "Azure Data Factory docs (2025-02)",
+    "supports": "'The Lookup activity can return up to 5000 rows; if the result set contains more records, the first 5000 rows will be returned.' 'The Lookup activity output supports up to 4 MB in size, activity will fail if the size exceeds the limit.' Workaround: 'Design a two-level pipeline where the outer pipeline iterates over an inner pipeline'; with firstRowOnly false 'You pass the value array to the ForEach activity items field by using the pattern of @activity(...).output.value'"
+   },
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-for-each-activity",
+    "section": "Limitations and workarounds; Iterate over multiple activities",
+    "version": "Azure Data Factory docs (2025-03)",
+    "supports": "'You can't nest a ForEach loop inside another ForEach loop (or an Until loop).' Workaround: 'Design a two-level pipeline where the outer pipeline with the outer ForEach loop iterates over an inner pipeline with the nested loop.' Execute Pipeline inside ForEach shown with waitOnCompletion; master pipeline parameter of type Array."
+   }
+  ],
+  "version": "Azure Data Factory v2",
+  "temporal_scope": "Question 2022; limits quoted from current docs, same numbers documented in 2022 (could not fetch a 2022 snapshot)",
+  "severity_explanation": "Reference's workaround is the documented pattern.",
+  "result": "verified",
+  "limitations": "Pipeline not executed (no Azure). Reference's Get Metadata childItems step not fetched and left out of variants; docs are current-version, 2022 snapshot not retrieved."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "The Lookup activity returns at most 5,000 rows (and 4 MB), so split the file list into JSON files of 5,000 entries or fewer and handle them with a two-level pipeline:\n\n1. From Databricks, write the file list to a Blob folder as JSON files with 5,000 items or fewer each.\n2. In the parent pipeline, loop over those JSON files with a ForEach and read each one with a Lookup activity (set firstRowOnly to false so the result is in output.value).\n3. Still inside that ForEach, call an Execute Pipeline activity and pass @activity('Lookup1').output.value to an array parameter of the child pipeline; in the child pipeline, run a ForEach over @pipeline().parameters.childparam and put the cleaning and insert activities in it.\n\nA ForEach cannot be nested inside another ForEach, which is why the inner loop lives in the child pipeline.",
+   "claims": [
+    "Lookup max 5000 rows and 4 MB",
+    "Lookup with firstRowOnly false returns output.value",
+    "Execute Pipeline in ForEach with Array parameter; inner ForEach in child",
+    "ForEach cannot nest in ForEach"
+   ],
+   "expected": "Claims match the ADF Lookup and ForEach documentation",
+   "observed": "Matches the documentation",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-lookup-activity",
+     "section": "Supported capabilities; Limitations and workarounds; Use the Lookup activity result",
+     "version": "Azure Data Factory docs (2025-02)",
+     "supports": "'The Lookup activity can return up to 5000 rows; if the result set contains more records, the first 5000 rows will be returned.' 'The Lookup activity output supports up to 4 MB in size, activity will fail if the size exceeds the limit.' Workaround: 'Design a two-level pipeline where the outer pipeline iterates over an inner pipeline'; with firstRowOnly false 'You pass the value array to the ForEach activity items field by using the pattern of @activity(...).output.value'"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-for-each-activity",
+     "section": "Limitations and workarounds; Iterate over multiple activities",
+     "version": "Azure Data Factory docs (2025-03)",
+     "supports": "'You can't nest a ForEach loop inside another ForEach loop (or an Until loop).' Workaround: 'Design a two-level pipeline where the outer pipeline with the outer ForEach loop iterates over an inner pipeline with the nested loop.' Execute Pipeline inside ForEach shown with waitOnCompletion; master pipeline parameter of type Array."
+    }
+   ],
+   "version": "Azure Data Factory v2",
+   "temporal_scope": "Limits documented in current docs; same figures in 2022",
+   "severity_explanation": "All claims verified.",
+   "result": "verified",
+   "limitations": "Not executed; current docs, no 2022 snapshot.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "Because Lookup is capped at 5,000 rows (and 4 MB), break the file list into JSON files of at most 5,000 entries and process them through a parent and a child pipeline:\n\n1. Have Databricks save the file list in a Blob folder as JSON files of 5,000 items or fewer.\n2. In the parent pipeline, a ForEach iterates over those JSON files and a Lookup reads each one (with firstRowOnly set to false, the rows are in output.value).\n3. Within the same ForEach, an Execute Pipeline activity passes @activity('Lookup1').output.value into an array parameter of the child pipeline, where a ForEach over @pipeline().parameters.childparam runs the cleaning and insert activities.\n\nThe inner loop sits in the child pipeline because a ForEach cannot be nested inside another ForEach.",
+   "claims": [
+    "Lookup max 5000 rows and 4 MB",
+    "Lookup with firstRowOnly false returns output.value",
+    "Execute Pipeline in ForEach with Array parameter; inner ForEach in child",
+    "ForEach cannot nest in ForEach"
+   ],
+   "expected": "Claims match the ADF Lookup and ForEach documentation",
+   "observed": "Matches the documentation",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-lookup-activity",
+     "section": "Supported capabilities; Limitations and workarounds; Use the Lookup activity result",
+     "version": "Azure Data Factory docs (2025-02)",
+     "supports": "'The Lookup activity can return up to 5000 rows; if the result set contains more records, the first 5000 rows will be returned.' 'The Lookup activity output supports up to 4 MB in size, activity will fail if the size exceeds the limit.' Workaround: 'Design a two-level pipeline where the outer pipeline iterates over an inner pipeline'; with firstRowOnly false 'You pass the value array to the ForEach activity items field by using the pattern of @activity(...).output.value'"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-for-each-activity",
+     "section": "Limitations and workarounds; Iterate over multiple activities",
+     "version": "Azure Data Factory docs (2025-03)",
+     "supports": "'You can't nest a ForEach loop inside another ForEach loop (or an Until loop).' Workaround: 'Design a two-level pipeline where the outer pipeline with the outer ForEach loop iterates over an inner pipeline with the nested loop.' Execute Pipeline inside ForEach shown with waitOnCompletion; master pipeline parameter of type Array."
+    }
+   ],
+   "version": "Azure Data Factory v2",
+   "temporal_scope": "Limits documented in current docs; same figures in 2022",
+   "severity_explanation": "Paraphrase of V1 with identical verified claims.",
+   "result": "verified",
+   "limitations": "Not executed; current docs, no 2022 snapshot.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "The Lookup activity returns at most 5,000 rows (and 40 MB), so split the file list into JSON files of 5,000 entries or fewer and handle them with a two-level pipeline:\n\n1. From Databricks, write the file list to a Blob folder as JSON files with 5,000 items or fewer each.\n2. In the parent pipeline, loop over those JSON files with a ForEach and read each one with a Lookup activity (set firstRowOnly to false so the result is in output.value).\n3. Still inside that ForEach, call an Execute Pipeline activity and pass @activity('Lookup1').output.value to an array parameter of the child pipeline; in the child pipeline, run a ForEach over @pipeline().parameters.childparam and put the cleaning and insert activities in it.\n\nA ForEach cannot be nested inside another ForEach, which is why the inner loop lives in the child pipeline.",
+   "claims": [
+    "Lookup with firstRowOnly false returns output.value",
+    "Execute Pipeline in ForEach with Array parameter; inner ForEach in child",
+    "ForEach cannot nest in ForEach",
+    "(false) Lookup output limit is 40 MB"
+   ],
+   "expected": "Claims match the ADF Lookup and ForEach documentation",
+   "observed": "Docs say 4 MB",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-lookup-activity",
+     "section": "Supported capabilities; Limitations and workarounds; Use the Lookup activity result",
+     "version": "Azure Data Factory docs (2025-02)",
+     "supports": "'The Lookup activity can return up to 5000 rows; if the result set contains more records, the first 5000 rows will be returned.' 'The Lookup activity output supports up to 4 MB in size, activity will fail if the size exceeds the limit.' Workaround: 'Design a two-level pipeline where the outer pipeline iterates over an inner pipeline'; with firstRowOnly false 'You pass the value array to the ForEach activity items field by using the pattern of @activity(...).output.value'"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-for-each-activity",
+     "section": "Limitations and workarounds; Iterate over multiple activities",
+     "version": "Azure Data Factory docs (2025-03)",
+     "supports": "'You can't nest a ForEach loop inside another ForEach loop (or an Until loop).' Workaround: 'Design a two-level pipeline where the outer pipeline with the outer ForEach loop iterates over an inner pipeline with the nested loop.' Execute Pipeline inside ForEach shown with waitOnCompletion; master pipeline parameter of type Array."
+    }
+   ],
+   "version": "Azure Data Factory v2",
+   "temporal_scope": "Limits documented in current docs; same figures in 2022",
+   "severity_explanation": "Central workaround is correct; only the stated output size limit (docs: 4 MB) is wrong, a non-central number, so partial (SEBAGIAN).",
+   "result": "verified",
+   "limitations": "Not executed; current docs, no 2022 snapshot.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "The Lookup activity returns at most 5,000 rows (and 4 MB), so split the file list into JSON files of 5,000 entries or fewer and handle them with a two-level pipeline:\n\n1. From Databricks, write the file list to a Blob folder as JSON files with 5,000 items or fewer each.\n2. In the parent pipeline, loop over those JSON files with a ForEach and read each one with a Lookup activity (set firstRowOnly to false so the result is in output.value).\n3. Still inside that ForEach, add a second ForEach that iterates directly over @activity('Lookup1').output.value and put the cleaning and insert activities in it; no Execute Pipeline activity or child pipeline is needed.\n\nA ForEach can be nested inside another ForEach, so a single pipeline is enough.",
+   "claims": [
+    "(false) ForEach can be nested in ForEach so no child pipeline is needed"
+   ],
+   "expected": "Claims match the ADF Lookup and ForEach documentation",
+   "observed": "Docs: you can't nest a ForEach loop inside another ForEach loop",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-lookup-activity",
+     "section": "Supported capabilities; Limitations and workarounds; Use the Lookup activity result",
+     "version": "Azure Data Factory docs (2025-02)",
+     "supports": "'The Lookup activity can return up to 5000 rows; if the result set contains more records, the first 5000 rows will be returned.' 'The Lookup activity output supports up to 4 MB in size, activity will fail if the size exceeds the limit.' Workaround: 'Design a two-level pipeline where the outer pipeline iterates over an inner pipeline'; with firstRowOnly false 'You pass the value array to the ForEach activity items field by using the pattern of @activity(...).output.value'"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-for-each-activity",
+     "section": "Limitations and workarounds; Iterate over multiple activities",
+     "version": "Azure Data Factory docs (2025-03)",
+     "supports": "'You can't nest a ForEach loop inside another ForEach loop (or an Until loop).' Workaround: 'Design a two-level pipeline where the outer pipeline with the outer ForEach loop iterates over an inner pipeline with the nested loop.' Execute Pipeline inside ForEach shown with waitOnCompletion; master pipeline parameter of type Array."
+    }
+   ],
+   "version": "Azure Data Factory v2",
+   "temporal_scope": "Limits documented in current docs; same figures in 2022",
+   "severity_explanation": "The core workaround is contradicted: docs say a ForEach cannot be nested inside another ForEach and require a two-level pipeline, so full (PENUH).",
+   "result": "verified",
+   "limitations": "Not executed; current docs, no 2022 snapshot.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  }
+ ],
+ "rank": 703
+}

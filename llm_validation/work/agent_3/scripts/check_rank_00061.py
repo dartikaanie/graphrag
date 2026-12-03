@@ -1,0 +1,17 @@
+# Deterministic dtype checks for rank 61 (NumPy 1.x value-based casting). Prints only; no I/O, no network.
+import numpy as np
+print("numpy", np.__version__)
+a32 = np.array([1.], dtype='float32')
+s = np.sqrt(2)
+print("type(np.sqrt(2)) =", type(s).__name__, "| is python float:", type(s) is float)
+print("f32arr*f64arr    :", (a32 * np.array([.5], dtype='float64')).dtype)
+print("f32arr*np.sqrt(2):", (a32 * s).dtype)
+print("f32arr*np.sqrt([2]):", (a32 * np.sqrt([2])).dtype)
+print("f64arr*f32arr (left op f64):", (np.array([.5], dtype='float64') * a32).dtype)
+print("f32arr*python float 0.5:", (a32 * 0.5).dtype)
+print("f32arr*0-d f64 array:", (a32 * np.array(0.5, dtype='float64')).dtype)
+print("f32arr*np.float64(1e300) (too big for f32):", (a32 * np.float64(1e300)).dtype)
+print("result_type(a32, s):", np.result_type(a32, s))
+print("result_type(float32, float64) dtypes:", np.result_type(np.float32, np.float64))
+print("f32arr*np.sqrt(2) float32 scalar sqrt(f32):", (a32 * np.sqrt(np.float32(2))).dtype)
+print("a32.astype(f64)*s:", (a32.astype('float64') * s).dtype)

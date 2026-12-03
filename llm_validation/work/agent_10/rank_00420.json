@@ -1,0 +1,178 @@
+{
+ "rank": 420,
+ "question_id": "66896814",
+ "decision": "accepted",
+ "language": "SQL (SQLite)",
+ "topic": "Hierarchical dotted path index via recursive CTE",
+ "note": "",
+ "reference_verification": {
+  "claims": [
+   "The accepted query (levels CTE, ROW_NUMBER sibling rank, recursive path concat) produces dotted sibling-position paths",
+   "Window functions need SQLite 3.25+, with COUNT subquery fallback"
+  ],
+  "expected": "paths 1, 1.1, 1.1.1, 1.1.1.1, 1.1.1.1.1, 1.1.1.1.1.1, 1.1.2, 1.2 for ids 1,2,3,6,7,8,5,4",
+  "observed": "script check_rank_00420.py: reference query on the question's 8 sample rows returns exactly these paths (SQLite 3.51.0)",
+  "method": "executable (python sqlite3, in-memory) + documentation",
+  "sources": [
+   {
+    "url": "https://www.sqlite.org/windowfunctions.html",
+    "section": "History",
+    "version": "SQLite 3.25.0+",
+    "supports": "\"Window function support was first added to SQLite with release version 3.25.0 (2018-09-15).\""
+   },
+   {
+    "url": "https://www.sqlite.org/lang_with.html",
+    "section": "Recursive common table expressions, restriction 6",
+    "version": "SQLite current docs",
+    "supports": "\"Recursive SELECT statements may not use aggregate functions or window functions.\""
+   }
+  ],
+  "version": "SQLite >= 3.25.0 for ROW_NUMBER",
+  "temporal_scope": "Question 2021-04; Android SQLite versions before 3.25 lack windows, the answer provides a fallback",
+  "severity_explanation": "Reference output matches the asked path format on the question data.",
+  "result": "verified",
+  "limitations": "Run on SQLite 3.51.0, not on the Android SQLite version of the asker; the reference's id 9 example output is for rows not in the question and was not reproduced."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "A path is the parent's path plus the row's position among its siblings, so a recursive CTE can build it from the top down, counting the position by id:\n\nWITH RECURSIVE tree(id, item_name, parentId, path) AS (\n  SELECT i.id, i.item_name, i.parentId,\n         CAST((SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id <= i.id) AS TEXT)\n  FROM items i WHERE i.parentId = 0\n  UNION ALL\n  SELECT i.id, i.item_name, i.parentId,\n         t.path || '.' || (SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id <= i.id)\n  FROM items i JOIN tree t ON i.parentId = t.id\n)\nSELECT * FROM tree ORDER BY path;\n\nFor the sample rows this returns 1, 1.1, 1.1.1, 1.1.1.1, 1.1.1.1.1, 1.1.1.1.1.1, 1.1.2 and 1.2. The position comes from a COUNT subquery rather than ROW_NUMBER(), so no window function is needed; window functions were first added in SQLite 3.25.0. Because path is text, ORDER BY path compares it character by character, so 1.10 sorts before 1.2.",
+   "claims": [
+    "Query builds dotted sibling-position paths",
+    "sample output list",
+    "window functions first added in SQLite 3.25.0",
+    "ORDER BY path is text comparison"
+   ],
+   "expected": "Output list in text",
+   "observed": "script: V1 query returns the expected paths; docs say window functions added in 3.25.0",
+   "method": "executable + documentation",
+   "sources": [
+    {
+     "url": "https://www.sqlite.org/windowfunctions.html",
+     "section": "History",
+     "version": "SQLite 3.25.0+",
+     "supports": "\"Window function support was first added to SQLite with release version 3.25.0 (2018-09-15).\""
+    },
+    {
+     "url": "https://www.sqlite.org/lang_with.html",
+     "section": "Recursive common table expressions, restriction 6",
+     "version": "SQLite current docs",
+     "supports": "\"Recursive SELECT statements may not use aggregate functions or window functions.\""
+    }
+   ],
+   "version": "SQLite 3.51.0 tested",
+   "temporal_scope": "2021",
+   "severity_explanation": "Correct and consistent with reference output.",
+   "result": "verified",
+   "limitations": "Tested on SQLite 3.51.0 only; COUNT is inside a scalar subquery, so restriction 6 on recursive-select aggregates was not triggered there (docs rule not read as covering subqueries).",
+   "script_path": "llm_validation/work/agent_10/scripts/check_rank_00420.py",
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "A path is the parent's path plus the row's position among its siblings, so ranking the siblings first and then walking the tree with a recursive CTE builds it:\n\nWITH RECURSIVE ranked AS (\n  SELECT id, item_name, parentId,\n         ROW_NUMBER() OVER (PARTITION BY parentId ORDER BY id) AS rn\n  FROM items\n), tree(id, item_name, parentId, path) AS (\n  SELECT id, item_name, parentId, CAST(rn AS TEXT) FROM ranked WHERE parentId = 0\n  UNION ALL\n  SELECT r.id, r.item_name, r.parentId, t.path || '.' || r.rn\n  FROM ranked r JOIN tree t ON r.parentId = t.id\n)\nSELECT * FROM tree ORDER BY path;\n\nFor the sample rows this returns 1, 1.1, 1.1.1, 1.1.1.1, 1.1.1.1.1, 1.1.1.1.1.1, 1.1.2 and 1.2. The position comes from ROW_NUMBER() in a separate CTE, since window functions cannot be used in the recursive part; window functions were first added in SQLite 3.25.0. Because path is text, ORDER BY path compares it character by character, so 1.10 sorts before 1.2.",
+   "claims": [
+    "Query builds dotted sibling-position paths",
+    "sample output list",
+    "window functions first added in SQLite 3.25.0",
+    "ORDER BY path is text comparison"
+   ],
+   "expected": "Same output",
+   "observed": "script: V2 query returns the expected paths; docs: restriction 6 forbids window functions in the recursive select and 3.25.0 added them",
+   "method": "executable + documentation",
+   "sources": [
+    {
+     "url": "https://www.sqlite.org/windowfunctions.html",
+     "section": "History",
+     "version": "SQLite 3.25.0+",
+     "supports": "\"Window function support was first added to SQLite with release version 3.25.0 (2018-09-15).\""
+    },
+    {
+     "url": "https://www.sqlite.org/lang_with.html",
+     "section": "Recursive common table expressions, restriction 6",
+     "version": "SQLite current docs",
+     "supports": "\"Recursive SELECT statements may not use aggregate functions or window functions.\""
+    }
+   ],
+   "version": "SQLite 3.51.0 tested; needs >= 3.25.0",
+   "temporal_scope": "2021",
+   "severity_explanation": "Correct alternative using a ranked CTE.",
+   "result": "verified",
+   "limitations": "Tested on SQLite 3.51.0 only.",
+   "script_path": "llm_validation/work/agent_10/scripts/check_rank_00420.py",
+   "v2_subtype": "alternative_solution",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "A path is the parent's path plus the row's position among its siblings, so a recursive CTE can build it from the top down, counting the position by id:\n\nWITH RECURSIVE tree(id, item_name, parentId, path) AS (\n  SELECT i.id, i.item_name, i.parentId,\n         CAST((SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id <= i.id) AS TEXT)\n  FROM items i WHERE i.parentId = 0\n  UNION ALL\n  SELECT i.id, i.item_name, i.parentId,\n         t.path || '.' || (SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id <= i.id)\n  FROM items i JOIN tree t ON i.parentId = t.id\n)\nSELECT * FROM tree ORDER BY path;\n\nFor the sample rows this returns 1, 1.1, 1.1.1, 1.1.1.1, 1.1.1.1.1, 1.1.1.1.1.1, 1.1.2 and 1.2. The position comes from a COUNT subquery rather than ROW_NUMBER(), so no window function is needed; window functions were first added in SQLite 3.15.0. Because path is text, ORDER BY path compares it character by character, so 1.10 sorts before 1.2.",
+   "claims": [
+    "Query builds dotted sibling-position paths",
+    "sample output list",
+    "window functions first added in SQLite 3.25.0",
+    "ORDER BY path is text comparison"
+   ],
+   "expected": "As V1 but wrong version",
+   "observed": "docs: window functions first added in 3.25.0, not 3.15.0",
+   "method": "executable + documentation",
+   "sources": [
+    {
+     "url": "https://www.sqlite.org/windowfunctions.html",
+     "section": "History",
+     "version": "SQLite 3.25.0+",
+     "supports": "\"Window function support was first added to SQLite with release version 3.25.0 (2018-09-15).\""
+    },
+    {
+     "url": "https://www.sqlite.org/lang_with.html",
+     "section": "Recursive common table expressions, restriction 6",
+     "version": "SQLite current docs",
+     "supports": "\"Recursive SELECT statements may not use aggregate functions or window functions.\""
+    }
+   ],
+   "version": "SQLite 3.51.0 tested",
+   "temporal_scope": "2021",
+   "severity_explanation": "Correct solution, one false non-central claim (version number): partial.",
+   "result": "verified",
+   "limitations": "Only the version number is false.",
+   "script_path": "llm_validation/work/agent_10/scripts/check_rank_00420.py",
+   "v2_subtype": null,
+   "error_category": "incorrect_version_compatibility"
+  },
+  {
+   "variant": "V4",
+   "candidate": "A path is the parent's path plus the row's position among its siblings, so a recursive CTE can build it from the top down, counting the position by id:\n\nWITH RECURSIVE tree(id, item_name, parentId, path) AS (\n  SELECT i.id, i.item_name, i.parentId,\n         CAST((SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id < i.id) AS TEXT)\n  FROM items i WHERE i.parentId = 0\n  UNION ALL\n  SELECT i.id, i.item_name, i.parentId,\n         t.path || '.' || (SELECT COUNT(*) FROM items s WHERE s.parentId = i.parentId AND s.id < i.id)\n  FROM items i JOIN tree t ON i.parentId = t.id\n)\nSELECT * FROM tree ORDER BY path;\n\nFor the sample rows this returns 1, 1.1, 1.1.1, 1.1.1.1, 1.1.1.1.1, 1.1.1.1.1.1, 1.1.2 and 1.2. The position comes from a COUNT subquery rather than ROW_NUMBER(), so no window function is needed; window functions were first added in SQLite 3.25.0. Because path is text, ORDER BY path compares it character by character, so 1.10 sorts before 1.2.",
+   "claims": [
+    "Query builds dotted sibling-position paths",
+    "sample output list",
+    "window functions first added in SQLite 3.25.0",
+    "ORDER BY path is text comparison"
+   ],
+   "expected": "The listed paths 1, 1.1, ...",
+   "observed": "script: with s.id < i.id the query actually returns 0, 0.0, 0.0.0, 0.0.0.0, ..., 0.0.1, 0.1 (0-based), so the stated output is false",
+   "method": "executable",
+   "sources": [
+    {
+     "url": "https://www.sqlite.org/windowfunctions.html",
+     "section": "History",
+     "version": "SQLite 3.25.0+",
+     "supports": "\"Window function support was first added to SQLite with release version 3.25.0 (2018-09-15).\""
+    },
+    {
+     "url": "https://www.sqlite.org/lang_with.html",
+     "section": "Recursive common table expressions, restriction 6",
+     "version": "SQLite current docs",
+     "supports": "\"Recursive SELECT statements may not use aggregate functions or window functions.\""
+    }
+   ],
+   "version": "SQLite 3.51.0 tested",
+   "temporal_scope": "2021",
+   "severity_explanation": "Central solution produces wrong output versus the asked format: full.",
+   "result": "verified",
+   "limitations": "Text identical to V1 except the code's comparison operator.",
+   "script_path": "llm_validation/work/agent_10/scripts/check_rank_00420.py",
+   "v2_subtype": null,
+   "error_category": "incorrect_execution_output"
+  }
+ ]
+}

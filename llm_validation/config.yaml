@@ -1,0 +1,50 @@
+# Central configuration. Paths/model ids are resolved from the existing project, not invented.
+experiment: {random_seed: 42, validation_is_post_hoc: true}
+dataset_selection:
+  source: SORD
+  frozen_splits: {test: 384, dev: 50, devlarge: 150, confirm: 384}   # llm/sample_ids/*_ids_v1.json
+  calibration_note: "60 calibration annotation items are drawn from the dev split"
+  exclude_main_test_questions: true
+  exclude_development_questions: true
+  exclude_known_judge_tuning_questions: true
+  exclude_exact_duplicates: true
+  check_near_duplicates: true            # Duplicate-type links (question_links.parquet) + normalized title
+  require_verified_ground_truth: true
+  allow_unverified_samples: false
+  allow_test_overlap: false
+controlled_injection:
+  enabled: true
+  base_questions: 30
+  variants_per_question: 4
+  evaluation_runs: 2
+  expected_labels: {non_hallucination: 60, partial_hallucination: 30, full_hallucination: 30}
+  v2_subtypes: [paraphrase, alternative_explanation, alternative_solution]
+  construction: {prefer_deterministic: true, allow_llm_assistance: false, require_style_confound_check: true, freeze_dataset: true}
+  outdated_reference_control_arm: {enabled: false}   # needs separate approval
+  pilot: {enabled: true, base_questions: 5, evaluation_runs: 2, reuse_results_if_valid: true}
+  exploratory: {rogan_gladen_correction: false}
+judges:
+  panel_id: panel-v2          # llm/evaluation/judge_panel_config.PANELS
+  prompt_version: judge-v2.3
+  selected: [llama, deepseek, qwen3-235b]
+statistics: {confidence_level: 0.95, cluster_bootstrap: true, cluster_key: base_question_id, random_seed: 42, n_bootstrap: 2000}
+execution:
+  cache_enabled: true
+  resume_enabled: true
+  concurrency: 6
+  require_api_execution_approval: true
+  approval_file: llm_validation/APPROVED_EXECUTION.txt   # must exist and name the stage; created by the user only
+  require_tmux_for_long_running_jobs: true
+reporting: {export_csv: true, export_json: true, export_markdown: true, generate_figures: true}
+paths:
+  judge_inputs: llm_validation/datasets/controlled_injection/judge_inputs.jsonl
+  ground_truth: llm_validation/datasets/controlled_injection/ground_truth.jsonl
+  pilot_questions: llm_validation/datasets/controlled_injection/pilot_questions.jsonl
+  results_root: llm_validation/results/controlled_injection
+
+extension:   # post-hoc extension decided after the 30-question validation; target fixed before additional evaluation
+  total_base_questions: 100
+  additional_base_questions: 70
+  dataset_dir: llm_validation/datasets/controlled_injection_v2_100
+  approval_stage_name: extend
+  original_results_snapshot: llm_validation/results/controlled_injection_original_720

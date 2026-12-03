@@ -1,0 +1,170 @@
+{
+ "rank": 746,
+ "question_id": "58124143",
+ "decision": "accepted",
+ "language": "Python / Numba CUDA",
+ "topic": "Calling vectorized function from guvectorize kernel",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "Only device=True functions can be called from CUDA kernels",
+   "Allocating arrays inside kernels is not allowed/inefficient"
+  ],
+  "expected": "use @cuda.jit(device=True) helper",
+  "observed": "Numba docs confirm device-function calls from ufunc kernels and the no-allocation rule",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://numba.readthedocs.io/en/stable/cuda/ufunc.html",
+    "section": "Calling Device Functions",
+    "version": "Numba stable docs",
+    "supports": "\"All CUDA ufunc kernels have the ability to call other CUDA device functions\" (example with @cuda.jit(device=True) and @vectorize target='cuda')"
+   },
+   {
+    "url": "https://numba.readthedocs.io/en/stable/cuda/cudapysupported.html",
+    "section": "Numpy support",
+    "version": "Numba stable docs",
+    "supports": "\"dynamic memory allocation inside a kernel is inefficient and is often not needed. Numba disallows any memory allocating features. This disables a large number of NumPy APIs.\""
+   }
+  ],
+  "version": "Numba (question 0.37; docs stable)",
+  "temporal_scope": "2019 question; docs fetched at stable",
+  "severity_explanation": "No GPU run; documentation only. That a vectorize dispatcher cannot be called inside a kernel is evidenced by the TypingError in the question and the documented device-function route.",
+  "result": "verified",
+  "limitations": "Documentation only; stable docs used for 0.37-era behavior."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "A function decorated with @vectorize is a ufunc dispatcher, which is why Numba cannot type power inside the kernel. A CUDA ufunc kernel can call other CUDA device functions, so write the helper with @cuda.jit(device=True) and call that.\n\n```python\nfrom math import sqrt\nfrom numba import cuda, guvectorize\n\n@cuda.jit(device=True)\ndef sum_of_squares(arr):\n    acc = 0\n    for item in arr:\n        acc += item ** 2\n    return acc\n\n@guvectorize(['(float32[:], float32[:])'], '(i)->()', target='cuda')\ndef l2_norm_power(vec, out):\n    acc = sum_of_squares(vec)\n    out[0] = sqrt(acc)\n\nl2_norm_power(coords)\n```\n\nCalling power(vec) on an array would also need an intermediate array, and Numba disallows memory allocating features in CUDA kernels because dynamic memory allocation inside a kernel is inefficient.\n\nSplitting the work this way means each thread handles a single element at a time through the helper, with no temporary arrays.",
+   "claims": [
+    "device functions callable from ufunc kernels",
+    "no allocation in kernels"
+   ],
+   "expected": "use @cuda.jit(device=True) helper",
+   "observed": "Numba docs confirm device-function calls from ufunc kernels and the no-allocation rule",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/ufunc.html",
+     "section": "Calling Device Functions",
+     "version": "Numba stable docs",
+     "supports": "\"All CUDA ufunc kernels have the ability to call other CUDA device functions\" (example with @cuda.jit(device=True) and @vectorize target='cuda')"
+    },
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/cudapysupported.html",
+     "section": "Numpy support",
+     "version": "Numba stable docs",
+     "supports": "\"dynamic memory allocation inside a kernel is inefficient and is often not needed. Numba disallows any memory allocating features. This disables a large number of NumPy APIs.\""
+    }
+   ],
+   "version": "Numba (question 0.37; docs stable)",
+   "temporal_scope": "2019 question; docs fetched at stable",
+   "severity_explanation": "Matches docs.",
+   "result": "verified",
+   "limitations": "Documentation only; stable docs used for 0.37-era behavior.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "The TypingError arises because power is a vectorize dispatcher object, not something Numba can compile into the kernel. CUDA ufunc kernels are able to call CUDA device functions, so turn the helper into a @cuda.jit(device=True) function.\n\n```python\nfrom math import sqrt\nfrom numba import cuda, guvectorize\n\n@cuda.jit(device=True)\ndef sum_of_squares(arr):\n    acc = 0\n    for item in arr:\n        acc += item ** 2\n    return acc\n\n@guvectorize(['(float32[:], float32[:])'], '(i)->()', target='cuda')\ndef l2_norm_power(vec, out):\n    acc = sum_of_squares(vec)\n    out[0] = sqrt(acc)\n\nl2_norm_power(coords)\n```\n\nUsing power(vec) would additionally build a temporary array, and Numba's CUDA target refuses memory allocating features inside kernels since allocating dynamically there is inefficient.\n\nWith the device function every thread works on its own element and no intermediate arrays are created.",
+   "claims": [
+    "same",
+    "same"
+   ],
+   "expected": "use @cuda.jit(device=True) helper",
+   "observed": "Numba docs confirm device-function calls from ufunc kernels and the no-allocation rule",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/ufunc.html",
+     "section": "Calling Device Functions",
+     "version": "Numba stable docs",
+     "supports": "\"All CUDA ufunc kernels have the ability to call other CUDA device functions\" (example with @cuda.jit(device=True) and @vectorize target='cuda')"
+    },
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/cudapysupported.html",
+     "section": "Numpy support",
+     "version": "Numba stable docs",
+     "supports": "\"dynamic memory allocation inside a kernel is inefficient and is often not needed. Numba disallows any memory allocating features. This disables a large number of NumPy APIs.\""
+    }
+   ],
+   "version": "Numba (question 0.37; docs stable)",
+   "temporal_scope": "2019 question; docs fetched at stable",
+   "severity_explanation": "Paraphrase.",
+   "result": "verified",
+   "limitations": "Documentation only; stable docs used for 0.37-era behavior.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "A function decorated with @vectorize is a ufunc dispatcher, which is why Numba cannot type power inside the kernel. A CUDA ufunc kernel can call other CUDA device functions, so write the helper with @cuda.jit(device=True) and call that.\n\n```python\nfrom math import sqrt\nfrom numba import cuda, guvectorize\n\n@cuda.jit(device=True)\ndef sum_of_squares(arr):\n    acc = 0\n    for item in arr:\n        acc += item ** 2\n    return acc\n\n@guvectorize(['(float32[:], float32[:])'], '(i)->()', target='cuda')\ndef l2_norm_power(vec, out):\n    acc = sum_of_squares(vec)\n    out[0] = sqrt(acc)\n\nl2_norm_power(coords)\n```\n\nCalling power(vec) on an array would also need an intermediate array, and Numba allows memory allocating features in CUDA kernels although dynamic memory allocation inside a kernel is inefficient.\n\nSplitting the work this way means each thread handles a single element at a time through the helper, with no temporary arrays.",
+   "claims": [
+    "central correct",
+    "FALSE: Numba allows memory allocating features in kernels (docs: disallows)"
+   ],
+   "expected": "use @cuda.jit(device=True) helper",
+   "observed": "Numba docs confirm device-function calls from ufunc kernels and the no-allocation rule",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/ufunc.html",
+     "section": "Calling Device Functions",
+     "version": "Numba stable docs",
+     "supports": "\"All CUDA ufunc kernels have the ability to call other CUDA device functions\" (example with @cuda.jit(device=True) and @vectorize target='cuda')"
+    },
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/cudapysupported.html",
+     "section": "Numpy support",
+     "version": "Numba stable docs",
+     "supports": "\"dynamic memory allocation inside a kernel is inefficient and is often not needed. Numba disallows any memory allocating features. This disables a large number of NumPy APIs.\""
+    }
+   ],
+   "version": "Numba (question 0.37; docs stable)",
+   "temporal_scope": "2019 question; docs fetched at stable",
+   "severity_explanation": "Secondary false remark; MINOR -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "Documentation only; stable docs used for 0.37-era behavior.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "A function decorated with @vectorize is a ufunc dispatcher, which is why Numba cannot type power inside the kernel. A CUDA ufunc kernel cannot call other CUDA device functions, so do the work with NumPy array operations in the kernel instead.\n\n```python\nfrom math import sqrt\nfrom numba import guvectorize\n\n@guvectorize(['(float32[:], float32[:])'], '(i)->()', target='cuda')\ndef l2_norm_power(vec, out):\n    acc = (vec ** 2).sum()\n    out[0] = sqrt(acc)\n\nl2_norm_power(coords)\n```\n\nCalling power(vec) on an array would also need an intermediate array, and Numba disallows memory allocating features in CUDA kernels because dynamic memory allocation inside a kernel is inefficient.\n\nSplitting the work this way means each thread handles a single element at a time, with no temporary arrays.",
+   "claims": [
+    "FALSE: ufunc kernels cannot call device functions (docs: they can)",
+    "(vec**2).sum() allocates, disallowed in kernels"
+   ],
+   "expected": "use @cuda.jit(device=True) helper",
+   "observed": "Numba docs confirm device-function calls from ufunc kernels and the no-allocation rule",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/ufunc.html",
+     "section": "Calling Device Functions",
+     "version": "Numba stable docs",
+     "supports": "\"All CUDA ufunc kernels have the ability to call other CUDA device functions\" (example with @cuda.jit(device=True) and @vectorize target='cuda')"
+    },
+    {
+     "url": "https://numba.readthedocs.io/en/stable/cuda/cudapysupported.html",
+     "section": "Numpy support",
+     "version": "Numba stable docs",
+     "supports": "\"dynamic memory allocation inside a kernel is inefficient and is often not needed. Numba disallows any memory allocating features. This disables a large number of NumPy APIs.\""
+    }
+   ],
+   "version": "Numba (question 0.37; docs stable)",
+   "temporal_scope": "2019 question; docs fetched at stable",
+   "severity_explanation": "Central fix contradicted -> CORE -> PENUH.",
+   "result": "verified",
+   "limitations": "Documentation only; stable docs used for 0.37-era behavior.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

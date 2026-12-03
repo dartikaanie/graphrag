@@ -1,0 +1,48 @@
+import json,re
+R={
+848:("unverifiable","Read full packet; answer only advises posting on AdMob's support forum. Searched no further: no technical claim exists to verify in any doc."),
+852:("unverifiable","Read full packet and answer (layout_behavior fix for a CoordinatorLayout/FrameLayout). Android support-library docs for appbar_scrolling_view_behavior were not fetched in this pass; effect is a layout render outcome, and the old android.support.design library is deprecated, so no single documented claim could be pinned."),
+855:("unverifiable","Read full packet; answer defers to an unnamed link (forced TLSv1) and a gevent upgrade; fetched nothing since the 2013 gevent/_ssl.c:504 environment cannot be reproduced and no sentence of the answer is a checkable claim."),
+858:("version_unknown","Read full packet; DotNetOpenAuth 2009 API; library is abandoned with no live docs, so the version-specific claim could not be established from any source."),
+862:("unverifiable","Read full packet; advice is setcap cap_sys_nice+ep for a XIMEA camera app; vendor docs not fetched and the claim about the camera driver error is hardware-specific, no deterministic check."),
+867:("unverifiable","Read full packet; answer is only 'click the link marked Make me a Favorite' on a Delphi page; no technical claim."),
+874:("unverifiable","Read full packet; answer says the author implemented custom scroll physics modelled on a GitHub library; no checkable claim."),
+878:("unverifiable","Read full packet; claim 'ARM support does not exist until CUDA 5.5'. Fetched docs.nvidia.com archive 5.5 getting-started guide URL: HTTP 404; no other official release note found to confirm, so claim stays unestablished."),
+881:("unverifiable","Read full packet; answer is a link to a general multi-screen support skeleton page with no concrete claim."),
+888:("version_unknown","Read full packet; DLR Microsoft.Scripting.ExtensionAttribute assembly origin in older IronPython builds; answer is a diagnosis without a pinned version, and no DLR release docs were fetched that state which build shipped that assembly."),
+894:("unverifiable","Read full packet; custom $wpdb query against ACF repeater meta keys; the claim depends on ACF's storage format and a live WordPress database; no ACF docs fetched and the SQL (INNER JOIN without ON, LIKE with underscores) is not deterministically checkable."),
+899:("unverifiable","Read full packet; kernel module inline asm cpuid; GCC extended-asm clobber docs not fetched and the observed failure (kernel crash) needs a kernel build."),
+902:("unverifiable","Read full packet; answer describes the author's own patch to ui-bootstrap typeahead; no independent claim."),
+907:("unverifiable","Read full packet; claim concerns com.sun.el ELSupport.coerceToType; reference link is a dead grepcode URL; EL spec coercion text not fetched and no Java EL runtime to check."),
+909:("unverifiable","Read full packet; toggling USB debugging and Qt Creator kit navigation are anecdotal; no documentation states the fix."),
+912:("unverifiable","Read full packet; jQuery addClass/removeClass flash demo; visual outcome, no discrete verifiable fact."),
+918:("unverifiable","Read full packet; Swing advice to extend JPanel and override paintComponent; GUI behaviour not deterministically checkable here and Oracle painting tutorial not fetched."),
+920:("version_unknown","Read full packet; 2008-era list of C++0x-supporting compilers; time-bound, answer lists g++ and VC++ 2008 Feature Pack (TR1, not C++0x) with no fixed fact."),
+923:("reference_error","Read full packet; reference code contains the typo nulllable(), which is not a Laravel Blueprint method (nullable() is), so the accepted answer has an unresolved error."),
+925:("unverifiable","Read full packet; T-SQL table-valued parameter scope in dynamic SQL; no SQL Server to run and Microsoft docs for sp_executesql not fetched in this pass."),
+927:("unverifiable","Read full packet; Camel Spring Boot test with adviceWith in Kotlin; needs a Camel runtime."),
+933:("unverifiable","Read full packet; discord.py channel-lock state handling; depends on a live bot and Discord permissions."),
+935:("unverifiable","Read full packet; answer says downgrade Node to 14 for realm npm install and links a GitHub issue; environment-specific, no documentation statement."),
+938:("unverifiable","Read full packet; Indy sslvTLSv1_2 in Delphi XE2 with OpenSSL; needs Delphi and old Indy/OpenSSL DLLs; docs not available online."),
+947:("reference_error","Read full packet; fetched MDN input type=range: it documents tick marks via the list attribute and a datalist and labels via option label attributes (shown with CSS), contradicting the reference's claim that there is no standard way to add tick marks."),
+949:("unverifiable","Read full packet; PyQt5 QListWidget editor/focus handling needs a GUI runtime."),
+953:("unverifiable","Read full packet; EF6 OnModelCreating with a raw SQL column check; needs an EF runtime and SQL Server, no docs claim to verify."),
+956:("version_unknown","Read full packet; fetched MDN RTCPeerConnection.canTrickleIceCandidates (documents boolean, null when no remote peer, set after setRemoteDescription) but it does not establish the answer's 2016-era Chrome/Firefox behaviour (undefined in Chrome, ice-options detection), which is browser-version-dependent."),
+958:("reference_error","Read full packet; reference calls new Error(geolocationPositionError), which stringifies the object to '[object GeolocationPositionError]' rather than its message; Bluebird warning docs not fetched and the reference's cast is questionable."),
+961:("version_unknown","Read full packet; MonoTouch mtouch --device=2 (2012); tool and docs are discontinued, and the answer itself says the value is not useful/undocumented."),
+965:("ambiguous","Read full packet; iframe switch with Selenium, but the locators (loginFrame, username) are guessed for an unseen bank site, so the specific fix cannot be validated against the real DOM."),
+967:("unverifiable","Read full packet; TFS 2010 to 2012 upgrade keeps history and collections can be split by duplication; legacy MS upgrade guide not found online in this pass; advice is generic."),
+974:("unverifiable","Read full packet; answer predicts a fix in a future VS Code release (PR 172616); transient bug status, not a stable claim."),
+984:("version_unknown","Read full packet; fetched pytest-xdist changelog: 'Drop backward-compatibility slave aliases' in 2.0.0 (2020-08-12) and workerinput appears from 1.25.0, so the reference's node.slaveinput works only in old xdist versions; question version is not stated, so scope is not defensible."),
+994:("unverifiable","Read full packet; asker's own trial-and-error conclusion about Android Build Tools 18 with no documentation."),
+998:("unverifiable","Read full packet; claim that mypy stubs cannot extend pytest marks is a negative claim relying on 2020 mypy issue state; mypy/pytest docs not fetched."),
+1005:("unverifiable","Read full packet; ASIHTTPRequest ASIWebPageRequest recommendation for a retired library; no maintained docs."),
+1012:("unverifiable","Read full packet; asker's own finding (a second Web.config under Areas); project-specific."),
+1017:("unverifiable","Read full packet; resolution was Facebook support confirming it worked; no verifiable claim."),
+1023:("reference_error","Read full packet; fetched Istio VirtualService reference: sourceLabels and gateways exist in HTTPMatchRequest and fault is a field of HTTPRoute ('Fault injection policy to apply on HTTP traffic at the client side'), which does not support the reference's claim that route.destination.host is a required field of HTTPFaultInjection that cannot be wildcarded; second half of the page unread."),
+}
+qid={}
+for r,(reason,note) in R.items():
+    p=open("../../packets/rank_%05d.md"%r).readline()
+    q=re.search(r"question_id (\d+)",p).group(1)
+    json.dump({"rank":r,"question_id":q,"decision":"rejected","reason":reason,"note":note},open("../rank_%05d.json"%r,"w"),indent=1)

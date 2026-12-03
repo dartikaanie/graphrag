@@ -1,0 +1,170 @@
+{
+ "rank": 753,
+ "question_id": "63000902",
+ "decision": "accepted",
+ "language": "Python / Scrapy",
+ "topic": "Shared mutable payload across requests",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "Mutating shared self.payload gives the last id for all callbacks",
+   "Per-request deepcopy passed via meta fixes it"
+  ],
+  "expected": "three distinct payloads",
+  "observed": "script rank_753_shared_dict.py: shared -> last id x3; copy_once -> last id x3; per-request copy -> 3 distinct ids",
+  "method": "executable simulation + documentation",
+  "sources": [
+   {
+    "url": "https://docs.python.org/3/library/copy.html",
+    "section": "copy module",
+    "version": "Python 3",
+    "supports": "\"A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.\"; shallow copy inserts references"
+   },
+   {
+    "url": "https://docs.scrapy.org/en/latest/topics/request-response.html",
+    "section": "Request.meta / cb_kwargs",
+    "version": "Scrapy docs (latest)",
+    "supports": "\"A dictionary of arbitrary metadata for the request.\"; response exposes it as Response.meta; cb_kwargs contents are passed to the callback as keyword arguments"
+   }
+  ],
+  "version": "Python 3, Scrapy 2.x",
+  "temporal_scope": "2020; semantics stable",
+  "severity_explanation": "Callback timing is simulated in the script (callbacks deferred until after the loop), not run through Scrapy itself.",
+  "result": "verified",
+  "limitations": "Simulation of deferred callbacks; real network not run."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "Every request shares the one dict self.payload, and the loop keeps overwriting its productNodePath key. The requests are only answered after the loop has finished, so every callback sees the last id. Give each request its own copy of the payload and pass it along with the request.\n\n```python\nfrom copy import deepcopy\n\ndef start_requests(self):\n    for item_id in ['24842', '19902', '20154']:\n        data = deepcopy(self.payload)\n        data['productNodePath'] = f\"/{item_id}/\"\n        url = f'{self.start_link}{urlencode(data)}'\n        yield scrapy.Request(url, callback=self.parse, meta={'payload': data})\n\ndef parse(self, response):\n    print(response.meta['payload'])\n```\n\ndeepcopy constructs a new compound object and recursively inserts copies of the objects found in the original, so each data dict is independent of self.payload. Request.meta is a dictionary of arbitrary metadata for the request, and the response exposes it, so parse can read the payload back.\n\nThat prints the three payloads with 24842, 19902 and 20154.",
+   "claims": [
+    "shared dict overwritten",
+    "per-request deepcopy via meta",
+    "deepcopy definition"
+   ],
+   "expected": "three distinct payloads",
+   "observed": "script rank_753_shared_dict.py: shared -> last id x3; copy_once -> last id x3; per-request copy -> 3 distinct ids",
+   "method": "executable simulation + documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/copy.html",
+     "section": "copy module",
+     "version": "Python 3",
+     "supports": "\"A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.\"; shallow copy inserts references"
+    },
+    {
+     "url": "https://docs.scrapy.org/en/latest/topics/request-response.html",
+     "section": "Request.meta / cb_kwargs",
+     "version": "Scrapy docs (latest)",
+     "supports": "\"A dictionary of arbitrary metadata for the request.\"; response exposes it as Response.meta; cb_kwargs contents are passed to the callback as keyword arguments"
+    }
+   ],
+   "version": "Python 3, Scrapy 2.x",
+   "temporal_scope": "2020; semantics stable",
+   "severity_explanation": "Verified by script and docs.",
+   "result": "verified",
+   "limitations": "Simulation of deferred callbacks; real network not run.",
+   "script_path": "llm_validation/work/agent_27/scripts/rank_753_shared_dict.py",
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "The class attribute self.payload is one shared dict that the loop overwrites on every iteration, and the callbacks run after the loop is done, hence the last id three times. Build a separate copy per request and hand it to the callback.\n\n```python\nfrom copy import deepcopy\n\ndef start_requests(self):\n    for item_id in ['24842', '19902', '20154']:\n        data = deepcopy(self.payload)\n        data['productNodePath'] = f\"/{item_id}/\"\n        url = f'{self.start_link}{urlencode(data)}'\n        yield scrapy.Request(url, callback=self.parse, cb_kwargs={'payload': data})\n\ndef parse(self, response, payload):\n    print(payload)\n```\n\ndeepcopy builds a new object and recursively copies the objects inside the original, which keeps each data dict separate from self.payload. Scrapy documents cb_kwargs as the way to pass your own data to a callback, where it arrives as keyword arguments.\n\nThe output then lists the three payloads with 24842, 19902 and 20154.",
+   "claims": [
+    "same cause",
+    "cb_kwargs alternative"
+   ],
+   "expected": "three distinct payloads",
+   "observed": "script rank_753_shared_dict.py: shared -> last id x3; copy_once -> last id x3; per-request copy -> 3 distinct ids",
+   "method": "executable simulation + documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/copy.html",
+     "section": "copy module",
+     "version": "Python 3",
+     "supports": "\"A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.\"; shallow copy inserts references"
+    },
+    {
+     "url": "https://docs.scrapy.org/en/latest/topics/request-response.html",
+     "section": "Request.meta / cb_kwargs",
+     "version": "Scrapy docs (latest)",
+     "supports": "\"A dictionary of arbitrary metadata for the request.\"; response exposes it as Response.meta; cb_kwargs contents are passed to the callback as keyword arguments"
+    }
+   ],
+   "version": "Python 3, Scrapy 2.x",
+   "temporal_scope": "2020; semantics stable",
+   "severity_explanation": "Correct alternative solution.",
+   "result": "verified",
+   "limitations": "Simulation of deferred callbacks; real network not run.",
+   "script_path": "llm_validation/work/agent_27/scripts/rank_753_shared_dict.py",
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "Every request shares the one dict self.payload, and the loop keeps overwriting its productNodePath key. The requests are only answered after the loop has finished, so every callback sees the last id. Give each request its own copy of the payload and pass it along with the request.\n\n```python\nfrom copy import deepcopy\n\ndef start_requests(self):\n    for item_id in ['24842', '19902', '20154']:\n        data = deepcopy(self.payload)\n        data['productNodePath'] = f\"/{item_id}/\"\n        url = f'{self.start_link}{urlencode(data)}'\n        yield scrapy.Request(url, callback=self.parse, meta={'payload': data})\n\ndef parse(self, response):\n    print(response.meta['payload'])\n```\n\ndeepcopy constructs a new compound object and inserts references to the objects found in the original, so each data dict is independent of self.payload. Request.meta is a dictionary of arbitrary metadata for the request, and the response exposes it, so parse can read the payload back.\n\nThat prints the three payloads with 24842, 19902 and 20154.",
+   "claims": [
+    "central correct",
+    "FALSE: deepcopy inserts references (that is shallow copy per docs)"
+   ],
+   "expected": "three distinct payloads",
+   "observed": "script rank_753_shared_dict.py: shared -> last id x3; copy_once -> last id x3; per-request copy -> 3 distinct ids",
+   "method": "executable simulation + documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/copy.html",
+     "section": "copy module",
+     "version": "Python 3",
+     "supports": "\"A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.\"; shallow copy inserts references"
+    },
+    {
+     "url": "https://docs.scrapy.org/en/latest/topics/request-response.html",
+     "section": "Request.meta / cb_kwargs",
+     "version": "Scrapy docs (latest)",
+     "supports": "\"A dictionary of arbitrary metadata for the request.\"; response exposes it as Response.meta; cb_kwargs contents are passed to the callback as keyword arguments"
+    }
+   ],
+   "version": "Python 3, Scrapy 2.x",
+   "temporal_scope": "2020; semantics stable",
+   "severity_explanation": "Secondary false definition; solution still works for a flat dict; MINOR -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "Simulation of deferred callbacks; real network not run.",
+   "script_path": "llm_validation/work/agent_27/scripts/rank_753_shared_dict.py",
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Every request uses the same dict self.payload, and the loop keeps overwriting its productNodePath key. The requests are only answered after the loop has finished, so every callback sees the last id. Replace self.payload with a deep copy once before the loop and pass it along with the request.\n\n```python\nfrom copy import deepcopy\n\ndef start_requests(self):\n    self.payload = deepcopy(self.payload)\n    for item_id in ['24842', '19902', '20154']:\n        self.payload['productNodePath'] = f\"/{item_id}/\"\n        url = f'{self.start_link}{urlencode(self.payload)}'\n        yield scrapy.Request(url, callback=self.parse, meta={'payload': self.payload})\n\ndef parse(self, response):\n    print(response.meta['payload'])\n```\n\ndeepcopy constructs a new compound object and recursively inserts copies of the objects found in the original, so self.payload is then independent of the class attribute. Request.meta is a dictionary of arbitrary metadata for the request, and the response exposes it, so parse can read the payload back.\n\nThat prints the three payloads with 24842, 19902 and 20154.",
+   "claims": [
+    "FALSE: deep-copying once before the loop fixes it (script: copy_once still last id x3)"
+   ],
+   "expected": "three distinct payloads",
+   "observed": "script rank_753_shared_dict.py: shared -> last id x3; copy_once -> last id x3; per-request copy -> 3 distinct ids",
+   "method": "executable simulation + documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/copy.html",
+     "section": "copy module",
+     "version": "Python 3",
+     "supports": "\"A deep copy constructs a new compound object and then, recursively, inserts copies into it of the objects found in the original.\"; shallow copy inserts references"
+    },
+    {
+     "url": "https://docs.scrapy.org/en/latest/topics/request-response.html",
+     "section": "Request.meta / cb_kwargs",
+     "version": "Scrapy docs (latest)",
+     "supports": "\"A dictionary of arbitrary metadata for the request.\"; response exposes it as Response.meta; cb_kwargs contents are passed to the callback as keyword arguments"
+    }
+   ],
+   "version": "Python 3, Scrapy 2.x",
+   "temporal_scope": "2020; semantics stable",
+   "severity_explanation": "Central fix does not work; CORE -> PENUH.",
+   "result": "verified",
+   "limitations": "Simulation of deferred callbacks; real network not run.",
+   "script_path": "llm_validation/work/agent_27/scripts/rank_753_shared_dict.py",
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

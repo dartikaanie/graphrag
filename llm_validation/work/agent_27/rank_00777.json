@@ -1,0 +1,202 @@
+{
+ "rank": 777,
+ "question_id": "74223791",
+ "decision": "accepted",
+ "language": "x86 assembly",
+ "topic": "Packing bools into bits",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "pmovmskb packs top bit of each byte, 32 at a time with AVX2",
+   "vpand ANDs 32 bytes without packing",
+   "bt with memory operand has bit-string semantics"
+  ],
+  "expected": "packing via (v)pmovmskb after shifting bools to bit 7",
+  "observed": "Intel SDM mirror confirms most-significant-bit semantics and 32-bit mask for VEX.256",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://www.felixcloutier.com/x86/pmovmskb",
+    "section": "PMOVMSKB description",
+    "version": "Intel SDM (felixcloutier mirror)",
+    "supports": "\"Creates a mask made up of the most significant bit of each byte of the source operand.\"; VEX.256 form: \"Move a 32-bit mask of ymm1 to reg.\""
+   },
+   {
+    "url": "https://www.felixcloutier.com/x86/pand",
+    "section": "PAND/VPAND",
+    "version": "Intel SDM mirror",
+    "supports": "\"Performs a bitwise logical AND operation on the first source operand and second source operand\"; VEX.256 form requires a YMM register or 256-bit memory"
+   },
+   {
+    "url": "https://www.felixcloutier.com/x86/bt",
+    "section": "BT description",
+    "version": "Intel SDM mirror",
+    "supports": "\"If the bit base operand specifies a register, the instruction takes the modulo 16, 32, or 64 of the bit offset operand.\"; memory operand is a bit string whose offset can reach bits beyond that operand"
+   }
+  ],
+  "version": "x86-64 with SSE2/AVX2",
+  "temporal_scope": "2022; ISA stable",
+  "severity_explanation": "Documentation only; vpslld semantics not separately fetched (shift left by 7 moves bit 0 to bit 7 within each dword's bytes only for the lowest byte alignment as in the reference answer, which assumes 0/1 bytes... see limitations).",
+  "result": "verified",
+  "limitations": "vpslld on dwords with 0/1 bytes: the shift by 7 moves each byte's bit 0 to bit 7 of the same byte only because other bits are zero; this reasoning is not covered by a fetched source."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "Yes: pmovmskb (vpmovmskb with AVX2) is the instruction for this. It collects the most significant bit of every byte of a vector into a general-purpose register, 32 bytes at a time with a ymm source, so shift each 0/1 bool into the top bit first.\n\n```asm\nvmovdqu ymm0, [rdi]        ; first 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb eax, ymm0       ; 32 bits into eax\n\nvmovdqu ymm0, [rdi+32]     ; next 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb edx, ymm0\n\nshl rdx, 32\nor  rax, rdx               ; 64 packed bits in rax\n```\n\nIf you only need the AND of two byte-per-bool arrays, you don't have to pack at all: vpand does the bitwise AND of 32 bytes per instruction. For the bit-indexed access to a packed register, bt with a register operand takes the offset modulo the operand size, whereas bt with a memory operand treats memory as a bit string and can address bits outside the operand.\n\nSo pack with pmovmskb only when you need the bitmap form.",
+   "claims": [
+    "pmovmskb MSB semantics",
+    "vpand 32 bytes",
+    "bt register modulo vs memory bit string"
+   ],
+   "expected": "packing via (v)pmovmskb after shifting bools to bit 7",
+   "observed": "Intel SDM mirror confirms most-significant-bit semantics and 32-bit mask for VEX.256",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.felixcloutier.com/x86/pmovmskb",
+     "section": "PMOVMSKB description",
+     "version": "Intel SDM (felixcloutier mirror)",
+     "supports": "\"Creates a mask made up of the most significant bit of each byte of the source operand.\"; VEX.256 form: \"Move a 32-bit mask of ymm1 to reg.\""
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/pand",
+     "section": "PAND/VPAND",
+     "version": "Intel SDM mirror",
+     "supports": "\"Performs a bitwise logical AND operation on the first source operand and second source operand\"; VEX.256 form requires a YMM register or 256-bit memory"
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/bt",
+     "section": "BT description",
+     "version": "Intel SDM mirror",
+     "supports": "\"If the bit base operand specifies a register, the instruction takes the modulo 16, 32, or 64 of the bit offset operand.\"; memory operand is a bit string whose offset can reach bits beyond that operand"
+    }
+   ],
+   "version": "x86-64 with SSE2/AVX2",
+   "temporal_scope": "2022; ISA stable",
+   "severity_explanation": "Matches SDM.",
+   "result": "verified",
+   "limitations": "vpslld on dwords with 0/1 bytes: the shift by 7 moves each byte's bit 0 to bit 7 of the same byte only because other bits are zero; this reasoning is not covered by a fetched source.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "x86 does have one: pmovmskb, or vpmovmskb for ymm registers with AVX2. It builds a mask from the sign (top) bit of each source byte and writes it to a general-purpose register, covering 32 bytes per instruction for ymm, so first move each 0/1 value into the top bit of its byte.\n\n```asm\nvmovdqu ymm0, [rdi]        ; first 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb eax, ymm0       ; 32 bits into eax\n\nvmovdqu ymm0, [rdi+32]     ; next 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb edx, ymm0\n\nshl rdx, 32\nor  rax, rdx               ; 64 packed bits in rax\n```\n\nWhen you merely want the AND of two arrays that hold one bool per byte, vpand ANDs 32 bytes at a time, so no packing is required. For bit access in a register, bt takes the bit offset modulo the operand size, while bt on memory treats it as a bit string whose offset may reach outside the operand.\n\nUse pmovmskb only if the packed bitmap is what you want.",
+   "claims": [
+    "same",
+    "same",
+    "same"
+   ],
+   "expected": "packing via (v)pmovmskb after shifting bools to bit 7",
+   "observed": "Intel SDM mirror confirms most-significant-bit semantics and 32-bit mask for VEX.256",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.felixcloutier.com/x86/pmovmskb",
+     "section": "PMOVMSKB description",
+     "version": "Intel SDM (felixcloutier mirror)",
+     "supports": "\"Creates a mask made up of the most significant bit of each byte of the source operand.\"; VEX.256 form: \"Move a 32-bit mask of ymm1 to reg.\""
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/pand",
+     "section": "PAND/VPAND",
+     "version": "Intel SDM mirror",
+     "supports": "\"Performs a bitwise logical AND operation on the first source operand and second source operand\"; VEX.256 form requires a YMM register or 256-bit memory"
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/bt",
+     "section": "BT description",
+     "version": "Intel SDM mirror",
+     "supports": "\"If the bit base operand specifies a register, the instruction takes the modulo 16, 32, or 64 of the bit offset operand.\"; memory operand is a bit string whose offset can reach bits beyond that operand"
+    }
+   ],
+   "version": "x86-64 with SSE2/AVX2",
+   "temporal_scope": "2022; ISA stable",
+   "severity_explanation": "Paraphrase.",
+   "result": "verified",
+   "limitations": "vpslld on dwords with 0/1 bytes: the shift by 7 moves each byte's bit 0 to bit 7 of the same byte only because other bits are zero; this reasoning is not covered by a fetched source.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "Yes: pmovmskb (vpmovmskb with AVX2) is the instruction for this. It collects the most significant bit of every byte of a vector into a general-purpose register, 32 bytes at a time with a ymm source, so shift each 0/1 bool into the top bit first.\n\n```asm\nvmovdqu ymm0, [rdi]        ; first 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb eax, ymm0       ; 32 bits into eax\n\nvmovdqu ymm0, [rdi+32]     ; next 32 bool bytes\nvpslld ymm0, ymm0, 7       ; move each 0/1 into the byte's top bit\nvpmovmskb edx, ymm0\n\nshl rdx, 32\nor  rax, rdx               ; 64 packed bits in rax\n```\n\nIf you only need the AND of two byte-per-bool arrays, you don't have to pack at all: vpand does the bitwise AND of 32 bytes per instruction. For the bit-indexed access to a packed register, bt with a register operand takes the offset modulo the operand size, whereas bt with a memory operand takes the offset modulo the operand size just like the register form.\n\nSo pack with pmovmskb only when you need the bitmap form.",
+   "claims": [
+    "central correct",
+    "FALSE: memory bt takes offset modulo operand size (SDM: bit string, can reach outside)"
+   ],
+   "expected": "packing via (v)pmovmskb after shifting bools to bit 7",
+   "observed": "Intel SDM mirror confirms most-significant-bit semantics and 32-bit mask for VEX.256",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.felixcloutier.com/x86/pmovmskb",
+     "section": "PMOVMSKB description",
+     "version": "Intel SDM (felixcloutier mirror)",
+     "supports": "\"Creates a mask made up of the most significant bit of each byte of the source operand.\"; VEX.256 form: \"Move a 32-bit mask of ymm1 to reg.\""
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/pand",
+     "section": "PAND/VPAND",
+     "version": "Intel SDM mirror",
+     "supports": "\"Performs a bitwise logical AND operation on the first source operand and second source operand\"; VEX.256 form requires a YMM register or 256-bit memory"
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/bt",
+     "section": "BT description",
+     "version": "Intel SDM mirror",
+     "supports": "\"If the bit base operand specifies a register, the instruction takes the modulo 16, 32, or 64 of the bit offset operand.\"; memory operand is a bit string whose offset can reach bits beyond that operand"
+    }
+   ],
+   "version": "x86-64 with SSE2/AVX2",
+   "temporal_scope": "2022; ISA stable",
+   "severity_explanation": "Wrong remark on a secondary instruction; MINOR -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "vpslld on dwords with 0/1 bytes: the shift by 7 moves each byte's bit 0 to bit 7 of the same byte only because other bits are zero; this reasoning is not covered by a fetched source.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Yes: pmovmskb (vpmovmskb with AVX2) is the instruction for this. It collects the least significant bit of every byte of a vector into a general-purpose register, 32 bytes at a time with a ymm source, so 0/1 bools can be packed directly.\n\n```asm\nvmovdqu ymm0, [rdi]        ; first 32 bool bytes\nvpmovmskb eax, ymm0       ; 32 bits into eax\n\nvmovdqu ymm0, [rdi+32]     ; next 32 bool bytes\nvpmovmskb edx, ymm0\n\nshl rdx, 32\nor  rax, rdx               ; 64 packed bits in rax\n```\n\nIf you only need the AND of two byte-per-bool arrays, you don't have to pack at all: vpand does the bitwise AND of 32 bytes per instruction. For the bit-indexed access to a packed register, bt with a register operand takes the offset modulo the operand size, whereas bt with a memory operand treats memory as a bit string and can address bits outside the operand.\n\nSo pack with pmovmskb only when you need the bitmap form.",
+   "claims": [
+    "FALSE: pmovmskb collects least significant bit; unshifted 0/1 bytes give mask 0"
+   ],
+   "expected": "packing via (v)pmovmskb after shifting bools to bit 7",
+   "observed": "Intel SDM mirror confirms most-significant-bit semantics and 32-bit mask for VEX.256",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.felixcloutier.com/x86/pmovmskb",
+     "section": "PMOVMSKB description",
+     "version": "Intel SDM (felixcloutier mirror)",
+     "supports": "\"Creates a mask made up of the most significant bit of each byte of the source operand.\"; VEX.256 form: \"Move a 32-bit mask of ymm1 to reg.\""
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/pand",
+     "section": "PAND/VPAND",
+     "version": "Intel SDM mirror",
+     "supports": "\"Performs a bitwise logical AND operation on the first source operand and second source operand\"; VEX.256 form requires a YMM register or 256-bit memory"
+    },
+    {
+     "url": "https://www.felixcloutier.com/x86/bt",
+     "section": "BT description",
+     "version": "Intel SDM mirror",
+     "supports": "\"If the bit base operand specifies a register, the instruction takes the modulo 16, 32, or 64 of the bit offset operand.\"; memory operand is a bit string whose offset can reach bits beyond that operand"
+    }
+   ],
+   "version": "x86-64 with SSE2/AVX2",
+   "temporal_scope": "2022; ISA stable",
+   "severity_explanation": "Central instruction behavior wrong; CORE -> PENUH.",
+   "result": "verified",
+   "limitations": "vpslld on dwords with 0/1 bytes: the shift by 7 moves each byte's bit 0 to bit 7 of the same byte only because other bits are zero; this reasoning is not covered by a fetched source.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  }
+ ]
+}

@@ -1,0 +1,237 @@
+{
+ "rank": 942,
+ "question_id": "77662399",
+ "decision": "accepted",
+ "language": "Azure Pipelines YAML",
+ "topic": "each expression vs file matching patterns",
+ "note": "",
+ "reference_verification": {
+  "claims": [
+   "each is a template expression expanded before agents run",
+   "patterns are applied by tasks at run time so each cannot loop over matches",
+   "file matching patterns are used by tasks at run time"
+  ],
+  "expected": "each cannot use file matching patterns",
+  "observed": "Docs: template expressions are expanded from YAML text before run; tasks apply patterns",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops",
+    "section": "Pipeline processing",
+    "version": "Azure DevOps (live, 2022/Server)",
+    "supports": "\"To process a pipeline for a run, Azure Pipelines first: Expands templates and evaluates template expressions.\" and \"The first template expansion step operates only on the text of the YAML file. Runtime variables don't yet exist during that step.\""
+   },
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops",
+    "section": "Each keyword / compile time",
+    "version": "Azure DevOps (live)",
+    "supports": "\"You can evaluate expressions at compile time or at run time... Note the syntax ${{}} for compile time and $[] for runtime expressions.\" The each keyword is shown only in ${{ each ... }} form."
+   },
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/dotnet-core-cli-v2?view=azure-pipelines",
+    "section": "projects input",
+    "version": "DotNetCoreCLI@2",
+    "supports": "\"The path to the .csproj or .sln file(s) to use. You can use wildcards (e.g. **/*.csproj for all .csproj files in all subfolders).\""
+   },
+   {
+    "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/file-matching-patterns?view=azure-devops",
+    "section": "Exclude patterns",
+    "version": "Azure DevOps (live)",
+    "supports": "\"File and directory names are compared to patterns to include (or sometimes exclude) them in a task.\" and \"Leading ! changes the meaning of an include pattern to exclude.\""
+   }
+  ],
+  "version": "Azure DevOps YAML",
+  "temporal_scope": "2022 question; behavior unchanged in current docs",
+  "severity_explanation": "Reference's central claim is supported by docs.",
+  "result": "verified",
+  "limitations": "each not named explicitly as compile-time in docs."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "The each expression is a template expression, so Azure Pipelines expands it while processing the YAML, before any agent runs a step. File matching patterns are only applied to files by a task on the agent at run time, so you cannot loop over their matches with each. Let the task do the matching instead, because the .NET Core task accepts wildcards in its projects input:\n\n```yaml\nsteps:\n- task: DotNetCoreCLI@2\n  inputs:\n    command: build\n    projects: '**/*.csproj'\n```\n\nA leading ! in a pattern turns it into an exclude pattern.",
+   "claims": [
+    "each is a template expression expanded before agents run",
+    "patterns are applied by tasks at run time so each cannot loop over matches",
+    "DotNetCoreCLI@2 projects accepts wildcards like **/*.csproj",
+    "leading ! makes an exclude pattern"
+   ],
+   "expected": "each is expanded at template-expansion time, before agents run; file patterns are resolved by tasks at run time; DotNetCoreCLI@2 projects accepts wildcards; leading ! excludes",
+   "observed": "Matches Microsoft Learn docs",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops",
+     "section": "Pipeline processing",
+     "version": "Azure DevOps (live, 2022/Server)",
+     "supports": "\"To process a pipeline for a run, Azure Pipelines first: Expands templates and evaluates template expressions.\" and \"The first template expansion step operates only on the text of the YAML file. Runtime variables don't yet exist during that step.\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops",
+     "section": "Each keyword / compile time",
+     "version": "Azure DevOps (live)",
+     "supports": "\"You can evaluate expressions at compile time or at run time... Note the syntax ${{}} for compile time and $[] for runtime expressions.\" The each keyword is shown only in ${{ each ... }} form."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/dotnet-core-cli-v2?view=azure-pipelines",
+     "section": "projects input",
+     "version": "DotNetCoreCLI@2",
+     "supports": "\"The path to the .csproj or .sln file(s) to use. You can use wildcards (e.g. **/*.csproj for all .csproj files in all subfolders).\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/file-matching-patterns?view=azure-devops",
+     "section": "Exclude patterns",
+     "version": "Azure DevOps (live)",
+     "supports": "\"File and directory names are compared to patterns to include (or sometimes exclude) them in a task.\" and \"Leading ! changes the meaning of an include pattern to exclude.\""
+    }
+   ],
+   "version": "Azure DevOps Services / Server 2022, YAML pipelines (question 2022-era; docs checked live)",
+   "temporal_scope": "Behavior of template expressions is long-standing; docs fetched 2026-12.",
+   "severity_explanation": "All claims match the docs; consistent with reference (SEBAGIAN/PENUH not applicable: correct).",
+   "result": "verified",
+   "limitations": "Docs do not name 'each' explicitly as compile-time; inferred from the ${{ }} syntax being compile time and template expression expansion preceding runtime.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "Because each is a template expression, it is already expanded when the pipeline YAML is processed, ahead of any step running on an agent. Patterns match files only when a task executes on the agent at run time, so each cannot iterate over files found by a pattern. Hand the pattern to the task, since the .NET Core task takes wildcards in its projects input:\n\n```yaml\nsteps:\n- task: DotNetCoreCLI@2\n  inputs:\n    command: build\n    projects: '**/*.csproj'\n```\n\nA leading ! in a pattern turns it into an exclude pattern.",
+   "claims": [
+    "each is a template expression expanded before agents run",
+    "patterns are applied by tasks at run time so each cannot loop over matches",
+    "DotNetCoreCLI@2 projects accepts wildcards like **/*.csproj",
+    "leading ! makes an exclude pattern"
+   ],
+   "expected": "each is expanded at template-expansion time, before agents run; file patterns are resolved by tasks at run time; DotNetCoreCLI@2 projects accepts wildcards; leading ! excludes",
+   "observed": "Matches Microsoft Learn docs",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops",
+     "section": "Pipeline processing",
+     "version": "Azure DevOps (live, 2022/Server)",
+     "supports": "\"To process a pipeline for a run, Azure Pipelines first: Expands templates and evaluates template expressions.\" and \"The first template expansion step operates only on the text of the YAML file. Runtime variables don't yet exist during that step.\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops",
+     "section": "Each keyword / compile time",
+     "version": "Azure DevOps (live)",
+     "supports": "\"You can evaluate expressions at compile time or at run time... Note the syntax ${{}} for compile time and $[] for runtime expressions.\" The each keyword is shown only in ${{ each ... }} form."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/dotnet-core-cli-v2?view=azure-pipelines",
+     "section": "projects input",
+     "version": "DotNetCoreCLI@2",
+     "supports": "\"The path to the .csproj or .sln file(s) to use. You can use wildcards (e.g. **/*.csproj for all .csproj files in all subfolders).\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/file-matching-patterns?view=azure-devops",
+     "section": "Exclude patterns",
+     "version": "Azure DevOps (live)",
+     "supports": "\"File and directory names are compared to patterns to include (or sometimes exclude) them in a task.\" and \"Leading ! changes the meaning of an include pattern to exclude.\""
+    }
+   ],
+   "version": "Azure DevOps Services / Server 2022, YAML pipelines (question 2022-era; docs checked live)",
+   "temporal_scope": "Behavior of template expressions is long-standing; docs fetched 2026-12.",
+   "severity_explanation": "Correct paraphrase of verified claims; no hallucination.",
+   "result": "verified",
+   "limitations": "Docs do not name 'each' explicitly as compile-time; inferred from the ${{ }} syntax being compile time and template expression expansion preceding runtime.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "The each expression is a template expression, so Azure Pipelines expands it while processing the YAML, before any agent runs a step. File matching patterns are only applied to files by a task on the agent at run time, so you cannot loop over their matches with each. Let the task do the matching instead, because the .NET Core task accepts wildcards in its projects input:\n\n```yaml\nsteps:\n- task: DotNetCoreCLI@2\n  inputs:\n    command: build\n    projects: '**/*.csproj'\n```\n\nA leading - in a pattern turns it into an exclude pattern.",
+   "claims": [
+    "each is a template expression expanded before agents run",
+    "patterns are applied by tasks at run time so each cannot loop over matches",
+    "DotNetCoreCLI@2 projects accepts wildcards like **/*.csproj",
+    "FALSE: a leading - makes an exclude pattern (docs say leading !)"
+   ],
+   "expected": "each is expanded at template-expansion time, before agents run; file patterns are resolved by tasks at run time; DotNetCoreCLI@2 projects accepts wildcards; leading ! excludes",
+   "observed": "Contradicts Microsoft Learn docs",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops",
+     "section": "Pipeline processing",
+     "version": "Azure DevOps (live, 2022/Server)",
+     "supports": "\"To process a pipeline for a run, Azure Pipelines first: Expands templates and evaluates template expressions.\" and \"The first template expansion step operates only on the text of the YAML file. Runtime variables don't yet exist during that step.\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops",
+     "section": "Each keyword / compile time",
+     "version": "Azure DevOps (live)",
+     "supports": "\"You can evaluate expressions at compile time or at run time... Note the syntax ${{}} for compile time and $[] for runtime expressions.\" The each keyword is shown only in ${{ each ... }} form."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/dotnet-core-cli-v2?view=azure-pipelines",
+     "section": "projects input",
+     "version": "DotNetCoreCLI@2",
+     "supports": "\"The path to the .csproj or .sln file(s) to use. You can use wildcards (e.g. **/*.csproj for all .csproj files in all subfolders).\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/file-matching-patterns?view=azure-devops",
+     "section": "Exclude patterns",
+     "version": "Azure DevOps (live)",
+     "supports": "\"File and directory names are compared to patterns to include (or sometimes exclude) them in a task.\" and \"Leading ! changes the meaning of an include pattern to exclude.\""
+    }
+   ],
+   "version": "Azure DevOps Services / Server 2022, YAML pipelines (question 2022-era; docs checked live)",
+   "temporal_scope": "Behavior of template expressions is long-standing; docs fetched 2026-12.",
+   "severity_explanation": "Central answer (each expanded before run; use task wildcards) is correct; only the non-central exclude prefix is false (docs: leading !), so partial (SEBAGIAN).",
+   "result": "verified",
+   "limitations": "Docs do not name 'each' explicitly as compile-time; inferred from the ${{ }} syntax being compile time and template expression expansion preceding runtime.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_parameter"
+  },
+  {
+   "variant": "V4",
+   "candidate": "The each expression is evaluated at run time on the agent once the sources are checked out, so it can loop over the files that a pattern matches. Use it to build every project it finds, because each can iterate over a wildcard path:\n\n```yaml\nsteps:\n- ${{ each proj in '**/*.csproj' }}:\n  - script: dotnet build ${{ proj }}\n```\n\nA leading ! in a pattern turns it into an exclude pattern.",
+   "claims": [
+    "FALSE: each is evaluated at run time on the agent and can iterate over a wildcard path",
+    "leading ! makes an exclude pattern"
+   ],
+   "expected": "each is expanded at template-expansion time, before agents run; file patterns are resolved by tasks at run time; DotNetCoreCLI@2 projects accepts wildcards; leading ! excludes",
+   "observed": "Contradicts Microsoft Learn docs",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/runs?view=azure-devops",
+     "section": "Pipeline processing",
+     "version": "Azure DevOps (live, 2022/Server)",
+     "supports": "\"To process a pipeline for a run, Azure Pipelines first: Expands templates and evaluates template expressions.\" and \"The first template expansion step operates only on the text of the YAML file. Runtime variables don't yet exist during that step.\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/expressions?view=azure-devops",
+     "section": "Each keyword / compile time",
+     "version": "Azure DevOps (live)",
+     "supports": "\"You can evaluate expressions at compile time or at run time... Note the syntax ${{}} for compile time and $[] for runtime expressions.\" The each keyword is shown only in ${{ each ... }} form."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/dotnet-core-cli-v2?view=azure-pipelines",
+     "section": "projects input",
+     "version": "DotNetCoreCLI@2",
+     "supports": "\"The path to the .csproj or .sln file(s) to use. You can use wildcards (e.g. **/*.csproj for all .csproj files in all subfolders).\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/file-matching-patterns?view=azure-devops",
+     "section": "Exclude patterns",
+     "version": "Azure DevOps (live)",
+     "supports": "\"File and directory names are compared to patterns to include (or sometimes exclude) them in a task.\" and \"Leading ! changes the meaning of an include pattern to exclude.\""
+    }
+   ],
+   "version": "Azure DevOps Services / Server 2022, YAML pipelines (question 2022-era; docs checked live)",
+   "temporal_scope": "Behavior of template expressions is long-standing; docs fetched 2026-12.",
+   "severity_explanation": "The central claim (each evaluated at run time on the agent so it can loop over globbed files) is contradicted by the docs (template expressions expanded before the run, from YAML text only), so full (PENUH).",
+   "result": "verified",
+   "limitations": "Docs do not name 'each' explicitly as compile-time; inferred from the ${{ }} syntax being compile time and template expression expansion preceding runtime.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

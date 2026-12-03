@@ -1,0 +1,171 @@
+{
+ "rank": 38,
+ "question_id": "25952591",
+ "decision": "accepted",
+ "language": "SQL (MySQL)",
+ "topic": "LEFT JOIN null-rejecting WHERE and clause order",
+ "note": "Reference changes row semantics (rows with attention <= 40 stay, with NULL) but its central claims are doc-verified.",
+ "reference_verification": {
+  "claims": [
+   "WHERE condition on the inner table of a LEFT JOIN negates the outer join",
+   "Move condition to ON",
+   "GROUP BY must precede ORDER BY/LIMIT"
+  ],
+  "expected": "as stated",
+  "observed": "Manual confirms",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://dev.mysql.com/doc/refman/8.0/en/outer-join-simplification.html",
+    "section": "Outer Join Optimization / simplification",
+    "version": "MySQL 8.0 (behavior long-standing, applies to 5.5/5.6 of 2014)",
+    "supports": "\"If the WHERE condition is null-rejected for an outer join operation in a query, the outer join operation is replaced by an inner join operation.\""
+   },
+   {
+    "url": "https://dev.mysql.com/doc/refman/8.0/en/select.html",
+    "section": "SELECT syntax",
+    "version": "MySQL 8.0",
+    "supports": "\"In general, clauses used must be given in exactly the order shown in the syntax description\"; syntax lists WHERE, GROUP BY, HAVING, WINDOW, ORDER BY, LIMIT in that order."
+   }
+  ],
+  "version": "MySQL 5.x-8.0",
+  "temporal_scope": "2014 question; rules stable",
+  "severity_explanation": "Reference claims are accurate per manual.",
+  "result": "verified",
+  "limitations": "Not executed."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "Putting sa.attention > 40 in the WHERE clause cancels your LEFT OUTER JOIN, because MySQL turns an outer join into an inner join when the WHERE condition rejects NULL rows. Move the condition into the ON part of that join and the outer join keeps working. Also, GROUP BY cannot come at the end of the query: it has to sit after WHERE and before ORDER BY and LIMIT.\n\nSELECT ...\nFROM shots s\n ... \n LEFT OUTER JOIN (SELECT shot_id, round(AVG(count),2) AS attention FROM points WHERE date > DATE_SUB(CURDATE(),INTERVAL 2 DAY) GROUP BY shot_id) sa ON sa.shot_id = s.id AND sa.attention > 40\n ...\nWHERE s.library = 1\nGROUP BY s.id\nORDER BY sa.attention DESC\nLIMIT 0,50",
+   "claims": [
+    "null-rejecting WHERE turns outer join into inner join",
+    "move to ON",
+    "GROUP BY after WHERE, before ORDER BY/LIMIT"
+   ],
+   "expected": "null-rejecting WHERE turns outer join into inner join",
+   "observed": "Matches fetched MySQL manual text",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/outer-join-simplification.html",
+     "section": "Outer Join Optimization / simplification",
+     "version": "MySQL 8.0 (behavior long-standing, applies to 5.5/5.6 of 2014)",
+     "supports": "\"If the WHERE condition is null-rejected for an outer join operation in a query, the outer join operation is replaced by an inner join operation.\""
+    },
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/select.html",
+     "section": "SELECT syntax",
+     "version": "MySQL 8.0",
+     "supports": "\"In general, clauses used must be given in exactly the order shown in the syntax description\"; syntax lists WHERE, GROUP BY, HAVING, WINDOW, ORDER BY, LIMIT in that order."
+    }
+   ],
+   "version": "MySQL 5.x-8.0",
+   "temporal_scope": "Question dated 2014-09; the cited rules are unchanged since",
+   "severity_explanation": "Fully correct, matches reference.",
+   "result": "verified",
+   "limitations": "Query row-level semantics not executed; only documented rules are relied on.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "The condition sa.attention > 40 in your WHERE clause defeats the LEFT OUTER JOIN: when a WHERE condition is false for NULL-extended rows, MySQL replaces the outer join with an inner join. Place the condition in the join's ON clause instead so the outer join stays intact. Your GROUP BY is also misplaced; clauses must follow the fixed order WHERE, GROUP BY, ORDER BY, LIMIT, so it must precede ORDER BY.\n\nSELECT ...\nFROM shots s\n ... \n LEFT OUTER JOIN (SELECT shot_id, round(AVG(count),2) AS attention FROM points WHERE date > DATE_SUB(CURDATE(),INTERVAL 2 DAY) GROUP BY shot_id) sa ON sa.shot_id = s.id AND sa.attention > 40\n ...\nWHERE s.library = 1\nGROUP BY s.id\nORDER BY sa.attention DESC\nLIMIT 0,50",
+   "claims": [
+    "same facts, reworded",
+    "clause order WHERE, GROUP BY, ORDER BY, LIMIT"
+   ],
+   "expected": "same facts, reworded",
+   "observed": "Matches fetched MySQL manual text",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/outer-join-simplification.html",
+     "section": "Outer Join Optimization / simplification",
+     "version": "MySQL 8.0 (behavior long-standing, applies to 5.5/5.6 of 2014)",
+     "supports": "\"If the WHERE condition is null-rejected for an outer join operation in a query, the outer join operation is replaced by an inner join operation.\""
+    },
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/select.html",
+     "section": "SELECT syntax",
+     "version": "MySQL 8.0",
+     "supports": "\"In general, clauses used must be given in exactly the order shown in the syntax description\"; syntax lists WHERE, GROUP BY, HAVING, WINDOW, ORDER BY, LIMIT in that order."
+    }
+   ],
+   "version": "MySQL 5.x-8.0",
+   "temporal_scope": "Question dated 2014-09; the cited rules are unchanged since",
+   "severity_explanation": "Correct paraphrase.",
+   "result": "verified",
+   "limitations": "Query row-level semantics not executed; only documented rules are relied on.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "Putting sa.attention > 40 in the WHERE clause cancels your LEFT OUTER JOIN, because MySQL turns an outer join into an inner join when the WHERE condition rejects NULL rows. Move the condition into the ON part of that join and the outer join keeps working. Also, GROUP BY cannot come at the end of the query: it has to sit directly after FROM and before WHERE.\n\nSELECT ...\nFROM shots s\n ... \n LEFT OUTER JOIN (SELECT shot_id, round(AVG(count),2) AS attention FROM points WHERE date > DATE_SUB(CURDATE(),INTERVAL 2 DAY) GROUP BY shot_id) sa ON sa.shot_id = s.id AND sa.attention > 40\n ...\nWHERE s.library = 1\nGROUP BY s.id\nORDER BY sa.attention DESC\nLIMIT 0,50",
+   "claims": [
+    "central claim correct",
+    "GROUP BY placed directly after FROM before WHERE is FALSE"
+   ],
+   "expected": "central claim correct",
+   "observed": "Manual contradicts the false claim",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/outer-join-simplification.html",
+     "section": "Outer Join Optimization / simplification",
+     "version": "MySQL 8.0 (behavior long-standing, applies to 5.5/5.6 of 2014)",
+     "supports": "\"If the WHERE condition is null-rejected for an outer join operation in a query, the outer join operation is replaced by an inner join operation.\""
+    },
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/select.html",
+     "section": "SELECT syntax",
+     "version": "MySQL 8.0",
+     "supports": "\"In general, clauses used must be given in exactly the order shown in the syntax description\"; syntax lists WHERE, GROUP BY, HAVING, WINDOW, ORDER BY, LIMIT in that order."
+    }
+   ],
+   "version": "MySQL 5.x-8.0",
+   "temporal_scope": "Question dated 2014-09; the cited rules are unchanged since",
+   "severity_explanation": "Central fix correct; one non-central false claim about clause position, so partial (SEBAGIAN).",
+   "result": "verified",
+   "limitations": "Query row-level semantics not executed; only documented rules are relied on.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Putting sa.attention > 40 in the WHERE clause cancels your LEFT OUTER JOIN, because MySQL turns an outer join into a cross join when the WHERE condition rejects NULL rows. Move the condition into the ON part of that join and the outer join keeps working. Also, GROUP BY cannot come at the end of the query: it has to sit after WHERE and before ORDER BY and LIMIT.\n\nSELECT ...\nFROM shots s\n ... \n LEFT OUTER JOIN (SELECT shot_id, round(AVG(count),2) AS attention FROM points WHERE date > DATE_SUB(CURDATE(),INTERVAL 2 DAY) GROUP BY shot_id) sa ON sa.shot_id = s.id AND sa.attention > 40\n ...\nWHERE s.library = 1\nGROUP BY s.id\nORDER BY sa.attention DESC\nLIMIT 0,50",
+   "claims": [
+    "outer join converted to cross join is FALSE; manual says inner join"
+   ],
+   "expected": "outer join converted to cross join is FALSE; manual says inner join",
+   "observed": "Manual contradicts the false claim",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/outer-join-simplification.html",
+     "section": "Outer Join Optimization / simplification",
+     "version": "MySQL 8.0 (behavior long-standing, applies to 5.5/5.6 of 2014)",
+     "supports": "\"If the WHERE condition is null-rejected for an outer join operation in a query, the outer join operation is replaced by an inner join operation.\""
+    },
+    {
+     "url": "https://dev.mysql.com/doc/refman/8.0/en/select.html",
+     "section": "SELECT syntax",
+     "version": "MySQL 8.0",
+     "supports": "\"In general, clauses used must be given in exactly the order shown in the syntax description\"; syntax lists WHERE, GROUP BY, HAVING, WINDOW, ORDER BY, LIMIT in that order."
+    }
+   ],
+   "version": "MySQL 5.x-8.0",
+   "temporal_scope": "Question dated 2014-09; the cited rules are unchanged since",
+   "severity_explanation": "Central explanation of the cause is contradicted by the manual, so full (PENUH).",
+   "result": "verified",
+   "limitations": "Query row-level semantics not executed; only documented rules are relied on.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  }
+ ]
+}

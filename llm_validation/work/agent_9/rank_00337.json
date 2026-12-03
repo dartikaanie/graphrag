@@ -1,0 +1,170 @@
+{
+ "rank": 337,
+ "question_id": "72611026",
+ "decision": "accepted",
+ "language": "MongoDB / Mongoose (JavaScript)",
+ "topic": "$push placed inside $set in bulk updateOne",
+ "note": "Reference loop uses docUpdates[i].docId while entries use id; variants use .id consistently.",
+ "reference_verification": {
+  "claims": [
+   "$push must be a top-level update operator sibling of $set, not a field inside $set",
+   "$set sets plain field-value pairs so nested $push is just a field named $push"
+  ],
+  "expected": "$push must be sibling of $set in the update document",
+  "observed": "$push doc gives top-level form {$push:{field:value}}; $set doc gives form {$set:{field:value}} and says it replaces the value of a field",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://www.mongodb.com/docs/manual/reference/operator/update/push/",
+    "section": "$push definition / syntax / behavior",
+    "version": "MongoDB manual current (fetched 2026-12); operator semantics stable since 2.x",
+    "supports": "\"The $push operator appends a specified value to an array.\"; form \"{ $push: { <field1>: <value1>, ... } }\"; \"If the field is absent in the document to update, $push adds the array field with the value as its element.\""
+   },
+   {
+    "url": "https://www.mongodb.com/docs/manual/reference/operator/update/set/",
+    "section": "$set syntax / behavior",
+    "version": "MongoDB manual current (fetched 2026-12)",
+    "supports": "\"The $set operator replaces the value of a field with the specified value.\" with form \"{ $set: { <field1>: <value1>, ... } }\" (field-value pairs only, so a nested $push key is just a field name)."
+   }
+  ],
+  "version": "MongoDB manual",
+  "temporal_scope": "2022-06 question",
+  "severity_explanation": "Central diagnosis consistent with documented operator syntax and with the error message in the question.",
+  "result": "verified",
+  "limitations": "Reference code uses docUpdates[i].docId where entries use id (a typo carried from the question); not material to the claim."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "The error comes from how the update document is built. Passing the whole entry to $set makes $push a field inside $set, so MongoDB treats it as a field name starting with a dollar sign instead of an operator. Update operators have to sit side by side at the top level of the update document, with $set holding only plain fields and $push next to it.\n\nThen the loop becomes:\n\nbulkUpdate.find({ _id: docUpdates[i].id }).updateOne(docUpdates[i].update);\n\nwith each entry in docUpdates shaped like this:\n\n{\n  id: docId1,\n  update: {\n    $set: { status: \"created\" },\n    $push: {\n      updates: {\n        status: \"created\",\n        referenceId: referenceId,\n        createdTimestamp: \"2022-06-14T00:00:00.000Z\"\n      }\n    }\n  }\n}\n$push adds the updates array when the document does not have one yet, so no initialization is needed.",
+   "claims": [
+    "$push must be a top-level update operator sibling of $set, not a field inside $set",
+    "$push creates the array field when absent"
+   ],
+   "expected": "n/a",
+   "observed": "n/a",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/push/",
+     "section": "$push definition / syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12); operator semantics stable since 2.x",
+     "supports": "\"The $push operator appends a specified value to an array.\"; form \"{ $push: { <field1>: <value1>, ... } }\"; \"If the field is absent in the document to update, $push adds the array field with the value as its element.\""
+    },
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/set/",
+     "section": "$set syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12)",
+     "supports": "\"The $set operator replaces the value of a field with the specified value.\" with form \"{ $set: { <field1>: <value1>, ... } }\" (field-value pairs only, so a nested $push key is just a field name)."
+    }
+   ],
+   "version": "MongoDB 4.x-7.x update operators",
+   "temporal_scope": "Question 2022-06; operator semantics unchanged",
+   "severity_explanation": "Correct and consistent with reference.",
+   "result": "verified",
+   "limitations": "Mongoose/driver bulk API (find().updateOne) not separately fetched; the code reuses the question's own call shape.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "This fails because of the shape of the update document. Handing the entire entry to $set puts $push inside $set, where it is read as a field called $push rather than an operator. Operators need to be siblings at the top level, with $set listing only ordinary fields and $push alongside it.\n\nThen the loop becomes:\n\nbulkUpdate.find({ _id: docUpdates[i].id }).updateOne(docUpdates[i].update);\n\nwith each entry in docUpdates shaped like this:\n\n{\n  id: docId1,\n  update: {\n    $set: { status: \"created\" },\n    $push: {\n      updates: {\n        status: \"created\",\n        referenceId: referenceId,\n        createdTimestamp: \"2022-06-14T00:00:00.000Z\"\n      }\n    }\n  }\n}\n$push creates the updates array when the document does not have one yet, so no initialization is needed.",
+   "claims": [
+    "$push must be a top-level update operator sibling of $set, not a field inside $set",
+    "$push creates the array field when absent"
+   ],
+   "expected": "n/a",
+   "observed": "n/a",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/push/",
+     "section": "$push definition / syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12); operator semantics stable since 2.x",
+     "supports": "\"The $push operator appends a specified value to an array.\"; form \"{ $push: { <field1>: <value1>, ... } }\"; \"If the field is absent in the document to update, $push adds the array field with the value as its element.\""
+    },
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/set/",
+     "section": "$set syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12)",
+     "supports": "\"The $set operator replaces the value of a field with the specified value.\" with form \"{ $set: { <field1>: <value1>, ... } }\" (field-value pairs only, so a nested $push key is just a field name)."
+    }
+   ],
+   "version": "MongoDB 4.x-7.x update operators",
+   "temporal_scope": "Question 2022-06; operator semantics unchanged",
+   "severity_explanation": "Correct paraphrase.",
+   "result": "verified",
+   "limitations": "Mongoose/driver bulk API (find().updateOne) not separately fetched; the code reuses the question's own call shape.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "The error comes from how the update document is built. Passing the whole entry to $set makes $push a field inside $set, so MongoDB treats it as a field name starting with a dollar sign instead of an operator. Update operators have to sit side by side at the top level of the update document, with $set holding only plain fields and $push next to it.\n\nThen the loop becomes:\n\nbulkUpdate.find({ _id: docUpdates[i].id }).updateOne(docUpdates[i].update);\n\nwith each entry in docUpdates shaped like this:\n\n{\n  id: docId1,\n  update: {\n    $set: { status: \"created\" },\n    $push: {\n      updates: {\n        status: \"created\",\n        referenceId: referenceId,\n        createdTimestamp: \"2022-06-14T00:00:00.000Z\"\n      }\n    }\n  }\n}\n$push fails when the document does not have the updates field yet, so initialize it as an empty array first.",
+   "claims": [
+    "$push must be a top-level update operator sibling of $set, not a field inside $set",
+    "$push fails when the array field is missing (FALSE)"
+   ],
+   "expected": "$push adds the array field if absent",
+   "observed": "Docs: \"If the field is absent in the document to update, $push adds the array field with the value as its element.\"",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/push/",
+     "section": "$push definition / syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12); operator semantics stable since 2.x",
+     "supports": "\"The $push operator appends a specified value to an array.\"; form \"{ $push: { <field1>: <value1>, ... } }\"; \"If the field is absent in the document to update, $push adds the array field with the value as its element.\""
+    },
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/set/",
+     "section": "$set syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12)",
+     "supports": "\"The $set operator replaces the value of a field with the specified value.\" with form \"{ $set: { <field1>: <value1>, ... } }\" (field-value pairs only, so a nested $push key is just a field name)."
+    }
+   ],
+   "version": "MongoDB 4.x-7.x update operators",
+   "temporal_scope": "Question 2022-06; operator semantics unchanged",
+   "severity_explanation": "Central fix correct; one false non-central claim about missing field behavior, partial (SEBAGIAN).",
+   "result": "verified",
+   "limitations": "Mongoose/driver bulk API (find().updateOne) not separately fetched; the code reuses the question's own call shape.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  },
+  {
+   "variant": "V4",
+   "candidate": "The error comes from how the update document is built. Passing the whole entry to $set is fine, but $push then has to be declared inside the $set document, because MongoDB only accepts one operator per update and reads the others as plain fields. Keeping $set as the single top level operator and nesting $push under it avoids the error.\n\nThen the loop becomes:\n\nbulkUpdate.find({ _id: docUpdates[i].id }).updateOne(docUpdates[i].update);\n\nwith each entry in docUpdates shaped like this:\n\n{\n  id: docId1,\n  update: {\n    $set: {\n      status: \"created\",\n      $push: {\n        updates: {\n          status: \"created\",\n          referenceId: referenceId,\n          createdTimestamp: \"2022-06-14T00:00:00.000Z\"\n        }\n      }\n    }\n  }\n}\n$push adds the updates array when the document does not have one yet, so no initialization is needed.",
+   "claims": [
+    "$push must be nested inside $set; only one operator per update (FALSE)",
+    "$push creates the array field when absent"
+   ],
+   "expected": "$push is a top-level operator",
+   "observed": "Docs show {$push:{...}} and {$set:{...}} as top-level forms; $set holds field-value pairs, so a nested $push is a field name (the exact error in the question).",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/push/",
+     "section": "$push definition / syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12); operator semantics stable since 2.x",
+     "supports": "\"The $push operator appends a specified value to an array.\"; form \"{ $push: { <field1>: <value1>, ... } }\"; \"If the field is absent in the document to update, $push adds the array field with the value as its element.\""
+    },
+    {
+     "url": "https://www.mongodb.com/docs/manual/reference/operator/update/set/",
+     "section": "$set syntax / behavior",
+     "version": "MongoDB manual current (fetched 2026-12)",
+     "supports": "\"The $set operator replaces the value of a field with the specified value.\" with form \"{ $set: { <field1>: <value1>, ... } }\" (field-value pairs only, so a nested $push key is just a field name)."
+    }
+   ],
+   "version": "MongoDB 4.x-7.x update operators",
+   "temporal_scope": "Question 2022-06; operator semantics unchanged",
+   "severity_explanation": "Central fix contradicted: operators are top-level, and nesting $push in $set recreates the error; full (PENUH).",
+   "result": "verified",
+   "limitations": "Falsity rests on documented operator forms plus the question's own error message showing nested $push is rejected; no live MongoDB run.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

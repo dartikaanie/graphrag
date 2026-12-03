@@ -1,0 +1,4 @@
+import sys; sys.path.insert(0,"/Users/dartikaanie/SMART SYSTEM/THESIS_2/project/graphrag/llm_validation/work/agent_20/scripts")
+from mklib import *
+rej(627,"53675330","reference_error","Read full packet; deterministic check (node -e): Math.round(5/20) = 0 vs the original question's Math.round(x/total*100) = 25. The reference computes percent = Math.round(count / total) without the *100 used in the question, so the progress-bar width and aria-valuenow are wrong; reference contains an unresolved error (its reduce/mapping idea is otherwise fine). No docs fetch needed.")
+rej(603,"30920044","ambiguous","Read full packet; the reference is a conjecture ('what I read is that you just banned support-v4 and support-v7 ... try to keep them') with no stated mechanism, and the question gives only a partial build.gradle with many third-party excludes; no documentation could establish the actual cause of NoClassDefFoundError AppCompatDelegateImplV14 from the reference.")

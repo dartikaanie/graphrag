@@ -1,0 +1,12 @@
+const a={id:1,name:'x'},b={id:1,name:'x'};
+const fav=[a];
+console.log('includes same ref',fav.includes(a),'includes equal copy',fav.includes(b));
+console.log('some by name',fav.some(e=>e.name===b.name));
+console.log('some by id',fav.some(e=>e.id===b.id));
+console.log('findIndex',fav.findIndex(e=>e.id===b.id));
+console.log('json',fav.map(e=>JSON.stringify(e)).includes(JSON.stringify(b)));
+console.log('some returns',typeof fav.some(()=>false), 'includes SameValueZero NaN',[NaN].includes(NaN));
+console.log('some on empty',[].some(()=>true));
+const f2=[{id:1},{id:2}];
+console.log('every with 2 favs for id2:',f2.every(e=>e.id===2),' some:',f2.some(e=>e.id===2));
+console.log('some returns value type',typeof f2.some(e=>e.id===2),'findIndex miss',f2.findIndex(e=>e.id===9));

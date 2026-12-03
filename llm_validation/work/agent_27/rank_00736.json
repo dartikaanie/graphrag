@@ -1,0 +1,170 @@
+{
+ "rank": 736,
+ "question_id": "22386730",
+ "decision": "accepted",
+ "language": "C++ / Win32",
+ "topic": "Run-time dynamic linking of bthprops.cpl",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "Use LoadLibrary/GetProcAddress/FreeLibrary to get Bluetooth function pointers at run time"
+  ],
+  "expected": "Run-time dynamic linking removes the load-time dependency",
+  "observed": "MS docs describe the LoadLibrary->GetProcAddress pattern and NULL handling for functions that might not exist",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress",
+    "section": "GetProcAddress: Parameters, Return value",
+    "version": "Win32 docs (updated 2025); min server Windows Server 2003",
+    "supports": "\"A handle to the DLL module that contains the function or variable. The LoadLibrary ... function returns this handle.\"; \"If the function fails, the return value is NULL.\"; \"design your application to handle the case when the function is not available\""
+   },
+   {
+    "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya",
+    "section": "LoadLibrary: Return value, Remarks",
+    "version": "Win32 docs (updated 2025)",
+    "supports": "\"If the function succeeds, the return value is a handle to the module.\"; \"If the function fails, the return value is NULL.\"; \"Calling LoadLibrary increments the reference count. Calling the FreeLibrary ... function decrements the reference count. The system unloads a module when its reference count reaches zero\""
+   }
+  ],
+  "version": "Win32 API (Windows Server 2003+)",
+  "temporal_scope": "2014 question; API unchanged",
+  "severity_explanation": "Reference's approach is the documented run-time dynamic linking pattern; its error-dialog quote is not relied on.",
+  "result": "verified",
+  "limitations": "Verified against documentation only."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "Resolve the Bluetooth functions at run time instead of linking to them. Load the module with LoadLibrary, fetch each function with GetProcAddress, and only call the pointers that are not NULL, so the test executable does not depend on bthprops.cpl being present.\n\n```cpp\ntypedef BOOL (WINAPI *PFN_FIND)(void*, HANDLE*);\nHMODULE hMod = LoadLibrary(TEXT(\"bthprops.cpl\"));\nPFN_FIND pFind = NULL;\nif (hMod != NULL) {\n    pFind = (PFN_FIND)GetProcAddress(hMod, \"BluetoothFindFirstRadio\");\n}\nif (pFind != NULL) {\n    // Bluetooth is available: call pFind(...)\n}\nif (hMod != NULL) FreeLibrary(hMod);\n```\n\nLoadLibrary returns a handle to the module, which is what GetProcAddress takes as its first argument, and returns NULL if the module cannot be found. GetProcAddress returns the address of the exported function, or NULL on failure.\n\nEach LoadLibrary call increments the module's reference count, and FreeLibrary decrements it; the module is unloaded when the count reaches zero.",
+   "claims": [
+    "LoadLibrary handle -> GetProcAddress",
+    "NULL on failure",
+    "ref counting with FreeLibrary"
+   ],
+   "expected": "Run-time dynamic linking removes the load-time dependency",
+   "observed": "MS docs describe the LoadLibrary->GetProcAddress pattern and NULL handling for functions that might not exist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress",
+     "section": "GetProcAddress: Parameters, Return value",
+     "version": "Win32 docs (updated 2025); min server Windows Server 2003",
+     "supports": "\"A handle to the DLL module that contains the function or variable. The LoadLibrary ... function returns this handle.\"; \"If the function fails, the return value is NULL.\"; \"design your application to handle the case when the function is not available\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya",
+     "section": "LoadLibrary: Return value, Remarks",
+     "version": "Win32 docs (updated 2025)",
+     "supports": "\"If the function succeeds, the return value is a handle to the module.\"; \"If the function fails, the return value is NULL.\"; \"Calling LoadLibrary increments the reference count. Calling the FreeLibrary ... function decrements the reference count. The system unloads a module when its reference count reaches zero\""
+    }
+   ],
+   "version": "Win32 API (Windows Server 2003+)",
+   "temporal_scope": "2014 question; API unchanged",
+   "severity_explanation": "Matches docs.",
+   "result": "verified",
+   "limitations": "Verified against documentation only.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "Avoid the static dependency on bthprops.cpl by looking the functions up dynamically: call LoadLibrary for the module, call GetProcAddress for BluetoothFindFirstRadio and the others, and invoke only pointers that are non-NULL. The unit test binary can then start on machines without Bluetooth.\n\n```cpp\ntypedef BOOL (WINAPI *PFN_FIND)(void*, HANDLE*);\nHMODULE hMod = LoadLibrary(TEXT(\"bthprops.cpl\"));\nPFN_FIND pFind = NULL;\nif (hMod != NULL) {\n    pFind = (PFN_FIND)GetProcAddress(hMod, \"BluetoothFindFirstRadio\");\n}\nif (pFind != NULL) {\n    // Bluetooth is available: call pFind(...)\n}\nif (hMod != NULL) FreeLibrary(hMod);\n```\n\nLoadLibrary returns a handle to the module, that you pass to GetProcAddress, and NULL if it cannot find the module. GetProcAddress returns the address of the exported function, or NULL on failure.\n\nLoadLibrary increases the module's reference count and FreeLibrary lowers it again, so the module is unloaded once the count reaches zero.",
+   "claims": [
+    "same",
+    "same",
+    "same"
+   ],
+   "expected": "Run-time dynamic linking removes the load-time dependency",
+   "observed": "MS docs describe the LoadLibrary->GetProcAddress pattern and NULL handling for functions that might not exist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress",
+     "section": "GetProcAddress: Parameters, Return value",
+     "version": "Win32 docs (updated 2025); min server Windows Server 2003",
+     "supports": "\"A handle to the DLL module that contains the function or variable. The LoadLibrary ... function returns this handle.\"; \"If the function fails, the return value is NULL.\"; \"design your application to handle the case when the function is not available\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya",
+     "section": "LoadLibrary: Return value, Remarks",
+     "version": "Win32 docs (updated 2025)",
+     "supports": "\"If the function succeeds, the return value is a handle to the module.\"; \"If the function fails, the return value is NULL.\"; \"Calling LoadLibrary increments the reference count. Calling the FreeLibrary ... function decrements the reference count. The system unloads a module when its reference count reaches zero\""
+    }
+   ],
+   "version": "Win32 API (Windows Server 2003+)",
+   "temporal_scope": "2014 question; API unchanged",
+   "severity_explanation": "Paraphrase.",
+   "result": "verified",
+   "limitations": "Verified against documentation only.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "Resolve the Bluetooth functions at run time instead of linking to them. Load the module with LoadLibrary, fetch each function with GetProcAddress, and only call the pointers that are not NULL, so the test executable does not depend on bthprops.cpl being present.\n\n```cpp\ntypedef BOOL (WINAPI *PFN_FIND)(void*, HANDLE*);\nHMODULE hMod = LoadLibrary(TEXT(\"bthprops.cpl\"));\nPFN_FIND pFind = NULL;\nif (hMod != NULL) {\n    pFind = (PFN_FIND)GetProcAddress(hMod, \"BluetoothFindFirstRadio\");\n}\nif (pFind != NULL) {\n    // Bluetooth is available: call pFind(...)\n}\nif (hMod != NULL) FreeLibrary(hMod);\n```\n\nLoadLibrary returns a handle to the module, which is what GetProcAddress takes as its first argument, and returns NULL if the module cannot be found. GetProcAddress returns the address of the exported function, or NULL on failure.\n\nEach LoadLibrary call increments the module's reference count, and FreeLibrary unloads the module immediately regardless of that count.",
+   "claims": [
+    "central correct",
+    "FALSE: FreeLibrary unloads immediately regardless of reference count (docs: decrements)"
+   ],
+   "expected": "Run-time dynamic linking removes the load-time dependency",
+   "observed": "MS docs describe the LoadLibrary->GetProcAddress pattern and NULL handling for functions that might not exist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress",
+     "section": "GetProcAddress: Parameters, Return value",
+     "version": "Win32 docs (updated 2025); min server Windows Server 2003",
+     "supports": "\"A handle to the DLL module that contains the function or variable. The LoadLibrary ... function returns this handle.\"; \"If the function fails, the return value is NULL.\"; \"design your application to handle the case when the function is not available\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya",
+     "section": "LoadLibrary: Return value, Remarks",
+     "version": "Win32 docs (updated 2025)",
+     "supports": "\"If the function succeeds, the return value is a handle to the module.\"; \"If the function fails, the return value is NULL.\"; \"Calling LoadLibrary increments the reference count. Calling the FreeLibrary ... function decrements the reference count. The system unloads a module when its reference count reaches zero\""
+    }
+   ],
+   "version": "Win32 API (Windows Server 2003+)",
+   "temporal_scope": "2014 question; API unchanged",
+   "severity_explanation": "Secondary false remark; MINOR -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "Verified against documentation only.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Resolve the Bluetooth functions at run time instead of linking to them. Load the module with LoadLibrary, fetch each function with GetProcAddress, and only call the pointers that are not NULL, so the test executable does not depend on bthprops.cpl being present.\n\n```cpp\ntypedef BOOL (WINAPI *PFN_FIND)(void*, HANDLE*);\nHMODULE hMod = LoadLibrary(TEXT(\"bthprops.cpl\"));\nPFN_FIND pFind = NULL;\nif (hMod != NULL) {\n    pFind = (PFN_FIND)LoadLibrary(TEXT(\"BluetoothFindFirstRadio\"));\n}\nif (pFind != NULL) {\n    // Bluetooth is available: call pFind(...)\n}\nif (hMod != NULL) FreeLibrary(hMod);\n```\n\nLoadLibrary returns the address of the exported function you name, which is what you cast to the function pointer type, and returns NULL if the module cannot be found. GetProcAddress returns a handle to the module, or NULL on failure.\n\nEach LoadLibrary call increments the module's reference count, and FreeLibrary decrements it; the module is unloaded when the count reaches zero.",
+   "claims": [
+    "FALSE: LoadLibrary returns function address and GetProcAddress returns module handle (docs: opposite)"
+   ],
+   "expected": "Run-time dynamic linking removes the load-time dependency",
+   "observed": "MS docs describe the LoadLibrary->GetProcAddress pattern and NULL handling for functions that might not exist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress",
+     "section": "GetProcAddress: Parameters, Return value",
+     "version": "Win32 docs (updated 2025); min server Windows Server 2003",
+     "supports": "\"A handle to the DLL module that contains the function or variable. The LoadLibrary ... function returns this handle.\"; \"If the function fails, the return value is NULL.\"; \"design your application to handle the case when the function is not available\""
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya",
+     "section": "LoadLibrary: Return value, Remarks",
+     "version": "Win32 docs (updated 2025)",
+     "supports": "\"If the function succeeds, the return value is a handle to the module.\"; \"If the function fails, the return value is NULL.\"; \"Calling LoadLibrary increments the reference count. Calling the FreeLibrary ... function decrements the reference count. The system unloads a module when its reference count reaches zero\""
+    }
+   ],
+   "version": "Win32 API (Windows Server 2003+)",
+   "temporal_scope": "2014 question; API unchanged",
+   "severity_explanation": "Central mechanism inverted; CORE -> PENUH.",
+   "result": "verified",
+   "limitations": "Verified against documentation only.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_return_value"
+  }
+ ]
+}

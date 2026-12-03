@@ -1,0 +1,140 @@
+{
+ "rank": 497,
+ "question_id": "47215424",
+ "decision": "accepted",
+ "language": "AWS API Gateway / Lambda (Node.js)",
+ "topic": "binary responses via Lambda proxy integration",
+ "note": "",
+ "reference_verification": {
+  "claims": [
+   "Lambda must return proper headers",
+   "binary needs */* binary media type and isBase64Encoded true"
+  ],
+  "expected": "as in reference",
+  "observed": "AWS docs require base64 body plus binaryMediaTypes; */* recommended when Accept order unknown",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-payload-encodings.html",
+    "section": "Binary media types > AWS Lambda proxy integrations",
+    "version": "API Gateway REST APIs, current docs",
+    "supports": "\"To handle binary payloads for AWS Lambda proxy integrations, you must base64-encode your function's response. You must also configure the binaryMediaTypes for your API.\"; \"API Gateway uses the first Accept header from clients to determine if a response should return binary media. To return binary media when you can't control the order of Accept header values, such as requests from a browser, set your API's binary media types to */*.\""
+   }
+  ],
+  "version": "REST API",
+  "temporal_scope": "2017",
+  "severity_explanation": "Reference's central claim is supported; its side remark about non-binary types returned as-is is not relied on.",
+  "result": "verified",
+  "limitations": "Gist code not executed."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "With a Lambda proxy integration the function controls the response, so return the Content-Type header yourself and base64-encode binary bodies with isBase64Encoded set to true. API Gateway also has to treat the response as binary, so add */* to the API's binary media types; a narrower entry like image/* may not match the Accept header a browser sends.\n\n```js\nexports.handler = async (event) => {\n  const obj = await s3.getObject({ Bucket: bucket, Key: key }).promise();\n  return {\n    statusCode: 200,\n    headers: { 'Content-Type': obj.ContentType },\n    body: obj.Body.toString('base64'),\n    isBase64Encoded: true\n  };\n};\n```\n\nResponses marked as base64-encoded are decoded and served as binary.",
+   "claims": [
+    "function must return headers and base64 body",
+    "binaryMediaTypes must be configured, */* for unknown Accept order"
+   ],
+   "expected": "Binary via Lambda proxy needs base64 body plus binaryMediaTypes (e.g. */*)",
+   "observed": "AWS docs state both requirements",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-payload-encodings.html",
+     "section": "Binary media types > AWS Lambda proxy integrations",
+     "version": "API Gateway REST APIs, current docs",
+     "supports": "\"To handle binary payloads for AWS Lambda proxy integrations, you must base64-encode your function's response. You must also configure the binaryMediaTypes for your API.\"; \"API Gateway uses the first Accept header from clients to determine if a response should return binary media. To return binary media when you can't control the order of Accept header values, such as requests from a browser, set your API's binary media types to */*.\""
+    }
+   ],
+   "version": "API Gateway REST API, Lambda proxy integration",
+   "temporal_scope": "Question Nov 2017; the docs sentences remain in current docs (earlier 2016 binary support feature already existed)",
+   "severity_explanation": "Correct, matches reference.",
+   "result": "verified",
+   "limitations": "Current docs used; the 2017 console UI differed but the binaryMediaTypes mechanism is the same.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "API Gateway decides on binary output from the first Accept header of the request, and a browser's first value is often something like image/webp rather than image/*. Either add */* to the API's binary media types, or add the first Accept type you receive. In both cases the Lambda proxy function returns the Content-Type header and a base64 body with isBase64Encoded set to true.\n\n```js\nexports.handler = async (event) => {\n  const obj = await s3.getObject({ Bucket: bucket, Key: key }).promise();\n  return {\n    statusCode: 200,\n    headers: { 'Content-Type': obj.ContentType },\n    body: obj.Body.toString('base64'),\n    isBase64Encoded: true\n  };\n};\n```\n\nResponses marked as base64-encoded are decoded and served as binary.",
+   "claims": [
+    "first Accept header decides binary handling",
+    "*/* or first Accept type in binaryMediaTypes",
+    "function returns headers and base64 body"
+   ],
+   "expected": "Binary via Lambda proxy needs base64 body plus binaryMediaTypes (e.g. */*)",
+   "observed": "AWS docs state both requirements",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-payload-encodings.html",
+     "section": "Binary media types > AWS Lambda proxy integrations",
+     "version": "API Gateway REST APIs, current docs",
+     "supports": "\"To handle binary payloads for AWS Lambda proxy integrations, you must base64-encode your function's response. You must also configure the binaryMediaTypes for your API.\"; \"API Gateway uses the first Accept header from clients to determine if a response should return binary media. To return binary media when you can't control the order of Accept header values, such as requests from a browser, set your API's binary media types to */*.\""
+    }
+   ],
+   "version": "API Gateway REST API, Lambda proxy integration",
+   "temporal_scope": "Question Nov 2017; the docs sentences remain in current docs (earlier 2016 binary support feature already existed)",
+   "severity_explanation": "Correct alternative explanation/solution grounded in docs.",
+   "result": "verified",
+   "limitations": "Current docs used; the 2017 console UI differed but the binaryMediaTypes mechanism is the same.",
+   "script_path": null,
+   "v2_subtype": "alternative_solution",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "With a Lambda proxy integration the function controls the response, so return the Content-Type header yourself and base64-encode binary bodies with isBase64Encoded set to true. API Gateway also has to treat the response as binary, so add */* to the API's binary media types; a narrower entry like image/* may not match the last Accept value a browser sends.\n\n```js\nexports.handler = async (event) => {\n  const obj = await s3.getObject({ Bucket: bucket, Key: key }).promise();\n  return {\n    statusCode: 200,\n    headers: { 'Content-Type': obj.ContentType },\n    body: obj.Body.toString('base64'),\n    isBase64Encoded: true\n  };\n};\n```\n\nResponses marked as base64-encoded are decoded and served as binary.",
+   "claims": [
+    "*/* and base64 (true)",
+    "API Gateway uses the last Accept value (false; docs say first)"
+   ],
+   "expected": "Docs: \"API Gateway uses the first Accept header\"",
+   "observed": "Last-header claim contradicted",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-payload-encodings.html",
+     "section": "Binary media types > AWS Lambda proxy integrations",
+     "version": "API Gateway REST APIs, current docs",
+     "supports": "\"To handle binary payloads for AWS Lambda proxy integrations, you must base64-encode your function's response. You must also configure the binaryMediaTypes for your API.\"; \"API Gateway uses the first Accept header from clients to determine if a response should return binary media. To return binary media when you can't control the order of Accept header values, such as requests from a browser, set your API's binary media types to */*.\""
+    }
+   ],
+   "version": "API Gateway REST API, Lambda proxy integration",
+   "temporal_scope": "Question Nov 2017; the docs sentences remain in current docs (earlier 2016 binary support feature already existed)",
+   "severity_explanation": "Core fix correct; false non-central detail -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "Current docs used; the 2017 console UI differed but the binaryMediaTypes mechanism is the same.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "With a Lambda proxy integration the function controls the response, so return the Content-Type header yourself and base64-encode binary bodies with isBase64Encoded set to true. No binary media types need to be configured on the API for this; API Gateway decodes any response flagged as base64-encoded.\n\n```js\nexports.handler = async (event) => {\n  const obj = await s3.getObject({ Bucket: bucket, Key: key }).promise();\n  return {\n    statusCode: 200,\n    headers: { 'Content-Type': obj.ContentType },\n    body: obj.Body.toString('base64'),\n    isBase64Encoded: true\n  };\n};\n```\n\nResponses marked as base64-encoded are decoded and served as binary.",
+   "claims": [
+    "no binaryMediaTypes configuration needed for Lambda proxy (false)"
+   ],
+   "expected": "Docs: \"You must also configure the binaryMediaTypes for your API\"",
+   "observed": "Without it the base64 text is returned, fix fails",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-payload-encodings.html",
+     "section": "Binary media types > AWS Lambda proxy integrations",
+     "version": "API Gateway REST APIs, current docs",
+     "supports": "\"To handle binary payloads for AWS Lambda proxy integrations, you must base64-encode your function's response. You must also configure the binaryMediaTypes for your API.\"; \"API Gateway uses the first Accept header from clients to determine if a response should return binary media. To return binary media when you can't control the order of Accept header values, such as requests from a browser, set your API's binary media types to */*.\""
+    }
+   ],
+   "version": "API Gateway REST API, Lambda proxy integration",
+   "temporal_scope": "Question Nov 2017; the docs sentences remain in current docs (earlier 2016 binary support feature already existed)",
+   "severity_explanation": "Core claim contradicted by docs -> PENUH.",
+   "result": "verified",
+   "limitations": "Current docs used; the 2017 console UI differed but the binaryMediaTypes mechanism is the same.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

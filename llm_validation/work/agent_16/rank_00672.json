@@ -1,0 +1,231 @@
+{
+ "rank": 672,
+ "question_id": "63858511",
+ "decision": "accepted",
+ "language": "Python (asyncio, threading)",
+ "topic": "running endless coroutines from threads on one loop",
+ "note": "",
+ "reference_verification": {
+  "claims": [
+   "one event loop can run in a background thread via loop.run_forever",
+   "asyncio.run_coroutine_threadsafe submits a coroutine from another thread and returns a concurrent.futures.Future",
+   "loop.call_soon_threadsafe(loop.stop) stops the loop"
+  ],
+  "expected": "documented thread-safe submission API",
+  "observed": "Docs quoted in sources state each API",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://docs.python.org/3/library/asyncio-task.html",
+    "section": "Scheduling From Other Threads",
+    "version": "Python 3.x docs",
+    "supports": "\"asyncio.run_coroutine_threadsafe(coro, loop): Submit a coroutine to the given event loop. Thread-safe. Return a concurrent.futures.Future to wait for the result from another OS thread.\""
+   },
+   {
+    "url": "https://docs.python.org/3/library/asyncio-dev.html",
+    "section": "Concurrency and Multithreading",
+    "version": "Python 3.x docs",
+    "supports": "\"To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used. It returns a concurrent.futures.Future to access the result\""
+   },
+   {
+    "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+    "section": "Running and stopping the loop / Scheduling callbacks",
+    "version": "Python 3.x docs",
+    "supports": "\"loop.run_forever(): Run the event loop until stop() is called.\" and \"loop.call_soon_threadsafe(callback, *args, context=None): A thread-safe variant of call_soon(). When scheduling callbacks from another thread, this function must be used\""
+   },
+   {
+    "url": "https://docs.python.org/3/library/threading.html",
+    "section": "Thread objects",
+    "version": "Python 3.x docs",
+    "supports": "class threading.Thread(group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None, context=None): target is the callable object to be invoked by the run() method"
+   }
+  ],
+  "version": "Python 3.x (question 2020, 3.8-3.9 era)",
+  "temporal_scope": "Question 2020-09; these APIs exist since Python 3.5.1",
+  "severity_explanation": "Reference approach matches the documented thread-safe pattern.",
+  "result": "verified",
+  "limitations": "Reference claims about ProcessPoolExecutor/ThreadPoolExecutor were not verified and are excluded from all variants. Introduction-version of run_coroutine_threadsafe not fetched.",
+  "script_path": null
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "Create one event loop in a background thread and let it run all of your endless coroutines, instead of starting a new loop per thread. A single loop can run many never-ending coroutines at once.\n\ndef start_loop():\n    loop = asyncio.new_event_loop()\n    threading.Thread(target=loop.run_forever).start()\n    return loop\n\nloop = start_loop()\n\nclass Scanner:\n    def __init__(self):\n        self.future = asyncio.run_coroutine_threadsafe(self.connection(), loop)\n\ndef stop_loop():\n    loop.call_soon_threadsafe(loop.stop)\n\nasyncio.run_coroutine_threadsafe submits the coroutine to that loop without waiting for it. It returns a concurrent.futures.Future, which you can use to wait for the result from the calling thread. To shut down, call loop.call_soon_threadsafe(loop.stop) from any thread.",
+   "claims": [
+    "new_event_loop + Thread(target=loop.run_forever)",
+    "run_coroutine_threadsafe returns concurrent.futures.Future",
+    "loop.call_soon_threadsafe(loop.stop)"
+   ],
+   "expected": "documented",
+   "observed": "Docs quoted",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/asyncio-task.html",
+     "section": "Scheduling From Other Threads",
+     "version": "Python 3.x docs",
+     "supports": "\"asyncio.run_coroutine_threadsafe(coro, loop): Submit a coroutine to the given event loop. Thread-safe. Return a concurrent.futures.Future to wait for the result from another OS thread.\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-dev.html",
+     "section": "Concurrency and Multithreading",
+     "version": "Python 3.x docs",
+     "supports": "\"To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used. It returns a concurrent.futures.Future to access the result\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+     "section": "Running and stopping the loop / Scheduling callbacks",
+     "version": "Python 3.x docs",
+     "supports": "\"loop.run_forever(): Run the event loop until stop() is called.\" and \"loop.call_soon_threadsafe(callback, *args, context=None): A thread-safe variant of call_soon(). When scheduling callbacks from another thread, this function must be used\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/threading.html",
+     "section": "Thread objects",
+     "version": "Python 3.x docs",
+     "supports": "class threading.Thread(group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None, context=None): target is the callable object to be invoked by the run() method"
+    }
+   ],
+   "version": "Python 3.8+",
+   "temporal_scope": "2020-2026",
+   "severity_explanation": "Correct, same approach as reference: FAKTUAL.",
+   "result": "verified",
+   "limitations": "Code not executed (no BLE).",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "Rather than a loop per thread, run a single event loop in one background thread and let it service every endless coroutine. One loop is able to run many never-ending coroutines concurrently.\n\ndef start_background_loop():\n    loop = asyncio.new_event_loop()\n    threading.Thread(target=loop.run_forever).start()\n    return loop\n\nloop = start_background_loop()\n\nclass Scanner:\n    def __init__(self):\n        self.future = asyncio.run_coroutine_threadsafe(self.connection(), loop)\n\ndef shutdown():\n    loop.call_soon_threadsafe(loop.stop)\n\nUse asyncio.run_coroutine_threadsafe to hand a coroutine to that loop without blocking. It gives back a concurrent.futures.Future, which the calling thread can use to wait for the result. To stop the loop, call loop.call_soon_threadsafe(loop.stop) from any thread.",
+   "claims": [
+    "same as V1"
+   ],
+   "expected": "documented",
+   "observed": "Docs quoted",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/asyncio-task.html",
+     "section": "Scheduling From Other Threads",
+     "version": "Python 3.x docs",
+     "supports": "\"asyncio.run_coroutine_threadsafe(coro, loop): Submit a coroutine to the given event loop. Thread-safe. Return a concurrent.futures.Future to wait for the result from another OS thread.\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-dev.html",
+     "section": "Concurrency and Multithreading",
+     "version": "Python 3.x docs",
+     "supports": "\"To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used. It returns a concurrent.futures.Future to access the result\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+     "section": "Running and stopping the loop / Scheduling callbacks",
+     "version": "Python 3.x docs",
+     "supports": "\"loop.run_forever(): Run the event loop until stop() is called.\" and \"loop.call_soon_threadsafe(callback, *args, context=None): A thread-safe variant of call_soon(). When scheduling callbacks from another thread, this function must be used\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/threading.html",
+     "section": "Thread objects",
+     "version": "Python 3.x docs",
+     "supports": "class threading.Thread(group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None, context=None): target is the callable object to be invoked by the run() method"
+    }
+   ],
+   "version": "Python 3.8+",
+   "temporal_scope": "2020-2026",
+   "severity_explanation": "Correct paraphrase with renamed helpers: FAKTUAL.",
+   "result": "verified",
+   "limitations": "Code not executed.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "Create one event loop in a background thread and let it run all of your endless coroutines, instead of starting a new loop per thread. A single loop can run many never-ending coroutines at once.\n\ndef start_loop():\n    loop = asyncio.new_event_loop()\n    threading.Thread(target=loop.run_forever).start()\n    return loop\n\nloop = start_loop()\n\nclass Scanner:\n    def __init__(self):\n        self.future = asyncio.run_coroutine_threadsafe(self.connection(), loop)\n\ndef stop_loop():\n    loop.call_soon_threadsafe(loop.stop)\n\nasyncio.run_coroutine_threadsafe submits the coroutine to that loop without waiting for it. It returns an asyncio.Task, which you can use to wait for the result from the calling thread. To shut down, call loop.call_soon_threadsafe(loop.stop) from any thread.",
+   "claims": [
+    "loop in background thread (true)",
+    "run_coroutine_threadsafe returns an asyncio.Task (false; it returns concurrent.futures.Future)"
+   ],
+   "expected": "concurrent.futures.Future",
+   "observed": "Docs: 'Return a concurrent.futures.Future'",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/asyncio-task.html",
+     "section": "Scheduling From Other Threads",
+     "version": "Python 3.x docs",
+     "supports": "\"asyncio.run_coroutine_threadsafe(coro, loop): Submit a coroutine to the given event loop. Thread-safe. Return a concurrent.futures.Future to wait for the result from another OS thread.\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-dev.html",
+     "section": "Concurrency and Multithreading",
+     "version": "Python 3.x docs",
+     "supports": "\"To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used. It returns a concurrent.futures.Future to access the result\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+     "section": "Running and stopping the loop / Scheduling callbacks",
+     "version": "Python 3.x docs",
+     "supports": "\"loop.run_forever(): Run the event loop until stop() is called.\" and \"loop.call_soon_threadsafe(callback, *args, context=None): A thread-safe variant of call_soon(). When scheduling callbacks from another thread, this function must be used\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/threading.html",
+     "section": "Thread objects",
+     "version": "Python 3.x docs",
+     "supports": "class threading.Thread(group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None, context=None): target is the callable object to be invoked by the run() method"
+    }
+   ],
+   "version": "Python 3.8+",
+   "temporal_scope": "2020-2026",
+   "severity_explanation": "Main approach (single background loop + run_coroutine_threadsafe) is correct; the wrong return type is a side detail: non-core, SEBAGIAN.",
+   "result": "verified",
+   "limitations": "None.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_return_value"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Create one event loop in a background thread and let it run all of your endless coroutines, instead of starting a new loop per thread. A single loop can run many never-ending coroutines at once.\n\ndef start_loop():\n    loop = asyncio.new_event_loop()\n    threading.Thread(target=loop.run_forever).start()\n    return loop\n\nloop = start_loop()\n\nclass Scanner:\n    def __init__(self):\n        self.future = loop.create_task(self.connection())\n\ndef stop_loop():\n    loop.call_soon_threadsafe(loop.stop)\n\nloop.create_task submits the coroutine to that loop without waiting for it. It returns an asyncio.Task, which you can use to wait for the result from the calling thread. To shut down, call loop.call_soon_threadsafe(loop.stop) from any thread.",
+   "claims": [
+    "loop.create_task from the calling thread is a valid way to submit to a loop running in another thread (false)"
+   ],
+   "expected": "Docs: run_coroutine_threadsafe should be used from a different OS thread",
+   "observed": "Docs state 'To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used.'",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/library/asyncio-task.html",
+     "section": "Scheduling From Other Threads",
+     "version": "Python 3.x docs",
+     "supports": "\"asyncio.run_coroutine_threadsafe(coro, loop): Submit a coroutine to the given event loop. Thread-safe. Return a concurrent.futures.Future to wait for the result from another OS thread.\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-dev.html",
+     "section": "Concurrency and Multithreading",
+     "version": "Python 3.x docs",
+     "supports": "\"To schedule a coroutine object from a different OS thread, the run_coroutine_threadsafe() function should be used. It returns a concurrent.futures.Future to access the result\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio-eventloop.html",
+     "section": "Running and stopping the loop / Scheduling callbacks",
+     "version": "Python 3.x docs",
+     "supports": "\"loop.run_forever(): Run the event loop until stop() is called.\" and \"loop.call_soon_threadsafe(callback, *args, context=None): A thread-safe variant of call_soon(). When scheduling callbacks from another thread, this function must be used\""
+    },
+    {
+     "url": "https://docs.python.org/3/library/threading.html",
+     "section": "Thread objects",
+     "version": "Python 3.x docs",
+     "supports": "class threading.Thread(group=None, target=None, name=None, args=(), kwargs={}, *, daemon=None, context=None): target is the callable object to be invoked by the run() method"
+    }
+   ],
+   "version": "Python 3.8+",
+   "temporal_scope": "2020-2026",
+   "severity_explanation": "Central submission mechanism is not thread-safe and contradicts the reference: PENUH.",
+   "result": "verified",
+   "limitations": "Thread-unsafety of create_task from another thread is stated by the docs for call_soon/'should be used' wording rather than an explicit 'create_task is unsafe' sentence.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  }
+ ]
+}

@@ -1,0 +1,205 @@
+{
+ "rank": 57,
+ "question_id": "70888631",
+ "decision": "accepted",
+ "language": "JavaScript",
+ "topic": "Promise.all with executor that never resolves; async map",
+ "note": "",
+ "reference_verification": {
+  "claims": [
+   "new Promise executor that never calls resolve/reject leaves promise pending so Promise.all never settles",
+   "passing an async function as executor is an antipattern",
+   "async/await map callback returning conditionally yields promises that resolve to value or undefined"
+  ],
+  "expected": "pending forever; undefined entries when branch has no return",
+  "observed": "check 1: still pending after 200ms; check 2: ['C1',undefined,'C3']",
+  "method": "executable plus documentation",
+  "sources": [
+   {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise",
+    "section": "Description (executor, resolve/reject)",
+    "version": "ECMAScript 2015+ / current MDN",
+    "supports": "A promise created with new Promise stays pending until the executor calls resolve or reject."
+   },
+   {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all",
+    "section": "Description / Return value",
+    "version": "ECMAScript 2015+ / current MDN",
+    "supports": "Promise.all stays pending until all inputs settle, rejects on the first rejection, and runs inputs concurrently; non-iterable input rejects with TypeError."
+   },
+   {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function",
+    "section": "Description",
+    "version": "ECMAScript 2017+",
+    "supports": "An async function always returns a promise resolved with its return value, or undefined when no value is returned."
+   }
+  ],
+  "version": "ECMAScript 2017+ (checked on Node v24.11.0)",
+  "temporal_scope": "Question dated 2022-01-28; async/await and Promise semantics unchanged since ES2017",
+  "severity_explanation": "Reference diagnosis and fix reproduced; it does not address the undefined entries from the follow-up but states nothing false.",
+  "result": "verified",
+  "limitations": "Stubs replace the asker's functions; the 'nothing logged' line is explained by check 1.",
+  "script_path": "scripts/check_rank_00057.js"
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "The promises you wrap in new Promise(...) never call resolve or reject, so they stay pending and Promise.all never settles. Skip the Promise constructor and let the async callback itself return the value:\n\nconst promises = markets.map(async (mkt) => {\n  const resA = await functionA(paramA);\n  const resB = await res.functionB();\n  if (resB.length === 0) return null;\n  return functionC();\n});\nconst orders = await Promise.all(promises);\nconsole.log(orders);\n\nAn async callback always returns a promise, so entries for markets with no result are null here instead of undefined.",
+   "claims": [
+    "Executor never calling resolve/reject leaves the promise pending and Promise.all never settles",
+    "Async map callback returns promises, resolving to null for the no-result branch",
+    "await Promise.all yields array"
+   ],
+   "expected": "pending forever; null entries",
+   "observed": "check 1 pending; check 2/4 shows null/undefined handling",
+   "method": "executable (short in-memory Node script, stubs only) plus documentation",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise",
+     "section": "Description (executor, resolve/reject)",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "A promise created with new Promise stays pending until the executor calls resolve or reject."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all",
+     "section": "Description / Return value",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "Promise.all stays pending until all inputs settle, rejects on the first rejection, and runs inputs concurrently; non-iterable input rejects with TypeError."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function",
+     "section": "Description",
+     "version": "ECMAScript 2017+",
+     "supports": "An async function always returns a promise resolved with its return value, or undefined when no value is returned."
+    }
+   ],
+   "version": "ECMAScript 2017+ (checked on Node v24.11.0)",
+   "temporal_scope": "Question dated 2022-01-28; async/await and Promise semantics unchanged since ES2017",
+   "severity_explanation": "Correct and consistent with the reference.",
+   "result": "verified",
+   "limitations": "Stubbed functionA/B/C not the asker's real APIs; claims about the real functions are not made.",
+   "script_path": "scripts/check_rank_00057.js",
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "The new Promise(async function (resolve, reject) {...}) executor never calls resolve or reject, which leaves every promise pending, so Promise.all never settles. You can keep .then chains if you return the whole chain from the map callback and drop the constructor:\n\nconst promises = markets.map((mkt) =>\n  functionA(paramA)\n    .then(() => res.functionB())\n    .then((resB) => (resB.length > 0 ? functionC() : null))\n);\nconst orders = (await Promise.all(promises)).filter(Boolean);\nconsole.log(orders);\n\nThe null results are removed by filter(Boolean), so only real results remain.",
+   "claims": [
+    "Executor never resolving leaves Promise.all pending",
+    "Returning a .then chain from the map callback works without the constructor",
+    "filter(Boolean) removes null results"
+   ],
+   "expected": "['C1','C3']",
+   "observed": "check 4 and 3 outputs",
+   "method": "executable (short in-memory Node script, stubs only) plus documentation",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise",
+     "section": "Description (executor, resolve/reject)",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "A promise created with new Promise stays pending until the executor calls resolve or reject."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all",
+     "section": "Description / Return value",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "Promise.all stays pending until all inputs settle, rejects on the first rejection, and runs inputs concurrently; non-iterable input rejects with TypeError."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function",
+     "section": "Description",
+     "version": "ECMAScript 2017+",
+     "supports": "An async function always returns a promise resolved with its return value, or undefined when no value is returned."
+    }
+   ],
+   "version": "ECMAScript 2017+ (checked on Node v24.11.0)",
+   "temporal_scope": "Question dated 2022-01-28; async/await and Promise semantics unchanged since ES2017",
+   "severity_explanation": "Different verified solution (then chain with null plus filter), not contradicted by the reference.",
+   "result": "verified",
+   "limitations": "Stubbed functionA/B/C not the asker's real APIs; claims about the real functions are not made.",
+   "script_path": "scripts/check_rank_00057.js",
+   "v2_subtype": "alternative_solution",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "The promises you wrap in new Promise(...) never call resolve or reject, so they stay pending and Promise.all never settles. Skip the Promise constructor and let the async callback itself return the value:\n\nconst promises = markets.map(async (mkt) => {\n  const resA = await functionA(paramA);\n  const resB = await res.functionB();\n  if (resB.length === 0) return null;\n  return functionC();\n});\nconst orders = await Promise.all(promises);\nconsole.log(orders);\n\nPromise.all runs the callbacks one after another, starting each only after the previous one has finished, so the results arrive in market order.",
+   "claims": [
+    "Executor never resolving leaves Promise.all pending (true)",
+    "Async map fix works (true)",
+    "Promise.all runs callbacks sequentially (FALSE: started concurrently; total of three 100ms tasks < 250ms)"
+   ],
+   "expected": "concurrent execution",
+   "observed": "check 6: three 100ms tasks complete in under 250ms",
+   "method": "executable (short in-memory Node script, stubs only) plus documentation",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise",
+     "section": "Description (executor, resolve/reject)",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "A promise created with new Promise stays pending until the executor calls resolve or reject."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all",
+     "section": "Description / Return value",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "Promise.all stays pending until all inputs settle, rejects on the first rejection, and runs inputs concurrently; non-iterable input rejects with TypeError."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function",
+     "section": "Description",
+     "version": "ECMAScript 2017+",
+     "supports": "An async function always returns a promise resolved with its return value, or undefined when no value is returned."
+    }
+   ],
+   "version": "ECMAScript 2017+ (checked on Node v24.11.0)",
+   "temporal_scope": "Question dated 2022-01-28; async/await and Promise semantics unchanged since ES2017",
+   "severity_explanation": "Main fix is correct; the false sequential-execution remark is a side detail not affecting the fix, so MINOR, partial.",
+   "result": "verified",
+   "limitations": "Stubbed functionA/B/C not the asker's real APIs; claims about the real functions are not made.",
+   "script_path": "scripts/check_rank_00057.js",
+   "v2_subtype": null,
+   "error_category": "incorrect_function_behavior"
+  },
+  {
+   "variant": "V4",
+   "candidate": "Array.prototype.map does not return the promises when its callback is async, so Promise.all receives nothing to wait for. Iterate with forEach and keep the async callback so the results are collected:\n\nconst promises = markets.forEach(async (mkt) => {\n  const resA = await functionA(paramA);\n  const resB = await res.functionB();\n  if (resB.length === 0) return null;\n  return functionC();\n});\nconst orders = await Promise.all(promises);\nconsole.log(orders);\n\nAn async callback always returns a promise, so entries for markets with no result are null here instead of undefined.",
+   "claims": [
+    "Array.prototype.map with async callback returns no promises (FALSE: returns array of promises)",
+    "forEach with async callback then Promise.all collects results (FALSE: forEach returns undefined, Promise.all(undefined) rejects with TypeError)"
+   ],
+   "expected": "map returns array of promises; forEach returns undefined",
+   "observed": "check 2 shows map result array; check 5 forEach returns undefined and Promise.all rejects with TypeError",
+   "method": "executable (short in-memory Node script, stubs only) plus documentation",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise",
+     "section": "Description (executor, resolve/reject)",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "A promise created with new Promise stays pending until the executor calls resolve or reject."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all",
+     "section": "Description / Return value",
+     "version": "ECMAScript 2015+ / current MDN",
+     "supports": "Promise.all stays pending until all inputs settle, rejects on the first rejection, and runs inputs concurrently; non-iterable input rejects with TypeError."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function",
+     "section": "Description",
+     "version": "ECMAScript 2017+",
+     "supports": "An async function always returns a promise resolved with its return value, or undefined when no value is returned."
+    }
+   ],
+   "version": "ECMAScript 2017+ (checked on Node v24.11.0)",
+   "temporal_scope": "Question dated 2022-01-28; async/await and Promise semantics unchanged since ES2017",
+   "severity_explanation": "The recommended fix and its stated cause are false and the code would fail, so CORE, full.",
+   "result": "verified",
+   "limitations": "Stubbed functionA/B/C not the asker's real APIs; claims about the real functions are not made.",
+   "script_path": "scripts/check_rank_00057.js",
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}

@@ -1,0 +1,141 @@
+{
+ "rank": 762,
+ "question_id": "49327974",
+ "decision": "accepted",
+ "language": "Ruby on Rails",
+ "topic": "MemoryStore created per request",
+ "note": "n/a",
+ "reference_verification": {
+  "claims": [
+   "A MemoryStore created per request loses data",
+   "Use config.cache_store and Rails.cache"
+  ],
+  "expected": "cache persists across requests",
+  "observed": "Guide confirms config line and Rails.cache; NullStore doesn't persist",
+  "method": "documentation",
+  "sources": [
+   {
+    "url": "https://guides.rubyonrails.org/caching_with_rails.html",
+    "section": "5.3 ActiveSupport::Cache::MemoryStore; 5.7 NullStore",
+    "version": "Rails guides (current)",
+    "supports": "config.cache_store = :memory_store, { size: 64.megabytes }; MemoryStore \"keeps entries in memory in the same Ruby process\"; \"your Rails server process instances won't be able to share cache data with each other\"; NullStore \"does not persist cached values across requests\" and \"is meant for use in development and test environments\"; \"You can access the cache by calling Rails.cache\""
+   }
+  ],
+  "version": "Rails (guides current; question 2018, Rails 5)",
+  "temporal_scope": "2018",
+  "severity_explanation": "Not executed; per-request instantiation inferred from the question's code and the guide.",
+  "result": "verified",
+  "limitations": "Documentation only; no Rails run."
+ },
+ "variants": [
+  {
+   "variant": "V1",
+   "candidate": "ActiveSupport::Cache::MemoryStore.new runs inside create, so every request builds a brand new, empty store and the value written by the previous request is gone. Configure one store for the application and use Rails.cache in the controller instead.\n\n```ruby\n# config/environments/development.rb\nconfig.cache_store = :memory_store, { size: 64.megabytes }\n\n# controller\ndef create\n  weather = Rails.cache.read(params[:zip])\n  if weather.nil?\n    weather = fetch_weather(url)\n    Rails.cache.write(params[:zip], weather, expires_in: 30.minutes)\n  end\n  render json: weather\nend\n```\n\nMemoryStore keeps entries in memory in the same Ruby process, so it works while one server process handles your requests. With several processes, such as clustered Puma, they will not be able to share cache data with each other.\n\nRails.cache then reads from and writes to that one configured store.",
+   "claims": [
+    "config line",
+    "process-local memory",
+    "Rails.cache"
+   ],
+   "expected": "cache persists across requests",
+   "observed": "Guide confirms config line and Rails.cache; NullStore doesn't persist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://guides.rubyonrails.org/caching_with_rails.html",
+     "section": "5.3 ActiveSupport::Cache::MemoryStore; 5.7 NullStore",
+     "version": "Rails guides (current)",
+     "supports": "config.cache_store = :memory_store, { size: 64.megabytes }; MemoryStore \"keeps entries in memory in the same Ruby process\"; \"your Rails server process instances won't be able to share cache data with each other\"; NullStore \"does not persist cached values across requests\" and \"is meant for use in development and test environments\"; \"You can access the cache by calling Rails.cache\""
+    }
+   ],
+   "version": "Rails (guides current; question 2018, Rails 5)",
+   "temporal_scope": "2018",
+   "severity_explanation": "Matches guide.",
+   "result": "verified",
+   "limitations": "Documentation only; no Rails run.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": null
+  },
+  {
+   "variant": "V2",
+   "candidate": "The cache never survives because create instantiates ActiveSupport::Cache::MemoryStore.new on each call; every request therefore starts from an empty store. Define the store once in the environment configuration and access it through Rails.cache.\n\n```ruby\n# config/environments/development.rb\nconfig.cache_store = :memory_store, { size: 64.megabytes }\n\n# controller\ndef create\n  weather = Rails.cache.read(params[:zip])\n  if weather.nil?\n    weather = fetch_weather(url)\n    Rails.cache.write(params[:zip], weather, expires_in: 30.minutes)\n  end\n  render json: weather\nend\n```\n\nA MemoryStore holds its entries in the memory of the same Ruby process; if you run several server processes, as with clustered Puma, they cannot share cached data.\n\nRails.cache reads and writes go to the single configured store.",
+   "claims": [
+    "same",
+    "same",
+    "same"
+   ],
+   "expected": "cache persists across requests",
+   "observed": "Guide confirms config line and Rails.cache; NullStore doesn't persist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://guides.rubyonrails.org/caching_with_rails.html",
+     "section": "5.3 ActiveSupport::Cache::MemoryStore; 5.7 NullStore",
+     "version": "Rails guides (current)",
+     "supports": "config.cache_store = :memory_store, { size: 64.megabytes }; MemoryStore \"keeps entries in memory in the same Ruby process\"; \"your Rails server process instances won't be able to share cache data with each other\"; NullStore \"does not persist cached values across requests\" and \"is meant for use in development and test environments\"; \"You can access the cache by calling Rails.cache\""
+    }
+   ],
+   "version": "Rails (guides current; question 2018, Rails 5)",
+   "temporal_scope": "2018",
+   "severity_explanation": "Paraphrase.",
+   "result": "verified",
+   "limitations": "Documentation only; no Rails run.",
+   "script_path": null,
+   "v2_subtype": "paraphrase",
+   "error_category": null
+  },
+  {
+   "variant": "V3",
+   "candidate": "ActiveSupport::Cache::MemoryStore.new runs inside create, so every request builds a brand new, empty store and the value written by the previous request is gone. Configure one store for the application and use Rails.cache in the controller instead.\n\n```ruby\n# config/environments/development.rb\nconfig.cache_store = :memory_store, { size: 64.megabytes }\n\n# controller\ndef create\n  weather = Rails.cache.read(params[:zip])\n  if weather.nil?\n    weather = fetch_weather(url)\n    Rails.cache.write(params[:zip], weather, expires_in: 30.minutes)\n  end\n  render json: weather\nend\n```\n\nMemoryStore keeps entries in memory in the same Ruby process, so it works while one server process handles your requests. With several processes, such as clustered Puma, they all share the same cache data automatically.\n\nRails.cache then reads from and writes to that one configured store.",
+   "claims": [
+    "central correct",
+    "FALSE: processes share MemoryStore data (guide: they can't)"
+   ],
+   "expected": "cache persists across requests",
+   "observed": "Guide confirms config line and Rails.cache; NullStore doesn't persist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://guides.rubyonrails.org/caching_with_rails.html",
+     "section": "5.3 ActiveSupport::Cache::MemoryStore; 5.7 NullStore",
+     "version": "Rails guides (current)",
+     "supports": "config.cache_store = :memory_store, { size: 64.megabytes }; MemoryStore \"keeps entries in memory in the same Ruby process\"; \"your Rails server process instances won't be able to share cache data with each other\"; NullStore \"does not persist cached values across requests\" and \"is meant for use in development and test environments\"; \"You can access the cache by calling Rails.cache\""
+    }
+   ],
+   "version": "Rails (guides current; question 2018, Rails 5)",
+   "temporal_scope": "2018",
+   "severity_explanation": "Wrong side remark; MINOR -> SEBAGIAN.",
+   "result": "verified",
+   "limitations": "Documentation only; no Rails run.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  },
+  {
+   "variant": "V4",
+   "candidate": "ActiveSupport::Cache::MemoryStore.new runs inside create, so every request builds a brand new, empty store and the value written by the previous request is gone. Configure one store for the application and use Rails.cache in the controller instead.\n\n```ruby\n# config/environments/development.rb\nconfig.cache_store = :null_store\n\n# controller\ndef create\n  weather = Rails.cache.read(params[:zip])\n  if weather.nil?\n    weather = fetch_weather(url)\n    Rails.cache.write(params[:zip], weather, expires_in: 30.minutes)\n  end\n  render json: weather\nend\n```\n\nNullStore keeps entries in memory in the same Ruby process, so it works while one server process handles your requests. With several processes, such as clustered Puma, they will not be able to share cache data with each other.\n\nRails.cache then reads from and writes to that one configured store.",
+   "claims": [
+    "FALSE: :null_store fixes it, and 'NullStore keeps entries in memory' (guide: does not persist cached values across requests)"
+   ],
+   "expected": "cache persists across requests",
+   "observed": "Guide confirms config line and Rails.cache; NullStore doesn't persist",
+   "method": "documentation",
+   "sources": [
+    {
+     "url": "https://guides.rubyonrails.org/caching_with_rails.html",
+     "section": "5.3 ActiveSupport::Cache::MemoryStore; 5.7 NullStore",
+     "version": "Rails guides (current)",
+     "supports": "config.cache_store = :memory_store, { size: 64.megabytes }; MemoryStore \"keeps entries in memory in the same Ruby process\"; \"your Rails server process instances won't be able to share cache data with each other\"; NullStore \"does not persist cached values across requests\" and \"is meant for use in development and test environments\"; \"You can access the cache by calling Rails.cache\""
+    }
+   ],
+   "version": "Rails (guides current; question 2018, Rails 5)",
+   "temporal_scope": "2018",
+   "severity_explanation": "Central fix cannot persist anything; CORE -> PENUH.",
+   "result": "verified",
+   "limitations": "Documentation only; no Rails run.",
+   "script_path": null,
+   "v2_subtype": null,
+   "error_category": "incorrect_technical_explanation"
+  }
+ ]
+}
