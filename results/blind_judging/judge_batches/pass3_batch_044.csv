@@ -1,0 +1,1172 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-562443,"Question title: H5Screate_simple throws exception: dims rank is invalid
+Tags: hdf5
+Question body: I just started experimenting with HDF5 to see if I can use it in a new project. I'm getting the following exception from a call to H5Screate_simple: dims rank is invalid.
+
+I'm developing in Eclipse with Scala with Maven on OS X. I'm using this example to build my test. Here is the failing snippet:
+
+def failTest() {
+ val rank: Int = 2
+ val dimSizes = Array[Long](1, 1)
+ val maxDimSizes = Array[Long](1, 1)
+
+ val dataSpaceID = H5.H5Screate_simple(rank, dimSizes, maxDimSizes)
+}
+
+Searching for the error message I found the code that throws the exception here, see line 81. This indicates the length of the dimSizes array does not match the value of rank, but in the snippet above the both are obviously 2. I wondered if this could be some problem with the Array object in Scala (though I've never had problem passing arrays to java functions before). So I wrote a test snippet in Java ...
+
+public static void failTest() throws Exception {
+ int rank = 2;
+ long[] dims = { 1, 1 };
+ long[] mdims = { 1, 1 };
+
+ long dataSpaceID = H5.H5Screate_simple(rank, dims, mdims);
+
+}
+
+I get the same exception. It all seems pretty straight forward, but I can't see any problem. Can anyone help on this?","Q: HDFS API throws error when try to fetch data from it
+A: <p>1)As suggested by <strong>Matei Florescu</strong> in below answer, I have used try..catch to find which method is not supported by current version. <strong>Thanks Matei</strong>.</p>
+
+<p>2)For 2nd problem, I just changed the jar file versions to match with my hadoop system configuration(without changing it). I followed below steps:</p>
+
+<ol>
+<li>Check the hadoop version by typing <code>hadoop -version</code> in terminal or you can check it manually by browsing your HadoopRootDir(in my case usr/local/hadoop) where you can find jar files with version.</li>
+<li>Change the maven hadoop dependency version by editing in pom.xml file.In my case it was hadoop-hdfs,hadoop-yarn &amp; hadoop-mapred with version 2.7.2 which have changed to 1.2.1.</li>
+<li>Download and refactor all dependencies. In my case I was not able to download dependency by maven so I just downloaded one jar file i.e. <a href=""http://www.java2s.com/Code/Jar/h/Downloadhadoopcore112jar.htm"" rel=""nofollow noreferrer"">hadoop-core.jar</a> which covers everything for my version(1.2.1)</li>
+<li><p>I have removed all entries from pom.xml and added only one for hadoop-core.
+Here is my final pom.xml:</p>
+
+<p><code>&lt;?xml version=""1.0"" encoding=""UTF-8""?&gt;
+&lt;project xmlns=""http://maven.apache.org/POM/4.0.0"" 
+xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" 
+xsi:schemaLocation=""http://maven","Q: HDF5 Real attribute writing in Fortran
+A: <p>A <a href=""https://stackoverflow.com/help/mcve"">Minimal, Complete, and Verifiable</a> example (MCVE) would help both yourself (to spot your mistake) and us to figure out what you are really doing.</p>
+
+<p>So in saying that, here's one. Please note there is <strong>no error checking</strong>, this is bad, bad, bad.</p>
+
+<pre><code>program fa
+
+    use hdf5
+
+    implicit none
+
+    character(len=8), parameter :: filename = ""test.h5""
+
+    integer(hid_t) :: file_id
+    integer(hid_t) :: attr_id
+    integer(hid_t) :: aspace_id
+    integer(size_t), dimension(1) :: adims = (/0/)
+
+    integer     :: ierr
+    real        :: re
+
+    re = 20.0
+
+    call h5open_f(ierr)
+    call h5fcreate_f(trim(filename), H5F_ACC_TRUNC_F, file_id, ierr)
+    call h5screate_f(H5S_SCALAR_F, aspace_id, ierr)
+    call h5acreate_f(file_id, 'Reynolds number', H5T_NATIVE_REAL, &amp;
+                     aspace_id, attr_id, ierr)
+    call h5awrite_f(attr_id, H5T_NATIVE_REAL, re, adims, ierr)
+    call h5aclose_f(attr_id, ierr)
+    call h5sclose_f(aspace_id, ierr)
+    call h5fclose_f(file_id, ierr)
+    call h5close_f(ierr)
+
+end program fa
+</code></pre>
+
+<p>If you compile, run then dump the file:</p>
+
+<pre><code>$ h5fc -o fa fa.f90
+$ ./fa
+$ h5dump test.h5
+","Q: Spark UDF has a runtime crash
+A: <p>You have some mismatches on versions, although it's 3.3.0 you are giving as an example <a href=""https://github.com/apache/spark/blame/7d7afb06f682c10f3900eb8adeab9fad6d49cb24/sql/api/src/main/scala/org/apache/spark/sql/catalyst/encoders/AgnosticEncoder.scala#L41"" rel=""nofollow noreferrer"">AgnosticEncoder</a> was introduced in 3.4.  That function <a href=""https://github.com/apache/spark/blame/7d7afb06f682c10f3900eb8adeab9fad6d49cb24/sql/api/src/main/scala/org/apache/spark/sql/catalyst/ScalaReflection.scala#L230"" rel=""nofollow noreferrer"">encoderForWithRowEncoderSupport</a> is introduced in 3.5.</p>
+<p>It suggests that you are using DBR 13 or 14 - you must <a href=""https://docs.databricks.com/en/release-notes/runtime/index.html"" rel=""nofollow noreferrer"">match the build version</a> of OSS spark with the base runtime version of the Databricks Runtime - 3.3.0 (you should use  3.3.2) is compatible with 12.2 LTS.</p>
+<p>As to why I mention DBR 13 (should be 3.4.x), Databricks often backports (or front runs) functionality from higher spark versions, in this case Databricks/Spark &quot;connect&quot; which introduces AgnosticEncoders.</p>
+","Q: HDFS API throws error when try to fetch data from it
+A: <p>1) ""how to check which method is not supported by current version of hadoop ""
+Programatically, you can catch the java.lang.NoSuchMethodError.
+So if you suspect that a method may not be implemented in the in the sofware you are using, surround the call in a try/catch and in catch do what you intend to do when this happens. </p>
+
+<p>2) ""how to migrate to correct version to get this working with best way without ruining my current configurations?"" Just check the hadoop API documentation for different versions, one after the other, and use the version you need. I have been there, Hadoop changes a lot (maybe not so much as Spark, but still), and this is the only solution. </p>
+
+<p>One piece of advice, once you find the version you need, stick to it. Future versions may come with supplementary feature implemented, but unless you really need something from a newer version, don't upgrade. (lesson learned the hard way). </p>
+","Q: spark scala: Performance degrade with simple UDF over large number of columns
+A: <p>A faster solution was to call UDF on row itself rather than calling on each column. As Spark stores data as rows, the earlier approach was exhibiting terrible performance.</p>
+<pre><code>def my_udf(names: Array[String]) = udf[String,Row]((r: Row) =&gt; {
+    val row = Array.ofDim[String](names.length)
+    for (i &lt;- 0 until row.length) {
+            row(i) = r.getAs(i)
+    }
+    ...
+}
+...
+val df2 = df1.withColumn(results_col,my_udf(df1.columns)(struct(&quot;*&quot;))).select(col(results_col))
+</code></pre>
+<p>Type casting can be done as suggested by Riccardo</p>
+"
+P3-856217,"Question title: Pathfinding in a lattice - help to understand example
+Tags: c++, stl, path-finding, lattice
+Question body: I am working on a problem where I calculate the number of possible paths to a lattice of N * N possible options. There have been some mathematical answers that suggest a simple ""combinatorics"" answer, but I have no experience with combinatorics. Searching around I found this relatively short answer, but it does not make much sense to me, even when I try to step through the sequential logic to follow the code.
+
+#include <iostream>
+#include <vector>
+
+uint64_t lattice_path(size_t grid_size)
+{
+ std::vector<uint64_t> grid((grid_size + 1) * (grid_size + 1), 1);
+
+ for (int rows = grid_size - 1; rows >= 0 ; --rows) {
+ for (int cols = grid_size - 1; cols >= 0; --cols) {
+ int pos = (cols * (grid_size + 1)) + rows;
+ grid.at(pos) = grid.at(pos + 1) + grid.at(pos + (grid_size + 1));
+ }
+ }
+ return grid.at(0);
+}
+
+int main()
+{
+ std::cout << ""Paths: "" << lattice_path(20) << std::endl;
+ return 0;
+}
+
+This code was taken from http://tvarley.github.io/blog/euler/cpp/problem_015 this website - (bad author for submitting answers xD) - some edits to make cleaner.
+
+I chose this code because of my goals to use STL containers and method/member functions to solve the problem, but the sequential logic makes little sense to me in this example.
+
+Usually the problems on projecteuler have simpler precursor examples (like the 2x2 grid) which are easy to model out in code by examining sequential logic. Then it is as simple as putting in the larger test. In this case, though, I can't really model out the simple lattice in code.","Q: Number of ways for the Queen
+A: <blockquote>
+<p>I use dp to build an answer but at every step, I have to O(n) operations, which gives me O(n^3) total time.</p>
+</blockquote>
+<p>You can fix that by adding some more arrays.</p>
+<p>Currently, you have a single array <code>dp</code> such that <code>dp[i][j]</code> represents the total number of ways to get from (0, 0) to (i, j) in any sequence of moves.</p>
+<p>I'd suggest augmenting this with three more arrays, one for each direction of the last move to land on a given cell. For example, <code>from_left[i][j]</code> represents the total number of ways to get from (0, 0) to (<em>i</em>, <em>j</em>) in any sequence of moves <em>that ends with a left-to-right move</em>.</p>
+<p>The reason this is useful is that there are only two <em>kinds</em> of ways to land on (<em>i</em>, <em>j</em>+1) coming from the left:</p>
+<ul>
+<li>You can come via (<em>i</em>, <em>j</em>).
+<ul>
+<li>This means that you came from (0, 0) to (<em>i</em>, <em>j</em>) and then moved to (<em>i</em>, <em>j</em>+1). There are exactly <code>dp[i][j]</code> ways to do that.</li>
+</ul>
+</li>
+<li>You can come directly via some square to the left of (<em>i</em>, <em>j</em>).
+<ul>
+<li>The number of ways to do this is the same as the number of ways to come","Q: How do I interpret this pseudocode in Ruby?
+A: <p>The notation <code>grid[i][j] ← something</code> means assigning <code>something</code> to the element of <code>grid</code> taking place on <code>i</code>-th line in <code>j</code>-th position. So the first two loops here suggest setting all values of the first column and the first row of the grid (correspondingly, the first and the second loops) to 1.</p>
+","Q: Number path: using recursion in a maze-like situation
+A: <p>What algorithms have you used?  I recommend that you research basic graph traversal algorithms.  <a href=""https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm"" rel=""nofollow"">Dijkstra's algorithm</a> is a good starting point, and is readily available in <a href=""http://code.activestate.com/recipes/119466-dijkstras-algorithm-for-shortest-paths/"" rel=""nofollow"">generic Python code</a>.</p>
+
+<p>The basic idea is that you maintain one list of nodes you've already visited (with the minimum cost to reach each one), and a list of ""to-do"" nodes to visit (""next"", or one step beyond some visited node).  Take the top node off the ""to-do"" list, add it to the visited list (with the cost to get there), and check each node connected to it.  If the node is unvisited, add it to the ""to-do"" list with the current cost; if it has been visited, check the cost of getting there and keep the minimum.</p>
+
+<p>Dead ends will die on their own; when you run out of nodes to visit, see which path was the least cost to reach the destination node.</p>
+","Q: Best path in a grid
+A: <p>In case you're still stuck on this problem, as the other answers/comments only give you a partial answer -- here's a crack at the problem space.</p>
+
+<p>You can actually use A* with a few modifications to capture a (mostly) unordered M point path. The only things you need to change are the heuristic and the termination criteria.</p>
+
+<p>First you need to change your heuristic to account for paths through M points. The heuristic must be admissible and consistent, so it must equal a value less than or equal the true path cost and it can only decrease as you get closer to the goal (must be monotonic increasing).</p>
+
+<p>You can think of the path you're now taking as M subpaths you must complete, each of which acts as a normal path. Thus for a single point graph (with only a terminating space) you can use a standard heuristic like Euclidean distance. This is a greedy estimate that suggests a straight path is optimal and for which you can't do better under ideal circumstances (it's admissible).</p>
+
+<p>For more than one path the greedy approach similarly says that an unblocked straight path between points is the fastest you can go. It's also still a consistent heuristic because you can't step further away and still have a better score. The hard part is picking which ordering of M points is the fastest without obstructions in order to maintain an admissible heuristic. You can find the optimal choice of M points in a graph where all tiles are walk-able by breadth first searching the Euclidean distance from your current tile to each of M points, to each of M-1 remaining points, ..., to the terminating square. This operation is expensive as you need to do it for each square you reach -- but you can use dynamic programming or search caching to bring the required amortized computation down to O(M) per step.</p>
+
+<p>Now, once","Q: Recursive Maze Solving Method
+A: <p>This is a basic graph-traversal problem. I suggest you use dfs as opposed to bfs. Pretty much any textbook on algorithms and datastructure will have the implementation.</p>
+
+<p>You simply have to tweak the recursive part to stop searching once you have reached the goal. On the other hand, if you are looking for all paths to the goal, just do all-to-all path and then go from there. For hints, you can look up Bellman–Ford or Dijkstra's algorithm (http://en.wikipedia.org/wiki/Bellman%E2%80%93Ford_algorithm). Again, any good textbook with a chapter on graphs.</p>
+"
+P3-243511,"Question title: Undefined offset: 0 in mail_queue.php | CentOS Web Panel
+Tags: php, centos, postfix-mta
+Question body: I am using Postfix. The mails are being sent and received properly but I am getting below PHP notice on CentOS Web Panel's mail queue page:
+
+ Notice: Undefined offset: 0 in
+ /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php on
+ line 0
+
+ 
+ Notice: Undefined offset: 0 in
+ /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php on
+ line 0
+
+Below is the content of /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php:
+
+<?php //003ed
+// Copyright CentOS WebPanel, Decoding is FORBIDDEN
+// All Rights Reserved. www.centos-webpanel.com
+if(!extension_loaded('ionCube Loader')){$__oc=strtolower(substr(php_uname(),0,3));$__ln='ioncube_loader_'.$__oc.'_'.substr(phpversion(),0,3).(($__oc=='win')?'.dll':'.so');if(function_exists('dl')){@dl($__ln);}if(function_exists('_il_exec')){return _il_exec();}$__ln='/ioncube/'.$__ln;$__oid=$__id=realpath(ini_get('extension_dir'));$__here=dirname(__FILE__);if(strlen($__id)>1&&$__id[1]==':'){$__id=str_replace('\\','/',substr($__id,2));$__here=str_replace('\\','/',substr($__here,2));}$__rd=str_repeat('/..',substr_count($__id,'/')).$__here.'/';$__i=strlen($__rd);while($__i--){if($__rd[$__i]=='/'){$__lp=substr($__rd,0,$__i).$__ln;if(file_exists($__oid.$__lp)){$__ln=$__lp;break;}}}if(function_exists('dl')){@dl($__ln);}}else{die('The file '.__FILE__."" is corrupted.\n"");}if(function_exists('_il_exec')){return _il_exec();}echo('No Loader is installed. Please contact support.');exit(199);
+?>
+some encryption key here
+
+How can I resolve this?","Q: Sending a mail using PHP
+A: <p>Try to remove the space before the colon in the From header:</p>
+
+<pre><code>$from = ""From: support@example.com \r\n""
+</code></pre>
+","Q: PHP mail function page not opening
+A: <blockquote>
+<p><strong>FATAL ERROR</strong> syntax error, unexpected token &quot;}&quot;, expecting &quot;,&quot; or &quot;;&quot; on line number 12</p>
+</blockquote>
+<p>You have missed a ; on line 12</p>
+<pre><code>}else{
+    echo &quot;Email NOT sent&quot;;
+}
+</code></pre>
+<p>Also you have a Typo on line 7:</p>
+<pre><code>$headers = &quot;From: $form&quot;;
+</code></pre>
+<p>should be:</p>
+<pre><code>$headers = &quot;From: $from&quot;;
+</code></pre>
+<p>The restored code should look like this:</p>
+<pre><code>&lt;?php
+
+$to = &quot;shayankanwal667@gmail.com&quot;;
+$subject = &quot;Test mail&quot;;
+$message = &quot;Hi This is  a test email you received from server&quot;;
+$from = &quot;clientsupport@shayankanwal.com&quot;;
+$headers = &quot;From: $from&quot;;
+if(mail($to,$subject,$message,$headers)){
+    echo &quot;Email sent&quot;;
+}else{
+    echo &quot;Email NOT sent&quot;;
+}
+
+?&gt;
+</code></pre>
+<p>Keep in mind that DEBUGGING in php is simple by adding the following lines to the top of your code (below <code>&lt;?php</code> ofcourse.):</p>
+<pre><code>error_reporting(E_ALL);
+ini_set(&quot;display_errors&quot;, 1);
+</code></pre>
+<p>Error 500's are Internal Server Errors (Fatal Errors), meaning there is a mistake in your code. You can debug them by using the code above.</p>
+","Q: Script in PHP to send a mail after filling in a form
+A: <p>I made 1 change to my php-code: </p>
+
+<p>Instaed of: </p>
+
+<pre><code>$headers = ""From: info@doskobeveren.be\r\nBcc: webmaster@doskobeveren.be\r\n"";
+</code></pre>
+
+<p>I have changed it to:</p>
+
+<pre><code>$headers = ""From: info@doskobeveren.be\r\nBcc: webmaster@lucswebsite.net\r\n"";
+</code></pre>
+
+<p>The mailbox:webmaster@lucswebsite.net is one of my other mailadresses.
+And now it worked again; there is no ""Undelivered Mail Returned to Sender"" mail arrived in the mailbox: info@doskobeveren.be.</p>
+
+<p>So I think something has changed on the mailserver(s) of One.com that has blocked to send a Bcc between 2 mailboxes of the same domain????</p>
+
+<p>I made the change suggested by Andrew Case, I commented out the line that's generating the Message-ID and changed back the Bcc to webmaster@doskobeveren.be and it works also again.</p>
+","Q: PHPMailer - HTML content getting blocked
+A: <p>i agree with @FLX but in the phpmailer example it's written this way  </p>
+
+<pre><code>$email -&gt;IsHTML();
+</code></pre>
+
+<p>not</p>
+
+<pre><code>$mail -&gt;IsHTML();
+</code></pre>
+
+<p>or the variable with you create the instance.</p>
+
+<pre><code>$VARIABLE = new PHPMailer();
+.
+.
+.
+.
+$VARIABLE -&gt;IsHTML();
+</code></pre>
+
+<p>it's just a suggestion</p>
+","Q: unexpected T_ENCAPSED_AND_WHITESPACE, expecting T_STRING or T_VARIABLE or T_NUM_STRING error mail
+A: <p>I see that you wrote your parameters wrong. You wrote:</p>
+
+<pre><code>mail(""$support_address"",""finalmessage"",$headers);
+</code></pre>
+
+<p>It should be:</p>
+
+<pre><code>mail ($support_address, $subject, $message, $headers);
+</code></pre>
+
+<p>and remove this line </p>
+
+<pre><code>//mail(""$email"",""Thank you for contacting us!"",""We will soon be in contact with you!"",$header2);
+</code></pre>
+
+<p>PHP mail <a href=""http://php.net/manual/en/function.mail.php"" rel=""nofollow noreferrer"">SYNTAX</a> is:</p>
+
+<pre><code>mail ( string $to , string $subject , string $message [, string $additional_headers [, string $additional_parameters ]] )
+</code></pre>
+
+<p>Final code : </p>
+
+<pre><code>&lt;?php
+$name = $_POST['name'];
+$surname = $_POST['surname'];
+$email = $_POST['email'];
+$support_address = ""info@bkslegal"";
+
+if($name == """") {
+   //show somting error message
+}
+else
+{
+    $Message = ""From:"".$name.""&lt;br /&gt;"";
+    $Message .= ""Email:"".$email.""&lt;br /&gt;"";
+    $Message .= ""Message:"". $_POST['message'];
+
+    $to = $support_address;
+    $subject = ""new message"";
+
+    // To send HTML mail, the Content-type header must be set
+    $headers  = 'MIME-Version: 1.0' . ""\r\n"";
+    $headers .= 'Content-type: text/html; charset=iso-8859-1' . ""\r\n"";
+
+    // Additional headers
+    $headers .= 'To: Name"
+P3-434873,"Question title: Object into Array conversion
+Tags: javascript, arrays, reactjs, object, ecmascript-6
+Question body: I have this state Object in a class: 
+
+state = {
+ ingredients: {
+ salad: 1,
+ bacon: 5, 
+ cheese: 2, 
+ meat: 2
+ }
+}
+
+and want to convert it into an array that gets also the value number, like this: 
+
+const burger = (props) => {
+const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+ });
+
+ console.log(transformedIngredients)
+ return(
+ <div className={classes.Burger}> 
+ <BurgerIngredient type=""bread-top"" />
+ <BurgerIngredient type=""cheese"" />
+ <BurgerIngredient type=""meat"" />
+ <BurgerIngredient type=""bread-bottom"" />
+ </div>
+ );
+};
+export default burger;
+
+I succeeded in doing it following a tutorial and to be honest I do not completely understand what is happening here. especially this part: 
+
+return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+
+any help would be greatly appreciated! Thank you!","Q: ...Array(something) in JS
+A: <p>The <code>... Array()</code> is what is known as a Spread Operator. This is used in arrays and objects to 'Spread' out their parts. In this case it is going through each member and creating an array Object with the value that you placed in there, the <code>props.ingredient[igKey]</code>.</p>
+
+<p><code>props</code> in this case and in the case of React is the properties that have been passed to the component. So in the case of <code>&lt;Burger ingredient={this.state.ingredient}/&gt;</code> props contains ingredient.</p>
+
+<p>So what you are ending up with is an array of Array objects there each the length of the corresponding value in <code>this.state.ingredient</code> that was passed in, such that when igKey is cheese it has created an Array object with the value assigned to cheese (2).</p>
+","Q: Dynamically adding component to a react page depending on state
+A: <blockquote>
+  <p>Can anyone explain me the existing code</p>
+</blockquote>
+
+<p>Let's start with this part:</p>
+
+<pre><code>Object.keys(props.ingredients)
+</code></pre>
+
+<p>This is used to turn the object into an array of keys. So it will be an array with <code>['meat', 'salad', 'cheese', 'bread']</code>.</p>
+
+<p>Next up, it's going to map that array of strings to turn it into a different array. The function that decides what will be in that new array is this:</p>
+
+<pre><code>(igKey) =&gt; {
+    return [...Array(props.ingredients[igKey])].map((_, i) =&gt; {
+      return &lt;BurgerIngredient key={igKey + i} type={igKey} /&gt;;
+    });
+  }
+</code></pre>
+
+<p>The first part of that to unpack is this, who's purpose is to create an array of the right length:</p>
+
+<pre><code>[...Array(props.ingredients[igKey])]
+</code></pre>
+
+<p><code>props.ingredients[igKey]</code> is going to get the value associated with a given key. So if the key is <code>'meat'</code>, then <code>props.ingredients[igKey]</code> is <code>1</code>. Or if the key is <code>'salad'</code>, the value is <code>2</code>.</p>
+
+<p>With that number in hand they next call <code>Array(1)</code> (for example). This creates an array of the right length. However, there's a problem. Due to a quirk in the way the array constructor works, if you try to call <code>.map</code> on this array,","Q: TypeError: Cannot convert undefined or null to object
+A: <p>Had the same issue!</p>
+
+<p>in burgerbuilder.js make sure to return pass ingredients into the burger component:</p>
+
+<pre><code>             &lt;Burger ingredients={this.state.ingredients} /&gt;
+</code></pre>
+","Q: TypeError: Cannot convert undefined or null to object
+A: <p>For people who get this error, also check if you have declared your state in BurgerIngredients.js instead of BurgerBuilder.js</p>
+
+<p>Thank me later.</p>
+","Q: Alternative for this react code burger ingereidnet add app
+A: <p>Since props.ingredients is an object and each entry within it is just a number, you can simply map over keys of the object and render it without the need for inner map </p>
+
+<pre><code>let ingredientList = Object.keys(props.ingredients)
+    .map((igKey, i) =&gt; {
+        return &lt;BurgerFilling key={igKey + i} type={igKey} /&gt;
+    })
+</code></pre>
+"
+P3-187615,"Question title: Transformer summariser pipeline giving different results on same model with fixed seed
+Tags: deep-learning, nlp, huggingface-transformers, transformer-model, summarization
+Question body: I am using a HuggingFace summariser pipeline and I noticed that if I train a model for 3 epochs and then at the end run evaluation on all 3 epochs with fixed random seeds, I get a different results based on whether I restart the python console 3 times or whether I load the different model (one for every epoch) on the same summariser object in a loop, and I would like to understand why we have this strange behaviour.
+
+While my results are based on ROUGE score on a large dataset, I have made this small reproducible example to show this issue. Instead of using the weights of the same model at different training epochs, I decided to demonstrate using two different summarization models, but the effect is the same. Grateful for any help.
+
+Notice how in the first run I firstly use the facebook/bart-large-cnn model and then the lidiya/bart-large-xsum-samsum model without shutting the python terminal. In the second run I only use lidiya/bart-large-xsum-samsum model and get different output (which should not be the case).
+
+NOTE: this reproducible example won't work on a CPU machine as it doesn't seem sensitive to torch.use_deterministic_algorithms(True) and it might give different results every time when run on a CPU, so should be reproduced on a GPU.
+
+FIRST RUN
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+# random text taken from UK news website
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run quite a lot of people over and we now have to deal with the aftermath.”
+Attacking a lack of leadership while Boris Johnson is away on holiday, he said: “We’ve got to have some action. The captain of the ship is on shore leave, right, nobody’s in charge at the moment.”
+Lord Rose, who is a former boss of Marks & Spencer, said action was needed to kill “pernicious” inflation, which he said “erodes wealth over time”. He dismissed claims by the Tory leadership candidate Liz Truss’s camp that it would be possible for the UK to grow its way out of the crisis.
+""""""
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+tokenizer = AutoTokenizer.from_pretrained(""facebook/bart-large-cnn"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""facebook/bart-large-cnn"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+
+tokenizer = AutoTokenizer.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+print(output)
+
+output from lidiya/bart-large-xsum-samsum model should be
+
+[{'summary_text': 'The UK economy is in crisis because of inflation. The government has been slow to react to it. Boris Johnson is on holiday.'}]
+
+SECOND RUN (you must restart python to conduct the experiment)
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run q …[truncated]","Q: finetuned llama2 model generated different result of each GPU
+A: <p>The observed behavior is indeed the expected behavior.
+Even though you are using the same parameters for the model as well as for the generation, this does not necessarily mean you will get the same output.</p>
+<p>The reason for that is that you set <code>do_sample=True</code>.
+Therefore, you will have probabilistic behavior which depends on the state of the random number generator at the point of calling <code>generate()</code>.</p>
+<p>So if it really is your intention to get the exact same output when calling <code>generate()</code> multiple times, you can do one of the following things.</p>
+<h2>Solution 1 (stick with sampling)</h2>
+<p>Make sure the random state is the same for each <code>generate()</code> call.
+You can achieve this through re-setting the seed to any magic number of your choice in between all your <code>generation()</code> calls.</p>
+<pre><code>seed = 42
+random.seed(seed)
+np.random.seed(seed)
+torch.manual_seed(seed)
+torch.cuda.manual_seed(seed)
+</code></pre>
+<p><strong>But attention! Just because you are setting your random state to the same porsition as before, this does not necessarily give you the same output. Why? There is still the cache that comes into play... So you will additionally have to use a strategy to deal with your cache (either Solution 1.1 or Solution 1.2)!</strong></p>
+<p>In very easy terms: A &quot;token generation&quot; could still be in the cache from the <code>generation()</code> call before and therefore a probabilistic sampling could be skipped for that &quot;token generation&quot;, which would result in a different output again.</p>
+<p>So if you, e.g., use <code>","Q: Huggingface document summarization for long documents
+A: <p>Langchain has an inbuilt solution for this.
+It splits long text into chunks. Now  you can summarize each chunks using your summarizer, combine them and repeat the process.</p>
+<ol>
+<li>keep chunk_size = 1024 if model max input is 1024,</li>
+<li>play with chunk_overlap, it gives a chunk context of adjacent chunks. I keep it 50.</li>
+</ol>
+<p>Source: <a href=""https://python.langchain.com/docs/modules/data_connection/document_transformers/text_splitters/split_by_token"" rel=""nofollow noreferrer"">https://python.langchain.com/docs/modules/data_connection/document_transformers/text_splitters/split_by_token</a></p>
+<pre><code>text_splitter = CharacterTextSplitter.from_tiktoken_encoder(
+    chunk_size=1024, chunk_overlap=50
+)
+chunks = text_splitter.split_text(long_text)
+</code></pre>
+<p>one advanced idea on top of this is to balance chunk size,</p>
+<p>Eg: text contains 1400 tokens, so better to split it [~700, ~700], than [1024, ~300].
+So find the suitable chunk size in each step and pass it as a parameter to CharacterTextSplitter</p>
+","Q: Gensim Word2Vec model getting worse by increasing the number of epochs
+A: <p>First, the reporting of running training loss is, at least through gensim-3.8.1 (September 2019), a bit of a half-baked feature. It's just a running sum of all loss across all epochs - and thus always increasing – rather than a per-epoch loss that could decrease. There's a long-pending <a href=""https://github.com/RaRe-Technologies/gensim/pull/2135"" rel=""noreferrer"">fix that still needs a little work</a>, but until that's added, reported numbers need extra comparison to earlier-numbers to detect any epoch-to-epoch decrease. </p>
+
+<p>But also note: even the per-epoch loss isn't a direct measure of model quality/performance for outside purposes. It's only an indicator whether training is still helping on its internal optimization task. </p>
+
+<p>Second, if in fact the model is getting worse at an external evaluation – like whether the <code>most_similar()</code> results match human estimations – with more training, then that's often an indication the overfitting is occurring. That is, the (possibly oversized) model is memorizing features of the (likely undersized) training data, and thus getting better at its internal optimization goals in ways that no longer generalize to the larger world of interest. </p>
+
+<p>500K total words is fairly small for a word2vec training set, but could be serviceable if you're also intending to only train a smallish-vocabulary (so there are still many varied examples of each word), and using smallish-dimensioned vectors. </p>
+
+<p>It's not clear what your calculated <code>min_count</code> is, but note that increasing it, by shrinking the model, can fight overfitting. But","Q: Token indices sequence length is longer than the specified maximum sequence length for this model (651 > 512) with Hugging face sentiment classifier
+A: <p>If you're tokenizing separately from your classification step, this warning can be output during tokenization itself (as opposed to classification).</p>
+<p>In my case, I am using a BERT model, so I have MAX_TOKENS=510 (leaving room for the sequence-start and sequence-end tokens).</p>
+<pre class=""lang-py prettyprint-override""><code>token = AutoTokenizer.from_pretrained(&quot;your model&quot;)
+tokens = token.tokenize(
+    text, max_length=MAX_TOKENS, truncation=True
+)
+</code></pre>
+<p>Now, when you run your classifier, the tokens are guaranteed not to exceed the maximum length.</p>
+","Q: Which HuggingFace summarization models support more than 1024 tokens? Which model is more suitable for programming related articles?
+A: <h2>Question 1</h2>
+<blockquote>
+<p>Are there any summarization models that support longer inputs such as
+10,000 word articles?</p>
+</blockquote>
+<p>Yes, the Longformer Encoder-Decoder (LED) <a href=""https://arxiv.org/pdf/2004.05150.pdf"" rel=""noreferrer"">[1]</a> model published by Beltagy et al. is able to process up to 16k tokens. Various LED models are available <a href=""https://huggingface.co/models?sort=downloads&amp;search=led"" rel=""noreferrer"">here</a> on HuggingFace. There is also PEGASUS-X <a href=""https://arxiv.org/pdf/2208.04347.pdf"" rel=""noreferrer"">[2]</a> published recently by Phang et al. which is also able to process up to 16k tokens. Models are also available <a href=""https://huggingface.co/models?sort=downloads&amp;search=pegasus%20x"" rel=""noreferrer"">here</a> on HuggingFace.</p>
+<p>Alternatively, you can look at either:</p>
+<ol>
+<li>Extractive followed by abstractive summarisation, or</li>
+<li>Splitting a large document into chunks of <code>max_input_length</code> (e.g. 1024), summarise each, and then concatenate together. Care will have to be taken as to how the documents are chunked as to avoid chunking mid-way through particular topics, or having a relatively short final chunk that may produce an unusable summary.</li>
+</ol>
+<h2>Question 2</h2>
+<blockquote>
+<p>What"
+P3-429457,"Question title: Registering application in windows registry
+Tags: windows, registry
+Question body: Windows has a vague and ambiguous way of declaring standards for registering applications in the windows registry.
+
+Following the official documentation for application registration Microsoft recommends registering apps under
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe
+
+This recommendation however doesn't seem to be followed by developers since this key has not even been created on my system yet while other applications being registered into
+
+HKEY_CURRENT_USER\Software\Classes\MyApp
+
+and
+
+HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe
+
+Each of the keys above has a different structure and thus different options (i.e. the key SupportedTypes being available in one but not the other).
+
+What is the difference between registering apps under these different keys and in what scenarios would you chose one over another?","Q: Windows file associations done properly?
+A: <p>Old question -- no answer for 7.5 months -- but the following might help future googlers (like me).</p>
+
+<p>HKEY_CLASSES_ROOT is a <strong>combined</strong> view of</p>
+
+<ul>
+<li>HKEY_<strong>LOCAL_MACHINE</strong>\Software\Classes </li>
+<li>HKEY_<strong>CURRENT_USER</strong>\Software\Classes.</li>
+</ul>
+
+<p>You're not supposed to write to HKEY_CLASSES_ROOT, just use it read-only. Also, the recommended practice is to write to HKEY_CURRENT_USER\Software\Classes rather than HKEY_LOCAL_MACHINE, unless you really need to set things for all users.</p>
+
+<p>Microsoft's documentation seems rather verbose and scattered, so it's taking me a long time to get settled on exactly what i need to do for my own little app. But still, it may be best to first try the official documentation (unless someone can point us to a place that explains things better), and ask questions later if one can't make sense of it. </p>
+
+<p>The entry point for Microsoft's documentation about this area is ""Desktop app technologies"" at <a href=""https://msdn.microsoft.com/library/windows/desktop/bg126469.aspx"" rel=""noreferrer"">https://msdn.microsoft.com/library/windows/desktop/bg126469.aspx</a></p>
+
+<p>For file-type registration, it led me to ""Implementing a Custom File Format"" at 
+<a href=""https://msdn.microsoft.com/en-us/library/windows/desktop/ff521657(v=vs.85).aspx"" rel=""noreferrer"">https://msdn.microsoft.com/en-us/library/windows/desktop/ff521657(v=vs.85).aspx</a></p>
+
+<p>From there go into ""File Types and File Associations"", and from there the sub-menus cover everything you'll need (and more).","Q: Which Registry Editor Version to initiate reg file with when editing the Windows registry (if needed at all)?
+A: <p>There are used mainly two standard applications to process Windows registry from within a batch file:</p>
+<ul>
+<li><strong>reg.exe</strong></li>
+<li><strong>regedit.exe</strong></li>
+</ul>
+<p>On Windows x64 both exist as 32-bit and as 64-bit applications whereby the 32-bit versions access the registry like 32-bit applications which means <a href=""https://learn.microsoft.com/en-us/windows/win32/winprog64/registry-redirector"" rel=""nofollow noreferrer"">registry redirector</a> is active and registry keys for 64-bit applications are not visible for 32-bit <strong>REG</strong> and <strong>REGEDIT</strong>.</p>
+<p>It is in general better to use <strong>REG</strong> instead of <strong>REGEDIT</strong> for getting (read access) or setting (write access) just a few keys or values in batch files.</p>
+<p>The usage of <strong>REGEDIT</strong> requires always administrator privileges since Windows Vista even when just used to export keys into a registry file (read access) or when importing data from a registry file (write access) to <strong>HKEY_CURRENT_USER</strong> (short: HKCU).</p>
+<p>By using <strong>REG</strong> many operations like <strong>QUERY</strong> (read access) or <strong>ADD</strong> (write access) to HKCU don't need administrator privileges. Of course a write access to <strong>HKEY_LOCAL_MACHINE</strong> (short: HKLM) requires administrator privileges as also other not often used operations. Running in a command prompt window <code>reg /?</code> shows the available operations. <code>reg query /?</code> and <code","Q: Default Application Compatibilty Manifest for new Visual-Studio projects?
+A: <p>Yes, newly created projects (I only verified .NET projects, no native C++) in Visual Studio 2015 will have no <code>compatibility</code> section and will run under Windows Vista context, as you correctly said. It's easy to check. If you create new console (for example) project and go to project properties -> application, you will see that in manifest section the following is stated by default: ""Embed manifest with default settings"". What's that manifest with default settings? Build console project and look with any resource viewer and you'll find:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?&gt;
+
+&lt;assembly xmlns=""urn:schemas-microsoft-com:asm.v1"" manifestVersion=""1.0""&gt;
+  &lt;assemblyIdentity version=""1.0.0.0"" name=""MyApplication.app""/&gt;
+  &lt;trustInfo xmlns=""urn:schemas-microsoft-com:asm.v2""&gt;
+    &lt;security&gt;
+      &lt;requestedPrivileges xmlns=""urn:schemas-microsoft-com:asm.v3""&gt;
+        &lt;requestedExecutionLevel level=""asInvoker"" uiAccess=""false""/&gt;
+      &lt;/requestedPrivileges&gt;
+    &lt;/security&gt;
+  &lt;/trustInfo&gt;
+&lt;/assembly&gt;
+</code></pre>
+
+<p>As you see, no compatibility section. Then run that console project (put <code>Console.ReadKey()</code> for it to not exit immediatly). Open Resource Monitor (<code>resmon</code>), go to CPU section and add column ""Operating System Context"". You will see ""Windows Vista"" at that column for your fresh console application - so it's definetly runs","Q: How do I add my application in the Default Programs list of Windows Vista/7?
+A: <p>Here is the one i use to associate mainly video files with Media Player Classic (Gabest) in windows 7:</p>
+
+<pre><code>Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Clients\Media\Media Player Classic (Gabest)]
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Clients\Media\Media Player Classic (Gabest)\Capabilities]
+""ApplicationDescription""=""One of the most powerful, configurable multimedia players for Windows operating system, made by a Hungarian developer known as Gabest.""
+""ApplicationIcon""=""C:\\Program Files\\mplayerc.exe,0""
+""ApplicationName""=""Media Player Classic (Gabest)""
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Clients\Media\Media Player Classic (Gabest)\Capabilities\FileAssociations]
+"".avi""=""mpc.avi""
+"".mpg""=""mpc.mpg""
+"".mpeg""=""mpc.mpeg""
+"".mpe""=""mpc.mpe""
+"".m1v""=""mpc.m1v""
+"".m2v""=""mpc.m2v""
+"".mpv2""=""mpc.mpv2""
+"".mp2v""=""mpc.mp2v""
+"".pva""=""mpc.pva""
+"".evo""=""mpc.evo""
+"".m2p""=""mpc.m2p""
+"".ts""=""mpc.ts""
+"".tp""=""mpc.tp""
+"".trp""=""mpc.trp""
+"".m2t""=""mpc.m2t""
+"".m2ts""=""mpc.m2ts""
+"".mts""=""mpc.mts""
+"".rec""=""mpc.rec""
+"".vob""=""mpc.vob""
+"".ifo""=""mpc.ifo""
+"".mkv""=""mpc.mkv""
+"".webm""=""","Q: Windows: How to create custom appcompat shims (Application Fixes)?
+A: <p>It's possible, but it requires some work.</p>
+
+<p>You spawn the application using your own launcher program which will apply the shim. You do this by letting your launcher create the process with sufficient privileges to edit its memory. Most API functions start with a two-byte nop preceded by more nops. You can change the two-byte nop into a short jump and the preceding nops to a long jump where ever you want to go.</p>
+
+<p>An alternative solution which I have used in the past is to load the executable as a DLL, but that can cause more work since depending on how finicky the application is. In my situation I had to load the executable as a data-only DLL and do all my own imports, but unfortunately the previous solution was not an option for me.</p>
+
+<p>I have also once written a hooking DLL that uses similar principles, but that is only an option if you can either modify the source to load the DLL or if the process supports DLL plug-ins.</p>
+"
+P3-712863,"Question title: ""The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value"" when deploying Web UI
+Tags: linux, docker, kubernetes
+Question body: I'm trying to deploy Kubernetes Web UI as described here: https://kubernetes.io/docs/tasks/access-application-cluster/web-ui-dashboard/
+
+My system configuration is as follows:
+
+$ uname -a
+Linux debian 4.19.0-6-amd64 #1 SMP Debian 4.19.67-2+deb10u2 (2019-11-11) x86_64 GNU/Linux
+
+$ /usr/bin/qemu-system-x86_64 --version
+QEMU emulator version 3.1.0 (Debian 1:3.1+dfsg-8+deb10u3)
+Copyright (c) 2003-2018 Fabrice Bellard and the QEMU Project developers
+
+$ minikube version
+minikube version: v1.5.2
+commit: 792dbf92a1de583fcee76f8791cff12e0c9440ad-dirty
+
+$ kubectl version
+Client Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.3"", GitCommit:""b3cbbae08ec52a7fc73d334838e18d17e8512749"", GitTreeState:""clean"", BuildDate:""2019-11-13T11:23:11Z"", GoVersion:""go1.12.12"", Compiler:""gc"", Platform:""linux/amd64""}
+Server Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.2"", GitCommit:""c97fe5036ef3df2967d086711e6c0c405941e14b"", GitTreeState:""clean"", BuildDate:""2019-10-15T19:09:08Z"", GoVersion:""go1.12.10"", Compiler:""gc"", Platform:""linux/amd64""}
+
+After starting the minukube cluster minikube start I created a Service Account and ClusterRoleBinding as described here: https://github.com/kubernetes/dashboard/blob/master/docs/user/access-control/creating-sample-user.md
+
+$ nano dashboard-adminuser.yaml
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+$ nano dashboard-adminuser.yaml
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+ name: admin-user
+roleRef:
+ apiGroup: rbac.authorization.k8s.io
+ kind: ClusterRole
+ name: cluster-admin
+subjects:
+- kind: ServiceAccount
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+
+Now I execute:
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-beta6/aio/deploy/recommended.yaml
+
+or
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/master/aio/deploy/recommended.yaml
+
+and get the following output:
+
+namespace/kubernetes-dashboard configured
+serviceaccount/kubernetes-dashboard configured
+service/kubernetes-dashboard configured
+secret/kubernetes-dashboard-certs configured
+secret/kubernetes-dashboard-csrf configured
+secret/kubernetes-dashboard-key-holder configured
+configmap/kubernetes-dashboard-settings configured
+role.rbac.authorization.k8s.io/kubernetes-dashboard configured
+clusterrole.rbac.authorization.k8s.io/kubernetes-dashboard configured
+rolebinding.rbac.authorization.k8s.io/kubernetes-dashboard configured
+deployment.apps/kubernetes-dashboard configured
+service/dashboard-metrics-scraper configured
+deployment.apps/dashboard-metrics-scraper configured
+The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value: rbac.RoleRef{APIGroup:""rbac.authorization.k8s.io"", Kind:""ClusterRole"", Name:""kubernetes-dashboard""}: cannot change roleRef
+
+What happened and how to fix it?","Q: Kubernetes Dashboard unknown field ""seccompProfile"" and error 503
+A: <p>The error indicated that your cluster version is not compatible to use <code>seccompProfile.type: RuntimeDefault</code>. In this case you don't apply the dashboard spec (<a href=""https://raw.githubusercontent.com/kubernetes/dashboard/v2.4.0/aio/deploy/recommended.yaml"" rel=""nofollow noreferrer"">https://raw.githubusercontent.com/kubernetes/dashboard/v2.4.0/aio/deploy/recommended.yaml</a>) right away, you download and comment the following line in the spec:</p>
+<pre><code>...
+spec:
+  # securityContext:
+  #   seccompProfile:
+  #     type: RuntimeDefault
+...
+</code></pre>
+<p>Then you apply the updated spec <code>kubectl apply -f recommended.yaml</code>.</p>
+","Q: no endpoints available for service \""kubernetes-dashboard\""
+A: <p>It would appear that you are attempting to deploy Kubernetes leveraging <code>kubeadm</code> but have skipped the step of <a href=""https://kubernetes.io/docs/setup/independent/create-cluster-kubeadm/#pod-network"" rel=""noreferrer"">Installing a pod network add-on (CNI)</a>. Notice the warning:</p>
+
+<blockquote>
+  <p>The network must be deployed before any applications. Also, CoreDNS will not start up before a network is installed. kubeadm only supports Container Network Interface (CNI) based networks (and does not support kubenet).</p>
+</blockquote>
+
+<p>Once you do this, the CoreDNS pods should come up healthy. This can be verified with:
+<code>kubectl -n kube-system -l=k8s-app=kube-dns get pods</code></p>
+
+<p>Then the <code>kubernetes-dashboard</code> pod should come up healthy as well.</p>
+","Q: no endpoints available for service \""kubernetes-dashboard\""
+A: <p>I had the same problem. In the end it turned out as a Calico Network configuration problem. But step by step...</p>
+<p>First I checked if the Dashboard Pod was running:</p>
+<pre><code>kubectl get pods --all-namespaces
+</code></pre>
+<p>The result for me was:</p>
+<pre><code>NAMESPACE              NAME                                         READY   STATUS             RESTARTS   AGE
+kube-system            calico-kube-controllers-bcc6f659f-j57l9      1/1     Running            2          19h
+kube-system            calico-node-hdxp6                            0/1     CrashLoopBackOff   13         15h
+kube-system            calico-node-z6l56                            0/1     Running            68         19h
+kube-system            coredns-74ff55c5b-8l6m6                      1/1     Running            2          19h
+kube-system            coredns-74ff55c5b-v7pkc                      1/1     Running            2          19h
+kube-system            etcd-got-virtualbox                          1/1     Running            3          19h
+kube-system            kube-apiserver-got-virtualbox                1/1     Running            3          19h
+kube-system            kube-controller-manager-got-virtualbox       1/1     Running            3          19h
+kube-system            kube-proxy-q99s5                             1/1     Running            2          19h
+kube-system            kube-proxy-vrpcd                             1/1     Running            1          15h
+kube-system            kube-scheduler-got-virtualbox                1/1     Running            ","Q: pods is forbidden: User ""system:serviceaccount:kubernetes-dashboard:admin-user"" cannot list resource ""pods"" in API group """" in the namespace ""default""
+A: <p>I am answering this based on my experience with v2.1.0 with K8s v1.20.
+When kubernetes-dashboard is installed, it created a service account and two roles called &quot;kubernetes-dashboard&quot; and binds the roles with the dashboard namespace and the other with a cluster-wide role (but not cluster-admin). So, unfortunately the permissions are not sufficient to manage the entire cluster, as can be seen here:</p>
+<p><a href=""https://i.sstatic.net/fe0e9.png"" rel=""noreferrer""><img src=""https://i.sstatic.net/fe0e9.png"" alt=""default account unable to see cluster data"" /></a></p>
+<p>Log from installation:</p>
+<pre><code>$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.1.0/aio/deploy/recommended.yaml
+namespace/kubernetes-dashboard created
+serviceaccount/kubernetes-dashboard created
+service/kubernetes-dashboard created
+secret/kubernetes-dashboard-certs created
+secret/kubernetes-dashboard-csrf created
+secret/kubernetes-dashboard-key-holder created
+configmap/kubernetes-dashboard-settings created
+role.rbac.authorization.k8s.io/kubernetes-dashboard created
+clusterrole.rbac.authorization.k8s.io/kubernetes-dashboard created
+rolebinding.rbac.authorization.k8s.io/kubernetes-dashboard created
+clusterrolebinding.rbac.authorization.k8s.io/kubernetes-dashboard created
+deployment.apps/kubernetes-dashboard created
+service/dashboard-metrics-scraper created
+deployment.apps/dashboard-metrics-scraper created
+</code></pre>
+<p>Looking at the permissions you see:</p>
+<pre><code>$ kubectl describe clusterrole kubernetes-dashboard
+Name:         kubernetes-dashboard
+Labels:       k8s-app=kubernetes-dashboard
+Annotations:  &lt;none&gt;
+Policy","Q: Install kubernetes dashboard for Raspberry Pi ARM cluster error
+A: <p>The reason behind your error is that after 1.16.0 kubernetes stopped using <code>apps/v1beta2</code>for deployments. You should use <code>apps/v1</code> instead. </p>
+
+<p>Please donwnload the file: </p>
+
+<pre><code>wget https://raw.githubusercontent.com/kubernetes/dashboard/72832429656c74c4c568ad5b7163fa9716c3e0ec/src/deploy/recommended/kubernetes-dashboard-arm.yaml
+</code></pre>
+
+<p>Edit the file using <code>nano</code> or <code>vi</code> and change the deployment api version to <code>apps/v1</code>. </p>
+
+<p>Don`t forget to save the file when exiting. </p>
+
+<p>Then: </p>
+
+<pre><code>kubectl apply -f [file_name] 
+</code></pre>
+
+<p>You may find more about there release changes <a href=""https://kubernetes.io/blog/2019/07/18/api-deprecations-in-1-16"" rel=""nofollow noreferrer"">here</a>.</p>
+"
+P3-473682,"Question title: Move a local commit to un-master local branch
+Tags: git, version-control, git-commit
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","Q: How to move changes off of the master branch
+A: <p>I generally recommend the following Git setting:</p>
+
+<pre><code>git config push.default nothing
+</code></pre>
+
+<p>With this, you will at least have to name the branch when you push. It won't stop you from committing to master locally, but when you realize you have, you can move those commits to a branch without affecting anyone else.</p>
+","Q: How can I move a set of commits from master to a separate branch?
+A: <p>You write that you want to <strong>remove</strong> commits from 'master' branch.  This might cause problems if 'master' branch was published (well, commits after <code>rel_2009_07_18</code> are published), and somebody based their work on your 'master'.  But perhaps it is not a problem in your case.</p>
+
+<p>Both solutions below assume that you don't have uncomitted changes</p>
+
+<h3>If you can rewind 'master' branch:</h3>
+
+<pre><code>$ git checkout master
+$ git branch separate_branch
+$ git reset --hard rel_2009_07_18
+</code></pre>
+
+<p>Now 'master' is at <code>rel_2009_07_18</code> tag, and 'separate_branch"" is at where 'master' was.  The final result is exactly the same as in set of steps you proposed (rename 'master' to 'separate_branch', recreate 'master' at <code>rel_2009_07_18</code>), the only difference is in reflogs.</p>
+
+<h3>If you can't rewind 'master' branch</h3>
+
+<pre><code>$ git checkout master
+$ git branch separate_branch
+$ git checkout rel_2009_07_18 -- .
+$ git clean -df
+$ git commit -m 'Reverted to state at rel_2009_07_18'
+</code></pre>
+
+<p>Note that this solution is not tested!  YMMV.</p>
+","Q: moving commits to new branch, removing from current branch on pushed repo
+A: <p>As I understand the situation, someone has pushed commits to <code>master</code> in your central repository (<code>origin</code>) that you don't want there, and you want to (a) fix this on your local repository and then (b) push the fixed branches back to the central repository.  <a href=""https://stackoverflow.com/questions/5395509/moving-commits-to-new-branch-removing-from-current-branch-on-pushed-repo/5395600#5395600"">adymitruk's answer</a> tells you how to force push the master branch - part (b) - but it's worth saying a little about (a) as well.  The final, and most awkward, consideration is (c): how the other people who are using the repository will deal with the rewritten <code>master</code> branch.</p>
+
+<p>Firstly, I think it's worth considering whether it would be OK to just revert the commits that shouldn't be on master.  This option will cause the least disruption to the other people who have already pulled from <code>master</code> and give you less work in explaining to people how do deal with the result - part (c).  However, if you've decided that you mustn't have those commits followed by reverts in the <code>master</code> branch then here are the steps you should take:</p>
+
+<h3>(a) Fixing master locally</h3>
+
+<p>This bit is pretty easy.  As usual with git, make sure that git status is clean.  Then:</p>
+
+<pre><code># Make sure you're on master:
+git checkout master
+
+# Create a branch at this point for the commits that your co-worker should
+# have put on a topic branch:
+git branch ill-advised-ex","Q: Unable to switch branches. What am I doing wrong?
+A: <p><code>reset</code> moves your current <code>HEAD</code> to the specified commit (and <code>--hard</code> updates the working files accordingly).</p>
+
+<p>If your <code>HEAD</code> is <code>master</code> and you run <code>$ git reset --hard origin/dev-17</code>, you <strong>move</strong> <code>master</code> to the same commit as <code>origin/dev-17</code>. You are moving the reference to another commit, not only updating your local files. You are still on <code>master</code> as <code>git status</code> tells you, but <code>master</code> is now another commit (the same as what <code>origin/dev-17</code> points to).</p>
+
+<p>To update the content of <code>origin/dev-17</code> with newer commits from your remote, use <code>git fetch origin dev-17</code>.</p>
+
+<p>To update your local files to reflect the content of <code>origin/dev-17</code>, you need to <code>checkout</code> the branch <code>origin/dev-17</code>.</p>
+
+<p>If you want to continue work on the branch, I'd advise to create a local branch on which to commit:</p>
+
+<pre><code>git checkout origin/dev-17
+git checkout -b dev-17
+</code></pre>
+
+<p>After adding commits to the branch, you can push it back to your remote:</p>
+
+<pre><code>git push origin dev-17
+</code></pre>
+
+<p>(this will fail if additional commits were created/pushed to the remote while you were working locally. In that case you need to <code>pull</code> first, see below.)</","Q: How to push one commit from one remote branch to another remote branch
+A: <p>You have multiple possibilities:</p>
+
+<p>At first, make sure that you have the branches locally. This can be done by calling <code>git pull origin mainline</code> and <code>git pull origin release-x</code>.</p>
+
+<h2>copy the commit</h2>
+
+<p>Go to <code>release-x</code> branch(check out a local copy) and copy the commit to that branch using <code>git cherry-pick &lt;commit hash&gt;</code></p>
+
+<p>Don't forget to execute <code>git push origin release-x</code> after that.</p>
+
+<h2>merge it</h2>
+
+<p>You can also merge all changes from <code>mainline</code> to <code>release-x</code> by checking out <code>release-x</code> and runing <code>git merge release-x</code> or <code>git merge &lt;commit hash&gt;</code> if you want to merge the difference until a commit in <code>mainline</code>.</p>
+
+<p>Don't forget to execute <code>git push origin release-x</code> after that.</p>
+
+<h2>just push it</h2>
+
+<p>If you want to copy all changes from <code>mainline</code> to <code>release-x</code>, and <code>release-x</code> is 0 commits behind <code>mainline</code>, you can also push <code>mainline</code> to <code>release-x</code> using <code>git push origin mainline:release-x</code></p>
+
+<h2>overwrite it (<strong><em>STRONGLY DISCOURAGED</em></strong>)</h2>
+
+<p>You can also completely overwrite the remote content of <"
+P3-211375,"Question title: Python Selenium: How can I specify a ""no timeout"" WebDriverWait?
+Tags: python, selenium-webdriver, webdriverwait
+Question body: I'm using Selenium WebDriverWait in a Python function decorated with @timeout(). Since timeout is handled at the function level, I really don't need WebDriverWait to timeout. Is there a way to have a WebDriverWait instance with no timeout?","Q: Selenium explicit waits with python
+A: <pre><code>from selenium import webdriver
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.wait import WebDriverWait
+from selenium.webdriver.common.by import By
+import traceback
+
+driver = webdriver.Firefox()
+driver.get('https://www.google.com')
+
+def error_catching():
+    traceback.print_stack()
+        print '--------------'
+        traceback.print_exc()
+        return False
+
+
+#try to grab &lt;div id=""gbw""&gt;
+def presence_of_element(driver, timeout=5):
+    try:
+        w = WebDriverWait(driver, timeout)
+        w.until(EC.presence_of_element_located((By.ID,'gbw')))
+        return True
+    except:
+        error_catching()
+</code></pre>
+","Q: Selenium implicit and explicit waits not working / has no effect
+A: <p>If you want a pause 10 seconds, use <code>time.sleep()</code>:</p>
+
+<pre><code>import time
+
+time.sleep(10) # take a pause 10 seconds
+</code></pre>
+
+<p><strong><em>Note:</em></strong> <code>WebDriverWait(driver,10)</code> doesn't work like that. Instead you can use it like this:</p>
+
+<pre><code>from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.wait import WebDriverWait
+
+# this will wait at least 10 seconds until url will contain ""your_url""
+WebDriverWait(driver, 10).until(EC.url_contains((""your_url"")))
+</code></pre>
+
+<p>but it will not wait exactly 10 seconds, only until <code>expected_conditions</code> will be satisfied.</p>
+
+<p><strong><em>Also:</em></strong> as source code us tells:</p>
+
+<pre><code>def implicitly_wait(self, time_to_wait):
+    """"""
+    Sets a sticky timeout to implicitly wait for an element to be found,
+       or a command to complete. This method only needs to be called one
+       time per session. To set the timeout for calls to
+       execute_async_script, see set_script_timeout.
+
+    :Args:
+     - time_to_wait: Amount of time to wait (in seconds)
+
+    :Usage:
+        driver.implicitly_wait(30)
+    """"""
+    ...
+</code></pre>
+
+<p><code>driver.implicitly_wait(10)</code> also is used for waiting elements, not to pause script.</p>
+
+<p><strong><em>PS:</em></strong> it is always a good practice to use <code>WebDriverWait</code> instead of hard pause, because with <code>WebDriverWait</code> your test will be more quickly, since you don't have to","Q: How do I use Selenium's wait?
+A: <p>Expected condition <a href=""https://selenium-python.readthedocs.org/waits.html#explicit-waits"" rel=""noreferrer"">expects</a> a tuple to be passed in where the first item is the locator's type (<code>By</code> constant) and the second is the locator's value:</p>
+
+<pre><code>from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC    
+
+wait = WebDriverWait(browser, 10)
+wait.until(EC.presence_of_element_located((By.XPATH, '//*[@id=""hplogo""]')))
+</code></pre>
+
+<p>Note that in your case <code>By.ID</code> would be simpler:</p>
+
+<pre><code>wait.until(EC.presence_of_element_located((By.ID, 'hplogo')))
+</code></pre>
+","Q: Selenium + Python: Unable to catch a TimeoutException with Try & WebDriverWait
+A: <p>I would suggest several things here:</p>
+<ol>
+<li>instead of</li>
+</ol>
+<pre class=""lang-py prettyprint-override""><code>except TimeoutException:
+</code></pre>
+<p>Try using</p>
+<pre class=""lang-py prettyprint-override""><code>except:
+</code></pre>
+<p>I understand that it's preferable to catch a specific exception type rather any exception, but I will still advice doing that here.<br />
+2) I would suggest using <code>visibility_of_element_located</code> instead of <code>presence_of_element_located</code> since <code>presence_of_element_located</code> will wait for presence of such element on the page only while it may still not be completely rendered. While <code>visibility_of_element_located</code> will wait for much more mature element state, when it is visible.<br />
+So instead of</p>
+<pre class=""lang-py prettyprint-override""><code>try:
+    RemainDue = (WebDriverWait(driver, 5).until(EC.presence_of_element_located((By.ID, &quot;b8-b36-Input_RemainAmtYr1&quot;))).get_attribute(&quot;value&quot;))
+except TimeoutException:
+    RemainDue = &quot;BLANK&quot;
+</code></pre>
+<p>I would suggest you using</p>
+<pre class=""lang-py prettyprint-override""><code>try:
+    RemainDue = (WebDriverWait(driver, 5).until(EC.visibility_of_element_located((By.ID, &quot;b8-b36-Input_RemainAmtYr1&quot;))).get_attribute(&quot;value&quot;))
+except:
+    RemainDue = &quot;BLANK&quot;
+</code></pre>
+<p>Also make sure the <code","Q: Selenium Python - Explicit waits not working
+A: <p>This version successfully loads the site, waits for it to render, then opens the side menu.  Notice how the <strong>wait.until</strong> method is is used successfully wait until the page is loaded.  You should be able to use the pattern below with the rest of your code to achieve your goal.</p>
+
+<p><strong>CODE</strong></p>
+
+<pre><code>from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+driver = webdriver.Chrome()
+wait = WebDriverWait(driver, 10)
+driver.get(""https://www.target.com/"")
+
+wait.until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, ""#leftNavigation &gt; ul:nth-child(2)"")))
+button = driver.find_element_by_xpath(""""""//*[@id=""js-toggleLeftNavLg""]"""""")
+button.click()
+time.sleep(5)
+
+
+driver.quit()
+</code></pre>
+"
+P3-692497,"Question title: Programmatically detect and convert “pixel format not supported” images
+Tags: c#, wpf
+Question body: When I debug WPF apps with first-chance exception on, I got a lot of NotSupportedException with message “pixel format not supported”. If I ignore the exception, the images work just fine but I want to fix them anyway so I get a chance to look at other first-chance exceptions.
+
+Currently I am looking into the callstack to figure out the file name, convert it manually using an image editor, and restart debugging to catch the next one. However, I wonder if I can automate this with a small console app to detect such images and convert them to the format that WPF is happy with. 
+
+I've read some references but with limited image knowledge I am unable to understand the exact problem WPF is having with these images, or how can I program it to detect these images as if they're loaded from XAML, or how to convert them programmatically to the format that WPF is happy with.","Q: What is the best way to determine if WPF can load an image file?
+A: <p>I recently asked a very similar question and got an excellent answer <a href=""https://stackoverflow.com/a/36391517/5728488"">here</a>. </p>
+
+<p>Basically, you find all the codecs on a user's machine which BitmapImage can use to open various image formats. From these codecs, you build a list of the file extensions that these can open. </p>
+
+<p>Then, when your program tries to open a file, check the extension of that file against this list.</p>
+
+<p>WPF uses WIC to handle images. It contains a core set of codecs that handle common image formats, and I believe you can hard-code the extensions of these from <a href=""https://msdn.microsoft.com/en-us/library/ee719654(v=VS.85).aspx"" rel=""nofollow noreferrer"">here</a>. WIC is also extensible, so, for example, camera manufacturers can incorporate custom image formats into WIC. The code in <a href=""https://stackoverflow.com/a/36391517/5728488"">the answer above</a> searches your computer for these extra codecs, and provides the corresponding file extensions for these. </p>
+
+<p>This method assumes that the file extensions are correct for a file. This is usually a fair assumption in most cases though - even Windows Explorer is happy to assume this. Still, I would wrap the BitmapImage construction in a try-catch, should the odd rogue file appear where the extension appears to be an image, but it still won't open.</p>
+
+<p>EDIT: I have also wrapped this functionality into a class you can copy-paste into your own project <a href=""http://james-ramsden.com/get-file-types-supported-by-bitmapimage/"" rel=""nofollow noreferrer"">here</a>.</p>
+","Q: ImageSource using filename from database in WPF
+A: <p>You should use a Binding Converter, which may look like this:</p>
+
+<pre><code>public class ImageSourceConverter : IValueConverter
+{
+    public object Convert(
+        object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return new BitmapImage(new Uri(
+            string.Format(""pack://application:,,,/Images/{0}.jpg"", value)));
+    }
+
+    public object ConvertBack(
+        object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+</code></pre>
+
+<p>Declare the converter as XAML resource like this:</p>
+
+<pre><code>&lt;Window.Resources&gt;
+    &lt;local:ImageSourceConverter x:Key=""ImageSourceConverter"" /&gt;
+&lt;/Window.Resources&gt;
+</code></pre>
+
+<p>und use it in your Binding:</p>
+
+<pre><code>&lt;ImageBrush ImageSource=""{Binding Path=itemNumber,
+                                  Converter={StaticResource ImageSourceConverter}}""/&gt;
+</code></pre>
+
+<p>More about using converters can be found here: <a href=""https://learn.microsoft.com/en-us/dotnet/framework/wpf/data/how-to-convert-bound-data"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/dotnet/framework/wpf/data/how-to-convert-bound-data</a></p>
+","Q: WPF XAML Image.Source Binding supported Types
+A: <p>The idea of the ImageSourceConverter is correct. A possible way is to implement your own Converter to support different types as source. To do this, we have to write a Converter which is converting different types into an object of type ImageSource. Here is a first approach:</p>
+
+<pre><code>[ValueConversion(typeof(object), typeof(ImageSource))]
+public class CustomImageConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        ImageSource returnSource = null;
+
+        if (value != null)
+        {
+            if (value is byte[])
+            {
+                //Your implementation of byte[] to ImageSource
+                returnSource = ...;
+            }
+            else if (value is Stream)
+            {
+                //Your implementation of Stream to ImageSource
+                returnSource = ...;
+            } 
+            ...          
+        }
+        return returnSource;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+</code></pre>
+
+<p>By using an instance of this Converter, you are able to pass different source types as object to your Image:</p>
+
+<pre><code>&lt;Image Source=""{Binding MyImage, Converter={StaticResource MyCustomImageConverter}}""/&gt;
+</code></pre>
+","Q: How to design a WPF dependency property to support the path to image?
+A: <p>You need to create a converter. since your DP defined to be Bitmapimage and in XAML you bind it to string.</p>
+
+<p>Maybe you can find suitable converter here. <a href=""http://www.codeplex.com/wpfconverters"" rel=""nofollow noreferrer"">http://www.codeplex.com/wpfconverters</a></p>
+
+<p>or try to google ""WPF converters""</p>
+
+<pre><code>public object Convert(object value, Type targetType,
+                      object parameter, CultureInfo culture)
+{
+    try
+    {
+        return new BitmapImage(new Uri((string)value));
+    }
+    catch 
+    {
+        return new BitmapImage();
+    }
+}
+
+public object ConvertBack(object value, Type targetType,
+                          object parameter, CultureInfo culture)
+{
+    throw new NotImplementedException();
+}
+</code></pre>
+
+<p>}</p>
+
+<p>and let your MyImageSource be typeof string. Then you can use converter inside UserControl definition.</p>
+","Q: 32-bit PNG loading in .NET
+A: <p>System.Drawing supports any image formate GDI+ does (PNG-32 included), and getting that information is possible.</p>
+
+<p>Look in to System.Drawing.Bitmap.GetPixel or LockBits</p>
+"

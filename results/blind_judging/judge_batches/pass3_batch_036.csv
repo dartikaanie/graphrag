@@ -1,0 +1,1201 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-690401,"Question title: SAS. How to overcome cell storage limit issue?
+Tags: sas
+Question body: I have a problem. I am pulling data from Teradata Database directly into SAS. The data looks like this:
+
+id fragmentId fragment
+1 34 (some text)
+2 67 (some text)
+3 89 (some text) 
+.......
+
+The problem is that the fragment field contains text of 10 pages and even more (30,000,000 characters). Thus in SAS I get the column truncated and loose data.
+How can I increase the limit for a SAS column that would contain text?
+
+(PS: I have looked up dbmax_text option as @Joe suggested. However, it appears that this option applies to any dbms except teradata).
+How can i code it?","Q: Writing Efficient Queries in SAS Using Proc sql with Teradata
+A: <p>The most critical thing to understand when using SAS to access data in Teradata (or any other external database for that matter) is that the SAS software prepares SQL and submits it to the database.  The idea is to try and relieve you (the user) from all the database specific details.  SAS does this using a concept called ""implict pass-through"", which just means that SAS does the translation from SAS code into DBMS code.  Among the many things that occur is data type conversion:  SAS only has two (and only two) data types, numeric and character.  </p>
+
+<p>SAS deals with translating things for you but it can be confusing.  For example, I've seen ""lazy"" database tables defined with VARCHAR(400) columns having values that never exceed some smaller length (like column for a person's name).  In the data base this isn't much of a problem, but since SAS does not have a VARCHAR data type, it creates a variable 400 characters wide for each row.  Even with data set compression, this can really make the resulting SAS dataset unnecessarily large.</p>
+
+<p>The alternative way is to use ""explicit pass-through"", where you write native queries using the actual syntax of the DBMS in question.  These queries execute entirely on the DBMS and return results back to SAS (which still does the data type conversion for you.  For example, here is a ""pass-through"" query that performs a join to two tables and creates a SAS dataset as a result:</p>
+
+<pre><code>proc sql;
+   connect to teradata (user=userid password=password mode=teradata);
+   create table mydata as
+   select * from connection to teradata (
+      select a.customer_id
+           , a.customer_name
+           , b.last_payment_date
+           , b.last_payment_amt
+      from base.custom","Q: Dealing with large number of text strings
+A: <p>If you can upgrade to SQL Server 2008, I would recommend just turning on page compression, as detailed here: <a href=""http://msdn.microsoft.com/en-us/library/cc280449.aspx"" rel=""nofollow noreferrer"">http://msdn.microsoft.com/en-us/library/cc280449.aspx</a></p>
+
+<p>As an example, you can create a compressed table like this:</p>
+
+<pre><code>CREATE TABLE T1 
+(c1 int, c2 nvarchar(50) )
+WITH (DATA_COMPRESSION = PAGE);
+</code></pre>
+
+<p>If you can't use compression in the database, unfortunately your strings (no more than 300 chars) are not going to be worthwhile to compress using something like <code>System.IO.Compression</code>. I suppose you could try it, though.</p>
+","Q: Read Dataset from Impala to SAS
+A: <p><a href=""https://go.documentation.sas.com/doc/en/pgmsascdc/9.4_3.5/acreldb/n0usrxwbz3hw7qn1nqb2zwp1ho84.htm#n04ld6zmg63kxun19fnh82wjy3jj"" rel=""nofollow noreferrer"">From the documentation</a>, this is an expected result of the SAS/ACCESS engine when querying an Impala database.</p>
+<blockquote>
+<p>STRING: Depending on the length of Impala string data, the SAS character format ($32767.) might be unnecessarily large for short STRING columns. Alternatively, the SAS character format ($32767.) might truncate Impala STRING columns that contain more than 32,767 characters.</p>
+</blockquote>
+<p>Once you do your query, you can shrink the column. e.g.</p>
+<pre><code>proc sql; 
+    connect to impala (user=&quot;XXX&quot; pw=&quot;XXX&quot; dsn=impNewPROD database=db_impala); 
+        create table SAS as  
+        select *  
+        from connection to impala 
+            (select a, b, c from impala_table)
+    ; 
+quit;
+
+data sas;
+    length a $16.;
+    set sas;
+run;
+</code></pre>
+<p>Alternatively, you can use the <a href=""https://support.sas.com/kb/24/804.html"" rel=""nofollow noreferrer"">squeeze macro</a> to shrink all of the character columns to their minimum required length:</p>
+<pre><code>%squeeze(sas, sas);
+</code></pre>
+","Q: Largest table size with SQL Server 2008 R2?
+A: <p><a href=""http://msdn.microsoft.com/en-us/library/ms143432.aspx"" rel=""nofollow"">Maximum Capacity Specifications for SQL Server</a> </p>
+
+<blockquote>
+  <p>Bytes per row: 8,060<br>
+  Rows per table: Limited by available storage</p>
+</blockquote>
+
+<p>Note</p>
+
+<blockquote>
+  <p>SQL Server supports row-overflow storage which enables variable length
+  columns to be pushed off-row. Only a 24-byte root is stored in the
+  main record for variable length columns pushed out of row; because of
+  this, the effective row limit is higher than in previous releases of
+  SQL Server. For more information, see the ""<a href=""http://msdn.microsoft.com/en-us/library/ms186981.aspx"" rel=""nofollow"">Row-Overflow Data Exceeding
+  8 KB""</a> topic in SQL Server Books Online</p>
+</blockquote>
+","Q: Which data type should I use for optional string in mysql?
+A: <p><code>TEXT</code> is used for large pieces of string data. If the length of the field exceeed a certain threshold, the text is stored out of row.</p>
+<p><code>VARCHAR</code> is always stored in row and has a limit of <em>8000</em> characters. If you try to create a <code>VARCHAR(x)</code>, where <em>x &gt; 8000</em>, you get an error:</p>
+<blockquote>
+<p>Server: Msg 131, Level 15, State 3, Line 1</p>
+<p>The size () given to the type ‘varchar’ exceeds the maximum allowed for any data type (8000)</p>
+</blockquote>
+<p>These length limitations do not concern <code>VARCHAR(MAX)</code> in <em>SQL Server 2005</em>, which may be stored out of row, just like <code>TEXT</code>.</p>
+<p>Note that <code>MAX</code> is not a kind of constant here, <code>VARCHAR</code> and <code>VARCHAR(MAX)</code> are very different types, the latter being very close to <code>TEXT</code>.</p>
+<p>In prior versions of <em>SQL Server</em> you could not access the <code>TEXT</code> directly, you only could get a <code>TEXTPTR</code> and use it in <code>READTEXT</code> and <code>WRITETEXT</code> functions.</p>
+<p>In <em>SQL Server 2005</em> you can directly access <code>TEXT</code> columns (though you still need an explicit cast to <code>VARCHAR</code> to assign a value for them).</p>
+<p><code>TEXT</code> is good"
+P3-514438,"Question title: Is there a best or recommended practice for naming Entity Framework migrations?
+Tags: entity-framework, naming-conventions
+Question body: When using Entity Framework code first migrations is there a best practice for choosing a name for each migration? For example each name might contain a version number or the change(s) made to the model or both.
+
+Add-Migration Added Manager.Employees
+Add-Migration Add_Employee_ManagerId
+Add-Migration version 2
+Add-Migration v2_Add_Employee_ManagerId
+
+Any tips for selecting a good naming strategy for a project with multiple developers and many migrations?
+
+I found a similar question but no answers.","Q: What version numbering scheme do you recommend?
+A: <p>There are <strong>two</strong> good answers for this (plus a lot of personal preferences; see gizmo's comment on religious wars).</p>
+<p>For <strong>public</strong> applications, the standard <code>Major.Minor.Revision.Build</code> works best IMO - public users can easily tell what version of the program they have and, to some degree, how far out of date their version is.</p>
+<p>For <strong>in house</strong> applications, where the users never asked for the application, the deployment is handled by IT, and users will be calling the help desk, I found the <code>Year.Month.Day.Build</code> to work better in a lot of situations. This version number can thus be decoded to provide more useful information to the help desk than the public versioning number scheme.</p>
+<p>However at the end of the day I would make one recommendation above all else - <strong>use a system you can keep consistent</strong>. If there is a system that you can setup/script your compiler to automatically use everytime, <em>use that</em>.</p>
+<p>The worst thing that can happen is you releasing binaries with the same version number as the previous ones - I've recently been dealing with automated network error reports (someone elses application), and came to the conclusion that the Year.Month.Day.Build version numbers shown in the core dumps where not even remotely up to date with the application itself (the application itself used a splash screen with the real numbers - which of course where not drawn from the binary as one might assume). The result is I have no way of knowing if crash dumps are coming from a 2 year old binary (what the version number indicates) or a 2 month old binary, and thus no way of getting the right source code (no source control either!)</p>
+","Q: Automatic migrations or code based migrations ? Which is better choice?
+A: <p>Automatic migrations were initially also referred as ""with-magic migrations"" whereas code-based migrations were referred as ""no-magic migrations"". These two names reflect exactly what is going on. Automatic migrations are implicit - you simply don't care and let them run as they need to. Code-based migrations are explicit - you define migrations in predefined steps and EF guides you in this (for example by not allowing more than one pending migration).</p>
+
+<p>If you just want to have your database always up to date and you don't expect to support multiple versions or downgrades you should be OK with automatic migrations. </p>
+","Q: Versioning approach - Numbers vs Adjectives
+A: <p>We used second approach (<code>User</code>, <code>User2</code>). </p>
+
+<ol>
+<li><p>It's clear that naming is temporary and finally only one survives (Of course if you are not going to support both models) while <code>User</code> and <code>AwesomeUser</code> may look like you need both versions of the model for different reasons </p></li>
+<li><p>Alphabetic order. We wanted <code>User</code> and <code>User2</code> to be in the same place.</p></li>
+</ol>
+
+<p>You also can rename all current models now to <code>*Legacy</code> and just create <code>User</code> as a new version. This way you just need to remove all <code>*Legacy</code> after refactoring </p>
+","Q: Best Practice: Software Versioning
+A: <p>You should start with version 1, unless you know that the first version you ""release"" is incomplete in some way.</p>
+
+<p>As to how you increment the versions, that's up to you, but use the major, minor, build numbering as a guide.</p>
+
+<p>It's not necessary to have every version you commit to source control as another version - you'll soon have a very large version number indeed. You only need to increment the version number (in some way) when you release a new version to the outside world.</p>
+
+<p>So If you make a major change move from version 1.0.0.0 to version 2.0.0.0 (you changed from WinForms to WPF for example). If you make a smaller change move from 1.0.0.0 to 1.1.0.0 (you added support for png files). If you make a minor change then go from 1.0.0.0 to 1.0.1.0 (you fixed some bugs).</p>
+
+<p>If you really want to get detailed use the final number as the build number which would increment for every checkin/commit (but I think that's going too far).</p>
+","Q: What is the best way to handle release management for software with multiple versions?
+A: <p>As it turns out, I'm working in exactly the same environment. Here's how we have our system setup:</p>
+
+<ol>
+<li><p>Each client has their own database. Effectively you are discussing a multi-tenant solution. While having one-database-to-rule-them-all has its advantages, it becomes problematic when you want to move clients or when clients want to host their own systems or when you have schema differences between versions (which is common). The only other approach to this problem is to use a single database but segment by schema name (e.g. ClientA.Table1, ClientB.Table1...).</p></li>
+<li><p>We use a single code base. We use virtual directories to point to the version of the code the client is using. All clients on the same build are pointing to the same bits. However, we might have multiple versions out in the wild. Thus, one client might be pointed to 1.0.0.0 and another might be pointed to 1.0.1.1.</p></li>
+<li><p>When we want to update someone, we point their virtual directory to the requested released version. The physical folders are named for their complete version name (i.e. 1.0.3.4). The application is designed to detect a discrepancy between the database version it expects and the database version it has. If there is a difference, it redirects to a page where an administrator can update the database schema. All database changes are scripted and are designed to be executed in the proper sequence. We use the third octet of the version number to indicate the database version. So 1.0.1.1 indicates that the database schema changed from 1.0.0.0.</p></li>
+<li><p>A question that might arise is, ""Why"
+P3-913739,"Question title: How can I change title and URL in script by clicking on post?
+Tags: javascript, html, jquery, wordpress
+Question body: I use WordPress and want to click on post in archive page change on script.
+
+
+
+ <a href=""link1"" id=""shareBtn""> title1 </a>
+ <a href=""link2"" id=""shareBtn""> title2 </a>
+ <a href=""link3"" id=""shareBtn""> title3 </a>
+ <a href=""link4"" id=""shareBtn""> title4 </a>
+ <a href=""link5"" id=""shareBtn""> title5 </a>
+
+
+
+
+
+
+I want when click at links change script source.
+
+
+
+ <script>
+ document.querySelector('#shareBtn')
+ .addEventListener('click', event => {
+ 
+ if (navigator.share) {
+ navigator.share({
+ 
+ 
+ // web share dialog
+ //change this title
+ title: 'GeeksForGeeks',
+ 
+ 
+ //change this url
+ url: 'https://geeksforgeeks.org'
+
+ }).then(() => {
+ console.log('Thanks for sharing!');
+ }).catch(err => {
+ 
+ // Handle errors, if occurred
+ console.log(
+ ""Error while using Web share API:"");
+ console.log(err);
+ });
+ } else {
+ 
+ // Alerts user if API not available 
+ alert(""Browser doesn't support this API !"");
+ }
+ })
+ </script>","Q: Setting button title in HTML to a non-formatted text
+A: <p>The <strong>innerText</strong> attribute will do the work:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;body&gt;
+&lt;button type=""button"" id=""button1"" onclick=""foo()""&gt;Result!&lt;/button&gt;
+  &lt;script type=""text/javascript""&gt;
+  function foo() {
+    var button = document.getElementById(""button1"");
+    button.innerText = ""&lt;strong&gt;my text&lt;/strong&gt;""
+  }
+  &lt;/script&gt;
+&lt;/body&gt;</code></pre>
+</div>
+</div>
+</p>
+
+<p><strong>Note:</strong> Firefox doesn't support innerText, but has its own property called <strong>textContent</strong>, which can be used instead.</p>
+","Q: Change content by pressing button using jQuery
+A: <p>I was able to figure out my issue with a few of the suggestions. Thanks a lot for all of the help!</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>$('.btn').click(function() {
+  $('#contentLeft div').hide();
+  $('#contentRight div').hide();
+  var target = $(this).data('target');
+  $(target).show();
+})</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>@import url('https://fonts.googleapis.com/css?family=Montserrat');
+.row {
+  margin-left: 4%;
+  margin-botton: 30px;
+}
+
+#contentTab1 {}
+
+#contentTab2 {
+  display: none;
+  p {
+    color: red;
+  }
+}
+
+#contentTab3 {
+  display: none;
+  p {
+    font-family: 'Montserrat', sans-serif;
+    color: green;
+  }
+}
+
+#contentRight {
+  border: 1px dashed red;
+}
+
+#contentTabRight2,
+#contentTabRight3 {
+  display: none;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;link href=""https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css"" rel=""stylesheet"" /&gt;
+&lt;script src=""https://ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js""&gt;&lt;/script&gt;
+&lt;div class=""row""&gt;
+  &lt;div class="""" style=""padding-top:12px;""&gt;
+    &lt;button type=""button"" class=""btn btn-primary"" id=""Btn1"" data-target=""#","Q: Dynamically edit a link to change video source
+A: <p>Here is what worked for me thanks to @Tushar</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>$('#button').on({
+    'click': function(){
+    var inputvalue = $(""#input"").val();
+    $('#videot').attr('src', ""http://example.com/episode/"" + inputvalue + ""/something.mp4"");
+    }
+});</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div&gt;
+&lt;input type=""text"" value=""Episode Number"" id=""input""&gt;
+&lt;button type=""button"" class='btn' id=""button""&gt;Watch&lt;/button&gt;
+&lt;/div&gt;
+
+&lt;video id='videot' width=""100%"" controls=""controls""&gt;
+&lt;source src=""http://example.com/episode/25/something.mp4"" type=""video/mp4""&gt;
+Your browser does not support this video's playback.&lt;/video&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: Javascript function change content onclick
+A: <p>No need for <code>.</code> after <code>getElementById</code></p>
+
+<pre><code>&lt;script language=""javascript"" type=""text/javascript""&gt;
+ function changeText(idElement) {
+    if(idElement==1){
+        document.getElementById('tagmain').innerHTML ='New title to display';
+        document.getElementById('tagtext').innerHTML ='New text to display.'; // removed extra }
+        return false;
+    }
+ }
+ &lt;/script&gt;
+</code></pre>
+
+<p>HTML changes</p>
+
+<pre><code>&lt;div class=""banner_button""&gt;
+   &lt;a id=""support"" href=""#"" onclick=""javascript:changeText(1); return false;""&gt;Support&lt;/a&gt;
+&lt;/div&gt;
+</code></pre>
+
+<p>OR you can use jQuery to set html </p>
+
+<pre><code>&lt;script language=""javascript"" type=""text/javascript""&gt;
+ function changeText(idElement) {
+    if(idElement==1){
+        $('#tagmain').html('New title to display');
+        $('#tagtext').html('New text to display.');
+        return false;
+    }
+ }
+ &lt;/script&gt;
+</code></pre>
+","Q: On every button click, I want to switch between two functions
+A: <p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>$(document).ready(function(){
+  var readMore=true;
+  $("".more-less"").on(""click"",  function(){
+    var txt=$(this).html();
+    console.log($(this));
+    if(readMore){
+    $(this).html(""Read Less"");
+    $(this).parent().find('.content').css(""overflow"",""auto"");
+    $(this).css(""height"",""auto"");
+      readMore=false;
+    }else{
+    $(this).html(""Read More..."");
+    $(this).parent().find('.content').css(""overflow"",""hidden"");
+    $(this).css(""height"",""40px"");     
+      readMore=true;
+    }
+  });
+});</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.card{
+  border: 1px solid black;
+  margin: 10px;
+  padding: 20px;
+}
+.content{
+  overflow: hidden;
+  height: 40px;
+}
+.more-less{
+  text-decoration: none;
+  font-weight: bold;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""&gt;&lt;/script&gt;
+&lt;div class=""card""&gt;
+  &lt;div class=""content""&gt;
+    Game of Thrones is an American fantasy drama television series created by David Benioff and D. B. Weiss. It is an adaptation of A Song of Ice and Fire, George R. R. Martin's series of fantasy novels, the first of which is"
+P3-348263,"Question title: CORBA/Webstart application doesn't work with Java7u55 anymore
+Tags: java-7, java-web-start, corba
+Question body: My CORBA/Webstart application using an alternative ORB implementation (OpenORB) doesn't work with Java7u55 anymore.
+
+The following exception occurs:
+
+Error org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+ at org.omg.CORBA.ORB.create_impl_with_systemclassloader(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ at org.openorb.CORBA.kernel.OpenORBLoader.init(Unknown Source)
+ at org.openorb.CORBA.ORB.set_parameters(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ ...
+Caused by: java.lang.ClassNotFoundException: org.openorb.CORBA.ORBSingleton
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.security.AccessController.doPrivileged(Native Method)
+ at java.net.URLClassLoader.findClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at sun.misc.Launcher$AppClassLoader.loadClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at java.lang.Class.forName0(Native Method)
+ at java.lang.Class.forName(Unknown Source)
+ ... 17 more
+
+I think a a change in orb.omg.CORBA.ORB.init() is the reason the class for the ORB implementation wasn't found anymore as SystemClassLoader is used here now to create the ORB instance instead of current Thread's ContextClassLoader as before.
+
+As a workaround I've copied the Jar containing org.omg.CORBA API of the ORB implementation I'm using to <jre-home>/lib/endorsed/ expecting that it will be used instead but still the implementation in rt.jar is used.
+
+Any ideas how to work around this problem?","Q: Java 7 update 55 JacORB error when running via WebStart
+A: <p>Did some more digging and I found a commit to ORB.java that is causing the issue.</p>
+
+<pre><code>changeset:   817:a8d27c3fc4e4
+tag:         jdk7u55-b05
+user:        msheppar
+date:        Tue Jan 21 12:46:58 2014 +0000
+summary:     8025005: Enhance CORBA initializations
+</code></pre>
+
+<p>This commit changed the way the ORB Singleton class was created.  Instead of using the Thread context class loader it is now hard coded to use the SystemClassLoader.</p>
+
+<pre><code>-                singleton = create_impl(className);
++                singleton = create_impl_with_systemclassloader(className);
+         }
+     }
+     return singleton;
+ }
+
++   private static ORB create_impl_with_systemclassloader(String className) {
++
++        try {
++            ReflectUtil.checkPackageAccess(className);
++            ClassLoader cl = ClassLoader.getSystemClassLoader();
++            Class&lt;org.omg.CORBA.ORB&gt; orbBaseClass = org.omg.CORBA.ORB.class;
++            Class&lt;?&gt; singletonOrbClass = Class.forName(className, true, cl).asSubclass(orbBaseClass);
++            return (ORB)singletonOrbClass.newInstance();
++        } catch (Throwable ex) {
++            SystemException systemException = new INITIALIZE(
++                ""can't instantiate default ORB implementation "" + className);
++            systemException.initCause(ex);
++            throw systemException;
++        }
++    }
+</code></pre>
+
+<p>Putting the JacORB classes on the endorsed dirs or ext classpath is a valid work around.  However, this definitely changes previous behavior.  </p>
+
+<p>Has anyone filed","Q: Java 7 update 55 JacORB error when running via WebStart
+A: <p>I've opened a bug to Java for this (Review ID: JI-9011898). The issue is that in the org.omg.CORBA.ORB.init() method the system class loader is forced to use, while in the past the current thread's class loader was used.</p>
+
+<p>UPDATE: a valid workaround is copying the JacORB jars inside the /jre/lib/endorsed folder, so these classes can be loaded outside the webstart class loader.
+See <a href=""https://stackoverflow.com/questions/842779/java-webstart-and-endorsed-directories"">Java WebStart and endorsed directories</a> and <a href=""https://stackoverflow.com/questions/23225144/java-7u55-eclipse-system-fragment-classloader"">Java 7u55 Eclipse System Fragment Classloader</a> for details.</p>
+","Q: java.lang.ClassNotFoundException: com.sun.corba.ee.impl.orb.ORBSingleton while using JDK 8 in Java EE 7 applications
+A: <p>Upgraded GlassFish Server to 4.1. Remote EJBs worked, when JDK had also  been upgraded to JDK 8u25 (JDK 8u20 or higher is <a href=""https://glassfish.java.net/download.html"" rel=""nofollow"">recommended</a> for GlassFish Server 4.1).</p>
+
+<blockquote>
+  <p>Java EE 7 requires JDK 7 or above, JDK 8 u20 or above is recommended
+  for GlassFish 4.1.</p>
+</blockquote>
+
+<p>EclipseLink has a <a href=""https://bugs.eclipse.org/bugs/show_bug.cgi?id=429992"" rel=""nofollow"">bug</a> in conjunction with JDK 8, if you happened to use it which is scheduled to be fixed in its version 2.6.0. This appears to be some byte code related problems in entity classes and basically only occur, when lambda expressions are used in entity classes causing the <code>java.lang.ArrayIndexOutOfBoundsException</code> to be thrown which in essence, should be a very rare requirement to have lambda expressions in entity classes and is easily avoidable as of now.</p>
+
+<hr>
+
+<p><strong>Update :</strong></p>
+
+<p><a href=""http://eclipse.org/eclipselink/downloads/"" rel=""nofollow"">EclipseLink 2.6.0</a> is now available (since March 10, 2015) in which the problem with lambda expressions (Java 8) in entity classes as mentioned earlier is not reproduced - it is fixed.</p>
+","Q: org.omg.CORBA.TRANSIENT: initial and forwarded IOR inaccessible vmcid: IBM minor code: E07 from stand-alone app
+A: <p>My research on this issue may prove useful to others;</p>
+
+<p>WebSphere 8 changed the default setting of RMI/IIOP SSL security from
+   'supported' to 'required'. If you want a secure connection you'll need
+   to get the certs from the server and set Java system properties to files that specify the location of the certs;</p>
+
+<blockquote>
+<pre><code>com.ibm.CORBA.ConfigURL=file:/opt/IBM/JazzSM/profile/properties/sas.client.props
+com.ibm.SSL.ConfigURL=file:/opt/IBM/JazzSM/profile/properties/ssl.client.props
+</code></pre>
+</blockquote>
+
+<p>If this doesn't work, you'll need to start debugging by setting the following System properties;</p>
+
+<blockquote>
+<pre><code>com.ibm.CORBA.Debug=true
+com.ibm.CORBA.CommTrace=true
+com.ibm.CORBA.Debug.Output=/tmp/corba.log
+</code></pre>
+</blockquote>
+
+<p>By studying this log and orb trace logs in the working directory, I found that the client failed to establish an ephemeral TCP connection to the server at ""port=0"".  No mention of SSL in the logs!  I wrote a small app to test my code running as a java console app and found that the SSL connection was successful and it worked fine.  By diff'ing the logs, I found that only in the good case, the JVM was finding a local file 'orb.properties'.  I then found that in my problem case, my test app was using a different JVM and my real app was using a JVM that had no 'orb.properties'. I could resolve the problem in a number of ways .. e.g. by including an orb.properties in my application and injecting","Q: java.lang.ClassNotFoundException: com.sun.corba.ee.impl.orb.ORBSingleton while using JDK 8 in Java EE 7 applications
+A: <p>Some java JRE versions are actually 'incompatible' with Corba support in Glassfish runtimes. Actually, looks like a pair of JRE fixes related to CORBA is causing the issue. Details to be found in <a href=""https://java.net/jira/browse/GLASSFISH-21047"" rel=""nofollow"">Jira ticket GLASSFISH-21047</a></p>
+
+<p>I had myself the problem <code>org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation com.sun.corba.ee.impl.orb.ORBSingleton</code> when trying to address remote interfaces on some session beans (not necessarily singletons) using their JNDI names (declared in annotations or using explicit lookups, made no difference) from client MDB's in a separate EAR.</p>
+
+<p>That was with Glassfish 3.1.2 running on top of JRE 1.7 U<strong>60</strong>. Switching back to JRE SDK 1.7 U<strong>51</strong> elsewhere instantly solved the issue. No other tricks or configs required.</p>
+
+<p>1.7 U55, 1.7 U60, 1.8 U20 are notably reported to cause the issue.</p>
+"
+P3-659131,"Question title: Gatling Recorder gRPC HTTP/2 support
+Tags: grpc, load-testing, gatling
+Question body: I want to load test a web application server which communicates through gRPC (which uses HTTP/2 for transport) with the clients.
+
+It seems that Gatling extended by the plugin Gatling-gRPC would be perfect for this. Among other things Gatling provides a Recorder which helps quickly generate scenarios by acting as a HTTP proxy between the client and the server.
+
+Question 1: Is it possible to use the Gatling Recorder for recording the communication through the gRPC protocol?
+
+Question 2: Is it possible to use the Gatling Recorder for recording the communication through the underlying HTTP/2 protocol?
+
+I have tried already the Gatling Recorder to record the gRPC communication without success :-( Maybe caused by wrong configuration of the recorder?","Q: How to bring a gRPC defined API to the web browser
+A: <p><strong>Edit: Since Oct 23,2018 the <a href=""https://grpc.io/blog/grpc-web-ga"" rel=""nofollow noreferrer"">gRPC-Web project is Generally Available</a>, which might be the most official/standardized way to solve your problem. (Even if it's already 2018 now... ;) )</strong></p>
+<p><strong>From the GA-Blog: <em>&quot;gRPC-Web, just like gRPC, lets you define the service “contract” between client (web) and backend gRPC services using Protocol Buffers. The client can then be auto generated. [...]&quot;</em></strong></p>
+<p>We recently built gRPC-Web (<a href=""https://github.com/improbable-eng/grpc-web"" rel=""nofollow noreferrer"">https://github.com/improbable-eng/grpc-web</a>) - a browser client and server wrapper that follows the proposed gRPC-Web protocol. The example in that repo should provide a good starting point.</p>
+<p>It requires either a standalone proxy or a wrapper for your gRPC server if you're using Golang. The proxy/wrapper modifies the response to package the trailers in the response body so that they can be read by the browser.</p>
+<p>Disclosure: I'm a maintainer of the project.</p>
+","Q: Gatling Websocket react on message
+A: <p>To the best of my knowledge, this is not possible with Gatling.</p>
+<p>I have since switched to <a href=""https://k6.io"" rel=""nofollow noreferrer"">k6</a> which supports writing and executing test scripts with this kind of logic/behavior.</p>
+","Q: HTTP Server-Push: Service to Service, without Browser
+A: <p>One alternative to WebSockets for the problem of server→client notifications with acks from the client seems to be <a href=""https://grpc.io/docs/what-is-grpc/core-concepts/"" rel=""nofollow noreferrer"">gRPC</a>.</p>
+<ul>
+<li>It supports bidirectional communication between server and client in <a href=""https://grpc.io/docs/what-is-grpc/core-concepts/#bidirectional-streaming-rpc"" rel=""nofollow noreferrer"">bidirectional streaming</a> mode.</li>
+<li>It works on top of HTTP 2.0. In our case functioning over HTTP ports is essential.</li>
+<li>There are client and server generators for multiple popular <a href=""https://www.grpc.io/docs/languages/"" rel=""nofollow noreferrer"">languages and platforms</a>. A nice thing is that I can share protocol definition file with vendors and can be sure my service and their clients will talk the same language.</li>
+</ul>
+<p>Drawbacks:</p>
+<ul>
+<li>Not as many languages and platforms are supported compared to HTTP. Alternative C from the question will be more accessible if based on HTTP 1.1. WebSockets have also been around longer and I would expect broader adoption than gRPC.</li>
+<li>Not all gRPC implementations seem to currently support XML format for data <a href=""https://www.grpc.io/faq/#can-i-use-grpc-with-my-favorite-data-format-json-protobuf-thrift-xml-"" rel=""nofollow noreferrer"">according to FAQ</a>. In order to transport XML my service and its clients will have to transfer XML message as byte arrays inside of gRPC protobuf message.</li>
+<li>With gRPC, TLS termination <a href=""https://medium.com/@acmicrox/grpc-over-tls-with-traefik-2-0-on-aws","Q: Record Actions using Selenium
+A: <p>I am currently working on a project that does something like this: <a href=""https://github.com/hristo-vrigazov/selenium-record-replay"" rel=""nofollow noreferrer"">https://github.com/hristo-vrigazov/selenium-record-replay</a>
+It works by putting a proxy between the browser and the application, and injecting javascript which listens for actions that you have defined. See for example <a href=""https://github.com/hristo-vrigazov/selenium-record-replay/blob/master/terminator-cli/src/main/java/browser/Main.java#L74"" rel=""nofollow noreferrer"">https://github.com/hristo-vrigazov/selenium-record-replay/blob/master/terminator-cli/src/main/java/browser/Main.java#L74</a> </p>
+
+<pre><code>        RecordBrowserBase recordBrowserBase = new ChromeRecordBrowser(pathToChromedriver, pathToJSInjectionFile);
+        try {
+            recordBrowserBase.record(baseUrl);
+            System.out.println(""Press Enter when finished recording"");
+            System.in.read();
+            recordBrowserBase.dumpActions(outputFile);
+        } catch (IOException | InterruptedException | URISyntaxException e) {
+            e.printStackTrace();
+        }
+
+        recordBrowserBase.cleanUp();
+
+        System.exit(0);
+</code></pre>
+
+<p>The project is still in a very early stage, but it can be used even now. Currently only Chrome is supported, but I will soon add other browsers as well.</p>
+
+<p>Disclaimer: I am the creator and maintainer of the project</p>
+","Q: Link spans running in different processes with OpenTelemetry
+A: <p>Your child span has no way of knowing where its parent comes from. For that to happen, you need your service to inject the proper HTTP headers into your gRPC requests, and to read it back afterwards.</p>
+<p>OpenTelemetry provides a <a href=""https://opentelemetry.io/docs/specs/otel/context/api-propagators/"" rel=""nofollow noreferrer"">propagators API</a>, which allows you to do that.</p>
+<p>While you can do that manually within your code to inject/extract the headers, doing so is not the recommended way.
+If you add the <a href=""https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"" rel=""nofollow noreferrer"">otelgrpc</a> interceptors to your applications, that propagation will be done automatically, and your spans will become childs of each other.</p>
+"
+P3-443611,"Question title: X509 Certification Path Validation
+Tags: java, certificate, x509
+Question body: In a application I have developed, I check the certificate sended by a client in an incoming message : in addition of basic certificate validity check (certificate signature, expiry date ...), I check if the client is trusted.
+
+For this, I've created a keystore containing only trusted certificates : if a received certificate is not in the list, i reject the incoming message.
+A client certificate is in a certificate path, I check all the certification path.
+
+For certification path validation, i'm using the following algo :
+(wikipedia)
+
+1) Starting from the client certificate
+
+2) While the current certificate is not the root :
+
+3) Searching a parent certificate in the keystore : for this, i search a certificate in the keystore where SubjectDN = IssuerDN of the current certificate. If not found, the tested certificate is not valid
+
+4) The signature of the current certificate is checked by using the public key of the parent certificate
+
+So, the entire path is validated
+
+Here the full code of the validator :
+(thanks to the author of this article)
+
+Please note, that here, the revocation list (CRL) check is disabled.
+
+ public class CertificateChainValidator {
+private static Logger logger = Logger.getLogger(CertificateChainValidator.class);
+
+/**
+ * path of the keystore.
+ */
+private static final String TRUSTED_KEYSTORE = ""/trusted.jks"";
+
+/**
+ * password for opening the keystore.
+ */
+private static final char[] TRUSTED_KEYSTORE_PWD = new char[] { '$' , '$' , '$','$','$','$','$'};
+
+/**
+ * the keystore loaded.
+ */
+private static KeyStore trustedKeystore;
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param keyStore
+ * containing all trusted certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws KeyStoreException
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+public static boolean validateKeyChain(final X509Certificate client, final KeyStore keyStore)
+ throws KeyStoreException, CertificateException, InvalidAlgorithmParameterException,
+ NoSuchAlgorithmException, NoSuchProviderException {
+ X509Certificate[] certs = new X509Certificate[keyStore.size()];
+ int i = 0;
+ Enumeration<String> alias = keyStore.aliases();
+
+ while (alias.hasMoreElements()) {
+ certs[i++] = (X509Certificate) keyStore.getCertificate(alias.nextElement());
+ }
+
+ return validateKeyChain(client, certs);
+}
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param trustedCerts
+ * is Array containing all trusted X509Certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+@SuppressWarnings(""unchecked"")
+private static boolean validateKeyChain(final X509Certificate client, final X509Certificate... trustedCerts)
+ throws CertificateException, InvalidAlgorithmParameterException, NoSuchAlgorithmException,
+ NoSuchProviderException {
+ boolean found = false;
+ int i = trustedCerts.length;
+ CertificateFactory cf = CertificateFactory.getInstance(""X.509"");
+ TrustAnchor anchor;
+ @SuppressWarnings(""rawtypes"")
+ Set anchors;
+ CertPath path;
+ @SuppressWarnings(""rawtypes"")
+ List list;
+ PKIXParameters params;
+ CertPathValidator validator = CertPathValidator.getInstance(""PKIX"");
+
+ while (!found && i > 0) {
+ anchor = new TrustAnchor(trustedCerts[--i], null);
+ anchors = Collections.singleton(anchor);
+
+ list = Arrays.asList(new Certificate[] { client });
+ path = cf.generateCertPath(list);
+
+ params = new PKIXParameters(anchors);
+ params.setRevocationEnabled(false);
+
+ if (logger.isDebugEnabled()) {
+ logger.debug(String.format(""Test certificate chain : client=%s IssuerDN=%s"", client.getIssuerDN(),
+ trustedCerts[i].getSubjectDN()));
+ }
+
+ if (client.getIssuerDN().equals(trustedCerts[i].getSubjectDN())) { …[truncated]","Q: Certificate has unsupported critical extension
+A: <p>Finally, I found a solution to my problem, I checked both java and c# sources of Bouncy Castle and found a difference in ""PkiCertPathValidator"" class in dotnet source; in the validate method before calling the Rfc3280CertPathUtilities.WrapupCertf(...) method, critical extensions were removed but following line missed in Dotnet version:</p>
+
+<pre><code>criticalExtensions.Remove(X509Extensions.ExtendedKeyUsage.Id);
+</code></pre>
+
+<p>I added this line to the source code then built it and it worked correctly.</p>
+
+<p>ps: The most relevant answer on the internet is this one: [<a href=""http://bouncy-castle.1462172.n4.nabble.com/Certificate-has-unsupported-critical-extension-td1464313.html][1]"" rel=""nofollow noreferrer"">http://bouncy-castle.1462172.n4.nabble.com/Certificate-has-unsupported-critical-extension-td1464313.html][1]</a></p>
+","Q: C# X509 certificate validation, with Online CRL check, without importing root certificate to trusted root CA certificate store
+A: <p>Well, not a full answer, but probably it will get you going.</p>
+<p>We've built before an Azure Web App (not a function app, but I guess wouldn't matter) which did exactly what you want. Took us a week or so. Full answer would be posting the code of the whole app, we I obviously cannot do. Some hints though.</p>
+<p>We walked around the certificate problem by uploading certificates to the app (TLS settings) and accessing them in code through WEBSITE_LOAD_CERTIFICATES setting (you put thumbprints there, it's also mentioned in the link you posted), than you can get them in code and build your own certificate store:</p>
+<pre><code>var certThumbprintsString = Environment.GetEnvironmentVariable(&quot;WEBSITE_LOAD_CERTIFICATES&quot;);
+var certThumbprints = certThumbprintsString.Split(&quot;,&quot;).ToList();
+
+var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+store.Open(OpenFlags.ReadOnly);
+for (var i = 0; i &lt; certThumbprints.Count; i++)
+{
+  store.Certificates.Find(X509FindType.FindByThumbprint, certThumbprint, false);
+}
+</code></pre>
+<p>Than we implemented a number of validators: for subject, time, certificate chain (you basically mark your root somehow and go from the certificate you validate up the chain in your store and see if you end up in your root) and CRL.</p>
+<p>For CRL Bouncy Castle offers support:</p>
+<pre><code>// Get CRL from certificate, fetch it, cache it
+var crlParser = new X509CrlParser();
+var crl = crlParser.ReadCrl(data);
+var isRevoked = crl","Q: C# X509 certificate validation, with Online CRL check, without importing root certificate to trusted root CA certificate store
+A: <blockquote>
+<p>A bit of Googling suggests the X509ChainPolicy.CustomTrustStore offered in .NET 5 might save the day</p>
+</blockquote>
+<p>Yep.</p>
+<p>Instead of putting rootCaCertificate into ExtraStore, put it into CustomTrustStore, then set <code>chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;</code>. Now your provided root is the only root valid for the chain.  You can also remove the AllowUnknownCertificateAuthority flag.</p>
+<blockquote>
+<p>OfflineRevocation</p>
+</blockquote>
+<p>This error is slightly misleading.  It means &quot;revocation was requested for the chain, but one or more revocation responses is missing&quot;.  In this case it's missing because the builder didn't ask for it, because it didn't trust the root.  (Once you don't trust the root you can't trust the CRLs/OCSP responses, so why ask for them at all?)</p>
+<blockquote>
+<p>RevocationStatusUnknown</p>
+</blockquote>
+<p>Again, the unknown is because it didn't ask for it.  This code is different than OfflineRevocation because technically a valid OCSP response is (effectively) &quot;I don't know&quot;.  That'd be an online/unknown.</p>
+<blockquote>
+<p>UntrustedRoot</p>
+</blockquote>
+<p>Solved by the custom trust code above.</p>
+<hr />
+<p>Other things of note: The correct way to determine the certificate is valid is to capture the boolean return value from chain.Build.  For your current chain, if you had disabled revocation (<code>chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck</code>)","Q: Adding trust for a X509 CA certificate imported into keychain on OS X
+A: <p>There is a great example of how to do this on the <a href=""http://support.citrix.com/article/CTX124859"" rel=""nofollow"">Citrix web site</a> with a ton of sample code.</p>
+","Q: Bouncy Castle's X509V3CertificateGenerator.SetSignatureAlgorithm marked obsolete. What do I do?
+A: <p>To make IdahoSixString's excellent answer more complete:
+The above code will not work in the part where it tries to bind the certificate to the program and port:</p>
+
+<pre><code>('netsh http add sslcert ipport=0.0.0.0:4443 certhash={certificate.Thumbprint} appid={{{applicationId}}}'). At least not in .NET4.5. 
+</code></pre>
+
+<p>You will get the error:</p>
+
+<blockquote>
+  <p>""SSL Certificate add failed, Error: 1312 
+  A specified logon session does not exist. It may already have been terminated."" </p>
+</blockquote>
+
+<p>This is apparently because the private key does not persist when the corresponding RSA object is closed. So I followed the advise in <a href=""https://stackoverflow.com/questions/16419911/cannot-export-generated-certificate-with-private-key-to-byte-array-in-net-4-0-4"">this link</a>, and the following code works for me:</p>
+
+<pre><code>public static X509Certificate2 CreateSelfSignedCertificateBasedOnCertificateAuthorityPrivateKey(string subjectName, string issuerName, AsymmetricKeyParameter issuerPrivKey)
+    {
+        const int keyStrength = 2048;
+
+        // Generating Random Numbers
+        CryptoApiRandomGenerator randomGenerator = new CryptoApiRandomGenerator();
+        SecureRandom random = new SecureRandom(randomGenerator);
+        ISignatureFactory signatureFactory = new Asn1SignatureFactory(""SHA512WITHRSA"", issuerPrivKey, random);
+
+        // The Certificate Generator
+        X509V3CertificateGenerator certificateGenerator = new X509V3CertificateGenerator();
+        certificateGenerator.AddExtension(X509Extensions.ExtendedKeyUsage.Id, true, new ExtendedKeyUsage(KeyPurposeID.IdKPServerAuth));
+
+       "
+P3-801132,"Question title: notification , Server to Client
+Tags: android, cakephp
+Question body: I was developing an android app and a server that serve this apps. The server was coded in cakePHP. I want the app to have a notification from the server when there is an update on whatever things. Is this notification function a Server to client connection ? For example the facebook , whatapps and other social app in smart phone that could receive notification when someone send you a message, tagged you etc.
+
+What is the proper way of doing this? I just need an idea to start. I see someone suggesting to open a long establish connection from client to check whether there is an update, but this would drain the phone battery.
+
+If it's a Server to client connection, how would the server know where to find the client?","Q: How can i get notifications from server to android device?
+A: <p>C2DM is deprecated, the new version is called <a href=""http://developer.android.com/guide/google/gcm/index.html"" rel=""nofollow"">Google Cloud Messaging</a> (GCM) and is exactly what you need for your use case. There is even a <a href=""http://developer.android.com/guide/google/gcm/demo.html"" rel=""nofollow"">GCM Demo Application</a> which uses a Java servlet. The source code can be found <a href=""http://code.google.com/p/gcm/"" rel=""nofollow"">here</a>, you <a href=""http://code.google.com/p/gcm/source/browse/"" rel=""nofollow"">browse it directly</a> or if you prefer GitHub you can use <a href=""https://github.com/ketanpatel25/GCM-Demo"" rel=""nofollow"">this repository</a>.</p>
+
+<p>The servlet code can be found in the file</p>
+
+<pre><code>samples/gcm-demo-server/src/com/google/android/gcm/demo/server/HomeServlet.java
+</code></pre>
+
+<p>If you follow the instructions in the <a href=""http://developer.android.com/guide/google/gcm/gs.html"" rel=""nofollow"">Getting Started</a> guide you will soon have a working application. I would suggest you not trying to copy paste it together, you have to get a clear understanding of how the GCM architecture is working.</p>
+","Q: Android Notifications Techniques
+A: <p>As a suggestion , you need</p>
+
+<ol>
+<li>Server to run web application</li>
+<li>web application to register and send notifications to devices where your app installed.</li>
+<li>client / server keys registered with Google Cloud Messaging API</li>
+</ol>
+
+<p>to perform this</p>
+","Q: Android - Code design of notification feature
+A: <p>Periodically sending web-requests to check whether the user has any notifications or not is very expensive task for battery life.</p>
+
+<p>Rather I suggest to use Push Notifications. There are third-party libraries available for this. Also recently Google Cloud has started Google Cloud Messaging for Android which is powerful framework to sync data between devices for specific app on certain events.</p>
+
+<p><a href=""http://developer.android.com/google/gcm/index.html"" rel=""nofollow"">http://developer.android.com/google/gcm/index.html</a></p>
+
+<p>Please follow the link above for more information to use Google Cloud Messaging for Android.</p>
+
+<p>Also please have a look at following framework. It may of your interest.</p>
+
+<p><a href=""https://parse.com/tutorials/android-push-notifications"" rel=""nofollow"">https://parse.com/tutorials/android-push-notifications</a></p>
+
+<p>sending web-requests periodically is even more expensive task (for battery) when the internet is not available in the device.</p>
+","Q: How can I create push notifications to a phone application from a server for a single targeted phone (cross platform)?
+A: <p>I do not quite understand if you want to build the application yourself or if you are looking for one.</p>
+
+<p>I use <a href=""https://pushover.net"" rel=""nofollow"">Pushover</a> to do this. Pushover runs on Android, iPhone, iPad, and Desktop. It supports multiple message priorities. You can do a http POST with a unique ID and message to send a message to a unique device.</p>
+
+<p>Pushover has it's own API and is really easy to use.</p>
+","Q: Application to Application Notifications
+A: <p>So <code>firebase</code> is not that difficult to use, here is the code for your <code>PHP Api</code></p>
+
+<pre><code>// function makes curl request to firebase servers
+private function sendPushNotification($fields) {
+
+    require_once __DIR__ . '/config.php';
+
+    // Set POST variables
+    $url = 'https://fcm.googleapis.com/fcm/send';
+
+    $headers = array(
+        'Authorization: key=' . FIREBASE_API_KEY,
+        'Content-Type: application/json'
+    );
+    // Open connection
+    $ch = curl_init();
+
+    // Set the url, number of POST vars, POST data
+    curl_setopt($ch, CURLOPT_URL, $url);
+
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+
+    // Disabling SSL Certificate support temporarly
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
+
+    // Execute post
+    $result = curl_exec($ch);
+    if ($result === FALSE) {
+        die('Curl failed: ' . curl_error($ch));
+    }
+
+    // Close connection
+    curl_close($ch);
+
+    return $result;
+}
+</code></pre>
+
+<p>And now what <strong>config.php</strong> has is</p>
+
+<pre><code>&lt;?php
+
+// Firebase API Key
+define('FIREBASE_API_KEY', '///lGrYwgBC8iz5reyx4qPUB7ByXX8MwC7Vcs8u...');
+     ?&gt;
+</code></pre>
+
+<p>You can get this key from <code>Firebase Console</code> under <strong>Project Settings -> Cloud Messaging"
+P3-100380,"Question title: Is it better practice/for scalability to store many blobs or one append blob for data captured per-hour?
+Tags: python, azure, azure-blob-storage, azure-python-sdk
+Question body: I am storing data (JSON) into blobs in Azure, capturing it hourly to create relatively small JSON documents. Between backup times, I may have produce 10s or 100s (unlikely 1000s, but possible) of these documents that I then want to backup into blobs and organise by the year, month, day, and hour.
+
+Two approaches I came up with are:
+
+Making the hour a folder and storing a separate blob for every backup within it
+
+Making each hour its own blob under the day's folder and appending all new documents to that blob so they are stored together
+
+The access case will usually be they'll have somewhat frequent reads for awhile before being backed-off into cold/archive once they get old.
+
+My question is: should I be favouring one method over the other for best practice, resource, or logical reasons, or is it basically personal preference with negligible performance hits? I'm especially interested in any resource differences in terms of reads and writes as I couldn't find or work out any useful information about that.
+
+I'm also curious if there is any access benefits particularly for the append method (although the trade-off might be having to make sure you don't mess the blob up as you append to it) as you'll be storing the per-hour data always together in the same file, as well as how nicely one method or the other might fit with how the Python SDK is architected.
+
+For this scenario I am using Python and making use of the Azure Python SDK packages.
+
+Any other suggestions/methods also very welcome. Thanks.","Q: What is the better and faster way to save and get files Azure BLOB storage or SQL SERVER?
+A: <p>I would recommend going with option 1 - save metadata in database but save files in blob storage. Here're my reasons:</p>
+
+<ol>
+<li>Blob storage is meant for this purpose only. As of today an account can hold 500TB of data and size of each blob can be of 200 GB. So space is not a limitation.</li>
+<li>Compared to SQL Server, it is extremely cheap to store in blob storage.</li>
+<li>The reason I am recommending storing metadata in database is because blob storage is a simple object store without any querying capabilities. So if you want to search for files, you can query your database to find the files and then return the file URLs to your users.</li>
+</ol>
+
+<p>However please keep in mind that because these (database server and blob storage) are two distinct data stores, you won't be able to achieve transactional consistency. When creating files, I would recommend uploading files in blob storage first and then create a record in the database. Likewise when deleting files, I would recommend deleting the record from the database first and then removing blob. If you're concerned about having orphaned blobs (i.e. blobs without a matching record in the database), I would recommend running a background task which finds the orphaned blobs and delete them. </p>
+","Q: Remove Azure blob storage contents that are untouch for period of time
+A: <p>If you are using Blob storage then following the approach that Gaurav suggested is your best option. See here for a doc on getting started:</p>
+
+<p><a href=""https://azure.microsoft.com/en-us/documentation/articles/storage-analytics/"" rel=""nofollow noreferrer"">https://azure.microsoft.com/en-us/documentation/articles/storage-analytics/</a>. </p>
+
+<p>Note that our .NET client libraries do include support for parsing log files - you can see a demo of this in our client library unit tests: </p>
+
+<p><a href=""https://github.com/Azure/azure-storage-net/search?utf8=%E2%9C%93&amp;q=ListLogs"" rel=""nofollow noreferrer"">https://github.com/Azure/azure-storage-net/search?utf8=%E2%9C%93&amp;q=ListLogs</a> </p>
+","Q: What is the time granularity for Azure blob storage pricing?
+A: <p>Billing happens every hour. We prorate usage and send it to billing.</p>
+<p>Let say, at hour 0 if the capacity is 50GB, we will send 50/(number of hours in the month) to billing.</p>
+<p>Additional information: If I use Azure Storage for only a few days a month, is the cost prorated?</p>
+<p>Storage capacity is billed in units of the average daily amount of data stored, in gigabytes (GB), over a monthly period. For example, if you consistently used 10 GB of storage for the first half of the month, and none for the second half of the month, you would be billed for your average usage of 5 GB of storage.</p>
+<p>This <a href=""https://learn.microsoft.com/en-us/azure/storage/common/storage-plan-manage-costs"" rel=""nofollow noreferrer"">article</a> helps you plan and manage costs for Azure Blob Storage. First, estimate costs by using the Azure pricing calculator.</p>
+<p><a href=""https://azure.microsoft.com/en-in/pricing/details/storage/blobs/"" rel=""nofollow noreferrer"">Azure Blob Storage pricing</a></p>
+<p>I would recommend you to, please reach out to <strong>Azure Billing team</strong>. Billing team would be the best to provide more insight and guidance on this scenario(based on your region and requirement), they provide free support<br />
+<a href=""https://azure.microsoft.com/en-us/support/options/"" rel=""nofollow noreferrer"">https://azure.microsoft.com/en-us/support/options/</a></p>
+","Q: Storing binary data (images, files, etc) using WPF + Windows Azure
+A: <p>As @Blam pointed out, Blob Storage is a much better way to store large binary objects. Each blob has a URI that looks like <code>https://mystorage.blob.core.windows.net/somecontainer/someblob.jpg</code>. Each blob may be up to 200GB. You can easily store a blob's URI in SQL Azure, along with related metadata.</p>
+
+<p>You then have a choice of either returning an image through your WCF service or providing direct access. With the former, you'd basically make a call to blob storage, from your WCF service implementation, to retrieve the blob, then return it in the WCF response.</p>
+
+<p>With the latter, it gets a bit trickier. You have a choice of making blobs public or private. Public blobs are great for logos, CSS, and other information that doesn't require user permissions to view. Private blobs require use of your storage account key (which you should never give out). However, using a feature called <em>Shared Access Signature</em>, you can provide a URL with a special hash on the querystring, providing temporary access (up to 1 hour). The basic tradeoff: If you go through the WCF service for binary file download, your code will work as it would with any other WCF service, but you may find yourself scaling out to multiple instances of your Azure VM to support increased load. If you go with Shared Access Signatures, you'll likely need to modify your WPF app to grab a binary file based on a URL. However, this would take load off your WCF service, as you'd then be accessing Blob Storage directly to download binary content (which is a massive-scale multi-tenant storage system managed by Windows Azure).</p>
+
+<p>See <a href=""https://www.windowsazure.com/en","Q: How efficient can Azure BLOB Table service can be?
+A: <p>This is a three in one question :-)</p>
+
+<p><strong>How efficient can tables be</strong><br>
+Very efficient, if used properly. Every row in a table has a PartitionKey and Rowkey. When querying data it performs very well if you can reduce the set by using (parts of) the PartitionKey and RowKey. As soon as you start filtering on other columns performance can decrease very fast. See also <a href=""https://learn.microsoft.com/en-us/rest/api/storageservices/designing-a-scalable-partitioning-strategy-for-azure-table-storage"" rel=""nofollow noreferrer"">the docs</a> regarding this topic.</p>
+
+<p><strong>what is their exact use case</strong><br>
+It is basically a key/value pair nosql solution. It can be used very efficient to store simple data in a fast and cheap manner. It is one of the cheapest options when it comes to data storage. Tables don't have a fixed schema (hence, nosql) and is used to store for example logs, configuration data and simple data structures.</p>
+
+<p><strong>and why are they generally used with a supporting service like Azure CosmosDB.</strong><br>
+This is not the case. Azure Table Storage can be used on its own. CosmosDB has a Table API that lets you make uses of CosmosDB against code written for Azure Table Storage without code modifications. It allows for premium performance as not only the PartitionKey and Rowkey are indexed, but all the other columns as well. So as soon as you start filtering on other columns performance will still be very good. But it will costs you more in terms of money.</p>
+
+<p>Data storage could be best done using batches as data is written per partition. See the answer of Ivan.</p>
+
+<p>Some more material on when to use it:<br>
+<a href"
+P3-427809,"Question title: How to load image from Picasso library and set it as wallpaper
+Tags: java, android, picasso
+Question body: I received a picture from the Internet with the Picasso Library.
+Then I set it up on the wallpaper.
+But after running on my mobile, I approached the Force close.
+Please help me if you make a mistake in coding or please offer if suggested for work.
+
+ Bitmap result= null;
+ try {
+ result = Picasso.with(getApplicationContext())
+ .load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+ .get();
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ try {
+ wallpaperManager.setBitmap(result);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }","Q: java.lang.IllegalStateException: Method call should not happen from the main thread. error in OnClick when using Picasso
+A: <p>I defined a method that returns bitmap from url</p>
+
+<pre><code>   public static Bitmap getBitmapFromURL(String src) {
+        try {
+            URL url = new URL(src);
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setDoInput(true);
+            connection.connect();
+            InputStream input = connection.getInputStream();
+            Bitmap myBitmap = BitmapFactory.decodeStream(input);
+            return myBitmap;
+        } catch (IOException e) {
+            // Log exception
+            return null;
+        }
+    }
+</code></pre>
+
+<p>Then a new thread in OnClick method to prevent android.os.NetworkOnMainThreadException error.</p>
+
+<pre><code>Thread thread = new Thread(new Runnable() {
+
+                    @Override
+                    public void run() {
+                        try  {
+                            WallpaperManager myWallpaperManager
+                                    = WallpaperManager.getInstance(getApplicationContext());
+                            Bitmap bitmap= getBitmapFromURL(url);
+                            if(bitmap!=null)
+                                myWallpaperManager.setBitmap(bitmap);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    }
+                });
+
+                thread.start();
+</code></pre>
+
+<p>Final Activity:</p>
+
+<pre><code>package gc.x;
+
+import android.app.Activity;
+import android.app.WallpaperManager;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.AsyncTask;
+import android.support.v7.app.AppCompatActivity;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.Menu;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.Toast;
+
+import com.squareup.picasso.Picasso;
+import com.squareup.picasso.Target;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+public class Second","Q: Comparing bitmaps in Android
+A: <p>My suggest  in your situation  not to download Image  , You Just need  to cache it using 
+Glide or  Picasso lib </p>
+
+<pre><code>Picasso.get()
+            .load(finalUrl)
+            .networkPolicy(NetworkPolicy.OFFLINE)
+            .fit()
+            .centerInside()
+            .placeholder(R.drawable.ic_placeholders)
+            .into(target, new Callback() {
+                @Override
+                public void onSuccess() {
+                 }
+
+                @Override
+                public void onError(Exception e) {
+                     Picasso.get()
+                            .load(finalUrl1)
+                            .placeholder(R.drawable.ic_placeholders)
+                             .fit()
+                             .centerInside()
+                             .into(target);
+                }
+            });
+</code></pre>
+
+<p>so  this check if your Images Is loaded in cache first 
+and if exist  do not download it   </p>
+
+<pre><code>        .networkPolicy(NetworkPolicy.OFFLINE)
+</code></pre>
+
+<p>by  this code  </p>
+
+<p>and if it not exist in cache  , it will download it</p>
+","Q: Android - Picasso load from url
+A: <p>For error logging enable:</p>
+
+<pre><code>Picasso.with(Context).setLoggingEnabled(true);
+</code></pre>
+
+<p>And in your code:</p>
+
+<pre><code>Picasso.with(this).load(""https://i.imgur.com/DvpvklR.png"").into(imgView);
+</code></pre>
+
+<p>Another suggestion: in layout xml: Add <code>android:adjustViewBounds=""true""</code></p>
+
+<pre><code>&lt;ImageView
+android:layout_width=""wrap_content""
+android:layout_height=""wrap_content""
+android:id=""@+id/imgView""
+android:adjustViewBounds=""true""
+android:background=""@color/colorPrimary""
+/&gt;
+</code></pre>
+","Q: Use Picasso to get a callback with a Bitmap
+A: <p>Found the answer on github in case anyone is wondering:</p>
+
+<pre><code>private Target target = new Target() {
+      @Override
+      public void onBitmapLoaded(Bitmap bitmap, Picasso.LoadedFrom from) {
+      }
+
+      @Override
+      public void onBitmapFailed(Drawable errorDrawable) {
+      }
+
+      @Override
+      public void onPrepareLoad(Drawable placeHolderDrawable) {
+      }
+}
+
+private void someMethod() {
+   Picasso.with(this).load(""url"").into(target);
+}
+
+@Override 
+public void onDestroy() {  // could be in onPause or onStop
+   Picasso.with(this).cancelRequest(target);
+   super.onDestroy();
+}
+</code></pre>
+
+<p>The post recommends not using an anonymous callback, and instead using an instance variable for target.</p>
+","Q: Picasso Not Loading image from url
+A: <p>I would suggest to try 2 things here.</p>
+
+<p>1.Provide placeholder for image to make sure Picasso is working fine.</p>
+
+<pre><code>Picasso.with(context)
+       .load(imageUrl)
+       .placeholder(R.drawable.image_name)
+</code></pre>
+
+<p>2.Write use-permission twice in manifest. [I know this may sound crazy but there was some version of grade/studio which had this bug]</p>
+
+<pre><code>&lt;uses-permission android:name=""android.permission.ACCESS_NETWORK_STATE""/&gt;
+&lt;uses-permission android:name=""android.permission.INTERNET""/&gt; 
+&lt;uses-permission android:name=""android.permission.ACCESS_NETWORK_STATE""/&gt;
+&lt;uses-permission android:name=""android.permission.INTERNET""/&gt; 
+</code></pre>
+"
+P3-175743,"Question title: What characters are widely supported in CSS class names?
+Tags: html, css, cross-browser, character, classname
+Question body: As detailed here among other places, the only valid characters in a html/css class name is a-z, A-Z, 0-9, hyphen and underscore, and the first character should be a letter. But in practice, what characters are in fact supported by most browsers? More specifically, I wonder what browsers properly understands a slash (/) in a class name, and what browsers support class names starting with a number.
+
+I'm primarily interested in getting an answer for html rather than xhtml, in case there is a difference.
+
+Thank you.","Q: Valid CSS class names in the wild
+A: <p>Generally you should avoid underscores completely, and use hyphens <code>-</code>. Hyphens should be used to signify a new ""word"". Such as <code>.left-column</code> as opposed to <code>.leftColumn</code> or <code>.left_column</code>. Never start a class name with a hyphen though, there is no reason to.</p>
+
+<p>Out of the choices, the ideal ones are:</p>
+
+<pre class=""lang-css prettyprint-override""><code>.foo { }        
+.foo-bar { }  
+</code></pre>
+
+<p>The following is acceptable, but if you need three ""words"" to describe a class you are being too descriptive</p>
+
+<pre class=""lang-css prettyprint-override""><code>.foo-bar-baz { } 
+</code></pre>
+
+<p>This <a href=""http://google-styleguide.googlecode.com/svn/trunk/htmlcssguide.xml#ID_and_class_naming"" rel=""nofollow noreferrer"">Google style guide to HTML and CSS</a> may be of some use to you</p>
+
+<p>Important bits:</p>
+
+<pre class=""lang-css prettyprint-override""><code>/* Not recommended: meaningless */
+#yee-1901 {}
+
+/* Not recommended: presentational */
+.button-green {}
+.clear {}
+
+/* Recommended: specific */
+#gallery {}
+#login {}
+.video {}
+
+/* Recommended: generic */
+.aux {}
+.alt {}
+
+/* Not recommended */
+#navigation {}
+.atr {}
+
+/* Recommended */
+#nav {}
+.author {}
+</code></pre>
+","Q: List of exceptions like .className and style.cssFloat?
+A: <p><strong>ReservedWord problem</strong></p>
+
+<p>First, the difference between an <em>Identifier</em> and an <em>IdentifierName</em> is</p>
+
+<blockquote>
+  <p><a href=""http://www.ecma-international.org/ecma-262/5.1/#sec-7.6"" rel=""nofollow""><strong>7.6 Identifier Names and Identifiers</strong></a></p>
+  
+  <p>[...] An <em>Identifier</em> is an <em>IdentifierName</em> that is not a <em>ReservedWord</em>
+  (see <a href=""http://www.ecma-international.org/ecma-262/5.1/#sec-7.6.1"" rel=""nofollow"">7.6.1</a>). [...]</p>
+</blockquote>
+
+<p>And in property accessors you can use <em>IdentifierName</em>s, including <em>ReservedWord</em>s like <code>float</code> or <code>class</code>:</p>
+
+<blockquote>
+  <p><a href=""http://www.ecma-international.org/ecma-262/5.1/#sec-11.2.1"" rel=""nofollow""><strong>11.2.1 Property Accessors</strong></a></p>
+  
+  <p>Properties are accessed by name, using either the dot notation:</p>
+
+<pre><code>MemberExpression . IdentifierName
+CallExpression . IdentifierName
+</code></pre>
+</blockquote>
+
+<p>The problem is that previous specifications only allowed <em>Identifier</em>s in property accessors, so <code>.class</code> and <code>.float</code> were not valid.</p>
+
+<p>Therefore, web standards introduced workarounds.</p>
+
+<p","Q: Distinguish between CSS classes for style and Javascript
+A: <p>You may want to use the <a href=""http://dev.w3.org/html5/spec/elements.html#embedding-custom-non-visible-data-with-the-data-attributes"" rel=""nofollow""><code>data-*</code> attributes</a> suggested by HTML5. They even work in HTML4, though the resulting code is not valid.</p>
+
+<p>As a sidenote, ExtJS has used ""namespaced"" custom attributes for their tree nodes for quite some time:</p>
+
+<pre><code>&lt;div class=""x-tree-node-el x-tree-node-leaf x-unselectable cls""
+     ext:tree-node-id=""Foobar""&gt;
+</code></pre>
+
+<p>(They should change that to <code>data-ext-tree-node-id</code> btw)</p>
+","Q: How do you name your classes when it comes to JavaScript vs CSS?
+A: <p>I try to name my classes based on the element they're describing as opposed to how they will be used.  If I have a bunch of <code>.definition</code> elements on my page, it doesn't matter whether I will make them green or if I want to have jquery loop over them, it's still a definition.</p>
+","Q: How do you name your classes when it comes to JavaScript vs CSS?
+A: <p>If possible, I think what should happen is this</p>
+
+<ol>
+<li><p>build the structure of the site in HTML</p></li>
+<li><p>add styling with CSS (here's where the classes are added)</p></li>
+<li><p>hook javascript via already created classes and IDs</p></li>
+<li><p>add additional classes/IDs only where necessary.</p></li>
+</ol>
+
+<p>In most cases this keeps it all wrapped together nicely.  </p>
+
+<p>If the scripting is done last (which I think is best), the structure should be there to support it.</p>
+
+<p>So, in almost all cases your js classes/IDs would mirror your CSS stuff.</p>
+
+<p><strong>EDIT</strong></p>
+
+<p>To provide additional info as per @Bryce Siedschlaw's comment:</p>
+
+<p>Most of my classes/IDs are based on the element's function.  Some examples of rules I created/modified today</p>
+
+<pre><code>#successExplain{}  
+.successImgs{}
+.continueRead{}
+.continueRead a{}
+.continueRead a:hover{}
+#tagCloud{}
+</code></pre>
+"

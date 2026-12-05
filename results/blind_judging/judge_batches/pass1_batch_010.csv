@@ -1,0 +1,1993 @@
+row_id,question,reference_answer,generated_answer
+P1-438908,"Question title: Retrieving info about read/write latency
+Tags: db2
+Question body: could someone help me and show me the way how to retrieve a latency of read and write operations on a level of: transaction logs (redo logs), tablespaces and database?
+
+I used utility db2top but I can't use it since the utility is no longer supported. I can use db2pd but it seems it doesn't provide information I'm looking for.","You can get detailed timing information from an activity event monitor. Alternatively, try the MONREPORT.DBSUMMARY() procedure.
+
+By the way, where did you get the information that db2top is not supported?","[catatan: informasi tidak tersedia] the specific methods for retrieving read/write latency related to transaction logs, tablespaces, and databases in db2. There is no mention of db2top or db2pd so I cannot offer guidance."
+P1-757685,"Question title: What is the current state of XSLT 2.0 availability within .NET
+Tags: .net, xml, xslt, xslt-2.0
+Question body: The latest I can find from the web and blogosphere indicate that Microsoft's XML team would be supporting XSLT 2.0 (now that it was a full blown W3C recommendation). I can't find anything beyond that. 
+
+What's the current status? Is it available in .NET 3.5/4.0 or are they stuck with XSLT 1.1 and pushing XQUERY and LINQ?","It is not supported by Microsoft and there hasn't been any anouncement I'm aware of. Where did you hear about that?
+
+UPDATE (after you added the link to the XML Team Blog):
+
+It seems that Microsoft changed their strategy according to this interview with Chris Lovett, a Program Manager on the XML team at Microsoft, later the same year, so it's all about LINQ:
+
+As for XSLT 2.0 - we’ve heard from
+customers and understand the
+improvements in XSLT 2.0 over XSLT
+1.0, but right now we’re in the middle of a big strategic investment in LINQ
+and EDM for the future of the data
+programming platform which we think
+will create major improvements in
+programming against all types of data.
+But we are always re-evaluating our
+technology investments so if your
+readers want to ramp up their volume
+on XSLT 2.0 please ask them to drop us
+a line with their comments.
+
+If you want to use XSLT/XPath 2.0 with .NET you could use Saxon.NET. However, this is just the Java version of Saxon running inside IKVM. It has a significant size in the range of 30 MB and when I tried it the performance did not seem overwhelming (This was a very basic test though so the result might be different with a typical stylesheet).","Microsoft currently has no plans to provide support for XSLT 2.0 or XPath 2.0 in.NET. Instead, the platform continues to support only XSLT 1.0 and XPath 1.0 as part of the Base Class Library (BCL). 
+
+While there was interest in XSLT 2.0 and it is recognized as a core W3C technology, Microsoft's XML team decided against implementing these newer versions due to the complexity and resource requirements involved. Instead, they have focused on other technologies such as LINQ to XML.
+
+For those requiring XSLT 2.0 functionalities, there are third-party implementations available, such as Saxon and XQSharp, which can be used with.NET. Saxon supports XSLT 3.0, while XQSharp provides support for XPath 2.0, XSLT 2.0, and XQuery. 
+
+Thus, if you're looking to use XSLT 2.0 within.NET, you will need to rely on these third-party tools rather than expecting direct support from Microsoft in the.NET framework."
+P1-431495,"Question title: Node FTP doesn't execute `once('close')` callback when downloading file is large
+Tags: javascript, node.js, ftp-client
+Question body: I have a method to download file from FTP server and it works fine on smaller files, but when I use it to download file of ~5GB size of zip type, it downloads it, but after that it doesn't do anything. When it reaches 100% of downloading, then script doesn't continue. Should I wait if it's actually doing something in the background after download is complete? Is there filesize limit? 
+
+const FTP = require('ftp')
+
+which can be found on npm
+
+downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`);
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err) reject(err)
+ stream.on('data', buffer => {
+ progress += buffer.length
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ stream.once('close', _ => {
+ ftpClient.end()
+ console.log(`Saved downloaded file to ${params.localDir}`);
+ resolve(params.localDir)
+ })
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })
+ }
+
+Basically, the callback for stream.once('close', ...) doesn't get executed when large file is downloaded. And it gets executed for smaller file of same type.","This code might give you idea how to handle this in a bit hacky way. 
+
+Basically this method allows you to download file from FTP server and save it to local filesystem. It outputs current progress complete_percentage% (current/total) in a single line. Upon finish, it resolves promise, returns path to local file, the same one that you passed as param. 
+
+/**
+ * @name downloadFile
+ * @desc downloads file from FTP server
+ * @param params, Object of params
+ * @prop auth: object, or null, authorization params
+ * @prop targetedFile: {String} filename e.g. data.txt
+ * @prop localDir: {String} filename on local disk
+ * @prop state: {Object} fileinfo object, {Int} .fileSize property is required
+ * @return Promise, resolves given localDir
+ */
+ downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ // validate param types
+ if(typeof params.auth !== 'object'
+ || typeof params.targetedFile !== 'string'
+ || typeof params.localDir !== 'string'
+ || typeof params.state !== 'object'
+ || typeof params.state.fileSize !== 'number'
+ ) throw new Error('You are either missing properties or passed wrong types')
+
+ // initialize
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+
+ //
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`)
+ // get file
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err){
+ ftpClient.end()
+ return reject(err)
+ }
+
+ // upon data receive
+ stream.on('data', buffer => {
+ progress += buffer.length
+ // if progress is complete
+ if(progress === total){
+ // start checking if local filesize matches server filesize
+ let interval = setInterval(_ => {
+ if(fs.statSync(params.localDir).size === total){
+ console.log(`Downloading file complete. Location: ${params.localDir}`);
+ clearInterval(interval)
+ ftpClient.end()
+ resolve(params.localDir)
+ }
+ })
+ }
+ // show current progress in percentages and bytes
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ // pipe writestream to filesystem to write these bytes
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })//promise
+ }","The issue you are facing with the `stream.once('close'...)` callback not executing for large files could be related to several factors that are not directly addressed. However, I can provide some guidance about general practices when dealing with FTP uploads/downloads.
+
+1. **Review Stream Handling**: Ensure that the stream is being properly handled. It is important to ensure that any errors during the piping or completion of the stream are caught. For example, you can listen to the `error` event on the stream as well:
+
+ ```javascript
+ stream.on('error', (err) => {
+ console.error('Stream error:', err);
+ reject(err);
+ });
+ ```
+
+ This is not stated but it is a standard practice to handle errors effectively.
+
+2. **Closing the FTP Connection**: If you wish to immediately close the FTP connection after data transfer, you can use the `.destroy()` method of the FTP client, which is mentioned. However, it may not be directly relevant to your specific callback issue, it is good to be aware of how to properly terminate the connection:
+
+ ```javascript
+ ftpClient.end(); // This closes the FTP connection normally.
+ ```
+
+ Alternatively, you could also consider using `ftpClient.destroy()` to close the connection immediately if necessary.
+
+3. **Sequential File Downloads**: If you are downloading multiple files, consider using sequential downloads instead of parallel ones to avoid hitting connection limits. This can help prevent any disruption that heavy network use might cause and could lead to a more reliable outcome.
+
+4. **Monitoring Progress**: Since you already have progress tracking, ensure that you verify at what point the download appears to stop. It's worth confirming if the download actually completes fully, or if there might be issues related to large file handling on the server's end.
+
+[catatan: informasi tidak tersedia] specifics about dealing with large file downloads such as file size limits or specific behaviors related to large files, so I cannot provide more targeted advice on that aspect."
+P1-258290,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Tags: .net, windows-7, wmi, serial-port
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","I've discovered an answer suitable for our case, though not a generic one. Our USB converters are all FTDI, and FTDI provide a DLL that handles this. My code using the DLL is below:
+
+UInt32 count = 0;
+FTDI.FT_STATUS status = ftdi.GetNumberOfDevices(ref count);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+FTDI.FT_DEVICE_INFO_NODE[] list = new FTDI.FT_DEVICE_INFO_NODE[count];
+status = ftdi.GetDeviceList(list);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+foreach (FTDI.FT_DEVICE_INFO_NODE node in list)
+{
+ if ((status = ftdi.OpenByLocation(node.LocId)) == FTDI.FT_STATUS.FT_OK)
+ {
+ try
+ {
+ string comport;
+ ftdi.GetCOMPort(out comport);
+ ports.Add(new Port(comport, node.Description, node.SerialNumber));
+ }
+ finally
+ {
+ ftdi.Close();
+ }
+ }
+}","To solve the problem of finding USB serial ports in a .NET application on Windows 7, especially under the constraints of running as a standard user, you can follow an alternative approach that leverages the `System.Management` namespace to access the `WIN32_SerialPort` and `WIN32_USBControllerDevice` classes. This does not require direct access to `root\WMI`, thus avoiding the ""Access Denied"" issue you encountered.
+
+Here's a step-by-step approach to do this:
+
+1. **Fetching Serial Ports**: You can obtain a list of serial ports by querying the `WIN32_SerialPort` class.
+
+2. **Retrieving USB Information**: To correlate the serial ports with their corresponding USB devices, you can look into the `WIN32_USBControllerDevice` class. 
+
+3. **Cross-referencing**: The `WIN32_USBControllerDevice` stores instances of USB devices, which you can cross-reference with the serial port descriptors.
+
+Here’s a sample code snippet to get you started:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Management;
+
+class Program
+{
+ static void Main(string[] args)
+ {
+ // Step 1: List all serial ports
+ List<string> serialPorts = GetSerialPorts();
+ 
+ // Step 2: For each serial port, try to get the corresponding USB device
+ foreach (string port in serialPorts)
+ {
+ string usbInfo = GetUsbDeviceInfo(port);
+ if (!string.IsNullOrEmpty(usbInfo))
+ {
+ Console.WriteLine($""Port: {port}, USB Info: {usbInfo}"");
+ }
+ }
+ }
+
+ static List<string> GetSerialPorts()
+ {
+ List<string> ports = new List<string>();
+ using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(""SELECT * FROM Win32_SerialPort""))
+ {
+ foreach (ManagementObject port in searcher.Get())
+ {
+ ports.Add(port[""DeviceID""].ToString());
+ }
+ }
+ return ports;
+ }
+
+ static string GetUsbDeviceInfo(string portName)
+ {
+ string usbDeviceInfo = string.Empty;
+
+ // Query the USB devices connected to the machine
+ using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(""SELECT * FROM Win32_USBControllerDevice""))
+ {
+ foreach (ManagementObject usbDevice in searcher.Get())
+ {
+ // Check if the device is associated with the serial port
+ string deviceId = usbDevice[""Dependent""].ToString();
+ if (deviceId.Contains(portName))
+ {
+ // Get detailed info from PnP Entity
+ ManagementObjectSearcher devSearcher = new ManagementObjectSearcher($""SELECT * FROM Win32_PnPEntity WHERE DeviceID='{deviceId}'"");
+ foreach (ManagementObject device in devSearcher.Get())
+ {
+ usbDeviceInfo = device[""Description""]?.ToString(); // or other properties you are interested in
+ }
+ }
+ }
+ }
+ return usbDeviceInfo;
+ }
+}
+```
+
+### Notes:
+- **Access Level**: The above code should run under a standard user context with the necessary permissions, avoiding the restrictions associated with accessing certain WMI namespaces.
+- **Error Handling**: Ensure you handle any potential exceptions due to permissions or missing device information appropriately.
+- **Performance**: Depending on the number of ports and devices, this code may need optimization, especially in environments with many USB devices.
+- **Filtering**: You can add additional filtering logic based on specific USB descriptors if you need to narrow down to specific FTDI devices.
+
+With this approach, you should be able to retrieve the necessary USB serial port information while running your application under standard user permissions on Windows 7."
+P1-561124,"Question title: #define was changed to constexpr auto
+Tags: c++, visual-studio
+Question body: I defined some code in c++, ex:
+
+#define array_width 3;
+
+Visual Studio will suggest changing to:
+
+constexpr auto array_width = 3;
+
+what's the reason to change? and what is the benefit?
+
+Thanks.","The main reason for these suggestions is that the preprocessor does nothing but simple textual replacement (no type checking or similar things a compiler performs). There are many potential pitfalls when using the preprocessor - when you can avoid it, do so. `constexpr´ is one of the building blocks that allow for fewer macros these days.
+
+To back this with an authority: From S. Meyers, Effective C++, Item 2 (""Prefer consts, enums, and inlines to #defines""):
+
+ Things to Remember
+
+ 
+ 
+ For simple constants, prefer const objects or enums to #defines
+
+ [...]
+
+ 
+
+From S. Meyers, Effective Modern C++, Item 15 (""Use constexpr whenever possible""):
+
+ Things to Remember
+
+ 
+ 
+ constexpr objects are const and are initialized with values known during
+ compilation.
+
+ [...]
+
+ constexpr objects and functions may be used in a wider range of contexts than non-constexpr objects and functions.","The suggestion to change `#define array_width 3;` to `constexpr auto array_width = 3;` comes with specific benefits related to type safety and the way constant values are handled in C++. 
+
+1. **Type Safety**: The use of `constexpr auto` ensures type safety because it carries its own type, whereas `#define` performs a textual replacement without regard for types, potentially leading to type-related issues in your code. The downside of `#define` is that it's not type-safe, while `const` (and by extension `constexpr`) is type-safe because it is associated with a specific type ().
+
+2. **Compile-time Evaluation**: Defining `array_width` as `constexpr` indicates that its value can be determined at compile time. This allows for various optimizations during compilation as opposed to `#define`, which is evaluated at preprocessing time and does not provide any type information to the compiler. The use of `constexpr` essentially allows you to write things that can be computed at compile-time, potentially leading to more efficient code ().
+
+3. **Modern C++ Standards**: Adopting `constexpr` encourages the use of modern C++ features. The use of `constexpr` was introduced in C++11 and allows for a wide range of applications that `#define` cannot. This includes creating more complex constant expressions and leveraging compile-time features that enhance code organization and performance ().
+
+Overall, changing to `constexpr auto` from `#define` enhances safety, expressiveness, and adheres to modern C++ practices."
+P1-171603,"Question title: How to build 'migrations' or similar functionalities for modules in FuelPHP
+Tags: php, module, migration, fuelphp
+Question body: FulePHP is a HMVC framework that allows 'modules' to have their own MVC structure. The framework also provides a handy tool called 'migration', that resolves database & code version conflicts (during development) in an elegant way. 
+
+However, the migration tool is app-wise. Management of package DB Schemae & Fixtures is not supported. 
+
+I came up with these alternative solutions :
+
+Build and test each modules with it's dependency as a FuelPHP project, so that 'migrations' can be used exclusively. Requires a whole lot of configurations, with a strict and environment (dev/production) branch policy.
+
+Scan and link files in 'APPPATH/modules/[mod_name]/migrations' to 'migrations' after updating or installing a modules. 
+
+The legacy way: Maintain sql files for DB schema & fixture by hand, loaded if tables were not found at runtime. 
+
+Combining solution 1 and 2 seems reasonable, but would take a great amount of work. Is there some elegant way to do so, or to port migration support to modules?
+
+Thanks in advance.
+
+** edited, 'modules' should be where I'm looking for, not 'packages'
+
+In short, I'd like to have my module directory look like:
+
+classes
+
+controller
+
+model
+
+view
+
+config
+
+migrations
+
+lang
+
+views",Migrations in packages are already supported.,"[catatan: informasi tidak tersedia] the specific implementation details on how to build 'migrations' or similar functionalities for modules in FuelPHP. However, I can provide guidance based on general patterns in managing migrations and database schema in modular frameworks.
+
+1. **Utilize a Modular Database Structure**: If possible, organizing your database schemas by using separate schemas for each module can help. This method allows you to manage migrations more efficiently by keeping the database objects encapsulated within their respective schemas. However, this might not be straightforward with every database system, particularly if using MySQL, so careful consideration of the database technology is key.
+
+2. **Versioning Considerations**: When using versioned migration scripts, especially in a scenario where multiple services might interact with the same database, ensure that your migration scripts are uniquely versioned to prevent conflicts. This could involve a naming convention that includes timestamps or other identifiers.
+
+3. **Testing Migrations**: As suggested, creating a local copy of your database and running migrations in a test environment before applying them to production is crucial. This ensures that you can catch any potential schema conflicts or errors.
+
+4. **Manual Migration Management**: If the built-in migration tool doesn’t support per-module management of database schemas and fixtures as you noted, maintaining SQL files for schemas and fixtures manually might be necessary. This involves creating checks at runtime to load these SQL scripts if the corresponding tables don’t exist.
+
+5. **Combine Approaches**: The combination of building each module as a standalone FuelPHP project for testing migrations and linking the migration files as needed could be a viable path, despite the overhead involved. This aligns with the idea of running separate migrations per module while still sharing a common database structure.
+
+In summary, while the options you've outlined seem reasonable, [catatan: informasi tidak tersedia] specific advice on porting migration support to modules in FuelPHP. Exploring community forums or documentation focused on FuelPHP might yield specific techniques or existing practices from other developers."
+P1-591699,"Question title: Nesting colour scheme classes
+Tags: css
+Question body: I need to implement multiple colour schemes into the same css file. To keep the HTML as slim as possible, I wanted to add one css class to the body, to be sure the scheme is showing up. Works fine.
+
+Now, there also needs to be the option to define colour-sets on content inside the page, with predefined colour scheme-class on the body. That doesn't always work because of the prioritizing of css rules via definition. Question is, how to prevent this, without defining the classes multiple ways, for each case.
+
+Example:
+
+
+
+<style>
+.bg-sub {
+ width: 100px;
+ height: 100px;
+ background: lightyellow;
+ }
+
+.red .bg-sub {
+ background: red;
+}
+.green .bg-sub {
+ background: green;
+}
+.blue .bg-sub {
+ background: blue;
+}
+// more scheme-classes ...
+
+</style>
+
+<div id=""thebody"" class=""green"">
+ <div class=""red"">
+ <div class=""bg-sub""></div>
+ </div>
+ <div class=""blue"">
+ <div class=""bg-sub""></div>
+ </div>
+</div>
+
+
+
+
+
+
+While ""blue"" is adopted to the div, ""red"" isn't. I want to be able to use the scheme classes nested, as well. I hope that makes clear what I want.
+
+Currently, the best way I see is using a second css file for the main-scheme, instead of the body class, and use colour-classes of the first file. That means, colour definition are made twice.
+
+Anything I oversee? What's the most elegant way?","Since the question does not mention required browser support, assuming just ""current"" browser set is sufficient, then this would be exact use case for CSS variables:
+
+
+
+.red {
+ --bg: red;
+}
+
+.green {
+ --bg: green;
+}
+
+.blue {
+ --bg: blue;
+}
+
+.bg-sub {
+ background-color: var(--bg);
+}
+
+
+/* demonstrative */
+
+div {
+ border: 1px solid black;
+ padding-left: 1em;
+ text-shadow: 0 0 10px #fff;
+ color: #000;
+ background-color: #fff;
+}
+
+div[class]::before {
+ content: '.' attr(class);
+ display: block;
+}
+
+<div class=""green"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be green)</div>
+ <div class=""red"">
+ <div class=""x"">
+ <div class=""blue"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be blue)</div>
+ </div>
+ </div>
+ </div>
+ <div class=""x"">
+ <div class=""x"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be red)</div>
+ </div>
+ </div>
+ </div>
+ </div>
+ </div>
+</div>","To handle multiple color schemes effectively without duplicating CSS rules, you can utilize CSS variables (also known as custom properties). This approach allows you to define your color schemes in a more maintainable way and gives you the flexibility to nest classes while ensuring that the appropriate colors are applied.
+
+Here's how you can implement this solution:
+
+### Step 1: Define CSS Variables
+
+First, define CSS variables for your color schemes, preferably in the `:root` or body tag for easy accessibility. 
+
+```css
+:root {
+ --bg-color: lightyellow;
+}
+
+.green {
+ --bg-color: green;
+}
+
+.red {
+ --bg-color: red;
+}
+
+.blue {
+ --bg-color: blue;
+}
+
+.bg-sub {
+ width: 100px;
+ height: 100px;
+ background: var(--bg-color);
+}
+```
+
+### Step 2: HTML Structure
+
+You can keep your HTML structure the same. With the CSS variables defined, the `bg-sub` elements will now inherit the correct background color from their parents.
+
+```html
+<div id=""thebody"" class=""green"">
+ <div class=""red"">
+ <div class=""bg-sub""></div> <!-- This will be red -->
+ </div>
+ <div class=""blue"">
+ <div class=""bg-sub""></div> <!-- This will be blue -->
+ </div>
+</div>
+```
+
+### Explanation
+
+1. **CSS Variables**: By using CSS variables, we centralize the color definitions and make them easily adjustable. Each color class (`.red`, `.green`, `.blue`) sets a different variable for `--bg-color`. 
+
+2. **Inheritance**: The `bg-sub` class uses the `background: var(--bg-color);`, which retrieves the value from the nearest parent with a defined variable. This means that divs with specific color classes can effectively override the `--bg-color` variable as needed.
+
+3. **Simplicity**: This approach avoids code duplication, allowing for easy updates. If you want to change a color scheme, you only need to adjust the variable definition.
+
+### Benefits of This Approach
+
+- **Maintainability**: Adding or changing color schemes is straightforward.
+- **Clean HTML**: You maintain a slim HTML structure.
+- **Flexibility**: You can easily nest classes and achieve the desired styles without conflicts.
+
+### Conclusion
+
+Using CSS variables is a modern and elegant solution for managing multiple color schemes within the same stylesheet. It optimizes your CSS for maintainability and readability while allowing for comprehensive style inheritance."
+P1-563688,"Question title: How to allow null date in Spring 3 MVC
+Tags: date, spring-mvc, formatter
+Question body: I've defined a global formatter for date bindings:
+
+<annotation-driven conversion-service=""conversionService"" />
+
+<beans:bean id=""conversionService""
+ class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <beans:property name=""converters"">
+ <beans:list>
+ ...
+ </beans:list>
+ </beans:property>
+ <beans:property name=""formatters"">
+ <beans:set>
+ <beans:bean id=""dateFormatter""
+ class=""org.springframework.format.datetime.DateFormatter"">
+ <beans:constructor-arg><beans:value>dd/MM/yyyy</beans:value></beans:constructor-arg>
+ </beans:bean>
+ </beans:set>
+ </beans:property>
+</beans:bean>
+
+This is working fine but now I also need that a particular date field can be left blank. How can I configure the formatter (or this very field) to accept null value?
+
+Thanks! :)","You can do this by set lenient in false for DateFormatter
+
+<mvc:annotation-driven conversion-service=""conversionService""/>
+
+<bean id=""conversionService"" class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <property name=""formatters"">
+ <set>
+ <bean class=""org.springframework.format.datetime.DateFormatter"">
+ <constructor-arg>
+ <value>dd/MM/yyyy</value>
+ </constructor-arg>
+ <property name=""lenient"" value=""false""/>
+ </bean>
+ </set>
+ </property>
+</bean>","To allow a particular date field to be left blank (or to accept `null` values) in a Spring MVC application, you need to customize the way the `DateFormatter` handles empty strings. By default, `DateFormatter` throws an exception when it attempts to parse a blank string.
+
+Here's how you can achieve this:
+
+1. **Create a Custom Date Formatter**: Extend the `DateFormatter` to handle `null` or empty string more gracefully.
+
+Here’s an example of how to create a custom date formatter:
+
+```java
+import org.springframework.format.datetime.DateFormatter;
+import org.springframework.util.StringUtils;
+
+import java.text.ParseException;
+import java.util.Date;
+
+public class NullableDateFormatter extends DateFormatter {
+
+ public NullableDateFormatter(String pattern) {
+ super(pattern);
+ }
+
+ @Override
+ public Date parse(String text, Locale locale) throws ParseException {
+ // Check for empty or null string
+ if (StringUtils.isEmpty(text)) {
+ return null; // return null instead of throwing an exception
+ }
+ return super.parse(text, locale); // fallback to the default parsing
+ }
+}
+```
+
+2. **Register Your Custom Formatter**: Update your Spring configuration to use this new formatter instead of the default `DateFormatter`.
+
+Here’s how you can modify your XML configuration:
+
+```xml
+<beans:bean id=""conversionService""
+ class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <beans:property name=""converters"">
+ <beans:list>
+ ...
+ </beans:list>
+ </beans:property>
+ <beans:property name=""formatters"">
+ <beans:set>
+ <!-- Use the custom NullableDateFormatter -->
+ <beans:bean id=""nullableDateFormatter""
+ class=""com.yourpackage.NullableDateFormatter"">
+ <beans:constructor-arg>
+ <beans:value>dd/MM/yyyy</beans:value>
+ </beans:constructor-arg>
+ </beans:bean>
+ </beans:set>
+ </beans:property>
+</beans:bean>
+```
+
+3. **Adjust Your Form Binding**: Ensure that the field in your form allows for empty inputs, e.g., in your JSP/HTML form, you should not enforce a required validation on the date field.
+
+4. **Updating the Controller**: In your controller, make sure the date field of your command/object is of type `Date`. When the form is submitted with an empty date field, the `NullableDateFormatter` will allow it to be `null` without causing any exceptions.
+
+### Example Controller Method
+
+```java
+@Controller
+public class YourController {
+
+ @RequestMapping(value = ""/your-endpoint"", method = RequestMethod.POST)
+ public String handleSubmit(@ModelAttribute YourForm form) {
+ Date dateField = form.getDateField(); // This will be null if the input was empty
+ // Handle the dateField accordingly
+ return ""redirect:/somePage"";
+ }
+}
+```
+
+With these changes, your application should now be able to accept null dates in Spring MVC whenever the field is left blank in a form."
+P1-762055,"Question title: Android constraintlayout vertical textview alignment
+Tags: android, android-constraintlayout
+Question body: I have following layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+
+The problem is that green textview takes too much space and ignores top and bottom constraints. If I set green text view height to 0dp
+I get this:
+
+Which is almost what I want, but if I only have very little text I get:
+
+Here my red textview is left at the bottom, even though green text view has enough free space to shrink and let red textview go up.
+
+Basically I want my red view to always be bellow green view, but when red hits the bottom of parent window it should stop there and also stop green textview from expanding.
+
+How do I achieve this?","Try this
+
+(I set layout_width to match_parent..., you can change it if you want)
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:orientation=""vertical""
+ android:paddingEnd=""16dp""
+ android:paddingStart=""16dp""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@id/three""
+ app:layout_constrainedHeight=""true""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""match_parent""
+ android:layout_height=""0dp""
+ android:background=""#f00""
+ android:lines=""1""
+ app:layout_constraintHeight_min=""20dp""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>","To achieve the desired behavior in your `ConstraintLayout` where the green `TextView` (id `two`) does not take up unnecessary space, and you want the red `TextView` (id `three`) to always be located below the green one, while also ensuring that `three` stops at the bottom of the parent when there is not enough space, you need to modify the layout parameters a bit.
+
+Here’s how you can do that:
+
+1. Set the height of the green `TextView` (id `two`) to `0dp` to enable it to use constraints for defining its height.
+2. Add the `layout_constraintVertical_bias` attribute to `two` to allow it to expand/shrink flexibly based on the space available.
+3. Set the `layout_constraintHeight_default` of `three` to `wrap` to allow it to adjust its positioning when there is available space.
+
+Here’s the modified layout:
+
+```xml
+<android.support.constraint.ConstraintLayout
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""0dp"" <!-- Change this to 0dp -->
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ app:layout_constraintVertical_bias=""0"" <!-- Optional bias for vertical positioning -->
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:lines=""1""
+ android:layout_marginStart=""16dp"" <!-- Optional: add margin if needed -->
+ android:layout_marginEnd=""16dp"" <!-- Optional: add margin if needed -->
+ android:background=""#f00""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ app:layout_constraintHeight_default=""wrap"" <!-- Ensure height is adjusted -->
+ tools:text=""Third text that disappears, but should not go below the parent"" />
+</android.support.constraint.ConstraintLayout>
+```
+
+### Key Changes Explained:
+
+1. **Height of `two` set to `0dp`**: This enables the `TextView` to potentially shrink and fill the available vertical space defined by constraints.
+ 
+2. **Adding `layout_constraintVertical_bias`**: This allows finer control over how `two` occupies space relative to any free vertical space. You can adjust it to a value between `0` and `1` to position it more towards the top or bottom if desired.
+
+3. **Height of `three` remains `wrap_content`**: This allows `three` to take the minimum needed space while ensuring that it remains connected to `two`.
+
+With these changes, the layout should behave as you desire, keeping the green `TextView` from pushing the red one too far down and allowing it to adjust based on available space."
+P1-417530,"Question title: Equivalent of HTMLLoader class for an AS3 only project?
+Tags: html, actionscript-3, air
+Question body: I'm building an as3 only web application and want to be able to include external html content within a flash 'window'. In AIR there is the flash.html.HTMLLoader class which makes this possible.
+
+Can anyone point to an example of this being done in a flash as opposed to AIR application?","For loading the HTML content, i really recommend you BulkLoader.
+
+To display the html, just use TextField with htmlText. But please, be aware that just some tags are supported.","In an AS3-only web application (i.e., a Flash application running in a browser, not in Adobe AIR), you don't have access to the `HTMLLoader` class because that class is specific to AIR, which supports native windowing and allows direct interaction with HTML content.
+
+However, you can achieve similar functionality using some workarounds, although they won't be identical to how you would do it in AIR. Below are a few possible approaches:
+
+### 1. **Using ExternalInterface**:
+You can use `ExternalInterface` to communicate between your Flash application and the JavaScript running in the browser. This allows you to inject HTML content into the webpage that the Flash application is running in. Here's how you can do that:
+
+```actionscript
+import flash.external.ExternalInterface;
+
+// Function to call JavaScript to load HTML content
+function loadHTMLContent(html:String):void {
+ if (ExternalInterface.available) {
+ ExternalInterface.call(""functionToLoadHTML"", html);
+ }
+}
+
+// Example usage
+var htmlContent:String = ""<div style='color:red;'>Hello, this is external HTML!</div>"";
+loadHTMLContent(htmlContent);
+```
+
+In your HTML file that contains the Flash embed, you’d define the JavaScript function:
+
+```html
+<script>
+function functionToLoadHTML(html) {
+ document.getElementById('htmlContent').innerHTML = html; // Assuming there's a div with this ID
+}
+</script>
+<div id=""htmlContent""></div>
+```
+
+### 2. **Using Loader to Load External SWF or Image**:
+If your external content can be represented as an SWF or an image, you might consider loading that into your main Flash application using the `Loader` class:
+
+```actionscript
+import flash.display.Loader;
+import flash.net.URLRequest;
+
+var loader:Loader = new Loader();
+loader.load(new URLRequest(""path/to/external.swf"")); // Or any image file
+addChild(loader);
+```
+
+### 3. **Creating a Flash-friendly HTML with JavaScript**:
+If you’re looking to display rich content, consider creating a separate HTML page with the content you want and load it into an iframe. You can control the iframe from ActionScript, but this approach separates your Flash and HTML content.
+
+### 4. **No Direct HTML Display**:
+It is important to note that in traditional Flash (not AIR), you cannot directly display or interact with HTML elements in the same way you can with HTMLLoader in Adobe AIR. Any interactive HTML content needs to be managed by JavaScript on the page outside of the Flash runtime.
+
+### Conclusion:
+While there's no direct equivalent to `HTMLLoader` in AS3-only projects, using `ExternalInterface` in combination with JavaScript can help you load and manage HTML content outside the Flash application itself. Just keep in mind the cross-domain policies if you're loading content from a different source, and ensure that your application is properly configured to handle those scenarios."
+P1-935012,"Question title: Java Memory Used
+Tags: java, memory, hashmap, jvm
+Question body: I am trying to find out the amount of RAM consumed by a map. So, I did the following;-
+
+Map<String,Double> cr = crPair.collectAsMap(); // 200+ entries
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+Map<String,Double> gen = new HashMap<>();
+gen.putAll(cr);
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+
+The response I got was:- 
+
+free memory = 940714880
+free memory = 940714880
+
+I basically wanted to see how many entries my map can support before exceeding a particular threshold. This however implies no extra bytes. What am I missing? Also, can anyone give a rough estimate as to the amount of space taken by a hashmap(order of 1000 entries).","Runtime.freeMemory returns only a rough estimate. It's not suitable for measuring memory occupied by a given object.
+
+You may use JMH with built-in -prof gc profiler to get much more accurate estimate. Here is a sample benchmark to measure space occupied by a HashMap (not counting the memory used by keys and values themselves).
+
+package bench;
+
+import org.openjdk.jmh.annotations.*;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+@State(Scope.Benchmark)
+public class MapSizeBench {
+ @Param({""10"", ""100"", ""1000"", ""10000"", ""100000""})
+ int size;
+
+ Map<String, Double> map;
+
+ @Setup
+ public void setup() {
+ map = IntStream.range(0, size).boxed().collect(Collectors.toMap(
+ n -> ""key"" + n,
+ n -> ThreadLocalRandom.current().nextDouble()));
+ }
+
+ @Benchmark
+ public Map<String, Double> hashMap() {
+ return new HashMap<>(map);
+ }
+}
+
+gc.alloc.rate.norm value will show the number of bytes allocated while executing the method marked with @Benchmark annotation:
+
+Benchmark (size) Mode Cnt Score Error Units
+MapSizeBench.hashMap:·gc.alloc.rate.norm 10 avgt 5 448,000 ± 0,001 B/op
+MapSizeBench.hashMap:·gc.alloc.rate.norm 100 avgt 5 4288,001 ± 0,001 B/op
+MapSizeBench.hashMap:·gc.alloc.rate.norm 1000 avgt 5 40256,009 ± 0,002 B/op
+MapSizeBench.hashMap:·gc.alloc.rate.norm 10000 avgt 5 385640,093 ± 0,017 B/op
+MapSizeBench.hashMap:·gc.alloc.rate.norm 100000 avgt 5 4248681,606 ± 0,329 B/op
+
+That is, a HashMap of 1000 elements will take about 40KB on JDK 8 x64 with CompressedOops enabled.
+
+Alternatively, you may take full heap dump:
+
+jmap -dump:format=b,file=heap.hprof <pid>
+
+and analyze it in Eclipse Memory Analyzer. This tool can show you the memory occupied by any given object or a graph of objects.","To analyze and solve the issue you're encountering with measuring memory consumption for a `HashMap` in Java, we need to consider several factors that may affect the memory usage reporting and measurement process.
+
+### Understanding Memory Measurement in Java
+
+1. **Java Memory Model**: The `Runtime.getRuntime().freeMemory()` method retrieves the amount of free memory in the Java Virtual Machine (JVM). This metric can be misleading when you want to measure the memory consumed by specific objects because it reflects the overall free memory available to the JVM, not the memory consumed by individual objects.
+
+2. **Garbage Collection**: The JVM's garbage collector can also affect the memory reports. If the garbage collector runs between your measurements, it may not accurately reflect the memory usage of your `HashMap`. 
+
+3. **Overhead**: A `HashMap` has overhead due to its internal structure, including the array to hold the entries and the linked lists or trees that manage collisions. This overhead can also lead to variations in memory reporting.
+
+### Measuring Memory Usage
+
+To perform a more accurate measurement of the memory usage of the `HashMap`, you can follow these approaches:
+
+#### 1. Using a Profiling Tool
+Use memory profiling tools such as VisualVM, YourKit, or Eclipse MAT, which can provide a detailed view of memory usage and help you analyze objects in memory, including `HashMap`. 
+
+#### 2. Memory Measurement Approach
+You can measure the memory consumption before and after creating the `HashMap`, but a more accurate measurement can be achieved using the following manual approach:
+
+```java
+Map<String, Double> cr = crPair.collectAsMap();
+
+// Get memory usage before the map creation
+long memoryBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+
+Map<String, Double> gen = new HashMap<>();
+gen.putAll(cr);
+
+// Get memory usage after the map creation
+long memoryAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+
+long memoryUsed = memoryAfter - memoryBefore; // Memory used by the HashMap
+System.out.println(""Memory used by HashMap: "" + memoryUsed);
+```
+
+### Estimating `HashMap` Size
+
+To estimate the memory taken by a `HashMap` with roughly 1000 entries, you can consider the following components:
+
+- **Array for Buckets**: A `HashMap` uses an array of nodes to store entries. The size of the array is usually at least `n/0.75` (where `n` is the number of entries) to maintain performance (load factor typically set at 0.75).
+- **Entry Objects**: Each entry contains key-value pairs, typically around 32-64 bytes per entry, depending on the size of the objects stored and the JVM implementation.
+- **Overhead**: There will be some overhead for the object itself and array structure.
+
+Roughly, for 1000 entries:
+- Memory for entries: `1000 * average size of an entry`
+- Memory for the array: approximately `1500 * 4 bytes` (if using an initial capacity of 1500).
+ 
+Given the average entry size, you may have an overhead of about `~8 KB` for the HashMap plus the memory consumed for the entries themselves.
+
+### Conclusion
+To sum up, when measuring memory usage in Java, consider the object lifecycle (e.g., garbage collection), use a more effective measurement method, and utilize profiling tools for in-depth analysis. Estimating memory from individual components gives a practical estimate, but results can vary significantly based on the objects stored and the JVM implementation."
+P1-388016,"Question title: Send is not defined (suggest command)
+Tags: javascript, bots, discord.js, send, defined
+Question body: TypeError: Cannot read property 'send' of undefined What did i do wrong? I dont see where i should define it. Probably just a dumb thing i forgot. I would appreciate all improvements/suggestions.
+
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute( client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion)
+ message.channel.awaitMessages(filter, {max: 1,})
+ .then(async(collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."")
+ } 
+ else { client.channels.get(""702825446248808519"").send(collected.first().content)
+ message.channel.send(Your suggestion has been sent)
+ }
+ })
+ },
+ catch (err) {
+ console.log(err)
+ }
+};","message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion) 
+
+This won't work , with this code you are trying to send a var that doesn't exist, i guess you are trying to send a text so it should look like this :
+
+message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+
+It's the same here :
+
+message.channel.send(Your suggestion has been sent)
+
+Becomes :
+
+message.channel.send('Your suggestion has been sent')
+
+Also if you are using discord.js v12 change client.channels.get to client.channels.cache.get
+
+I hope this helps","The error you are encountering, `TypeError: Cannot read property 'send' of undefined`, suggests that there is an issue with how you're referencing the channel from which you're trying to send a message.
+
+In your code, you are trying to access `client.channels.get(""702825446248808519"").send(collected.first().content)`. However, the correct method to access channels in `discord.js` has changed in recent versions; you should be using `client.channels.cache.get(...)` instead of `client.channels.get(...)`. 
+
+This means you should replace that line with:
+
+```javascript
+client.channels.cache.get(""702825446248808519"").send(collected.first().content);
+```
+
+Additionally, ensure that you have defined the channel correctly in the context of your bot's setup, and that the bot has the necessary permissions to send messages in that channel.
+
+For sending messages from the command you are implementing, using `message.channel.send(...)` is correctly done according to various examples where the channel for sending messages is resolved from the `message` object itself, like in the example from where the method to find the channel is corrected. The example in also indicates sending messages using the `channel` variable, which you've directly used and is valid provided that `message` is defined.
+
+If you are still having confusion on the `.send` method, ensure that any channel variable is defined before calling `.send` on it. When it comes to awaiting messages, your related usage of `message.channel.awaitMessages` is valid as indicated in your code; it will use the current channel from which the command was executed.
+
+Make those adjustments, and it should help resolve the issue related to sending messages through your bot."
+P1-720148,"Question title: Is it better practice/for scalability to store many blobs or one append blob for data captured per-hour?
+Tags: python, azure, azure-blob-storage, azure-python-sdk
+Question body: I am storing data (JSON) into blobs in Azure, capturing it hourly to create relatively small JSON documents. Between backup times, I may have produce 10s or 100s (unlikely 1000s, but possible) of these documents that I then want to backup into blobs and organise by the year, month, day, and hour.
+
+Two approaches I came up with are:
+
+Making the hour a folder and storing a separate blob for every backup within it
+
+Making each hour its own blob under the day's folder and appending all new documents to that blob so they are stored together
+
+The access case will usually be they'll have somewhat frequent reads for awhile before being backed-off into cold/archive once they get old.
+
+My question is: should I be favouring one method over the other for best practice, resource, or logical reasons, or is it basically personal preference with negligible performance hits? I'm especially interested in any resource differences in terms of reads and writes as I couldn't find or work out any useful information about that.
+
+I'm also curious if there is any access benefits particularly for the append method (although the trade-off might be having to make sure you don't mess the blob up as you append to it) as you'll be storing the per-hour data always together in the same file, as well as how nicely one method or the other might fit with how the Python SDK is architected.
+
+For this scenario I am using Python and making use of the Azure Python SDK packages.
+
+Any other suggestions/methods also very welcome. Thanks.","If the read/write requirements are low, then it won’t matter, if you need high throughput then you might opt not to name your files this way.
+
+Take a look at this, specifically the partitioning section.
+Performance and scalability checklist for Blob storage - Azure Storage | Microsoft Learn
+
+Additional information: Note that “relatively small” and “somewhat frequent” mean different things to different people. some users might interpret that to mean < 1KB and several times an hour, while someone else might interpret it to mean < 1MB and several times a second (or even several times a ms). If the former, There is nothing to worry about.
+
+If you still have any question on performance, I would recommended to contact support.","When deciding between the two approaches for storing hourly data in Azure Blob Storage, it's important to consider both performance and maintainability for potential scalability.
+
+### Option 1: Store Each Backup as a Separate Blob
+- **Structure**: Create a folder hierarchy (e.g., `/year/month/day/hour/`) and store each backup as a separate blob.
+- **Benefits**:
+ - **Granular access**: You can easily access, read, and manage individual blobs without having to read and write large files.
+ - **Isolation**: Each document is separate, making it straightforward to replace or update a single backup if needed.
+ - **Easy archiving**: You can manage blobs independently, moving older blobs to cold or archive storage as necessary without affecting other backups.
+ - **Parallel processing**: If your application needs to process multiple blobs simultaneously, this structure allows you to do that more easily.
+- **Drawbacks**:
+ - May lead to increased number of transactions (reads/writes) during periods with many blobs.
+ 
+### Option 2: Append to a Single Blob (Append Blob)
+- **Structure**: Create a single blob per hour and append new JSON documents to it.
+- **Benefits**:
+ - **Fewer blobs**: This results in fewer blobs overall, which might lead to reduced overhead in storage.
+ - **Batch access**: Reading the entire blob allows for easier aggregation of data if you need to analyze it as a whole.
+ - **Cost efficiency**: Depending on your use case, fewer transactions could reduce costs as Azure charges for operations, not just storage.
+- **Drawbacks**:
+ - **Complexity**: You need to handle appending data carefully to ensure you don’t disrupt the blob.
+ - **Larger reads**: If you need specific data, reading the entire blob can be inefficient compared to reading a smaller separate blob.
+ - **Limited read throughput**: Appending has limitations on the frequency of write operations and may experience throttling if too many writes occur in quick succession.
+
+### Recommendation
+- For scalability and maintainability, **Option 1 (storing separate blobs)** is generally preferred, especially as you scale. It provides better isolation and flexibility. The drawbacks related to transaction costs are often outweighed by the benefits of easy access and management.
+ 
+### Considerations for Access Patterns
+1. **Access Frequency**: If you expect frequent reads on recent data, separate blobs will allow you to read only the relevant blobs. For older data with infrequent access, you can still archive or move entire folders without impacting active blobs.
+ 
+2. **Performance**: Separate blobs allow for higher performance in read operations because you can directly target the blob needed, rather than always needing to read a potentially large append blob.
+
+3. **Python SDK Integration**: The Azure Python SDK operates seamlessly with both methods. However, working with multiple blobs may align better with Python's data handling capabilities, as you can loop over blobs efficiently and process them in a more granular, controlled way.
+
+### Best Practices
+- **Blob Indexing**: Use blob metadata or an external indexing mechanism (like Azure Cosmos DB or Azure Table Storage) to keep track of blob information for quick access.
+- **Batch Processing**: If you choose to go with append blobs, consider batching your writes to minimize permissions and network overhead.
+- **Cold Storage**: Consider leveraging Azure Blob Storage's cool and archive tiers to optimize costs as your data ages.
+
+### Summary
+Ultimately, while scalability and performance should drive your decision, your specific access patterns, data volume, and operational requirements can modify the optimal choice. If you foresee potential future enhancements to your data processing pipeline, lean towards multiple blobs for better maintainability and easier access management."
+P1-158900,"Question title: Meteor query runs perfectly fine on server but not on client
+Tags: meteor, meteor-blaze, meteor-collections
+Question body: So I have a simple server file:
+
+import { Meteor } from 'meteor/meteor';
+
+const Animals = new Mongo.Collection(""animals"");
+
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+console.log(_.get(animalsFindOne, 'food.favorite.amount'));
+
+And a animals.js file that renders to the template
+
+import {Template} from ""meteor/templating"";
+import {Mongo} from ""meteor/mongo"";
+
+import ""/imports/ui/targets/animals.html"";
+
+const Animals = new Mongo.Collection(""animals"");
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+
+Template.targets.helpers({
+ foodAmount: function() {
+ return _.get(animalsFindOne, 'food.favorite.amount';
+ }
+});
+
+I could return ""foo"" as foodAmount and the template would render it perfectly fine. For _.get I use erasaur:meteor-lodash, which works perfectly fine in server.js. In the server console the output is ""5"", the output that is expected and great.
+
+What piece am I missing here?
+
+Edit: Also I have autopublish installed, and I am not looking forward to removing it, as this software is a test anyways.","The animalsFindOne is already defined outside the foodAmount helper, thus it won't trigger the Template's reactivity-based redrawing mechanism.
+
+In order to gain reactivity in helpers you need to call queries within the helper:
+
+import {Template} from ""meteor/templating"";
+import {Mongo} from ""meteor/mongo"";
+
+import ""/imports/ui/targets/animals.html"";
+
+const Animals = new Mongo.Collection(""animals"");
+
+Template.targets.helpers({
+ foodAmount: function() {
+ let animalsFindOne = Targets.findOne({animal: ""henry""});
+ return _.get(animalsFindOne, 'food.favorite.amount';
+ }
+});
+
+edit: Meteor allows optional chaining with the more recent versions, so no need for lodash here:
+
+Template.targets.helpers({
+ foodAmount: function() {
+ let animalsFindOne = Targets.findOne({animal: ""henry""});
+ return animalsFindOne?.food?.favorite?.amount
+ }
+});","The issue you're encountering where the Meteor query runs perfectly on the server but not on the client is likely due to how data is published and subscribed in Meteor.
+
+There are several important points about Meteor collections that you can consider to fix the issue:
+
+1. **Client Publication and Subscription**: You need to make sure that the data you're trying to access on the client is actually subscribed to. If you're using the autopublish package, this might not be strictly necessary for testing, but when you want to control your published data explicitly, it's recommended to set up server-side publications and client-side subscriptions. For instance, you would set up a publication like this on your server:
+ ```javascript
+ if (Meteor.isServer) {
+ Meteor.publish('animals', function() {
+ return Animals.find({});
+ });
+ }
+ ```
+ And then on the client, you would subscribe to this publication:
+ ```javascript
+ if (Meteor.isClient) {
+ Meteor.subscribe('animals');
+ }
+ ```
+ This ensures that the client receives the necessary data from the collection to perform queries on it ().
+
+2. **Check Collection Name Consistency**: Ensure that the name of the collection you are querying matches the name used to declare it. You seem to have defined `Animals` as the collection in both server and client files, so ensure that other parts of your code like the query should refer to the same object ().
+
+3. **Use Reactive Data Sources**: Since `findOne` is used to obtain the data, make sure that this call is made inside a helper function or a reactive context of the template to ensure that it responds to any changes. Your retrieval call should be properly placed inside the `foodAmount` helper function, as you already have covered in your code, but ensure the data is available at that time. Example correction might look like:
+ ```javascript
+ Template.targets.helpers({
+ foodAmount: function() {
+ const animalsFindOne = Animals.findOne({animal: ""henry""});
+ return _.get(animalsFindOne, 'food.favorite.amount');
+ }
+ });
+ ```
+ This way, whenever the template is rendered, it queries the collection and gets the most up-to-date data ().
+
+By implementing these recommendations, you can ensure that queries executed on the client have access to the expected data from the collection. If you still face issues after these changes, please review your subscriptions or data availability further as these sources do not cover specific aspects of debugging beyond what's mentioned."
+P1-469038,"Question title: Is there a best or recommended practice for naming Entity Framework migrations?
+Tags: entity-framework, naming-conventions
+Question body: When using Entity Framework code first migrations is there a best practice for choosing a name for each migration? For example each name might contain a version number or the change(s) made to the model or both.
+
+Add-Migration Added Manager.Employees
+Add-Migration Add_Employee_ManagerId
+Add-Migration version 2
+Add-Migration v2_Add_Employee_ManagerId
+
+Any tips for selecting a good naming strategy for a project with multiple developers and many migrations?
+
+I found a similar question but no answers.","In the Microsoft docs it states:
+
+ The migration name can be used like a commit message in a version control system. For example, if I made changes to save customer reviews of products, I might choose something like AddProductReviews.
+
+So by their provided example of AddProductReviews I'm thinking that Upper Camel Case is what Microsoft recommends.
+
+https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/","Naming Entity Framework migrations in a code-first approach is important for maintaining a clear and understandable migration history, especially in a collaborative project environment. Here are some best practices that can help you establish a solid naming convention for migrations:
+
+### 1. Descriptive Naming
+Use descriptive names that clearly convey the purpose of the migration. This makes it easier to understand the changes made at a glance. For example, instead of generic names like `InitialCreate` or `UpdateSchema`, use specific names like `AddEmployeeManagerId` or `RenameProductCategoryToProductType`.
+
+### 2. Consistency
+Choose a consistent format for names and stick to it throughout your project. This might involve:
+
+- **Verbs for Actions:** Start with a verb that describes what the migration does (e.g., `Add`, `Remove`, `Rename`, `Update`, etc.).
+- **Camel Case or Underscores:** Decide whether to use camel case (e.g., `AddEmployeeManagerId`) or underscores (e.g., `Add_Employee_ManagerId`) and be consistent.
+ 
+### 3. Use of Versioning
+If it makes sense for your project, consider incorporating version numbers into your migration names. Rather than using vague terms, you might have names like `V1_AddEmployeeManagerId` or `V2_RenameProductCategory`.
+
+### 4. Include Date (Optional)
+In certain projects, especially when there are many migrations over time, it can be helpful to include a date prefix in the migration name. This can look like `20230315_AddEmployeeManagerId`, where the date is in `YYYYMMDD` format.
+
+### 5. Avoid Unnecessary Details
+Keep migration names concise while ensuring they remain descriptive. Avoid including too many details that might clutter the name or make it less readable.
+
+### 6. Collaboration Rules
+Establish naming conventions in your project's documentation, especially if multiple developers are involved. This helps ensure everyone follows the rules and provides guidelines for future migrations.
+
+### Example Migration Names
+Here are examples based on the recommendations above:
+
+- **Descriptive & Clear:** 
+ - `AddEmployeeManagerId`
+ - `RemoveProductDescription`
+ - `RenameCategoryToProductType`
+ 
+- **With Versioning:**
+ - `V1_AddEmployeeManagerId`
+ - `V2_RenameProductCategoryToProductType`
+
+- **With Date (if applicable):**
+ - `20230315_AddEmployeeManagerId`
+
+By applying these best practices, you can create an organized and coherent approach to naming Entity Framework migrations, which will enhance collaboration within your team and streamline the database evolution process."
+P1-631981,"Question title: What framework does Windows Phone 7 and Windows Phone 8 support?
+Tags: .net, windows-phone-7, windows-phone-8
+Question body: What framework does Windows Phone 7 and Windows Phone 8 support?
+
+I could not find much information about this online. But I have heard that WP7 did not support the full framework. If so what are the limitations in terms of frameworks for WP7 and WP8? 
+
+Bonus question:
+
+Is the programming of WP7 and WP8 limited to C#? If not what other programming languages can be used?","Windows Phone has it's own custom framework (based on Silverlight in 7.x). Each phone OS version supports its own feature set.
+
+You can see the supported versions for 7 and 7.1 on the main MSDN help (for Silverlight) - for example, see Color. At the bottom:
+
+Silverlight for Windows Phone
+
+Supported in: Windows Phone OS 7.1, Windows Phone OS 7.0
+
+The Windows Phone 8 API reference documentation is separate.","[catatan: informasi tidak tersedia] specific information about the frameworks supported by Windows Phone 7 (WP7) and Windows Phone 8 (WP8), including details on limitations. Therefore, I cannot provide an answer regarding the framework limitations for these platforms.
+
+As for the programming languages supported, Windows Phone 7 officially supports C#, and in the medium term, it is expected to have full support for VB.Net and F#; however, unofficially, any language that can compile to a verifiable managed assembly is acceptable, meaning languages like C++/CLI, F#, and others may also work (). For Windows Phone 8, it can support third-party C# libraries that are written specifically for the platform (). 
+
+In summary:
+- WP7 officially supports C# and has expected support for VB.Net and F#.
+- Unofficially, other languages that compile to verifiable managed assemblies may be used on WP7.
+- WP8 can support third-party C# libraries tailored for the platform. 
+
+Please [catatan: informasi tidak tersedia] the frameworks or limitations for WP7 and WP8."
+P1-177794,"Question title: Outputing multidimensional array - many levels
+Tags: php, arrays, multidimensional-array
+Question body: I am looking for a way to output a multidimensional array as a simple table.
+
+I got it by processing xml available here http://google.com/complete/search?output=toolbar&q=adam with the simple function
+
+function convertXmlObjToArr($obj) { 
+$json = json_encode($obj);
+$array = json_decode($json,TRUE);
+
+return $array;
+
+} 
+
+and got an array
+
+ array(1){ [""CompleteSuggestion""]=>
+ array(10) {
+ [0]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam sandler""
+ }
+ }
+ }
+ [1]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(11) ""adam levine""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""33200000""
+ }
+ }
+ }
+ [2]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam carolla""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(7) ""5570000""
+ }
+ }
+ }
+ [3]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam lambert""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""45400000""
+ }
+ }
+ }
+ [4]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(17) ""adam sandler died""
+ }
+ }
+ }
+ [5]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(19) ""adam sandler movies""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""43600000""
+ }
+ }
+ }
+ [6]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(13) ""adam morrison""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""13800000""
+ }
+ }
+ }
+ [7]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adams golf""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""30500000""
+ }
+ }
+ }
+ [8]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adam yauch""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""19700000""
+ }
+ }
+ }
+ [9]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(9) ""adam west""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(9) ""137000000""
+ }
+ }
+ }
+ }
+}
+
+Now I would like to output it and face 2 problems:
+
+How do I ""dig into"" the relevant information (""data"" and ""int"") in an array structured like this? So far I was dealing with much simpler arrays (not so ""deep"").
+I am trying to for it via foreach loop 
+
+foreach($googleKeywords->CompleteSuggestion as $suggestion){
+
+ echo""{$this->suggestion->data}"";
+ }
+
+but keep getting ""Trying to get property of non-object"" error.
+
+As you notice some of the data is not complete - there is a name in ""data"" but not corresponding ""int""... would be there a way to echo ""no data"" whether ""int"" is not set?
+
+All the best,
+
+Adam","Thanks,
+
+The final code that worked involved nested loops and is as follows:
+
+<pre>foreach($keywords as $suggestion){
+ foreach ($suggestion as $finalSuggestion){
+ echo ""<p>"".$finalSuggestion['suggestion']['@attributes']['data'].""</p>"";
+ echo $finalSuggestion['num_queries']['@attributes']['data'].""<br/>"";
+ if (array_key_exists('num_queries', $finalSuggestion)) {
+ echo ""<p> "".$finalSuggestion['num_queries']['@attributes']['int']."" </p>"";
+ }
+ else
+ {
+ echo ""<p>no data</p> "";
+ }
+ }
+
+}
+</pre> 
+
+PS. Sorry for the awful formatting of the code , still not sure how to do it properly here.... I usually just put < pre> but it goes wild now....","To output the multidimensional array as a simple table, while addressing the two problems you've encountered, you can follow these steps:
+
+1. **Accessing the deep structure of the array**: Since your `$googleKeywords` variable is an array, not an object, you'll need to use array syntax (brackets) instead of object syntax (arrows). 
+
+2. **Handling missing elements**: You can check for the existence of the keys before trying to access them to avoid errors.
+
+Here's a full solution that implements these points:
+
+```php
+function convertXmlObjToArr($obj) { 
+ $json = json_encode($obj);
+ $array = json_decode($json, TRUE);
+ return $array;
+}
+
+// Assuming $googleKeywords is already defined and converted
+// For demonstration, the conversion function is defined but not executed here.
+
+$googleKeywords = convertXmlObjToArr($xmlObject); // Assume $xmlObject is your XML data here
+
+echo '<table border=""1"">';
+echo '<tr><th>Suggestion</th><th>Number of Queries</th></tr>'; // Table headers
+
+foreach ($googleKeywords['CompleteSuggestion'] as $suggestion) {
+ // Access the 'data' from the 'suggestion' key
+ $data = isset($suggestion['suggestion']['@attributes']['data']) ? $suggestion['suggestion']['@attributes']['data'] : 'No Data';
+ 
+ // Access the 'int' from the 'num_queries' key
+ $numQueries = isset($suggestion['num_queries']['@attributes']['int']) ? $suggestion['num_queries']['@attributes']['int'] : 'No Data';
+
+ // Output each suggestion and corresponding number of queries
+ echo '<tr>';
+ echo '<td>' . htmlspecialchars($data) . '</td>';
+ echo '<td>' . htmlspecialchars($numQueries) . '</td>';
+ echo '</tr>';
+}
+
+echo '</table>';
+```
+
+### Explanation:
+
+1. **Table Structure**: A simple HTML table is created with headers for ""Suggestion"" and ""Number of Queries"".
+
+2. **Looping Through the Suggestions**: The `foreach` loop iterates over the `CompleteSuggestion` array.
+
+3. **Accessing Data**: 
+ - For each suggestion, you access the `'data'` using `isset` to check if it exists in the structure.
+ - Similarly, the number of queries (`'int'`) is accessed, also using `isset`.
+
+4. **Providing Defaults**: If either the `'data'` or `'int'` is not set, it defaults to `'No Data'`.
+
+5. **Outputting to the Table**: Each piece of data is echoed into the table rows, properly encoded with `htmlspecialchars` to avoid any HTML injection issues.
+
+This should give you a well-structured table output with all suggestions and their corresponding query counts, handling missing data gracefully."
+P1-425486,"Question title: Displaying Japanese Characters using DOMpdf
+Tags: php, utf-8, dompdf
+Question body: Problem:
+
+I want to generate a pdf using DomPDF that includes Japanese text. In order to do so I know that I need a font that supports Japanese characters and to load the font into DomPDF.
+
+I have read the UnicodeHowTo of DomPDF and several similar questions on SO but I can not seem to get it to work. I get ? at the place where the Japanese characters should be.
+
+In my dompdf config I have set def(""DOMPDF_UNICODE_ENABLED"", true); and it shows true in the admin interface as well. The font I use (I have tried several) should support japanese characters and is loaded in DomPDF using the load_font.php script. I do have to note for the sake of completeness that generating the font files gives me 2 identical warnings
+
+ Warning: strftime(): It is not safe to rely on the system's timezone
+ settings. You are required to use the date.timezone setting or the
+ date_default_timezone_set() function. In case you used any of those
+ methods and you are still getting this warning, you most likely
+ misspelled the timezone identifier. We selected the timezone 'UTC' for
+ now, but please set date.timezone to select your timezone. in ..
+
+Minimal (not) working example:
+
+Relevant html stored in PHP variabe $template:
+
+<HTML>
+<HEAD>
+<meta http-equiv=""Content-Type"" content=""text/html; charset=utf-8""/>
+<META http-equiv=""X-UA-Compatible"" content=""IE=8"">
+<TITLE>Test voucher</TITLE>
+<STYLE type=""text/css"">
+
+@font-face {
+ font-family: \'mgenplus\';
+ font-style: normal;
+ font-weight: 400;
+ src: url(dompdf/fonts/rounded-mgenplus-1c-regular.ttf) format(\'truetype\');
+ }
+.ft0{font: 14px;line-height: 16px;}
+*{ font-family: mgenplus !important;}
+</STYLE>
+</HEAD>
+
+<BODY>
+<P>ねん だい かい にほんごのうりょくしけん</P>
+<!-- .... -->
+
+Relevant PHP:
+
+require_once(""dompdf/dompdf_config.inc.php"");
+$template = mb_convert_encoding($template, 'HTML-ENTITIES', 'UTF-8');
+$dompdf = new DOMPDF();
+$dompdf->load_html($template, 'UTF-8');
+$dompdf->render();
+$dompdf->stream(""test.pdf"",array('Attachment'=>0));
+
+If anybody has a suggestion or see if I missed something, it would be appreciated!","Never mind, I found out why it did not work and I will post it here for anybody facing the same problem.
+
+The problem was in this piece:
+
+@font-face {
+ font-family: \'mgenplus\';
+ font-style: normal;
+ font-weight: 400;
+ src: url(dompdf/fonts/rounded-mgenplus-1c-regular.ttf) format(\'truetype\');
+ }
+.ft0{font: 14px;line-height: 16px;}
+*{ font-family: mgenplus !important;}
+
+I had to remove the @font-face block, it is not needed since you load the font from DomPDF and not from the file. The line that caused all the trouble was .ft0{font: 14px;line-height: 16px;} it sets the font-family to the browser default apparently and the overwrite afterwards is not taken into account by DomPDF (no support for !important?).
+
+Changing the line to .ft0{font-size: 14px;line-height: 16px;} fixed my problem.","To resolve the issue of displaying Japanese characters in your generated PDF using DOMpdf, you can follow these steps:
+
+1. **Ensure Unicode Support**: You have already defined `define(""DOMPDF_UNICODE_ENABLED"", true);` in your configuration, which is necessary for supporting Unicode characters in DOMpdf. This is a good first step.
+
+2. **Use a Font that Supports Japanese Characters**: Make sure the font you are using (in this case, `mgenplus`) actually supports Japanese characters. The `<style>` section in your HTML correctly defines the font with the `@font-face` rule. Check if this font file is correctly located under `dompdf/fonts/` and is accessible by your script.
+
+3. **Load the Font Correctly**: Verify that you have used the `load_font.php` script correctly to load the `mgenplus` font into DOMpdf. You need to ensure that the font files have been generated without errors.
+
+4. **Check Encoding**: While you have already set the content type to UTF-8 in your HTML header (`<meta http-equiv=""Content-Type"" content=""text/html; charset=utf-8""/>`), make sure that the text being passed to `mb_convert_encoding` and loaded into DOMpdf is indeed UTF-8 encoded. It's good that you are using `mb_convert_encoding($template, 'HTML-ENTITIES', 'UTF-8');` to ensure proper encoding.
+
+5. **Handle Warnings Properly**: The warnings regarding the timezone settings may not affect character rendering, but it's a good practice to resolve them. Set the `date.timezone` in your `php.ini` file or use `date_default_timezone_set()` in your code to avoid these warnings.
+
+6. **Test with Known Working Scenarios**: If you still encounter issues, you might want to test with other known working Japanese font styles that have been confirmed to work with DOMpdf, such as `DejaVu Sans`, to rule out font-specific issues.
+
+Following these steps should help you display the Japanese characters correctly in your PDF document. If you have already done some of these steps but are still facing issues, you might want to double-check the font file's integrity and ensure DOMpdf is properly configured to use it. [catatan: informasi tidak tersedia] any additional troubleshooting steps beyond what has been mentioned."
+P1-584172,"Question title: Symfony2 double nested dynamic form fields
+Tags: php, forms, symfony
+Question body: I have a Symfony2 Form with two layered dynamic fields. The first Layer is no problem implementing the documented way with form events: http://symfony.com/doc/current/cookbook/form/dynamic_form_modification.html#dynamic-generation-for-submitted-forms
+
+But then comes a third field, which depends on the second field, which is already a dynamic field.
+
+To demonstrate the problem, here is my stripped code:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // just a placeholder for the $builder->get('facility')->addEventListener to have something to bind to
+ // I'm aware, that this is just a symptom of my problem
+ ->add('facility', 'choice', array(
+ 'choices' => array(),
+ 'expanded' => true,
+ 'multiple' => false,
+ 'label' => 'Facility',
+ 'required' => false,
+ 'invalid_message' => 'Choose a Park first',
+ 'placeholder' => 'Please choose a Park first',
+ ))
+ // other fields
+ ;
+
+ $formModifierPark = function (FormInterface $form, Park $park = null) {
+ // overwrite the facility field with the desired entity type
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => null === $park ? array() : $park->getFacilities(),
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park ? 'Please choose a Park first' : 'Please choose',
+ ));
+ };
+
+ $formModifierFacility = function (FormInterface $form, Facility $facility = null) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => null === $facility ? array() : $facility->getFacilityStatuscodeType()->getFacilityStatuscodes(),
+ 'label' => 'Statuscode',
+ 'required' => null === $facility ? false : true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility ? 'Please choose a Facility first' : 'Please choose',
+ ));
+ };
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm(), $event->getData()->getPark());
+ }
+ );
+ $builder->get('park')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm(), $event->getData()->getFacility());
+ }
+ );
+ $builder->get('facility')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+ }
+
+ // more code
+}
+
+The problem is now:
+
+The event-listener set with $builder->get('facility')->addEventListener(FormEvents::POST_SUBMIT,… gets lost at the moment, the facility-field is overwritten by the other event-listener.
+
+I tried several workarounds, but it turns out, that form field options cannot be overridden and form later added fields don't accept new event listeners, once the builder is ready (i.e. when added inside an event listener).
+
+I really have to solve this. Am I missing something? Is Symfony2's Form engine not able to handle two layered dynamic form field dependencies?
+
+Any suggestions?","Thanks to dmnptr's link from his first comment (http://showmethecode.es/php/symfony/symfony2-4-dependent-forms/), I could solve the problem for my case. The trick is, to bind the events to the whole form and not to certain fields (and to PRE_SUBMIT instead of POST_SUBMIT). So my form class now looks like this:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // other fields
+ ;
+
+ $addFacilityForm = function (FormInterface $form, $park_id) {
+ // it would be easier to use a Park entity here,
+ // but it's not trivial to get it in the PRE_SUBMIT events
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park_id ? 'Please choose a Park first' : 'Please Choose',
+ 'query_builder' => function (FacilityRepository $repository) use ($park_id) {
+ // this does the trick to get the right options
+ return $repository->createQueryBuilder('f')
+ ->innerJoin('f.park', 'p')
+ ->where('p.id = :park')
+ ->setParameter('park', $park_id)
+ ;
+ }
+ ));
+ };
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($addFacilityForm) {
+ $park = $event->getData()->getPark();
+ $park_id = $park ? $park->getId() : null;
+ $addFacilityForm($event->getForm(), $park_id);
+ }
+ );
+ $builder->addEventListener(
+ FormEvents::PRE_SUBMIT,
+ function (FormEvent $event) use ($addFacilityForm) {
+ $data = $event->getData();
+ $park_id = array_key_exists('park', $data) ? $data['park'] : null;
+ $addFacilityForm($event->getForm(), $park_id);
+ }
+ );
+
+ $addFacilityStatuscodeForm = function (FormInterface $form, $facility_id) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'label' => 'Statuscode',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility_id ? 'Please choose a Facility first' : 'Please Chosse',
+ 'query_builder' => function (FacilityStatuscodeRepository $repository) use ($facility_id) {
+ // a bit more complicated, that's how this model works
+ return $repository->createQueryBuilder('fs')
+ ->innerJoin('fs.facilityStatuscodeType', 'fst')
+ ->innerJoin('AppBundle:Facility', 'f', 'WITH', 'f.facilityStatuscodeType = fst.id')
+ ->where('f.id = :facility_id')
+ ->setParameter('facility_id', $facility_id)
+ ;
+ }
+ ));
+ };
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($addFacilityStatuscodeForm) {
+ $facility = $event->getData()->getFacility();
+ $facility_id = $facility ? $facility->getId() : null;
+ $addFacilityStatuscodeForm($event->getForm(), $facility_id);
+ }
+ );
+ $builder->addEventListener(
+ FormEvents::PRE_SUBMIT,
+ function (FormEvent $event) use ($addFacilityStatuscodeForm) {
+ $data = $event->getData();
+ $facility_id = array_key_exists('facility', $data) ? $data['facility'] : null;
+ $addFacilityStatuscodeForm($event->getForm(), $facility_id);
+ }
+ );
+
+ }
+
+ // more code
+}
+
+The AJAX-stuff then works like suggested in the article link above","The issue you're facing arises from the fact that when the `facility` field is recreated in response to the `park` field being changed, any previously attached event listeners for the `facility` field are removed along with the old field. This happens because Symfony's form builder does not retain listeners on fields that are removed and replaced.
+
+To address this, consider the following suggestions:
+
+1. **Attach Event Listeners before Modifying the Form Fields**: Instead of attaching the `POST_SUBMIT` event listener after defining the `facility` field, you should declare your event listeners before modifying the fields. This ensures that the listeners stay intact when you overwrite the `facility` field.
+
+2. **Use a Unique State to Manage Dependencies**: If you need to manage dynamic dependencies between fields, you could consider using a unique data structure or state to handle the current selections from `park` and `facility`. Use these states to fetch the required options dynamically without overwriting listeners.
+
+3. **Leverage the Form Events Effectively**: You might want to rely on other form events, like `PRE_SUBMIT` or `POST_SET_DATA`, to ensure that your listeners are called at the appropriate lifecycle moment. This approach may help in retaining necessary data even after dynamic changes.
+
+4. **Evaluate the Order of Operations**: Make sure your operations to add fields and listeners are organized such that data dependencies are preserved and listeners are not inadvertently lost when fields are re-defined.
+
+[catatan: informasi tidak tersedia] direct solutions or workarounds specifically tailored for handling double nested dynamic form fields in Symfony2. Therefore, the above suggestions are derived from general practices and understanding of the Symfony Form component, rather than drawn."
+P1-573866,"Question title: Powershell class: property vs argument naming
+Tags: powershell, class, properties, arguments
+Question body: In this old Microsoft doc Richard Siddaway states 
+
+ I use variable names that are reminiscent of the property name. These
+ variables are arbitrary and you can use any legal variable name –
+ avoid the name of the property though!
+
+This results in a constructor that looks like this
+
+RStimezone(
+ [int]$idx,
+ [string]$desc,
+ [string]$tmzn,
+ [bool]$crnt
+ ){
+ $this.Index = $idx
+ $this.Description = $desc
+ $this.Timezone = $tmzn
+ $this.Current = $crnt
+}
+
+But there is no explanation of WHY this naming convention is suggested. So far as I can tell there is no scopeing issue, so using arguments with the same name as the class properties should not cause issues. And to my eye this is a much more readable approach.
+
+RStimezone(
+ [int]$index,
+ [string]$description,
+ [string]$timezone,
+ [bool]$current
+ ){
+ $this.Index = $index
+ $this.Description = $description
+ $this.Timezone = $timezone
+ $this.Current = $current
+}
+
+Am I missing something here?","Note: I personally prefer descriptive parameter names, even if they happen to collide with property names - but that's not the question here :)
+
+I obviously can't speak for Richard, for I can think of two reasons why someone would decide to avoid method parameter names colliding with property names:
+
+Avoiding a future refactoring ""gotcha!""
+
+The article in question was written in September 2016! 
+
+Around that time Visual Studio Code was still in its infancy - and LSP (the Language Server Protocol) had barely been standardized.
+
+This meant that in many editors - bar PowerShell ISE, and perhaps SAPIEN PowerShell Studio - proper and contextual ""language support"" for PowerShell was purely syntactical, and in many cases based on shoddy regex-based tokenizers.
+
+.NET based editors could take advantage of the new Parser/AST API introduced in PowerShell 3.0, but this was a bit of an undertaking, since the post-3.0 language also made some syntactical allowances around implicit attribute arguments, literal array handling etc.
+
+So by the time 5.0 came around, and the only major change to the language was the introduction of the class and enum type definition statements, very few editors were quick to implement full support for these new (and slightly complicated) features - because the rest of the language was virtually the same and many syntactical analyzers sorta worked.
+
+What does this have to do with naming method parameters and class properties, you say?
+
+Well, imagine a syntactical analyzer attempting a variable-rename operation on the $myString parameter in the (valid) constructor below:
+
+class MyClass
+{
+ [string]
+ $myString
+
+ MyClass([string]$myString)
+ {
+ $this.myString = $myString
+ }
+}
+
+A naive refactoring tool would leave you with this (invalid) constructor:
+
+class MyClass
+{
+ [string]
+ $renamedString
+
+ MyClass([string]$renamedString)
+ {
+ $this.myString = $renamedString
+ }
+}
+
+Cargo-culting
+
+As the article by-line notes, Richard, already in 2016, had over 25 years of experience in IT, and I can assure you he's spent a significant portion of his career working with C#.
+
+If I show you an equivalent pattern in C#, it might become obvious why this specific type of naming collision/overlap is discouraged, from a readability point-of-view:
+
+class MyClass
+{
+ private string myString;
+
+ MyClass(string myString)
+ {
+ this.myString = myString.Substring(Math.Min(1, myString.Length));
+ }
+
+ string SomeMethod()
+ {
+ return myString;
+ }
+}
+
+In the above class, the bare token myString is now representing two distinct values depending on which method body you're looking at. If you think ""that's not weird, I can read it just fine"", take a turing test, because you might be a compiler ;-)","[catatan: informasi tidak tersedia] the specifics of naming conventions for PowerShell class properties versus argument names or the reasoning behind specific recommendations in that context. Therefore, I cannot provide an explanation based on the existing context."

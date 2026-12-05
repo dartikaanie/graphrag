@@ -1,0 +1,1020 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-160030,"Question title: .NET NumericTextBox
+Tags: .net, textbox, numerical
+Question body: Does anyone know why Microsoft does not ship a numeric text box with its .NET framework e.g. a text box which would ensure that the characters entered are always a valid number? It's something which is commonly used across applications of different flavours and indeed something which most GUI libraries (well, those that I know) deliver in some way. While it's not that difficult to write your own, it's not trivial either.
+
+So, I'm interested in finding out if anyone can rationalise this omission.
+
+edit: Thanks for the suggestions. Whilst masked text boxes and numeric up-downs have their place; I am interested in a control that looks like a text box but automatically performs validation on key press that the input corresponds to a valid number. In my (admittedly limited) experience, this is something which is used quite a bit (we don't always want the static constraints imposed by masked text boxes, just as we don't always want the up-down controls at the side). 
+
+There are lots of implementations with varying degrees of quality of this on the net and indeed there's even an example of this on the MSDN. 
+
+edit2: Thanks guys, so it sounds like the numeric up-down is the .NET control to use for numeric input only (and the reason why we don't actually have an explicit numeric text box control). It would have been great if it automatically disallowed the input of non-numeric characters (on keypress, on paste etc) but I guess it's good enough that it performs the validation when the control loses focus. And, one could do the on keypress, on paste validation if one were really keen...","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>I will assume that:</p>
+
+<ol>
+<li><p>Your TextBox for which you want to allow numeric input only has its Text property initially set to some valid number value (for example, 2.7172).</p></li>
+<li><p>Your Textbox is a child of your main window</p></li>
+<li><p>Your main window is of class Window1</p></li>
+<li><p>Your TextBox name is numericTB</p></li>
+</ol>
+
+<p>Basic idea:</p>
+
+<ol>
+<li><p>Add: <code>private string previousText;</code> to your main window class (Window1)</p></li>
+<li><p>Add: <code>previousText = numericTB.Text;</code> to your main window constructor</p></li>
+<li><p>Create a handler for the numericTB.TextChanged event to be something like this:</p>
+
+<pre><code>private void numericTB_TextChanged(object sender, TextChangedEventArgs e)
+{
+    double num = 0;
+    bool success = double.TryParse(((TextBox)sender).Text, out num);
+    if (success &amp; num &gt;= 0)
+        previousText = ((TextBox)sender).Text;
+    else
+        ((TextBox)sender).Text = previousText;
+}
+</code></pre></li>
+</ol>
+
+<p>This will keep setting previousText to numericTB.Text as long as it is valid, and set numericTB.Text to its last valid value if the user writes something that you don't like. Of course, this is just basic idea, and it is just ""idiot resistant"", not ""idiot proof"". It doesn't handle the case in which the user messes with spaces, for example. So here is a complete solution which I think is ""idiot proof"", and if I'm wrong please tell me:</p","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>I was working with an unbound box for a simple project I was working on, so I couldn't use the standard binding approach. Consequently I created a simple hack that others might find quite handy by simply extending the existing TextBox control:</p>
+
+<pre><code>namespace MyApplication.InterfaceSupport
+{
+    public class NumericTextBox : TextBox
+    {
+
+
+        public NumericTextBox() : base()
+        {
+            TextChanged += OnTextChanged;
+        }
+
+
+        public void OnTextChanged(object sender, TextChangedEventArgs changed)
+        {
+            if (!String.IsNullOrWhiteSpace(Text))
+            {
+                try
+                {
+                    int value = Convert.ToInt32(Text);
+                }
+                catch (Exception e)
+                {
+                    MessageBox.Show(String.Format(""{0} only accepts numeric input."", Name));
+                    Text = """";
+                }
+            }
+        }
+
+
+        public int? Value
+        {
+            set
+            {
+                if (value != null)
+                {
+                    this.Text = value.ToString();
+                }
+                else 
+                    Text = """";
+            }
+            get
+            {
+                try
+                {
+                    return Convert.ToInt32(this.Text);
+                }
+                catch (Exception ef)
+                {
+                    // Not numeric.
+                }
+                return null;
+            }
+        }
+    }
+}
+</code></pre>
+
+<p>Obviously, for a floating type, you would want to parse it as a float and so on. The same principles apply.</p>
+
+<p>Then in the XAML file you need to include the relevant namespace:</p>
+
+<pre><code>&lt;UserControl x:Class=""MyApplication.UserControls.UnParameterisedControl""
+             [ Snip ]
+             xmlns:interfaceSupport=""clr-namespace:MyApplication.InterfaceSupport""
+             &gt;
+</code></pre>
+
+<p>After that you can use it as a regular control:</p>
+
+<pre><code>&lt;interfaceSupport:NumericTextBox Height=""23""","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>Could also simply implement a validation rule and apply it to the TextBox:</p>
+
+<pre><code>  &lt;TextBox&gt;
+    &lt;TextBox.Text&gt;
+      &lt;Binding Path=""OnyDigitInput"" Mode=""TwoWay"" UpdateSourceTrigger=""PropertyChanged""&gt;
+        &lt;Binding.ValidationRules&gt;
+          &lt;conv:OnlyDigitsValidationRule /&gt;
+        &lt;/Binding.ValidationRules&gt;
+      &lt;/Binding&gt;
+    &lt;/TextBox.Text&gt;
+</code></pre>
+
+<p>With the implementation of the rule as follow (using the same Regex as proposed in other answers):</p>
+
+<pre><code>public class OnlyDigitsValidationRule : ValidationRule
+{
+    public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+    {
+        var validationResult = new ValidationResult(true, null);
+
+        if(value != null)
+        {
+            if (!string.IsNullOrEmpty(value.ToString()))
+            {
+                var regex = new Regex(""[^0-9.-]+""); //regex that matches disallowed text
+                var parsingOk = !regex.IsMatch(value.ToString());
+                if (!parsingOk)
+                {
+                    validationResult = new ValidationResult(false, ""Illegal Characters, Please Enter Numeric Value"");
+                }
+            }
+        }
+
+        return validationResult;
+    }
+}
+</code></pre>
+","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>Here I have a simple solution inspired by <a href=""https://stackoverflow.com/questions/1268552/how-do-i-get-a-textbox-to-only-accept-numeric-input-in-wpf/1268648#1268648"">Ray's answer</a>. This should be sufficient to identify any form of number.</p>
+<p>This solution can also be easily modified if you want only positive numbers, integer values or values accurate to a maximum number of decimal places, etc.</p>
+<hr />
+<p>As suggested in <a href=""https://stackoverflow.com/questions/1268552/how-do-i-get-a-textbox-to-only-accept-numeric-input-in-wpf/1268648#1268648"">Ray's answer</a>, you need to first add a <code>PreviewTextInput</code> event:</p>
+<pre><code>&lt;TextBox PreviewTextInput=&quot;TextBox_OnPreviewTextInput&quot;/&gt;
+</code></pre>
+<p>Then put the following in the code behind:</p>
+<pre class=""lang-cs prettyprint-override""><code>private void TextBox_OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+{
+    var textBox = sender as TextBox;
+    // Use SelectionStart property to find the caret position.
+    // Insert the previewed text into the existing text in the textbox.
+    var fullText = textBox.Text.Insert(textBox.SelectionStart, e.Text);
+
+    double val;
+    // If parsing is successful, set Handled to false
+    e.Handled = !double.TryParse(fullText, out val);
+}
+</code></pre>
+<hr />
+<p>To invalid whitespace, we can add <a href=""https://learn.microsoft.com/en-us/dotnet/api/system.globalization.numberstyles?view=netcore-3.1"" rel=""noreferrer""><code>NumberStyles</code></a>:</p>
+<pre","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>Here is my version of it. It's based on a base <code>ValidatingTextBox</code> class that just undoes what has been done if it's not ""valid"". It supports paste, cut, delete, backspace, +, - etc.</p>
+
+<p>For 32-bit integer, there is a Int32TextBox class that just compares with an int. I have also added floating point validation classes.</p>
+
+<pre><code>public class ValidatingTextBox : TextBox
+{
+    private bool _inEvents;
+    private string _textBefore;
+    private int _selectionStart;
+    private int _selectionLength;
+
+    public event EventHandler&lt;ValidateTextEventArgs&gt; ValidateText;
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (_inEvents)
+            return;
+
+        _selectionStart = SelectionStart;
+        _selectionLength = SelectionLength;
+        _textBefore = Text;
+    }
+
+    protected override void OnTextChanged(TextChangedEventArgs e)
+    {
+        if (_inEvents)
+            return;
+
+        _inEvents = true;
+        var ev = new ValidateTextEventArgs(Text);
+        OnValidateText(this, ev);
+        if (ev.Cancel)
+        {
+            Text = _textBefore;
+            SelectionStart = _selectionStart;
+            SelectionLength = _selectionLength;
+        }
+        _inEvents = false;
+    }
+
+    protected virtual void OnValidateText(object sender, ValidateTextEventArgs e) =&gt; ValidateText?.Invoke(this, e);
+}
+
+public class ValidateTextEventArgs : CancelEventArgs
+{
+    public ValidateTextEventArgs(string text) =&gt; Text = text;
+
+    public string Text { get; }
+}
+
+public class Int32TextBox : ValidatingTextBox
+{
+    protected override void OnValidateText(object sender, ValidateTextEventArgs e) =&gt; e.Cancel = !int.TryParse(e.Text,"
+P3-501414,"Question title: Microsoft Access support for checkbox column against linked Oracle table
+Tags: oracle-database, ms-access, checkbox, boolean, linked-tables
+Question body: I have an access file that is using a linked Oracle table.
+
+When I open the linked table in Access, I want to have a column display as a checkbox, like the YES/NO Access datatype does.
+
+Does anyone know how I can accomplish this? Any help would be greatly appreciated.","Q: Programming Check Box in MS Access
+A: <p>You are making unnecessary work for yourself and a more confusing interface for your users.  You are collecting two <em>discrete</em> pieces of data: LandCoverType (a Text field) and IsDisturbed (a Yes/No field, aka boolean or bit field) so I see no reason to combine them in an input form.  You are not providing the user with any additional information by wrapping the land cover types in ""ds()"".  I would suggest two alternative approaches:</p>
+
+<p><strong>Two separate fields</strong> <em>(preferred method)</em></p>
+
+<ul>
+<li>create a LandCoverType field (Text); bind your combobox to this field (in the ComboBox ControlSource enter <code>LandCoverType</code>)</li>
+<li>create an IsDisturbed field (Yes/No); bind your checkbox to this field (same way as above)</li>
+<li>if you want to display the ""ds()"" on a report, then do that as part of the formatting of the report field (eg, <code>=IIf([IsDisturbed], ""ds("" &amp; [LandCoverType] &amp; "")"", [LandCoverType])</code>)</li>
+</ul>
+
+<p><strong>One combined field</strong></p>
+
+<ul>
+<li>create a single LandCoverType field (text)</li>
+<li>change the RowSource of your combobox to include all of your LandCoverType's with and without the <code>ds()</code> (eg, if your RowSource is a value list: <code>b1, b2, c1, ds(b1), ds(b2), ds(c1)</code>)</li>
+</ul>
+","Q: MS Access column-level security
+A: <p>The Access Database Engine is not designed to manage security in the way that you have described<sup>*</sup>. You could restrict access to certain items at the application level, but users would still be able to open the back-end database file directly and see things that you apparently don't want them to see.</p>
+
+<p>If this sort of security really is important then you should use a client/server back-end database and set permissions on various objects at the database level. For example, any edition of Microsoft SQL Server, even the Express Edition, can do this.</p>
+
+<p><sup>*</sup>(The older Access <code>.mdb</code> database format supported user-level security, but that security model has been deprecated.)</p>
+","Q: MS Access Programming Overview
+A: <h2>Access as a front-end</h2>
+<p>Well, people feel strongly about Access. The main reason for the negative view is that it is widely used by non developers who have no concept of proper database development and end-up with these barely working, horribly designed applications that bring dread into the heart of developers.</p>
+<p>Having said that, Access is nothing more than a Rapid Application Development tool with a very low barrier of entry.</p>
+<p><strong>The good and the bad</strong></p>
+<p>Access is a fairly old product line, spanning almost 20 years. A lot of people's objections to Access as a technology are grounded in its early history: since backward compatibility is something that Microsoft deems important, Access has retained most of its features, good or bad, over the years.</p>
+<p>You can see the choice of VBA, non-winform forms, promotion of modules over OOP, to be bad choices, but the continuity of these early-on design decisions have made Access a stable platform to build on.</p>
+<ul>
+<li><p>VBA: is the language that never dies. It's clunky, outdated, lacks recent advances in languages, but it's also fast, simple to learn, flexible, easy to interop with (for instance calling Win32 APIs is really simple), and it can be interfaced with external libraries (event written in .Net).</p>
+</li>
+<li><p>Bound forms: by default Access makes it easy to create working applications without a line of code. Most queries can also be created without having to go down to SQL at all. If you're a control freak, it can be annoying, but it's easy to drop down to code and control everything from there.</p>
+</li>
+<li><p>Third-party integration: even though there are lots of add-ons to Access, I wouldn't recommend using","Q: Jet Database and pass-through queries, parameters
+A: <p>It is not impossible that the query is constructed to cause a table scan, and this is causing the problem.</p>
+
+<p>You seem to be working in VBA. It is possible to construct quite a few interesting queries as SQL strings in VBA and save them to new queries, update existing queries, use them for record sources for forms, or open recordsets. You can use DAO or ADO, depending on what you want to do. I have Oracle, so all I can do is suggest ideas using SQL Server, the connection in square brackets can be got by looking at the connection of a linked table (CurrentDb.TableDefs(""NameOfTable"").Connect):</p>
+
+<pre><code>Dim cn As New ADODB.Connection
+
+''You can use Microsoft.ACE.OLEDB.12.0 or Microsoft.Jet.OLEDB.4.0
+scn = ""Provider=Microsoft.ACE.OLEDB.12.0;User ID=Admin;Data Source="" _
+    &amp; CurrentProject.FullName
+cn.Open scn
+
+''An insert query, but you can see that is would be easy enough to 
+''select from two different databases
+s = ""INSERT into [ODBC;Description=TEST;DRIVER=SQL Server;"" _
+&amp; ""SERVER=ServerName\SQLEXPRESS;Trusted_Connection=Yes;"" _
+&amp; ""DATABASE=test].Table2 (id, atext) select id, atext from table1""
+
+cn.Execute s
+</code></pre>
+
+<p>Or</p>
+
+<pre><code>''http://www.carlprothman.net/Default.aspx?tabid=87
+strConnect = _
+    ""Provider=sqloledb;"" &amp; _
+    ""Data Source=myServerName;"" &amp; _
+    ""Initial Catalog=Test;"" &amp; _
+    ""Integrated Security=","Q: Create Access Table from SQLDataReader
+A: <p>This is my ""final solution"". The comments suggesting using a linked server certainly would have been an easier approach, but there was one thing preventing me from doing that which didn't occur to me at first, the data needs to exist in the Access DB as the users may consume the data away from where they would have network access to the underlying DB. As such, I kept banging away at this approach and here's what I came up with:</p>
+
+<p>Note that I'd still be open to suggestions for a ""better way"", but this solves my current problem </p>
+
+<pre><code>static void CreateTableFromReader(string tableName, SqlDataReader reader) {
+  List&lt;string&gt; columns = new List&lt;string&gt;();
+  string createTable = @""CREATE TABLE {0} ({1})"";
+
+  var dt = reader.GetSchemaTable();
+  foreach (DataRow dr in dt.Rows) {
+    switch (dr[""DataTypeName""].ToString().ToLower()) {
+      case ""varchar"":
+        columns.Add(String.Format(""[{0}] {1}({2})"",
+          dr[""ColumnName""],
+          dr[""DataTypeName""],
+          dr[""ColumnSize""]
+        ));
+        break;
+      case ""money"": //i know this is redundant but being explicit helps clarity sometimes
+      case ""date"":
+      case ""integer"":
+      default:
+        columns.Add(String.Format(""[{0}] {1}"",
+          dr[""ColumnName""],
+          dr[""DataTypeName""]
+        ));
+        break;
+    }
+  }
+  using (var cmd = conn_Access.CreateCommand()) {
+    cmd.CommandType = CommandType.Text;
+    cmd.CommandText = String.Format(createTable, tableName, String.Join("", "", columns));
+    cmd.ExecuteNonQuery();
+  }
+}
+</code></pre>
+"
+P3-851800,"Question title: Is there a best or recommended practice for naming Entity Framework migrations?
+Tags: entity-framework, naming-conventions
+Question body: When using Entity Framework code first migrations is there a best practice for choosing a name for each migration? For example each name might contain a version number or the change(s) made to the model or both.
+
+Add-Migration Added Manager.Employees
+Add-Migration Add_Employee_ManagerId
+Add-Migration version 2
+Add-Migration v2_Add_Employee_ManagerId
+
+Any tips for selecting a good naming strategy for a project with multiple developers and many migrations?
+
+I found a similar question but no answers.","Q: Automatic migrations or code based migrations ? Which is better choice?
+A: <p>Automatic migrations were initially also referred as ""with-magic migrations"" whereas code-based migrations were referred as ""no-magic migrations"". These two names reflect exactly what is going on. Automatic migrations are implicit - you simply don't care and let them run as they need to. Code-based migrations are explicit - you define migrations in predefined steps and EF guides you in this (for example by not allowing more than one pending migration).</p>
+
+<p>If you just want to have your database always up to date and you don't expect to support multiple versions or downgrades you should be OK with automatic migrations. </p>
+","Q: Have following example of database design a name?
+A: <p>In my personal experience, I would not speak of patterns or principles, but of nomenclature conventions combined with best practices; then these conventions are personal or business choices. The important thing is that the conventions adopted are kept within the project.
+For example, I prefer to create tables with singular names (as the names od classes in the OOP are singular), while others use plural names.</p>
+
+<p>This is a <a href=""https://medium.com/southprojects/database-naming-convention-the-definitive-guide-90424d6c2d36"" rel=""nofollow noreferrer"">style guide</a> about elements to name and the main conventions adopted.</p>
+
+<p>Another method used, as in your case, is to group the tables, if the application is organized in independent modules and you do not want to use different databases.
+I prefer to use different databases, but if this is not possible, this solution is often used.</p>
+
+<p>As for the use of the prefix also in the name of fields, I find it very redundant because I have information already present in the table name.</p>
+
+<p>As for your client's convention, is it applied to an existing application or is it still being evaluated?</p>
+
+<p>In the first case, I see the change difficult because with time you will find a database with elements named differently.
+In the second case, I would look for a less redundant and more speaking convention</p>
+","Q: Entity Framework migrations on legacy database
+A: <p>Firstly, on SQL Server support, Entity Framework doesn't really support SQL Server 2000. See this question:
+<a href=""https://stackoverflow.com/questions/7614748/entityframework-sql-server-2000"">EntityFramework SQL Server 2000?</a></p>
+
+<p>On the question of supporting all the multiple versions, you have the right idea about needing to generate an initial migration for the oldest version first then incrementally altering the model and generating migrations to support the later versions. This will be a pain as the migrations are opinionated about how they represent the model in the database and you will be doing a lot of messing about to end up with a model and a set of migrations that fully represent that. Specific concerns are indexes, column lengths, data types, stored procedures, triggers, functions, partitioning.</p>
+
+<p>The <code>Sql()</code> function gets you around most issues, though also helpful in the migrations are functions like <code>CreateIndex</code> and <code>AlterColumn</code>.</p>
+
+<p>For automating this, the migrations are definitely available as powershell cmdlets which are themselves just .Net objects so can be called programmatically. </p>
+
+<p>As this question is a year old, I assume you will have made a decision on whether to do this. My opinion is that it is hard to see that it's worth the effort. If you were re-platforming the code base that uses this database to Entity Framework then it would make sense. Otherwise there are bound to be better tools out there for database version management. My first port of call would be Redgate.</p>
+","Q: Versioning approach - Numbers vs Adjectives
+A: <p>We used second approach (<code>User</code>, <code>User2</code>). </p>
+
+<ol>
+<li><p>It's clear that naming is temporary and finally only one survives (Of course if you are not going to support both models) while <code>User</code> and <code>AwesomeUser</code> may look like you need both versions of the model for different reasons </p></li>
+<li><p>Alphabetic order. We wanted <code>User</code> and <code>User2</code> to be in the same place.</p></li>
+</ol>
+
+<p>You also can rename all current models now to <code>*Legacy</code> and just create <code>User</code> as a new version. This way you just need to remove all <code>*Legacy</code> after refactoring </p>
+","Q: Recommended way to clean old Entity Framework Core migrations
+A: <p>Okay, since asking this question I've experimented quite a bit with this.</p>
+<p>It seems for now, the best way to accomplish this is option 1. Option 2 would be much better, but until <a href=""https://github.com/aspnet/EntityFrameworkCore/issues/2174"" rel=""noreferrer"">this EFCore feature</a> is implemented, it's not really doable for my use case (supporting existing dbs with migrations on them, and supporting empty dbs).</p>
+<p>Option 1 also has a few pitfalls which I stumbled upon (maybe even more that I haven't stumbled upon).
+So this is how I did it:</p>
+<p>Create a new initial migration:</p>
+<ol>
+<li>Make sure all your existing migrations have been applied to your database. We'll create a new initial migration, so the migrations that haven't been applied will be lost.</li>
+<li>Delete your old EFCore migration files, and the database snapshot file.</li>
+<li>Create a new Initial migration from your database's current state. (For example via <code>dotnet ef migrations add Initial-PostCleanup</code>.)</li>
+</ol>
+<p>This new migration is only compatible with new databases, since it will create all tables (and fail if any of the tables, constraints, etc. already exist). So now we're going to make this migration compatible with the existing database:</p>
+<ol>
+<li>Create a SQL script for the new initial migration via <code>dotnet ef migrations script -o script.sql</code>.</li>
+<li>Remove the first transaction (until the first <code>GO</code>), which creates the <code>__EFMigrationsHistory</code> table:</li>
+</ol>
+<pre class=""lang-sql prettyprint-override""><code>IF OBJECT_ID"
+P3-697269,"Question title: H5Screate_simple throws exception: dims rank is invalid
+Tags: hdf5
+Question body: I just started experimenting with HDF5 to see if I can use it in a new project. I'm getting the following exception from a call to H5Screate_simple: dims rank is invalid.
+
+I'm developing in Eclipse with Scala with Maven on OS X. I'm using this example to build my test. Here is the failing snippet:
+
+def failTest() {
+ val rank: Int = 2
+ val dimSizes = Array[Long](1, 1)
+ val maxDimSizes = Array[Long](1, 1)
+
+ val dataSpaceID = H5.H5Screate_simple(rank, dimSizes, maxDimSizes)
+}
+
+Searching for the error message I found the code that throws the exception here, see line 81. This indicates the length of the dimSizes array does not match the value of rank, but in the snippet above the both are obviously 2. I wondered if this could be some problem with the Array object in Scala (though I've never had problem passing arrays to java functions before). So I wrote a test snippet in Java ...
+
+public static void failTest() throws Exception {
+ int rank = 2;
+ long[] dims = { 1, 1 };
+ long[] mdims = { 1, 1 };
+
+ long dataSpaceID = H5.H5Screate_simple(rank, dims, mdims);
+
+}
+
+I get the same exception. It all seems pretty straight forward, but I can't see any problem. Can anyone help on this?","Q: Why is HDF5 giving a ""too few arguments"" error here?
+A: <p>It seems that as of hdf5 1.12.0 the interface changed a little (see the <a href=""https://support.hdfgroup.org/ftp/HDF5/prev-releases/ReleaseFiles/hdf5-1.12.0-RELEASE.txt"" rel=""nofollow noreferrer"">changelog</a>) when they introduced <code>H5Oget_info_by_idx3</code> and the API documentation lags behind.</p>
+<p>I could get it to compile (and more importantly also run) in a project of mine by setting the <code>fields</code> to <code>H5O_INFO_BASIC</code>. In case some fields which are required for you are not contained in the object info struct there is also <code>H5O_INFO_ALL</code> which might do the trick.</p>
+","Q: HDF5 Real attribute writing in Fortran
+A: <p>A <a href=""https://stackoverflow.com/help/mcve"">Minimal, Complete, and Verifiable</a> example (MCVE) would help both yourself (to spot your mistake) and us to figure out what you are really doing.</p>
+
+<p>So in saying that, here's one. Please note there is <strong>no error checking</strong>, this is bad, bad, bad.</p>
+
+<pre><code>program fa
+
+    use hdf5
+
+    implicit none
+
+    character(len=8), parameter :: filename = ""test.h5""
+
+    integer(hid_t) :: file_id
+    integer(hid_t) :: attr_id
+    integer(hid_t) :: aspace_id
+    integer(size_t), dimension(1) :: adims = (/0/)
+
+    integer     :: ierr
+    real        :: re
+
+    re = 20.0
+
+    call h5open_f(ierr)
+    call h5fcreate_f(trim(filename), H5F_ACC_TRUNC_F, file_id, ierr)
+    call h5screate_f(H5S_SCALAR_F, aspace_id, ierr)
+    call h5acreate_f(file_id, 'Reynolds number', H5T_NATIVE_REAL, &amp;
+                     aspace_id, attr_id, ierr)
+    call h5awrite_f(attr_id, H5T_NATIVE_REAL, re, adims, ierr)
+    call h5aclose_f(attr_id, ierr)
+    call h5sclose_f(aspace_id, ierr)
+    call h5fclose_f(file_id, ierr)
+    call h5close_f(ierr)
+
+end program fa
+</code></pre>
+
+<p>If you compile, run then dump the file:</p>
+
+<pre><code>$ h5fc -o fa fa.f90
+$ ./fa
+$ h5dump test.h5
+","Q: hdf5 in maven project
+A: <p>At the <a href=""https://support.hdfgroup.org/products/java/JNI3/jhi5/index.html"" rel=""noreferrer"">link</a> you have posted you can see this at the top:</p>
+
+<blockquote>
+  <p>Very Important Change: 
+  Version 3.0 (and above) of the JHI5 packages
+  all HDF library  calls as ""hdf.hd5flib"", note that the ""ncsa"" has been
+  removed.  Source code which used earlier versions of the JHI5 should
+  be changed to  reflect this new implementation.</p>
+</blockquote>
+
+<p>What this means is if you use lower library version from v3.0 which you are (v2.6.1) you have to include <code>ncsa</code>.hdf.hdf5lib.H5 in-front of the package name.</p>
+
+<p>You can find tutorials <a href=""https://support.hdfgroup.org/HDF5/examples/hdf-java.html"" rel=""noreferrer"">here</a>.</p>
+","Q: Using Scala 2.12 with Spark 2.x
+A: <p>Spark <strong>does not</strong> support Scala 2.12. You can follow <a href=""https://issues.apache.org/jira/browse/SPARK-14220"" rel=""nofollow noreferrer"">SPARK-14220</a> (<em>Build and test Spark against Scala 2.12</em>) to get up to date status.</p>
+
+<p><strong>update</strong>:
+<a href=""https://spark.apache.org/releases/spark-release-2-4-0.html"" rel=""nofollow noreferrer"">Spark 2.4 added</a> an experimental Scala 2.12 support.</p>
+","Q: HBase: MiniDFSCluster.java Fails in Certain Environments
+A: <p>Short answer: set ""<code>umask 022</code>"" prior to running the tests.</p>
+
+<p>Long answer: This is a common environmental issue with running MiniDFSCluster from Hadoop 1.x, releases, which HBaseTestingUtility uses internally.  It has been effectively fixed in Hadoop 0.22+ (including 2.0+, but not 1.x at the moment).</p>
+
+<p>The underlying problem is <a href=""https://issues.apache.org/jira/browse/HDFS-2556"" rel=""nofollow"">https://issues.apache.org/jira/browse/HDFS-2556</a>.</p>
+
+<p>When the MiniDFSCluster starts up, it creates the temporary storage directories to use for the datanode processes (configured as ""dfs.data.dir"").  These will be created with your currently set umask.  When each datanode starts up, it checks that the directories configured in ""dfs.data.dir"" both exist and that the directory permissions match the expected value (set as ""dfs.datanode.data.dir.perm"").  If the directories permissions do not match the expected value (""755"" by default), then the datanode process exits.</p>
+
+<p>By default, in Hadoop 1.x, this value is set to ""755"", so if you set your umask to ""022"", the data directories will wind up with the correct permissions.  If however, the permissions do not match the expected value, the datanode will abort and you will see errors like the following in the test log file:</p>
+
+<pre><code>WARN  [main] datanode.DataNode(1577): Invalid directory in dfs.data.dir: Incorrect permission for /.../dfs/data/data2, expected: rwxr-xr-x, while actual: r"
+P3-966059,"Question title: What's the suggested way of importing modules within a django project
+Tags: python, django
+Question body: This has always bothered me, and I've never really come up with my own preferred way of doing this.
+
+When importing something from one of your own applications in a django project, do you import with:
+
+from myproject.mymodule.model import SomeModel
+from myproject.anotherone.model import AnotherModel
+
+or, do you do:
+
+from mymodule.model imoprt SomeModel
+from anotherone.model import AnotherModel
+
+Of course, either will work as long as you set your PYTHONPATH correctly when deploying. Even a combination of the two within a given project will work.
+
+My issue with the second form is when you have a utils.py or the like sitting in the your project.
+
+# This feels wrong
+import utils
+
+But, that could just be me.
+
+Which one is better and why?","Q: How to use Django model in an external python script within the project?
+A: <p><strong>use this solution only if you want your scripts to be <em>standalone</em> (you want to access models when server is <em>not</em> running)</strong></p>
+
+<p>There are basically two different ways to do that:</p>
+
+<ol>
+<li><p>If you are going to run this code frequently, I strongly suggest that you create a management command for the code. (check instructions <a href=""https://docs.djangoproject.com/en/2.2/howto/custom-management-commands/"" rel=""nofollow noreferrer"">here</a>)</p></li>
+<li><p>But if it's a bulk-data-import or something that's not gonna run many times, you can use something like this (put this in the root of your django app - beside manage.py):</p></li>
+</ol>
+
+<pre class=""lang-py prettyprint-override""><code>import os
+import django
+
+if __name__ == '__main__':
+    os.environ.setdefault(""DJANGO_SETTINGS_MODULE"", ""&lt;your_project_name&gt;.settings"")
+    django.setup()
+
+    # now you have access to your models
+    # as an example:
+
+    # from users.models import User
+    # 
+    # for user in User.objects.all():
+    #     print(user)
+</code></pre>
+
+<p>also keep in mind that you should <em>always</em> import your models after <code>django.setup()</code>, otherwise, you'll get an error.</p>
+
+<blockquote>
+  <p>I would also appreciate it if someone could advise me whether or not it is accurate to place an init.py module within the root directory. If not, what is the best way of doing this?</p>
+</blockquote>
+
+<p>If you want to have <strong>multiple</strong> script files, it's","Q: Best way to declare additional data and modules in a Django project
+A: <p>As per my suggestions for both your issues you should create one <code>constants.py</code> and one <code>utils.py</code> file.</p>
+<p>Now depends on your use case if you want to use the same constants in multiple apps within your project then define it at the root next to <code>manage.py</code> or if the constants are specific to app then create it under the specific app folder next to <code>views.py</code> file.</p>
+<p>Same for <code>utils.py</code> you should define all the utility functions / methods in one utils.py file and use it in all the apps within your project.</p>
+","Q: how to access models from another project in django?
+A: <p>I would suggest to just create 1 project with 2 apps inside. This way the structure is nice you would not have to play around with python paths and importing from one app to the other is easy to do.</p>
+<p>example</p>
+<pre><code>project1
+    /dashboard&lt;-- apps
+               admin.py
+               models.py
+               urls.py
+               views.py
+    bot&lt;-- apps
+               admin.py
+               models.py
+               urls.py
+               views.py
+</code></pre>
+<p>It not really the answer you are looking for but its helps with the readability of your structure and easy when using code from one app in the other.</p>
+<p>if you really want them to be separate.</p>
+<p>The other solution I can think of is the install project1 as a site package in project2 so that everything is available in project2 to be used.</p>
+","Q: Recommended practice for using import_module in django >= 1.8
+A: <p><a href=""https://docs.djangoproject.com/en/1.8/releases/1.7/#django-utils-dictconfig-django-utils-importlib"" rel=""noreferrer"">Based on the documentation</a> (found by looking at the <a href=""https://docs.djangoproject.com/en/1.8/internals/deprecation/#deprecation-removed-in-1-9"" rel=""noreferrer"">django deprecation timeline for 1.9</a> and following the link), your first suggestion seems to be correct: developers should use the standard <a href=""https://docs.python.org/3/library/importlib.html#module-importlib"" rel=""noreferrer""><code>importlib</code></a> that is part of the standard library.</p>
+","Q: Where should imports be in Django's views.py?
+A: <p>Import modules at the top of the file are totally fine and it's a <a href=""https://www.python.org/dev/peps/pep-0008/#imports"" rel=""nofollow"">recommended way</a> to do so.</p>
+
+<p>It does not add any runtime overhead because imports have done only ones, not at every request (like in PHP).</p>
+"
+P3-983328,"Question title: Spring Boot + JPA + mysql ... wrong approach?
+Tags: mysql, hibernate, jpa, spring-boot, jackson
+Question body: I have an general question here since I am really frustrated and unsure right now.
+
+I have:
+
+Working PHP REST API 
+
+Ugly MySQL DB
+
+And want to refactor it into:
+
+Spring boot Microservice(s) 
+
+with JPA / Hibernate
+
+MySQL DB
+
+I have a Spring boot service running on local fabric8 cluster.
+
+Now I want to access the MySQL DB.
+
+Created the POJOs / Entities with Dali Eclipse (Hibernate or JPA 2.1 tried both)
+
+Tried simple CRUDRepository.findAll() 
+
+And here the problems started (well there were many before but ok)
+
+I had a naming convention issue with generated POJOs and DB
+solved by config:
+
+spring.jpa.hibernate.naming.implicit-strategy=org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+
+Several JDBC driver and Class version Problems in Eclipse which had to be fixed by hand with downloaded jars.
+
+Infinite Loop with crudRepo.findAll() cause recursing POJO relationships
+solved by:
+
+Setting a @JsonManagedReference under EACH @OneToMany
+and a @JsonBackReferenceunder EACH @ManyToOne
+
+I know things will get more complicated because I have DB requests which needs only some values from a table and other hand some requests which are based on several tables (joins) 
+And I have problems finding the right docs which describe such use cases.
+Or do just need to create an own POJO for each UseCase??
+
+Now my question is:
+
+Do I have the right approach or is there a better suggestion?
+
+What documentation did I miss which could explain such problems?
+
+Since things tend never to work as intended since I started this project I struggle if I do right. 
+Especially the MySQL DB access seems so problematic with Hibernate/Spring-boot.
+
+I worked with JPA earlier and find it very comfortable, but It seems so unneccessary complicated now.
+
+I would appreciate if you could share your mind on that!","Q: Spring JPA or Hibernate Entity returns with null enum fields
+A: <p><strong>First cleanup your dependencies</strong></p>
+<pre><code>implementation &quot;org.springframework.boot:spring-boot-starter-validation&quot; 
+implementation &quot;org.springframework.boot:spring-boot-starter-data-jpa&quot;
+
+implementation 'com.mysql:mysql-connector-j:9.3.0'
+</code></pre>
+<ol>
+<li>The <code>spring-boot-starter-data-jpa</code> contains already the necessary dependencies for Hibernate to be used with JPA.</li>
+<li>Use <code>spring-boot-starter-validation</code> to add validation to your application. Don't add individual dependencies as that well lead to issues with upgrading and compatibility.</li>
+</ol>
+<p><strong>Write a proper query method instead of custom query</strong>
+With Spring Data JPA you can write simple <a href=""https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html"" rel=""nofollow noreferrer"">query methods</a> without having to resort to write a query yourself.</p>
+<pre class=""lang-java prettyprint-override""><code>List&lt;Brand&gt; findByNameContainingAndReviewStage(String name, ReviewStage reviewStage, Pageable pageable);
+</code></pre>
+<p>This is all you need, no need for a query. If you wanted to write a query to start with I would suggest writing a JPQL not a SQL query as that will lead to mapping issues (as you have seen here).</p>
+","Q: Cannot connect to the MySQL database using Spring Hibernate
+A: <p>try this, it's works and solve your problem.</p>
+
+<pre><code>&lt;beans xsi:schemaLocation=""http://www.springframework.org/schema/beans        http://www.springframework.org/schema/beans/spring-beans-3.0.xsd       http://www.springframework.org/schema/context       http://www.springframework.org/schema/context/spring-context-3.0.xsd       http://www.springframework.org/schema/tx     http://www.springframework.org/schema/tx/spring-tx-3.0.xsd    http://www.springframework.org/schema/mvc     http://www.springframework.org/schema/mvc/spring-mvc-3.0.xsd""&gt;&lt;context:annotation-config/&gt;&lt;mvc:annotation-driven/&gt;&lt;context:component-scan base-package=""com.controller""/&gt;&lt;bean id=""messageSource"" class=""org.springframework.context.support.ReloadableResourceBundleMessageSource""&gt;&lt;property name=""basename"" value=""/WEB-INF/Messages""/&gt;&lt;property name=""cacheSeconds"" value=""3000""/&gt;&lt;/bean&gt;&lt;tx:annotation-driven transaction-manager=""transactionManager""/&gt;&lt;bean id=""transactionManager"" class=""org.springframework.orm.hibernate3.HibernateTransactionManager"" p:sessionFactory-ref=""sessionFactory""/&gt;&lt;bean id=""sessionFactory"" class=""org.springframework.orm.hibernate3.annotation.AnnotationSessionFactoryBean""&gt;&lt;property name=""dataSource"" ref=""dataSource""/&gt;&lt;property name=""hibernateProperties""&gt;&lt;props&gt;&lt;prop key=""hibernate.dialect""&gt;org.hibernate.dialect.MySQL5Dialect&lt;/prop&gt;&lt;prop key=""hibernate.show_sql""&gt;true&lt;/prop&gt;&lt;/props&gt;&","Q: Data Access using Spring MVC, Mysql, JPA not working
+A: <p>You seem to want to use MySQL, yet have put the ""<em>persistence provider</em>"" as ObjectDB. That is a contradiction. ObjectDB as a JPA provider only supports persistence to itself (an Object Database - ODBMS); ask yourself where in the ObjectDB docs did it say it supports persistence to MySQL?. </p>
+
+<p>MySQL is an RDBMS datastore, so if you want to use MySQL then you use a JPA provider that support MySQL, such as DataNucleus JPA for example</p>
+","Q: JPA Sample Spring Boot app throws BeanCreationException
+A: <p>Description in stack trace is correct. In order to use JPA and spring JPA support, you need to some kind of SQL data source dependency on classpath that is supported by Spring Boot. This can be full blown SQL database like Postgres or MySQL. It can also be some small DB engine commonly used for testing purposes, like H2.</p>
+
+<p>So to use H2 for example, just include below dependency: </p>
+
+<pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;com.h2database&lt;/groupId&gt;
+    &lt;artifactId&gt;h2&lt;/artifactId&gt;
+&lt;/dependency&gt;
+</code></pre>
+","Q: Error to connect Spring Boot to MySQL with JPA
+A: <p>Your Application is finding <code>javax.persistence.PersistenceContext.synchronization()</code>from multiple location here are the ways you can resolve this error</p>
+
+<ol>
+<li>Delete all the jar and reimport it.</li>
+<li>try doing <code>mvn clean install</code> in the source directory of your project.</li>
+<li>try deleting M2 repository and build the project again.</li>
+</ol>
+
+<blockquote>
+  <p>C:/Users/emna/.m2</p>
+</blockquote>
+
+<ol start=""4"">
+<li>Try deleting jar included externally (other than pom.xml)</li>
+</ol>
+
+<blockquote>
+  <p>D:/javacert/javax.persistence.jar</p>
+</blockquote>
+
+<ol start=""5"">
+<li>OR</li>
+</ol>
+
+<blockquote>
+  <p>D:/javacert/hibernate-jpa-2.1-api-1.0.0.final.jar</p>
+</blockquote>
+
+<p>UPDATE :</p>
+
+<p>The error</p>
+
+<blockquote>
+  <p>org.hibernate.AnnotationException: No identifier specified for entity: com.sid.entities.Operation</p>
+</blockquote>
+
+<p>Suggests that it cannot find identifier which will uniquely identify you operation entity. 
+This mean that you need to put @Id annotation of package <code>javax.persistence.Id</code> in your operation class.</p>
+
+<p>By looking at your code </p>
+
+<ol>
+<li>I see that you have used @Id of package <code>org.springframework.data.annotation.Id</code> instead of package <code>javax.persistence.Id</code> </li>
+<li>try changing the package as hibernate needs @Id annotation of <code>javax.persistence</code> package.</li>
+</ol>
+
+<p>Also please upvote if you find my answer helpful in anyway"
+P3-912096,"Question title: Configured default locale not taken into account?
+Tags: java, jsf, locale
+Question body: I configured a default locale, and set up a text.properties + text_de.properties.
+
+<application>
+ <locale-config>
+ <default-locale>en</default-locale>
+ </locale-config>
+ <resource-bundle>
+ <base-name>text</base-name>
+ <var>text</var>
+ </resource-bundle>
+</application>
+
+Now, if I go to the website with german locale settings, the text is taken from text_de! Even though it is not configured as supported language!?
+
+It that intended by jsf?","Q: <default-locale> does not seem to work, instead the <supported-locale> is being used
+A: <pre><code>&lt;default-locale&gt;en_EN&lt;/default-locale&gt;
+</code></pre>
+
+<p>First of all, you've there a mistake in the locale identifier <code>en_EN</code>. The first two lowercase characters represent the <a href=""http://en.wikipedia.org/wiki/List_of_ISO_639-1_codes"" rel=""noreferrer"">ISO 693-1</a> language code. It is optional and only required whenever the country code is present. The last two uppercased characters represent the <a href=""http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2"" rel=""noreferrer"">ISO 3166-1 Alpha-2</a> country code. It is optional and often only used to distinguish between country-specific language dialects, like <a href=""http://en.wikipedia.org/wiki/American_English"" rel=""noreferrer"">American English</a> (<code>en_US</code>) and <a href=""http://en.wikipedia.org/wiki/British_English"" rel=""noreferrer"">British English</a> (<code>en_GB</code>). There's no such country like ""England"", so <code>en_EN</code> is definitely invalid. You most likely want to use <code>en</code> or perhaps <code>en_US</code> here.</p>
+
+<p>Thus, so </p>
+
+<pre><code>&lt;default-locale&gt;en&lt;/default-locale&gt;
+</code></pre>
+
+<p>with an appropriate <code>messages_en.properties</code> file.</p>
+
+<hr>
+
+<blockquote>
+  <p><em>How can i set my default language? The faces-config.xml default-locale does not seem to work.</em></p","Q: Blazor, Accept-Language Header
+A: <p>I am confused that you did not run into this with your first variant too. But without testing it I see that you set your default culture to supportedCultures[0] aka de-DE or de depending on your example so every language set in the browser except english should display the german resources or more general the resources stored in the default resourcefile.</p>
+","Q: Making localization work
+A: <p>It turns out that localisation is supported with OSX 10.8 and above. My app had selected 10.7 as deployment target (we do need to support a few older versions of OSX). Switching the deployment target to 10.8 makes the translations appear.</p>
+","Q: How do I support multiple locales for the same language in JSF?
+A: <p>The supported locales actually work as described above:</p>
+
+<pre><code>&lt;supported-locale&gt;en_CA&lt;/supported-locale&gt;
+&lt;supported-locale&gt;en_US&lt;/supported-locale&gt;
+</code></pre>
+
+<p>My problem was that en_CA and en_US should not be inside the ""en"" folder in the resources folder. They should be subfolders of resources.</p>
+
+<pre><code>.resources
+..en
+..en_CA
+..en_US
+</code></pre>
+
+<p>Rather ugly but I guess that's how JSF wants it. Nested folders would be more elegant in my opinion.</p>
+","Q: Internationalization JSF 2.0
+A: <blockquote>
+  <p><i>I have defined that my default locale is ""lt"": lt. Why when I start up my application text values is loaded from application_en.properties and not from application_lt.properties?</i></p>
+</blockquote>
+
+<p>Apparently because your browser identifies itself with locale <code>en</code> as preferred locale by the <code>Accept-Language</code> request header. JSF will then automatically use it because it's among the supported languages. You'd need to change the preferred language in the browser's settings.</p>
+
+<hr>
+
+<blockquote>
+  <p><i>When I execute commandLink action, the locale changes depending on which locale I have selected. But executing the action was one click, the second click on any other link of application is OK as well and when I click on any link of application for a third time, the text values are locaded from application_en.properties. It seems that locale changes somehow.</i></p>
+</blockquote>
+
+<p>Apparently you changed the view. Your action method only changes the locale of the current view. You need to make sure that you set the locale form the <code>LocaleBean</code> in the <code>&lt;f:view&gt;</code> of the master template or at least all views.</p>
+
+<pre class=""lang-html prettyprint-override""><code>&lt;f:view locale=""#{localeBean.lang}""&gt;
+</code></pre>
+
+<h3>See also:</h3>
+
+<ul>
+<li><a href=""https://stackoverflow.com/questions/4830588/jsf-locale-is-set-per-request-not-for-session/4830669#4830669"">Localization in JSF, how to remember selected locale per session instead of per request/view</a></li>
+</ul>
+"
+P3-749340,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Tags: .net, windows-7, wmi, serial-port
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","Q: Listing USB devices via their USB class
+A: <p><a href=""https://learn.microsoft.com/en-us/uwp/api/windows.devices.serialcommunication.serialdevice.getdeviceselector"" rel=""nofollow noreferrer""><code>SerialDevice.GetDeviceSelector()</code></a> can be used to answer the specific scenario I had of enumerating serial devices.</p>
+<pre><code>DeviceInformationCollection deviceSearchResults = await DeviceInformation.FindAllAsync(SerialDevice.GetDeviceSelector());
+</code></pre>
+<hr />
+<p>But looking at the question of how can the class, subclass, and protocol be used to list the same information, it is unclear.</p>
+<pre><code>UsbDevice.GetDeviceClassSelector(new UsbDeviceClass
+{
+    ClassCode = 0x02,
+    SubclassCode = 0x02,
+    ProtocolCode = 0x01
+});
+</code></pre>
+<p>The code above generates the string</p>
+<pre><code>System.Devices.InterfaceClassGuid:=&quot;{DEE824EF-729B-4A0E-9C14-B7117D33A817}&quot; AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True AND System.DeviceInterface.WinUsb.UsbClass:=2 AND System.DeviceInterface.WinUsb.UsbSubClass:=2 AND System.DeviceInterface.WinUsb.UsbProtocol:=1
+</code></pre>
+<p>There were two reasons this was not working.</p>
+<p>The first can be seen when looking at the <code>System.Devices.InterfaceClassGuid</code>. The value of this property for the serial ports listed was not <code>DEE824EF-729B-4A0E-9C14-B7117D33A817</code> but <code>86e0d1e0-8089-11d0-9ce4-080","Q: How to find out what instruments is behind a FTDI adapter on Windows?
+A: <p>FTDI is typically allow the use of an EEPROM (actually it is in most cases a simple flash memory) to store specific information about the product in it. E.g. one can assign a specific vendorID, ProductID, SerialNo, Manufacturer Desc., Product Desc. BUT it is only optional (For details search for FT_Prog). So every product designer has the freedom, but does not need to fill in whatever he/she wants. 
+If you have a set of devices you want to support you could check if the either support a SCPI compliant interface. In this case you can ask them using *IDN? about their identity. If not you can hope that the product has properly written ROM to supply further information. In any other case you can only guess.</p>
+","Q: How to find out what instruments is behind a FTDI adapter on Windows?
+A: <p>When a FTDI Serial to USB converter is used you usually get a virtual com port that is recognized as PlugAndPlay device by windows. A small internal electronic circuit board is placed in the USB-Plug of an FTDI cable which performs the conversion from serial UART interface to USB.</p>
+
+<p>When you now request the information about the connected device you get the information of the connected PlugAndPlay device, the FTDI cable board, not the information of the device behind this cable. E.g. when a Card Reader is connected using such a cable you get the serial number of the FTDI Cable board not the serial number of the Card Reader.</p>
+
+<p>But it is possible that usefull information can be retrieved. There is a program from FTDI, called <a href=""https://www.ftdichip.com/Support/Utilities.htm#FT_PROG"" rel=""nofollow noreferrer"">FT_Prog</a>, which allows to programm the  EEPROM board in the cable. Using this tool it is possible to change some of the information you can retrieve from the FTDI cable as shown in the image below.</p>
+
+<p><a href=""https://i.sstatic.net/fDgkl.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/fDgkl.png"" alt=""FTProg screen""></a></p>
+
+<p>This is sometimes done but not mandatory for device manufacturers. And when it is done there is no standardized scheme of what to put into these fields. You would need your own dictionary of known device identifiers to handle that.</p>
+
+<p>Another way is to get information directly from the device behind the cable. But in this case you need to know the communication protocol to be able to talk to the device. If proprietary protocols are used, your only chance is to","Q: retrieving the serial number of a USB keyboard under Windows
+A: <p>I recommend this book <a href=""http://www.lvr.com/usbc.htm"" rel=""nofollow noreferrer"">USB Complete</a>. Chapter 4 Enumeration: How the Host Learns about Devices has the information you need.</p>
+
+<p><a href=""http://www.lvr.com/usb.htm"" rel=""nofollow noreferrer"">This page</a> has many links to information and for you links to libraries and utilities you can use. </p>
+","Q: Reliably detecting presence of external hardware
+A: <p>Since you can be querying all the devices in parallel, this method scales across devices, but not across the protocols/baudrates.</p>
+
+<p>Every USB device can indicate its manufacturer, description, serial number, etc. I very much doubt that those will in fact be identical, since in spite of using the FTDI chip, the vendors can put custom Manufacturer and Description <em>strings</em>, while keeping the VID and PID unchanged to avoid the need to pay the ""tax"" needed to sign a custom variant of the driver.</p>
+
+<p>For FTDI devices, there's a rather crude <a href=""http://www.ftdichip.com/Support/Knowledgebase/index.html?wherecanifindport.htm"" rel=""nofollow"">driver-specific way of getting the device information</a>. Alternatively, you can use the always-present D2XX functionality, query the devices <em>there</em>, use <code>FT_GetComPortNumber</code> to get the port number, and then proceed to open it using the regular Windows-style com port APIs.</p>
+
+<p>If the devices are truly not different at all (make sure you check that first!!!), then the best you can do is cache the protocol that last worked on a given com port number, and try that one first for a given com port. If it fails, you enumerate other protocols.</p>
+"
+P3-979462,"Question title: Using window.confirm instead of onbeforeunload
+Tags: javascript, addeventlistener, onbeforeunload
+Question body: Instead of using the onbeforeunload event, is there a way I can listen for when a user tries to refresh the window or close the window, and interrupt that process with my own custom window.confirm message? It seems that onbeforeunload custom messages are no longer supported across browsers.","Q: window.onbeforeunload support in Firefox
+A: <p>window.onbeforeunload is supported by Firefox and all major browsers. It should be implemented as a function that returns a string, which will be used as the message in the confirmation dialog.</p>
+","Q: HTA application and confirming the browser close
+A: <p>IE7 doesn't support <code>event.stopPropagation</code> yet. Only the <code>event.returnValue</code> can be used for <code>onbeforeunload</code> event. Note that the web browser will always display its own dialog box for the final decision, so script won't have full control to prevent the current window/tab from closing, and presenting a confirmation dialog (via <code>confirm</code>) won't be useful.</p>
+
+<p>Using the <code>event.returnValue</code>, the script can only choose a custom message for the final web browser prompt dialog like this:</p>
+
+<pre><code>&lt;body onbeforeunload="" window.event.returnValue='This form will be closed.'; ""&gt;
+</code></pre>
+","Q: (Javascript) Alternative to ""event.returnValue"" in ""beforeunload"" event
+A: <p>The only thing that comes to mind is &quot;onBeforeUnload&quot;. It doesn't really prevent default, you can do actions for it.</p>
+<pre><code>window.onbeforeunload = confirmExit;
+
+function confirmExit() {
+    return &quot;You have attempted to leave this page. Are you sure?&quot;;
+}
+</code></pre>
+<p>Not sure if it's what you are looking for, but it might connect something up.</p>
+<p>Some explaining. <a href=""https://web.archive.org/web/20211028110528/http://www.4guysfromrolla.com/demos/OnBeforeUnloadDemo1.htm"" rel=""nofollow noreferrer"">source</a></p>
+<p>It does cancel exit if he clicks cancel.</p>
+<p>EDIT:</p>
+<p>Seems like there are folks sayng it didint work, as I've read around, this event was implemented by MS for some browsers, but it was not extended to other sources.</p>
+<p>The alternative would be to use</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>    function unloadPage() {
+       alert(""unload event detected!"");
+    }
+    window.onunload = unloadPage;</code></pre>
+</div>
+</div>
+</p>
+<p>Both functions are doc'ed at Firefox doc's</p>
+<ul>
+<li><a href=""https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event"" rel=""nofollow noreferrer"">https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event</a></li>
+<li><a href=""https://developer","Q: Check if onbeforeunload is supported using PHP
+A: <p>No, the PHP engine does not know if the browser will support it.  You could, however, fire an ajax call in the <code>onbeforeunload</code> even that would tell the server it was being fired then pause the exit with a prompt/alert dialog.  </p>
+
+<p>This, of course, is not guaranteed to be fired by a browser so its not a reliable practice.</p>
+","Q: Getting confirmation box on browser close
+A: <p>If you are trying to display a pop up when the user tries to navigate away from the page it is possible and there is even a cross browser solution. But if, what you are trying to do is making a call from javascript to see if firefox is exiting, I dont think that is possible from javascript...then again I might be wrong.</p>
+
+<pre><code>function goodbye(e) {
+    if(!e) e = window.event;
+    //e.cancelBubble is supported by IE - this will kill the bubbling process.
+    e.cancelBubble = true;
+    e.returnValue = 'You sure you want to leave?';
+
+    //e.stopPropagation works in Firefox.
+    if (e.stopPropagation) {
+        e.stopPropagation();
+        e.preventDefault();
+    }
+}
+window.onbeforeunload=goodbye;
+</code></pre>
+
+<p><a href=""http://www.openjs.com/scripts/events/exit_confirmation.php"" rel=""nofollow"">source</a></p>
+"
+P3-937325,"Question title: iOS 12 Xcode 10 application:openURL:options: Crash
+Tags: objective-c, crash, xcode10, openurl, ios12
+Question body: I recently noticed some issues with my app causing a Warning when uploading to the Appstore: 
+
+Invalid Document Configuration - Document Based Apps should support either the Document Browser (UISupportsDocumentBrowser = YES) or implement Open In Place (LSSupportsOpeningDocumentsInPlace = YES/NO). Visit https://developer.apple.com/document-based-apps/ for more information.
+
+My app responds to a custom extension set in its plist 'Document Types' and worked fine up until iOS 12/Xcode 10. 
+
+When adding 'Supports opening documents in place' to YES in the .plist and 'Supports Document Browser' to NO it crashes with this message:
+
+'Application has LSSupportsOpeningDocumentsInPlace key, but doesn't implement application:openURL:options: on delegate'
+
+My app supports iOS 8 and higher, and worked fine responding to: 
+
+(BOOL)application:(UIApplication *)application openURL:(NSURL *)url sourceApplication:(NSString *)sourceApplication annotation:(id)annotation
+
+in my AppDelegate.
+
+When I add the new 
+
+- (void)openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenExternalURLOptionsKey, id> *)options completionHandler:(void (^)(BOOL success))completion 
+
+it still crashes with the error above..","Q: App Store Connect Warns - Invalid Document Configuration
+A: <p>I just ran into the same problem; I don't know why, since I barely change anything since the previous version of my app.</p>
+
+<p>Anyway, my app doesn't support the Document Browser, so the first half of the error message doesn't apply. That left me with the second half. I looked up <a href=""https://developer.apple.com/documentation/uikit/uiapplicationopenurloptionsopeninplacekey"" rel=""noreferrer""><code>LSSupportsOpeningDocumentsInPlace</code>'s documentation</a> and still wasn't clear on how it works, so I decided to try both options. My app supports it's own document type, and when a user opens an appropriate file iOS shows an action sheet with the option ""Copy to Leio"" (my app). After setting <code>LSSupportsOpeningDocumentsInPlace</code> to <code>YES</code>, iOS wouldn't show that action sheet anymore; it would just open my app and do nothing. So I set it to <code>NO</code>; now the app works as it did before and I'm not getting that error message anymore. If you don't handle any document types I suppose you could set the option either way.</p>
+
+<hr>
+
+<p><strong>Edit:</strong> There's some more information about that option <a href=""https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/LaunchServicesKeys.html#//apple_ref/doc/uid/TP40009250-SW13"" rel=""noreferrer"">here</a>.</p>
+
+<p>So there you go. If your app were to edit a document, would it edit the original document, or would it make a copy and deal with that? Set the option accordingly. If you really don't do anything like that I'd guess setting the option to <","Q: WARNING ITMS-90737: ""Invalid Document Configuration
+A: <p>To Fix - </p>
+
+<p>Open <code>Info.plist</code> file.</p>
+
+<p><strong>If</strong> you have <code>UIDocumentInteractionController</code> within your App use -<br>
+Add ""UISupportsDocumentBrowser"" select boolean YES  </p>
+
+<p><strong>Otherwise -</strong><br>
+Add ""LSSupportsOpeningDocumentsInPlace"" select boolean YES</p>
+
+<p><code>Info.plist</code> <strong>Code:</strong> </p>
+
+<pre><code>//if using - UIDocumentInteractionController
+&lt;key&gt;UISupportsDocumentBrowser&lt;/key&gt;
+    &lt;true/&gt;
+
+//if not use - 
+&lt;key&gt;LSSupportsOpeningDocumentsInPlace&lt;/key&gt;
+    &lt;true/&gt;
+</code></pre>
+
+<p><strong>From the Apple Developer Documentation</strong> </p>
+
+<pre><code>UISupportsDocumentBrowser
+</code></pre>
+
+<p>UISupportsDocumentBrowser (Boolean - iOS) Specifies that the app is a document-based app and uses the UIDocumentBrowserViewController class.</p>
+
+<p>If this key is set to YES, the user can set the document browser’s default save location in Settings. Additionally, the local file provider grants access to all the documents in the app’s Documents directory. These documents appear in the Files app, and in a Document Browser. Users can open and edit these document in place.</p>
+
+<p>This key is supported in iOS 11 and later.</p>
+
+<pre><code>UIDocumentInteractionController
+</code></pre>
+
+<p>Use this class to present an appropriate user interface for previewing, opening, copying, or printing a specified file. For example, an email program might use this class to allow the user to preview attachments","Q: How do I associate file types with an iPhone application?
+A: <p>File type handling is new with iPhone OS 3.2, and is different than the already-existing custom URL schemes.  You can register your application to handle particular document types, and any application that uses a document controller can hand off processing of these documents to your own application.</p>
+
+<p>For example, my application <a href=""http://www.sunsetlakesoftware.com/molecules"" rel=""noreferrer"">Molecules</a> (for which the source code is available) handles the .pdb and .pdb.gz file types, if received via email or in another supported application.</p>
+
+<p>To register support, you will need to have something like the following in your Info.plist:</p>
+
+<pre class=""lang-xml prettyprint-override""><code>&lt;key&gt;CFBundleDocumentTypes&lt;/key&gt;
+&lt;array&gt;
+    &lt;dict&gt;
+        &lt;key&gt;CFBundleTypeIconFiles&lt;/key&gt;
+        &lt;array&gt;
+            &lt;string&gt;Document-molecules-320.png&lt;/string&gt;
+            &lt;string&gt;Document-molecules-64.png&lt;/string&gt;
+        &lt;/array&gt;
+        &lt;key&gt;CFBundleTypeName&lt;/key&gt;
+        &lt;string&gt;Molecules Structure File&lt;/string&gt;
+        &lt;key&gt;CFBundleTypeRole&lt;/key&gt;
+        &lt;string&gt;Viewer&lt;/string&gt;
+        &lt;key&gt;LSHandlerRank&lt;/key&gt;
+        &lt;string&gt;Owner&lt;/string&gt;
+        &lt;key&gt;LSItemContentTypes&lt;/key&gt;
+        &lt;array&gt;
+            &lt;string&gt;com.sunsetlakesoftware.molecules.pdb&lt;/string&gt","Q: App Store Connect Warns - Invalid Document Configuration
+A: <p>Since your app is not Document based just set <code>UISupportsDocumentBrowser</code> and/or <code>LSSupportsOpeningDocumentsInPlace</code> (<a href=""https://developer.apple.com/documentation/fileprovider"" rel=""noreferrer"">reference</a> and <a href=""https://developer.apple.com/documentation/uikit/uiapplicationopenurloptionsopeninplacekey"" rel=""noreferrer"">documentation</a>) to NO in your plist. This should resolve the warning.</p>
+
+<p>I had the same problem with the warning from App Store Connect. After changes these two keys to NO and resubmitting the warning was gone.</p>
+","Q: IOS Document Provider shows ""Doesn't support the file type""
+A: <p>The <a href=""https://developer.apple.com/library/prerelease/content/documentation/General/Conceptual/ExtensibilityPG/FileProvider.html"" rel=""nofollow"">Apple documentation</a> says that:</p>
+
+<blockquote>
+  <p>the public.content UTI matches all document types.</p>
+</blockquote>
+
+<p>This turns out to be incorrect, according to Apple Technical Developer Support. You need to add the <code>public.data</code> UTI to cover all document types:</p>
+
+<pre><code>        &lt;key&gt;UIDocumentPickerSupportedFileTypes&lt;/key&gt;
+        &lt;array&gt;
+            &lt;string&gt;public.content&lt;/string&gt;
+            &lt;string&gt;public.data&lt;/string&gt;
+        &lt;/array&gt;
+</code></pre>
+"

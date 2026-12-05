@@ -1,0 +1,1785 @@
+row_id,question,reference_answer,generated_answer
+P1-769737,"Question title: X509 Certification Path Validation
+Tags: java, certificate, x509
+Question body: In a application I have developed, I check the certificate sended by a client in an incoming message : in addition of basic certificate validity check (certificate signature, expiry date ...), I check if the client is trusted.
+
+For this, I've created a keystore containing only trusted certificates : if a received certificate is not in the list, i reject the incoming message.
+A client certificate is in a certificate path, I check all the certification path.
+
+For certification path validation, i'm using the following algo :
+(wikipedia)
+
+1) Starting from the client certificate
+
+2) While the current certificate is not the root :
+
+3) Searching a parent certificate in the keystore : for this, i search a certificate in the keystore where SubjectDN = IssuerDN of the current certificate. If not found, the tested certificate is not valid
+
+4) The signature of the current certificate is checked by using the public key of the parent certificate
+
+So, the entire path is validated
+
+Here the full code of the validator :
+(thanks to the author of this article)
+
+Please note, that here, the revocation list (CRL) check is disabled.
+
+ public class CertificateChainValidator {
+private static Logger logger = Logger.getLogger(CertificateChainValidator.class);
+
+/**
+ * path of the keystore.
+ */
+private static final String TRUSTED_KEYSTORE = ""/trusted.jks"";
+
+/**
+ * password for opening the keystore.
+ */
+private static final char[] TRUSTED_KEYSTORE_PWD = new char[] { '$' , '$' , '$','$','$','$','$'};
+
+/**
+ * the keystore loaded.
+ */
+private static KeyStore trustedKeystore;
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param keyStore
+ * containing all trusted certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws KeyStoreException
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+public static boolean validateKeyChain(final X509Certificate client, final KeyStore keyStore)
+ throws KeyStoreException, CertificateException, InvalidAlgorithmParameterException,
+ NoSuchAlgorithmException, NoSuchProviderException {
+ X509Certificate[] certs = new X509Certificate[keyStore.size()];
+ int i = 0;
+ Enumeration<String> alias = keyStore.aliases();
+
+ while (alias.hasMoreElements()) {
+ certs[i++] = (X509Certificate) keyStore.getCertificate(alias.nextElement());
+ }
+
+ return validateKeyChain(client, certs);
+}
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param trustedCerts
+ * is Array containing all trusted X509Certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+@SuppressWarnings(""unchecked"")
+private static boolean validateKeyChain(final X509Certificate client, final X509Certificate... trustedCerts)
+ throws CertificateException, InvalidAlgorithmParameterException, NoSuchAlgorithmException,
+ NoSuchProviderException {
+ boolean found = false;
+ int i = trustedCerts.length;
+ CertificateFactory cf = CertificateFactory.getInstance(""X.509"");
+ TrustAnchor anchor;
+ @SuppressWarnings(""rawtypes"")
+ Set anchors;
+ CertPath path;
+ @SuppressWarnings(""rawtypes"")
+ List list;
+ PKIXParameters params;
+ CertPathValidator validator = CertPathValidator.getInstance(""PKIX"");
+
+ while (!found && i > 0) {
+ anchor = new TrustAnchor(trustedCerts[--i], null);
+ anchors = Collections.singleton(anchor);
+
+ list = Arrays.asList(new Certificate[] { client });
+ path = cf.generateCertPath(list);
+
+ params = new PKIXParameters(anchors);
+ params.setRevocationEnabled(false);
+
+ if (logger.isDebugEnabled()) {
+ logger.debug(String.format(""Test certificate chain : client=%s IssuerDN=%s"", client.getIssuerDN(),
+ trustedCerts[i].getSubjectDN()));
+ }
+
+ if (client.getIssuerDN().equals(trustedCerts[i].getSubjectDN())) { …[truncated]","You can not compare the issuerDN because anyone could create a certificate with that string.
+
+Every certificate has been digitally signed with the private key of the issuer, so you need to verify the signature of the client certificate with the public key of the existing certificates in your truststore. if there is a match, then your certificate is ""trusted"", but continues with the next one in the certification chain.
+
+Note: i did not check your code. You may want to take a look to the proposed links","To address the problem of X509 Certificate Path Validation as you described, here are some suggestions based on the provided code and context:
+
+1. **KeyStore Setup**: Ensure you have correctly loaded the trusted KeyStore containing all valid certificates. This is done using the `loadKeystore` method, which retrieves the KeyStore from a specified path. Make sure this path is correct and accessible ().
+
+2. **Certificate Validation Logic**: The validation logic in your `validateKeyChain` method should iterate through the certificates to check for a valid issuer and perform signature verification. The core process includes:
+ - Start from the client certificate and search for the issuer certificate in the trusted KeyStore using the SubjectDN ().
+ - If a matching issuer certificate is found, use its public key to verify the signature of the client certificate. If there's an issue with this step, ensure that your certificates are properly configured and that there are no problems with the key pairs ().
+
+3. **Revocation List Check**: Since your code disables the CRL check (`params.setRevocationEnabled(false);`), ensure that this is intentional. Not checking revocation could allow invalid or compromised certificates to be accepted. If you want to incorporate this check, you need to modify the `PKIXParameters` object accordingly, possibly using Bouncy Castle's support for fetching CRLs ().
+
+4. **Debugging Validation Failures**: If validation fails, use logging statements within your validators to determine where the failure occurs. Your logging is designed to help trace through the certificate path issues. Review these logs to pinpoint whether the failure is due to an issuer not found or a signature verification issue ().
+
+5. **Certificate Self-Signed Check**: Your `isSelfSigned` method looks for self-signed certificates. Ensure that this correctly identifies root certificates that do not have a parent (). You might run into situations where you need to validate the certificate chain until you find a root certificate, marking this as a stopping point if successful.
+
+6. **Error Handling**: Ensure that exceptions are properly caught and logged, and that they provide clear insight into what part of the validation process failed. The method `validateClientCertificate` should throw appropriate exceptions to signify validation issues ().
+
+Make sure to test with a variety of certificates to confirm that your method handles different situations well, such as expired certificates or those not rooted in your trust store. If needed, expand your testing to include various edge cases (). 
+
+Overall, the provided logic should work for validating an X509 certificate chain, provided the KeyStore is correctly set up, the certificates are correctly signed, and the logging is utilized to trace issues effectively."
+P1-409369,"Question title: How to redirect to page when there is 404 and 500 error on jquery load function
+Tags: jquery
+Question body: I am using JQuery
+
+I have got below JQuery code
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ if (status == ""error"") 
+ {
+ //var msg = ""Sorry but there was an error: "";
+ //newDiv.append(msg + xhr.status + "" "" + xhr.statusText);
+
+ window.location.href = ""www.myerrorpage.aspx"";
+ }
+
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ $thiz.attr(""href"", ""#""); 
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ return false; 
+ }); 
+
+}); 
+
+If you see above Jquery code I am using .load function and further checking for the errors coming on httprequest. Now as this .load function is written on $("".load-fragment"").each(function() it redirecting to the error page on the first page load only if there is any error coming while sending httprequest for any links having .load-fragment class on it, I want that should be redirect only if user clicks that link only not on the page load.
+
+Please suggest!","I solved the above issue with below code changes.
+//Function added for destination Tabs functionality
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ //Checking whether response contains class ""formContainer"" in it or not
+ if( $(response).find('#tab-container').find('.formContainer').length ) 
+ { 
+ ($objThis).unbind(""click""); //Removing the attached click event 
+ } 
+ if (status == ""error"") 
+ { 
+ newDiv.removeClass('dynDiv');
+ newDiv.addClass('errorDiv');
+ }
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ var link = $thiz.attr(""href"");
+
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+
+ if ( $(""#divContent"" + $thiz.attr(""id"")).hasClass(""errorDiv"") )
+ {
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ setTimeout(function(){location.href=link;},200); 
+ }
+ else
+ { 
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ $thiz.attr(""href"", ""#""); 
+ $("".errorDiv"").hide(); 
+ }
+ return false; 
+ }); 
+
+}); 
+//End of function
+
+Please have a look and suggest if any changes required!","To handle redirection based on 404 and 500 errors in your jQuery load function, you will need to modify the code so that the error checking occurs only when a user clicks the link with the class `.load-fragment`, and not during the initial loading of the page.
+
+Here is the modified approach you can take:
+
+1. Move the `.load()` function and associated error handling into the click event handler, so it executes only upon user interaction.
+2. Inside the click handler, implement the error checking logic and the redirection only if there is an error status.
+
+Here’s how you can adjust your code:
+
+```javascript
+$(document).ready(function() 
+{
+ // Attach the click handler to all elements with class ""load-fragment""
+ $("".load-fragment"").click(function(event) 
+ {
+ event.preventDefault(); // Prevent default link behavior
+ var $thiz = $(this); // Capture the clicked object
+ var fname = $thiz.attr(""href""); // Get the href of the clicked element
+ var dynDivID = ""divContent"" + $thiz.attr(""id""); // Dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"", dynDivID); // Create new div
+
+ // Load content on user click
+ newDiv.load(fname + "" #tab-container"", {pupdate: ""true""}, function(response, status, xhr) 
+ {
+ if (status == ""error"") 
+ {
+ // Redirect to error page on error
+ window.location.href = ""www.myerrorpage.aspx"";
+ } 
+ else 
+ {
+ // Show the loaded content if successful
+ newDiv.hide().addClass('dynDiv'); // Preparing the new div
+ $(""#container-4"").append(newDiv); // Add new div to the container
+ newDiv.show(); // Show the loaded content
+ }
+ });
+
+ $("".tabs-nav li"").removeClass(""tabs-selected"");
+ $thiz.parent().addClass(""tabs-selected"");
+ $("".dynDiv"").hide(); // Hide previously loaded divs
+ });
+});
+```
+
+### Key Changes Made:
+- The loading logic is now within the `.click()` event instead of `.each()`, ensuring it only runs when a link is clicked, not on initial load.
+- Use `event.preventDefault()` to stop the default link behavior, ensuring it doesn't reload the page.
+- Check the `status` after loading to handle errors properly and redirect only in case of an error.
+
+This approach aligns with the information that you should check the response status after a load call to determine any errors. [catatan: informasi tidak tersedia] explicit information on handling click events or user interaction specifics, but this implementation should fulfill your requirement based on standard practices observed in jQuery usage."
+P1-485397,"Question title: How to load image from Picasso library and set it as wallpaper
+Tags: java, android, picasso
+Question body: I received a picture from the Internet with the Picasso Library.
+Then I set it up on the wallpaper.
+But after running on my mobile, I approached the Force close.
+Please help me if you make a mistake in coding or please offer if suggested for work.
+
+ Bitmap result= null;
+ try {
+ result = Picasso.with(getApplicationContext())
+ .load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+ .get();
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ try {
+ wallpaperManager.setBitmap(result);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }","Suppose that you are inside MainActivity:
+
+package com.example.myapplication;
+
+import android.app.WallpaperManager;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.support.v7.app.AppCompatActivity;
+import android.util.Log;
+import android.widget.Toast;
+
+import com.squareup.picasso.Picasso;
+import com.squareup.picasso.Target;
+
+import java.io.IOException;
+
+public class MainActivity extends AppCompatActivity {
+
+ @Override
+ protected void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+
+ Picasso.with(this).load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"").into(new Target(){
+
+ @Override
+ public void onBitmapLoaded(Bitmap bitmap, Picasso.LoadedFrom from) {
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(MainActivity.this);
+ try {
+ wallpaperManager.setBitmap(bitmap);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+ Log.d(""TAG"", ""onBitmapLoaded: "");
+ Toast.makeText(MainActivity.this, ""Wallpaper Changed"", Toast.LENGTH_SHORT).show();
+ }
+
+ @Override
+ public void onBitmapFailed(final Drawable errorDrawable) {
+ Log.d(""TAG"", ""FAILED"");
+ Toast.makeText(MainActivity.this, ""Loading image failed"", Toast.LENGTH_SHORT).show();
+ }
+
+ @Override
+ public void onPrepareLoad(final Drawable placeHolderDrawable) {
+ Log.d(""TAG"", ""Prepare Load"");
+ Toast.makeText(MainActivity.this, ""Downloading image"", Toast.LENGTH_SHORT).show();
+ }
+ });
+
+ }
+
+}
+
+Make sure:
+
+you use this import import com.squareup.picasso.Target; instead of import java.lang.annotation.Target; 
+
+you give INTERNET permission and SET_WALLPAPER permission in your AndroidManifest.xml. 
+
+<uses-permission android:name=""android.permission.INTERNET"" />
+<uses-permission android:name=""android.permission.SET_WALLPAPER"" />
+
+Lastly:
+ wait for the image to download then check your device home screen and voila!!!","It seems that you are trying to load an image from the internet using the Picasso library and set it as wallpaper. However, you might run into issues, such as a Force Close, due to a couple of reasons. Here's how to resolve common problems and improve the code:
+
+### Issues with Your Code
+
+1. **Blocking the Main Thread**: The call to `.get()` on the Picasso instance is blocking and might cause the app to hang, especially while fetching the image. This could lead to it being perceived as a crash (Force Close).
+
+2. **Null Bitmap Handling**: If Picasso fails to load the image for any reason, `result` will be null and calling `setBitmap(null)` will lead to a NullPointerException.
+
+3. **Permissions**: Ensure you have the necessary permissions to set the wallpaper in your `AndroidManifest.xml` (if targeting API level 23 and above, ensure you handle runtime permissions correctly).
+
+### Suggested Code
+
+To fix these issues, here’s an improved version of your code that uses an asynchronous approach with Picasso:
+
+```java
+import android.app.WallpaperManager;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.os.AsyncTask;
+import android.widget.Toast;
+import com.squareup.picasso.Callback;
+import com.squareup.picasso.Picasso;
+
+public class WallpaperSetter {
+
+ private Context mContext;
+
+ public WallpaperSetter(Context context) {
+ this.mContext = context;
+ }
+
+ public void setWallpaper(String imageUrl) {
+ Picasso.get()
+ .load(imageUrl)
+ .into(new com.squareup.picasso.Target() {
+ @Override
+ public void onBitmapLoaded(Bitmap bitmap, Picasso.LoadedFrom from) {
+ try {
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(mContext);
+ wallpaperManager.setBitmap(bitmap);
+ Toast.makeText(mContext, ""Wallpaper set successfully"", Toast.LENGTH_SHORT).show();
+ } catch (IOException e) {
+ e.printStackTrace();
+ Toast.makeText(mContext, ""Error setting wallpaper"", Toast.LENGTH_SHORT).show();
+ }
+ }
+
+ @Override
+ public void onBitmapFailed(Exception e, Drawable errorDrawable) {
+ e.printStackTrace();
+ Toast.makeText(mContext, ""Error loading image"", Toast.LENGTH_SHORT).show();
+ }
+
+ @Override
+ public void onPrepareLoad(Drawable placeHolderDrawable) {
+ // Optional: You can set a placeholder here
+ }
+ });
+ }
+}
+```
+
+### How to Use
+
+To use the above class to set the wallpaper, you would do something like this from your activity or fragment:
+
+```java
+WallpaperSetter wallpaperSetter = new WallpaperSetter(getApplicationContext());
+wallpaperSetter.setWallpaper(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"");
+```
+
+### Important Notes
+
+1. **Ensure Permissions**:
+ - If your app targets Android 6.0 (API level 23) or higher, you may need to request runtime permissions for setting wallpapers. Ensure you call `requestPermissions()` if necessary.
+ - Add the permission to `AndroidManifest.xml`:
+
+ ```xml
+ <uses-permission android:name=""android.permission.SET_WALLPAPER""/>
+ ```
+
+2. **Error Handling**: Always handle potential errors gracefully (e.g., network issues, permission issues), so the user can understand what's going wrong.
+
+3. **Optimization**: Consider providing a placeholder image while the actual image is being loaded to enhance user experience.
+
+This approach should eliminate the Force Close issue and set the wallpaper correctly without blocking the UI thread."
+P1-744481,"Question title: Does TaskStackBuilder addParentStack work in Android 2.3
+Tags: android, navigation
+Question body: I am using the TaskStackBuilder and I followed the steps in Notifications to open an a Regular Activity. I also implemented both android:parentActivityName and the <meta-data android:name=""android.support.PARENT_ACTIVITY..."" in the Manifest.
+
+However, when I press back (after opening the Activity) everything works fine in my Galaxy Nexus (4.2) but it doesn't in my HTC Nexus One (2.3.6). The HTC phone closes the Activity and goes back to the home screen meanwhile the Galaxy Nexus constructs all the way back to the app main screen.
+
+I can't find a lot of information about this.. is this supported in Android 2.3?
+
+Thanks.","No, this isn't supported in 2.3. There is a compatibility library that you can use on devices which aren't at API level 16 (JellyBean), but the compatibility library works only on Android 3.0 and up.
+
+See http://developer.android.com/reference/android/support/v4/app/TaskStackBuilder.html","The issue you're experiencing with `TaskStackBuilder` and its interaction with the parent activity stack in Android 2.3 (Gingerbread) arises from the differences in implementation between Android versions. 
+
+In Android 3.0 (Honeycomb) and later, `TaskStackBuilder` was introduced to facilitate the creation of a proper back stack when launching activities from notifications. However, in Android 2.3 and earlier versions, support for some of these features may not work as expected.
+
+### Here are steps you can take to troubleshoot and resolve the issue:
+
+1. **Compatibility Check**:
+ Ensure that you are using the correct version of the app compatibility library for features that may not work in Android 2.3. You should be using the support library that provides backwards compatibility to earlier Android versions. For notification purposes, make sure you are using the `v4` library as it contains the `TaskStackBuilder` functionality.
+
+2. **Manual Intent Handling**:
+ If `TaskStackBuilder` is not functioning as expected on Android 2.3, you can manually handle the navigation using Intents. Here's how you can create an explicit Intent to start your parent activity:
+
+ ```java
+ Intent intent = new Intent(this, ParentActivity.class);
+ intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+ startActivity(intent);
+ ```
+
+ You can also manage the back stack manually by using the Intent flags appropriately.
+
+3. **Confirm the Manifest Configuration**:
+ Double-check your `AndroidManifest.xml` file and ensure that both `android:parentActivityName` for your activities and `<meta-data>` for the parent activity are correctly set.
+
+ ```xml
+ <activity
+ android:name="".YourActivity""
+ android:parentActivityName="".ParentActivity"">
+ <meta-data
+ android:name=""android.support.PARENT_ACTIVITY""
+ android:value="".ParentActivity""/>
+ </activity>
+ ```
+
+4. **Use `onBackPressed()`**:
+ Override the `onBackPressed()` method in your child activity to explicitly define the behavior when the back button is pressed. This allows you to handle the transition to the parent activity manually if the stack behavior isn't working as anticipated.
+
+ ```java
+ @Override
+ public void onBackPressed() {
+ super.onBackPressed();
+ Intent intent = new Intent(this, ParentActivity.class);
+ intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+ startActivity(intent);
+ }
+ ```
+
+5. **Testing on Different Devices**:
+ Since you're observing different behaviors on the Galaxy Nexus and HTC Nexus One, it’s a good idea to test on other devices running Android 2.3 as well.
+
+6. **Check for Duplicated Instances**:
+ Sometimes the behavior you're seeing is due to how activities are launched and how many instances exist. Make sure you are not unintentionally creating multiple instances of your activity. You might consider utilizing the `singleTop` launch mode if appropriate for your app's architecture.
+
+Unfortunately, the nuances of Android's activity management can lead to inconsistencies across different versions, especially in pre-Honeycomb devices. While you can follow the above workarounds to mitigate the issues, be prepared for potential limitations when supporting very old platforms. If possible, encourage users to update to more recent Android versions for a better experience."
+P1-331577,"Question title: Do I have to load 60 fonts to support 60 language in website?
+Tags: javascript, css, reactjs, frontend, webfonts
+Question body: I am making a website in react that will support 60 language . But I am not sure how to develop that website . Do I have to load 60 fonts (like by CDN links) in my website so that it support all languages correctly? or there is any other better approach?","TL;DR No, you don't. Just use a font that supports most latin languages + fonts for special cases like chinese. Don't include third-party links to load your resources!
+
+Exact explanation
+
+At first: you might know, most of the languages in the world are using the latin alphabet + some extra letters. If you have one font supporting this alphabet + extra letters (ASCII) you can also support most languages like french, German, English and so on. So you don't need exactly 60 fonts for 60 languages. Just 1 for latin-languages with all needed letters + special fonts.
+
+Secondly you might think about optimizing your ui for other special languages whose native speakers are used to read their letters in a different way than countries like English one (reading from top-bottom to left-right, or right-left to top-bottom).
+
+Third: don't use links to load resources from third party. If you use this links you might be fine but as son as the resource you get behind this uri vanishes your ui might not work properly. Best practices are: download your fonts from Google fonts and place them in a resource folder of your app. In case of react place it in src/fonts/someOtherDirForLanguagesMaybe.
+
+Reason: React can bundle your resources in ""src"" with webpack and can reduce the network traffic drastically. And just load the font the user really needs. So a native English-speaker will not use any Chinese letters.
+
+Fourth: When you develop your website you should not try to support all languages at once. At first do a concept about your website and structure your ui well. Start with basic languages like English/German/Spanish/Frensh (all latin-based languages) and with some useful features try then out other languages if you reached a point where you think it might be useful to support some other languages.
+
+Hopefully this answers your question deeply. :)","To support 60 languages on your website without necessarily loading 60 separate fonts, you can consider using a comprehensive font like the Noto Fonts, which supports a wide range of languages. For instance, Noto Sans currently supports 885 languages and is recommended for multilingual applications. This approach simplifies font management as you wouldn't need to load a different font for each language if Noto meets your requirements for the languages involved .
+
+Additionally, if you want to use custom fonts with React, you can register them using the `@react-pdf/renderer` library, which allows you to dynamically load and use fonts as needed in your application. This can be particularly useful if you find that a single font does not meet your needs due to specific language requirements .
+
+However, if you encounter unsupported characters, browsers will usually fall back to other system fonts. Thus, it might be beneficial to ensure you have a good list of fallback fonts specified . 
+
+In summary, loading a single comprehensive font like Noto may be a practical solution instead of loading separate fonts for each of the 60 languages."
+P1-329772,"Question title: Simple explanation of <$> and <*> operators
+Tags: haskell, yesod
+Question body: I have to give a (simple) talk about Yesod. And yes,.. i've never or really really rarely used haskell as well.
+University lecturer.....huh.
+
+So i read a book about yesod and in some chapters the author is using some operators like <$> and <*>.
+Can someone explain in easy words, what this operators do? Its pretty hard to google for that chars and if tried to read the documentation of Control.Applicative but to be honest, its hard to get for an haskell beginner.
+
+so i hope anyone have a simple answer for me :)
+
+an example of the book where these operators are used:
+
+......
+personForm :: Html -> MForm Handler (FormResult Person, Widget)
+personForm = renderDivs $ Person
+ <$> areq textField ""Name"" Nothing
+ <*> areq (jqueryDayField def
+ { jdsChangeYear = True -- give a year dropdown
+ , jdsYearRange = ""1900:-5"" -- 1900 till five years ago
+ }) ""Birthday"" Nothing
+ <*> aopt textField ""Favorite color"" Nothing
+ <*> areq emailField ""Email address"" Nothing
+ <*> aopt urlField ""Website"" Nothing
+data Person = Person
+ { personName :: Text
+ , personBirthday :: Day
+ , personFavoriteColor :: Maybe Text
+ , personEmail :: Text
+ , personWebsite :: Maybe Text
+ }
+ deriving Show
+.....
+
+.....................................
+
+Hey,
+
+Thanks a lot and amazingly most of the answers are useful. Sadly a only can hit ""solved"" on one answer.
+Thanks a lot, the tutorial (that I really didn't find on Google) is pretty good","If you're not ready to learn about functors, applicatives, and monads yet, this may give you an intuition for how to use <$> and <*>. (I myself learned how to use them by looking at examples, before I really understood that other stuff.) Without the <$> and <*>, the first part of that code would look something like this:
+
+......
+personForm :: Html -> MForm Handler (FormResult Person, Widget)
+personForm = do
+ name <- areq textField ""Name"" Nothing
+ bday <- areq (jqueryDayField def
+ { jdsChangeYear = True -- give a year dropdown
+ , jdsYearRange = ""1900:-5"" -- 1900 till five years ago
+ }) ""Birthday"" Nothing
+ colour <- aopt textField ""Favorite color"" Nothing
+ email <- areq emailField ""Email address"" Nothing
+ url <- aopt urlField ""Website"" Nothing
+ renderDivs $ Person name bday colour email url
+
+In other words, <$> and <*> can eliminate the need to create a lot of symbols that we only use once.","Certainly! Let's break down the `<$>` and `<*>` operators in simple terms.
+
+### The Operator `<$>`
+
+- **What it does**: The operator `<$>` is essentially a convenient synonym for the `fmap` function.
+- **Purpose**: It is used to apply a function to a value that is wrapped in a context (like `Maybe`, `List`, or `Form`).
+- **Simplified explanation**: You can think of it like taking a box (the wrapped value) and putting something inside (applying the function). 
+
+Here's a simple example:
+
+```haskell
+import Data.Functor
+
+result = (+1) <$> Just 3
+```
+This results in `Just 4`. You're applying the function `(+1)` to the `Just 3`.
+
+### The Operator `<*>`
+
+- **What it does**: The operator `<*>` is used to apply a function that is itself wrapped in a context to a value that is also wrapped in a context.
+- **Purpose**: It lets you take a function contained in a context and apply it to another value in a context.
+- **Simplified explanation**: Imagine you have a box containing a recipe (a function) and you take that recipe and use it to cook a dish (apply it to a value in a box).
+
+Example:
+
+```haskell
+import Data.Functor
+
+add :: Int -> Int -> Int
+add x y = x + y
+
+result = Just add <*> Just 3 <*> Just 2
+```
+This would result in `Just 5`. You're taking the `Just add` (a function inside a box) and applying it to `Just 3` and `Just 2`.
+
+### In the context of your `personForm`
+
+In your `personForm`, you're building a form that collects data into a `Person`:
+
+- `<$>` applies the function `Person` to the values collected from the form fields.
+- Each `<*>` is used to extract the various fields that are wrapped in the form context and apply them to the `Person` constructor.
+
+#### Breakdown of your example:
+
+1. `areq textField ""Name"" Nothing` will produce a `FormResult Text`.
+2. Similarly for the other fields, eventually producing results like `FormResult Day`, `FormResult (Maybe Text)`, etc.
+3. `<$>` takes all those form results and constructs a `Person` with the individual values.
+
+By using these operators together, you're essentially chaining together various form inputs to create a single data structure (`Person`).
+
+### Summary
+
+- `<$>` is for applying a function to a wrapped value.
+- `<*>` is for applying a wrapped function to a wrapped value. 
+
+By understanding these operators, you can better grasp how data can be manipulated in the context of functors and applicatives in Haskell, especially when working with forms in Yesod."
+P1-240057,"Question title: Node Js Not Being able to Create Object
+Tags: node.js
+Question body: I'm trying to create an object with node js, but for some reason it's not accepting/remembering the code I'm using:
+
+ users-mbp:~ user$ node
+> var author = { firstName: Alex, lastName: Snail, ""age: 28"", favoritefood: ['lasagna', 'pizza']};
+... author
+... author.lastName
+... c
+> author.lastName
+ReferenceError: author is not defined
+> var author = { firstName: 'Alex', lastName: 'Snail', age: '28', favoriteFood { 'lasagna', 'pizza'}
+... author
+... 
+> author
+ReferenceError: author is not defined
+> author.lastName
+ReferenceError: author is not defined","You have the wrong object with missing quotes. Right one should looks something like this 
+
+var author = { firstName: 'Alex', lastName: 'Snail', age: '28', favoritefood: ['lasagna', 'pizza']}","[catatan: informasi tidak tersedia] your specific problem with creating an object in Node.js. However, a few general tips regarding object creation in JavaScript can be extracted from the general context provided:
+
+1. **Object Syntax**: When defining an object, ensure that property names are correctly assigned. For example, properties should have comma separators between them and should not contain syntax errors. Your provided code shows syntax issues, such as using quotes incorrectly around `age` and improper syntax for the `favoriteFood` property.
+
+2. **Correct Property Declaration**: The correct way to define `favoriteFood` is to use a colon and proper brackets. The correct syntax would be `favoriteFood: ['lasagna', 'pizza']`, as shown in.
+
+Unfortunately, the specific issues and steps to rectify them, as well as the direct engagement with the problem you provided, are not explicitly covered."
+P1-601410,"Question title: Programmatically detect and convert “pixel format not supported” images
+Tags: c#, wpf
+Question body: When I debug WPF apps with first-chance exception on, I got a lot of NotSupportedException with message “pixel format not supported”. If I ignore the exception, the images work just fine but I want to fix them anyway so I get a chance to look at other first-chance exceptions.
+
+Currently I am looking into the callstack to figure out the file name, convert it manually using an image editor, and restart debugging to catch the next one. However, I wonder if I can automate this with a small console app to detect such images and convert them to the format that WPF is happy with. 
+
+I've read some references but with limited image knowledge I am unable to understand the exact problem WPF is having with these images, or how can I program it to detect these images as if they're loaded from XAML, or how to convert them programmatically to the format that WPF is happy with.","There are various file formats - PNG being one - where several different image formats are stored in the same file. In this case it's image depth (bits per pixel). So what .NET is probably doing is trying to open the file with the most common format first and when that fails it's trying different formats until it gets the one that works.
+
+As this is a rare event it's sensible to just try to open the file and then trap the resultant exception and try again.
+
+There's nothing you can really do about this as the exception is raised and (more importantly) handled within the image creation code.
+
+You have encountered one of the big dangers of turning ""first chance exception"" on. You will get a number of these ""false"" errors. This mode should only be used for real problems you are encountering when you have no idea where an exception is being raised. As the image is read successfully you haven't really got an error case.
+
+If .NET truly can't read the file format then you need need to trap the exception and do ""something sensible"" in the handler:
+
+foreach (string file in files)
+{
+ try
+ {
+ // Your code to process the image
+ var image = Image.Fromfile(file);
+ }
+ catch (NotSupportedException ex)
+ {
+ var process = new Process();
+ process.Exited += ExitedHandler;
+ // Call other app to convert file
+ string arguments = file + command line arguments necessary
+ process.Start(conversion program, arguments);
+ }
+
+ExitedHandler can call your code that processes the image so there's no need to loop over the converted files again.","To address the issue of encountering ""pixel format not supported"" exceptions in your WPF application when loading images, we can create a console application that identifies unsupported image formats and converts them to a format that WPF can handle.
+
+WPF typically works well with images in formats such as PNG, JPEG, and BMP. The first step is to write code that attempts to load the image. When a `NotSupportedException` is encountered, we can catch it and then use a library like `System.Drawing` or a third-party library like `ImageSharp` to convert the image into a supported format.
+
+Here’s a step-by-step guide:
+
+### Step 1: Create a Console Application
+
+1. Open Visual Studio and create a new Console Application project.
+2. Add a reference to `System.Drawing.Common` if you're using .NET Core or .NET 5+ (you may need to install it via NuGet).
+
+### Step 2: Write the Image Detection and Conversion Logic
+
+Here's an example of how you might implement the logic to detect and convert unsupported images:
+
+```csharp
+using System;
+using System.Drawing; // Make sure to reference System.Drawing.Common if using .NET Core or later.
+using System.Drawing.Imaging;
+using System.IO;
+
+class Program
+{
+ static void Main(string[] args)
+ {
+ string directoryPath = @""C:\Path\To\Your\Images""; // Set your images directory path
+ string[] imageFiles = Directory.GetFiles(directoryPath, ""*.*"", SearchOption.TopDirectoryOnly);
+
+ foreach (string imagePath in imageFiles)
+ {
+ try
+ {
+ // Attempt to load the image (this will trigger exceptions for unsupported formats)
+ using (var img = new Bitmap(imagePath))
+ {
+ // If this succeeds, the image is supported; no action needed.
+ Console.WriteLine($""Image supported: {imagePath}"");
+ }
+ }
+ catch (NotSupportedException)
+ {
+ // Handle unsupported format
+ Console.WriteLine($""Unsupported image format detected: {imagePath}"");
+ string convertedPath = Path.Combine(directoryPath, $""{Path.GetFileNameWithoutExtension(imagePath)}_converted.png"");
+ ConvertImageToSupportedFormat(imagePath, convertedPath);
+ }
+ catch (Exception ex)
+ {
+ Console.WriteLine($""An error occurred while processing {imagePath}: {ex.Message}"");
+ }
+ }
+ }
+
+ static void ConvertImageToSupportedFormat(string inputPath, string outputPath)
+ {
+ try
+ {
+ using (var img = new Bitmap(inputPath))
+ {
+ // Save the image to a new format (e.g., PNG)
+ img.Save(outputPath, ImageFormat.Png);
+ Console.WriteLine($""Converted image saved as: {outputPath}"");
+ }
+ }
+ catch (Exception ex)
+ {
+ Console.WriteLine($""Error converting image: {ex.Message}"");
+ }
+ }
+}
+```
+
+### Explanation of the Code
+
+- **Load Image**: The code tries to load each image in the specified folder. If the image type is not supported, a `NotSupportedException` is caught.
+- **Convert Image**: When an unsupported image is detected, the `ConvertImageToSupportedFormat` method is called, which attempts to convert the image to PNG format using the `Bitmap` class and saves it to a new file.
+- **Directory Handling**: The code looks through all files in a specified directory and handles errors gracefully, allowing identification of unsupported formats.
+
+### Step 3: Run the Console Application
+
+1. Update the `directoryPath` variable to point to your folder of images.
+2. Run the application. It will output the status of each image, converting any unsupported formats it finds.
+
+### Additional Considerations
+
+- **Image Formats**: Ensure the target format you choose (e.g., PNG, JPEG) is compatible with your requirements.
+- **Performance**: If the folder contains a large number of images, consider optimizing the conversion logic to handle larger files or implement asynchronous processing.
+- **Additional Libraries**: If you need more advanced image manipulation features, libraries like `ImageSharp` or `Magick.NET` can provide additional capabilities beyond basic format conversion.
+
+This solution should help you automate the detection and conversion of unsupported image formats, reducing the need for manual intervention during your debugging process in your WPF application."
+P1-260626,"Question title: Script does nothing when trying to read file
+Tags: python-3.x
+Question body: I have a text file with a bunch of names separated by commas.
+
+I'm trying to read the file and then put each name into an array.
+
+The file looks like this:
+
+Billing,
+Accounting,
+Pediatrics,
+Human Resources,
+Divisional And Surgery,
+
+etc...
+
+import csv
+
+with open('MentorAffiliations.txt', newline='') as csvfile:
+ data = list(csv.reader(csvfile))
+
+print(data)
+
+when I run this, nothing happens. I don't get any errors though.
+
+What could I be doing wrong?
+
+Thanks!","Your code works for me. It prints:
+
+[['Billing', ''], ['Accounting', ''], ['Pediatrics', ''], ['Human Resources', ''], ['Divisional And Surgery', '']]
+
+If you see no console output, maybe you should go back to basics and verify that you see the expected output from print('hello world'). Then also verify that your MentorAffiliations.txt file is saved (maybe it's empty on disk?)","The issue you're experiencing may be due to the way you're reading the file. When using `csv.reader`, it expects the input data to be structured in a specific way (i.e., with delimiter settings, etc.). Given your situation, you might be treating a standard text file with comma-separated values as if it's a proper CSV file.
+
+Here’s how you can fix the script:
+
+1. **Check the file path**: Ensure that the file `MentorAffiliations.txt` is in the same directory as your script, or provide the correct path to the file.
+
+2. **Use the correct delimiter**: Since your data is separated by commas and appears on separate lines, `csv.reader` will group these into a single list. Instead of using `csv.reader`, you can simply read the file and split the lines yourself. 
+
+Here’s an updated version of your code:
+
+```python
+# Open the file in read mode
+with open('MentorAffiliations.txt', 'r') as file:
+ # Read the lines from the file
+ data = file.read().strip().split(',')
+
+# Clean any whitespace from the names
+data = [name.strip() for name in data if name.strip()] # Also removes any empty strings
+
+# Print the result
+print(data)
+```
+
+### Key Changes:
+- I replaced `csv.reader()` with simple file reading and string manipulation to split the names.
+- Used `strip()` to clean up any leading or trailing whitespace from each name.
+- Added a check to avoid including empty strings in the resulting list.
+
+This should solve your problem, and when you run the script, you'll see an array of names printed in the console. If you still face issues, check for possible problems such as the file's existence or permission issues."
+P1-577079,"Question title: Cannot deploy an AIR application to an iPod Touch
+Tags: air, flash-builder, ipod-touch
+Question body: I'm using Flash Builder 4.5 with Flex SDK 4.5.1, and when trying to deploy an app to a 2nd gen iPod Touch with latest available iOS I get an error saying the app is not valid, and according to some Adobe sites, only 1st generation iPods aren't supported. The application works fine in an iPhone.
+
+Should I change some setting, update to AIR SDK 3.1, or am I wrong thinking my app should work on this device despite Adobe's pages?","From what I managed to gather a week ago, Adobe dropped iPod Touch 2ng Gen support with AIR 2.6 (or even 2.5, I don't know for sure).
+
+However, one may be able to compile a Flex Mobile project targetting an old AIR SDK version (or a more recent one if you can target Flash 10.1), and then use PFI (the old packager for iPhone before it was combined with ADT) so your application works with older iOS devices.
+
+Sadly, my current project is forced to use ANE, so I guess I must forget about supporting old devices.","There are a few important points regarding the deployment of AIR applications to iPod Touch devices:
+
+1. **Device Support**: The AIR SDK 2.6, which is likely relevant to your problem since you're working with Flash Builder 4.5 and Flex SDK 4.5.1, officially supports the iPod Touch 3rd and 4th generations, but does not support the original iPhone and iPhone 3G. Therefore, if you are attempting to deploy to a 2nd generation iPod Touch, the app will not be valid for that device, as it does not meet the minimum requirements for the AIR version you are using. This limitation is mentioned which confirm that AIR 2.6 supports deployment for iPod Touch 3rd & 4th generation only, and not older versions.
+
+2. **Flex and Flash Builder Limitations**: While Flash Builder 4.5 was an earlier version that may not fully support iOS deployment as discussed it is confirmed that targeting iOS was added in later versions of Flash Builder. To successfully deploy an app to iOS devices, it would be advisable to ensure you are using a version that fully supports this (Flash Builder 4.6 or later) and the corresponding SDK updates. Updates were expected to be provided for better iOS support in June following the initial release of Flex projects targeting iOS.
+
+3. **SDK Recommendations**: If you are considering updating your AIR SDK to 3.1 or beyond, it's important to make sure that your development environment supports the specific devices you intend to target. Currently, the context specifies that only the specified models (3rd and 4th generation iPod Touch) are supported under the specific AIR versions mentioned. An update to a later AIR SDK may expand compatibility, but specific version compatibility still needs to be reviewed based on the generation of the device.
+
+In conclusion, deploying to a 2nd generation iPod Touch is not supported with your current setup. You may need to either switch to a supported device model or update your development tools to target devices that are compatible with the AIR SDK. [catatan: informasi tidak tersedia] steps for changing settings or further details on additional updates required for your exact scenario."
+P1-884056,"Question title: Error:(72) Error retrieving parent for item: No resource found that matches the given name 'TextAppearance.AppCompat.Display1'
+Tags: android, gradle, build.gradle
+Question body: I'd like to know why I get this error at the first place, what is the solution and why it works? Your help is much appreciated.
+
+My Gradle file is as below:
+
+apply plugin: 'com.android.application'
+
+android {
+ compileSdkVersion 24
+ buildToolsVersion ""24.0.2""
+
+ packagingOptions {
+ exclude 'META-INF/notice.txt'
+ exclude 'META-INF/license.txt'
+ exclude 'LICENSE.txt'
+ }
+
+ defaultConfig {
+ applicationId ""com.mycompany.myapp""
+ minSdkVersion 18
+ targetSdkVersion 24
+ versionCode 4
+ versionName ""4.0""
+
+ testInstrumentationRunner ""android.support.test.runner.AndroidJUnitRunner""
+ }
+
+ buildTypes {
+ release {
+ minifyEnabled true
+ proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+ }
+ debug {
+ applicationIdSuffix '.d'
+ versionNameSuffix '-debug'
+ }
+ }
+}
+
+ext {
+ supportLibraryVersion = '24.2.1'
+ junitVersion = '4.12'
+ mockitoVersion = '1.10.19'
+ hamcrestVersion = '1.3'
+ espressoVersion = '2.2.2'
+ runnerVersion = '0.5'
+}
+
+dependencies {
+ compile fileTree(dir: 'libs', include: ['*.jar'])
+ compile ""com.android.support:appcompat-v7:$supportLibraryVersion""
+ compile ""com.android.support:support-v4:$supportLibraryVersion""
+
+ testCompile ""junit:junit:$junitVersion""
+ testCompile ""org.mockito:mockito-all:$mockitoVersion""
+ testCompile ""org.hamcrest:hamcrest-all:$hamcrestVersion""
+
+ androidTestCompile ""com.android.support.test:runner:$runnerVersion""
+ androidTestCompile ""com.android.support.test:rules:$runnerVersion""
+ androidTestCompile ""com.android.support.test.espresso:espresso-core:$espressoVersion""
+ androidTestCompile ""com.android.support.test.espresso:espresso-intents:$espressoVersion""
+ androidTestCompile ""com.android.support.test.espresso:espresso-contrib:$espressoVersion""
+ //androidTestCompile ""com.android.support.test.espresso:espresso-web:$espressoVersion""
+ //androidTestCompile ""com.android.support.test.espresso:espresso-idling-resource:$espressoVersion""
+}
+
+configurations.all {
+ resolutionStrategy.force ""com.android.support:support-v4:$supportLibraryVersion""
+ resolutionStrategy.force ""com.android.support:support-annotations:$supportLibraryVersion""
+ //resolutionStrategy.force ""com.android.support:recyclerview-v7:$supportLibraryVersion""
+}
+
+configurations.compile.dependencies.each { compileDependency ->
+ println ""Excluding compile dependency: ${compileDependency.getName()}""
+ configurations.androidTestCompile.dependencies.each { androidTestCompileDependency ->
+ configurations.androidTestCompile.exclude module: ""${compileDependency.getName()}""
+ }
+}
+
+The Errors that I get when do a build from Android Studio IDE are as below:
+
+Error:(72) Error retrieving parent for item: No resource found that matches the given name 'TextAppearance.AppCompat.Display1'.
+Error:(75) Error retrieving parent for item: No resource found that matches the given name 'TextAppearance.AppCompat.Caption'.
+Error:(89) Error retrieving parent for item: No resource found that matches the given name 'TextAppearance.AppCompat.Button'.
+Error:(97, 5) No resource found that matches the given name: attr 'textAllCaps'.
+Error:(102, 5) No resource found that matches the given name: attr 'elevation'.
+Error:(113, 5) No resource found that matches the given name: attr 'backgroundTint'.
+Error:(113, 5) No resource found that matches the given name: attr 'elevation'.","I think you are missing the android support design library 
+
+Try adding this
+
+compile ""com.android.support:design:$supportLibraryVersion""
+
+Reason being that those are themes that you are missing. While I can't prove those are in-fact included in the design library, it would make sense that is where they come from. 
+
+And, if you do include that dependency, these lines aren't actually necessary. 
+
+compile ""com.android.support:appcompat-v7:$supportLibraryVersion""
+compile ""com.android.support:support-v4:$supportLibraryVersion""","The error you're encountering, ""Error retrieving parent for item: No resource found that matches the given name 'TextAppearance.AppCompat.Display1',"" typically arises when there is a mismatch between the compile SDK version and the version of the support library being used. 
+
+Based on the information provided, you are using `compileSdkVersion 24` but your support library version is set to `24.2.1`. While this version is aligned, ensure that your dependencies are consistent with the compile SDK version. If you look at the context, it suggests that libraries should match the major version of the support library to avoid such issues. For instance, if you were using a support library version of 23, you would need to set the compile SDK to 23 as well ().
+
+To potentially fix the issue, you can do the following:
+
+1. **Upgrade the compile SDK and support library versions:** Ensure you're using the latest versions for both, or at least matching major versions. Modify the `build.gradle` as necessary. For example, if a version like 24 of the appcompat library is available, ensure you include it like this:
+
+ ```gradle
+ compile ""com.android.support:appcompat-v7:24.2.1""
+ compile ""com.android.support:support-v4:24.2.1""
+ ```
+
+2. **Check for version conflicts:** In your dependencies, specifically, look at the `resolutionStrategy` section to ensure that there are no conflicts that might cause libraries to not resolve properly.
+
+3. **Correct any missing attributes or styles:** If you are specifying styles in your XML, ensure they exist in the version of the support library you are using. You might be trying to use a style or attribute that isn’t available in the libraries loaded in your project.
+
+The suggestion to use a consistent compile SDK version based on the support library version is a crucial point and it resolves many issues related to resource compatibility (). If you've addressed these points and are still facing issues, the detailed reasons behind the errors might not be covered."
+P1-735163,"Question title: Version 1.8 of project facet java does not exist
+Tags: java, eclipse, maven, m2eclipse, java-8
+Question body: I'm trying to build a Dynamic Web Application in eclipse using Java 8 (and Wildfly appServer if that matters) but I'm unable to make Eclipse Luna M5 use Java 8 (I do have Java 8 BETA support installed and it works on JavaSE projects). 
+
+In my POM I set the level to Java 8:
+
+<plugin>
+ <artifactId>maven-compiler-plugin</artifactId>
+ <version>3.1</version>
+ <configuration>
+ <source>1.8</source>
+ <target>1.8</target>
+ </configuration>
+</plugin>
+
+But after I do maven -> update project I get the following error:
+
+Could not update project ExampleApp configuration
+Version 1.8 of project facet java does not exist.
+
+And indeed there is no java 1.8 project facet under project->preferences->project facets->java
+
+Can I manually create such facet and add It to to eclipse or I'll have to wait until java 8 is released and the eclipse guys decide to add it ?","There are additional patches available for Kepler SR2 officially.
+In ecliplse, go to ""Help"" --> ""Market Place"" --> Search for java 8 kepler.
+Then choose and install the following.
+
+install Java 8 support eclipse kepler sr2,
+
+Java 8 Facets for web tools eclipse kepler sr2
+
+Java 8 support for m2e for Eclipse Kepler SR2 (if required)
+
+Reference: http://www.eclipse.org/downloads/java8/
+
+After this, my multi-module maven project with java 8 is building fine without any error in eclipse kepler SR2.
+
+UPDATE: If you are using Spring Tool Suite (STS), then version 3.5.1 has included these features.","To fix the issue where ""Version 1.8 of project facet java does not exist"" in Eclipse when you are trying to build a Dynamic Web Application using Java 8, you can follow these steps:
+
+1. **Install the Necessary Plugins**: You need to ensure that you've installed the Java 8 support for Eclipse. Go to the Eclipse Marketplace and install the following plugins:
+ - Java 8 support for Eclipse (specifically for your Eclipse version, in this case, it seems you are using Luna).
+ - Java 8 Facets for Web Tools.
+ - Java 8 support for m2e (if you are using Maven) ().
+
+2. **Change Your Project Facet Version**:
+ - Right-click on your project in Eclipse and go to Properties.
+ - Navigate to ""Project Facets"".
+ - If you see that the Java version is set to an older version (like 1.7), change it to 1.8 ().
+
+3. **Verify Compiler Compliance Level**:
+ - Right-click on your project and select Properties.
+ - Click on the ""Java Compiler"" tab.
+ - Uncheck ""Enable project specific settings"", then ensure that the compiler compliance level is set to 1.8 ().
+
+After completing these steps, try to do a Maven update again, and the problem should be resolved. If further issues persist, double-check that your `pom.xml` has the correct configuration for the maven-compiler-plugin, as you already specified in your question, and ensure that there are no conflicts with other project's settings (). 
+
+If [catatan: informasi tidak tersedia] any specific parts of the question, please clarify, and I'll address them accordingly."
+P1-491774,"Question title: Returning value via javascript on form
+Tags: javascript, forms
+Question body: I'm very new to JavaScript and I'm trying to get a form that asks for a user's favorite number via form and then returns that value to them (just in the console for now). I also would like it to validate that the value entered was a number. Here is my code:
+
+<div class=""form"">
+ <form name=""firstForm"" action=""#"" onsubmit=""results()"">
+ <input type=""text"" name=""inputbox"" placeholder=""number""/>
+ <input type=""submit"" name=""submit"" value=""submit""/>
+ </form>
+
+<script>
+function results(form) {
+ var favNum = form.getElementByName(""inputbox"").value;
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ }
+ else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+ }
+ </script>
+
+link for reference: radmint.github.io/wk3-bonus-4fun 
+
+and here's the repository github.com/radmint/wk3-bonus-4fun","Youve had an issue in your code.
+
+First, you are trying to call getElementByName on form which does not exist.
+
+You need to call it on the document.
+
+Second, its not called getElementByName but getElementsByName so you are missing plural there.
+
+This is working example.
+
+function results() {
+var favNum = document.getElementsByName(""inputbox"")[0].value;
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ }
+ else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+ }
+
+EDIT: Have in mind that after the js will proceed your browser window can ""refresh"" and you will not see the output in console.","To fix the JavaScript form you've provided, there are a few adjustments you'll need to make in your code.
+
+1. **Correct the method to get the input value**: You are currently using `form.getElementByName`, which is incorrect. Instead, you should access the input value through the `elements` property of the form. 
+
+2. **Adjust the `onsubmit` event**: You need to return `false` from the `results` function to prevent the form from submitting and refreshing the page. 
+
+Here is the corrected code:
+
+```html
+<div class=""form"">
+ <form name=""firstForm"" action=""#"" onsubmit=""return results(this);"">
+ <input type=""text"" name=""inputbox"" placeholder=""number""/>
+ <input type=""submit"" name=""submit"" value=""submit""/>
+ </form>
+</div>
+
+<script>
+Function results(form) {
+ var favNum = form.elements[""inputbox""].value; // Corrected to use elements property
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ return false; // Prevents form submission
+ } else {
+ console.log(""Your favorite number is: "" + favNum);
+ return false; // Prevents form submission
+ }
+}
+</script>
+```
+
+### Explanation of Changes
+- **Accessing Input Value**: Now it correctly uses `form.elements[""inputbox""].value` to access the value of the input field. This is similar to how input values are accessed which demonstrate validating form fields via `form.elements` and ensuring proper submission handling.
+- **Preventing Default Submission**: By using `return results(this);` in the `onsubmit` event and returning `false` in the function, you ensure the form data does not cause the page to reload. The importance of using return values to control form submission is a common technique.
+
+With these changes, your form will validate the input correctly and return the output as expected."
+P1-536045,"Question title: Python Selenium: How can I specify a ""no timeout"" WebDriverWait?
+Tags: python, selenium-webdriver, webdriverwait
+Question body: I'm using Selenium WebDriverWait in a Python function decorated with @timeout(). Since timeout is handled at the function level, I really don't need WebDriverWait to timeout. Is there a way to have a WebDriverWait instance with no timeout?","I'm not quite sure why you would want to do this, but...
+
+WebDriverWait requires a timeout value. I think the closest you can get to an instance that never times out is something like:
+
+import sys
+from selenium.webdriver.support.wait import WebDriverWait
+
+wait = WebDriverWait(driver, timeout=sys.maxsize)","[catatan: informasi tidak tersedia] how to specify a ""no timeout"" WebDriverWait in Python Selenium. Therefore, I cannot provide a solution."
+P1-836038,"Question title: Custom Tab in the Field Service Schedule Board
+Tags: javascript, dynamics-crm-online
+Question body: I found this blog: http://www.powerobjects.com/2016/08/01/advanced-customizations-for-the-custom-tab-in-the-field-service-schedule-board/#collapse2
+
+In it the author describes using configuration to create a new tab in the Field Services Schedule Board by pointing it to a CRM web resource.
+
+The blog includes the following javascript:
+
+function updateBooking() 
+{
+ var entityRecordGuid = ""10B8A40B-D499-E611-80E6-A45D36FC5A4C"";
+
+ // GUID is hardcoded to make the sample code easier to understand. 
+ // We can extend this customization to be able to extract the selected booking IDs
+ // from the SChedule Board's DOM, but that is out of scope for now 
+
+ var bookableResourceBooking = new XrmServiceToolkit.Soap.BusinessEntity(""bookableresourcebooking"", entityRecordGuid);
+
+ bookableResourceBooking.attributes[""cus_urgency""] = document.getElementById('UrgencyInput').value;
+ bookableResourceBooking.attributes[""cus_notes""] = document.getElementById('NoteInput').value;
+
+ var updateResponse = XrmServiceToolkit.Soap.Update(bookableResourceBooking);
+
+ if (updateResponse == """") { // clear fields if synced to crm
+ document.getElementById('UrgencyInput').value = """";
+ document.getElementById('NoteInput').value = """";
+ } else {
+ alert('Data didn't sync to CRM');
+ }
+}
+
+The problem that I've got is that I'm not sure how to get the entityRecordGuid value dynamically. 
+
+There doesn't seem to be a way of configuring the web resource to
+have the selected Item as part of the querystring
+
+There seem to be undocumented JavaScript libraries for Field
+Services; however, I can't access them from the web resource IFrame
+and of course, they're undocumented.
+
+Has anyone else tried to do this? I'm using CRM Online","I ended up doing this by scraping the HTML directly rather than trying to use any of the API methods from Field One.
+
+This wasn't really a satisfactory answer for me. It depends on the Unscheduled Orders board being in a certain order and since this is changeable by the end-user my solution is very fragile.
+
+For anyone else looking, I did manage to find these API methods; however, I couldn't find any documentation for them so assume that they are unsupported. I also couldn't tie them together to achieve what I wanted
+
+// get the id of the sub grid
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.id 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getItemId() 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().storeId 
+ // -> ""UnscheduledWorkOrders""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().data.items[0].internalId
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.selModel.selected.items[0].internalId
+
+// Get a subgrid
+FieldOneSkyUtils.Subgrid.GetSubgrid('id')
+
+F1SDK.data.models.WorkOrder.getFields()
+F1SDK.data.models.WorkOrder.getIdByWONumber('00106') 
+ // -> {55caa97d-429a-e611-80e6-c4346bc4bef0}","To dynamically retrieve the `entityRecordGuid` for the selected booking in the Field Service Schedule Board, you have a couple of potential approaches, even though the configuration and tools available for Field Service can be somewhat limited and undocumented.
+
+Here are some options to consider:
+
+### 1. Use HTML Elements in the DOM
+
+Since your custom tab is added to the Schedule Board, you could potentially extract the selected item’s GUID from the HTML elements rendered by the Schedule Board. This requires inspecting the DOM structure of the Schedule Board to find where the GUID is located.
+
+Here’s an example of how you could adapt the `updateBooking` function:
+
+```javascript
+function updateBooking() {
+ // Attempt to find the selected booking's GUID dynamically
+ var selectedBookingElement = document.querySelector('.some-css-selector-for-selected-booking');
+ 
+ if (selectedBookingElement) {
+ var entityRecordGuid = selectedBookingElement.getAttribute('data-record-id'); // Adjust selector as necessary to get the correct GUID
+ } else {
+ alert('No booking selected');
+ return; // Exit if no booking is selected
+ }
+
+ var bookableResourceBooking = new XrmServiceToolkit.Soap.BusinessEntity(""bookableresourcebooking"", entityRecordGuid);
+
+ bookableResourceBooking.attributes[""cus_urgency""] = document.getElementById('UrgencyInput').value;
+ bookableResourceBooking.attributes[""cus_notes""] = document.getElementById('NoteInput').value;
+
+ var updateResponse = XrmServiceToolkit.Soap.Update(bookableResourceBooking);
+
+ if (updateResponse == """") { // Clear fields if synced to CRM
+ document.getElementById('UrgencyInput').value = """";
+ document.getElementById('NoteInput').value = """";
+ } else {
+ alert('Data didn\'t sync to CRM');
+ }
+}
+```
+Make sure you inspect the Schedule Board when a booking is selected to identify the correct class name or data attribute that holds the GUID.
+
+### 2. Use Xrm.Page
+
+If the Schedule Board integrates with the CRM form or other CRM components, you may access the Xrm.Page context to retrieve the currently selected record. You would typically do this in an event handler for the Schedule Board.
+
+Here is a conceptual approach if the Xrm context is available:
+
+```javascript
+function getSelectedBookingId() {
+ var context = Xrm.Page.context; // Get the context (this might not be directly applicable to the Schedule Board)
+ return context.getQueryStringParameters()[""recordId""]; // Use your known parameter names
+}
+```
+
+### 3. Listen for Selection Changes
+
+If there is an event when a booking is selected in the Schedule Board, you can hook an event handler using JavaScript to store the current selection:
+
+```javascript
+// Attach this function to the selection change event of the Schedule Board
+function onBookingSelected(selectedBookingId) {
+ // Store the currently selected booking
+ window.currentBookingId = selectedBookingId; 
+}
+
+// Use window.currentBookingId in your updateBooking function
+```
+
+### Limitations to Consider
+- Accessing certain elements or attributes from the Schedule Board may not be stable across updates to the UI. Therefore, be cautious about relying too heavily on specific DOM structures.
+- Test any change thoroughly to confirm behavior across different booking selections and ensure error handling is robust.
+
+### Conclusion
+
+These approaches provide a starting point to dynamically retrieve the `entityRecordGuid` for the selected booking in the Schedule Board. You'll likely need to adapt the code snippets based on your testing and debugging insights from the actual environment you are working on. Always ensure that your code complies with best practices for CRM customizations and is maintainable."
+P1-675914,"Question title: Using calc() with tables
+Tags: css, html-table, fixed-width, css-calc
+Question body: I'm trying to get a table with fixed-width tds and variable-width tds.
+
+Im using the CSS calc() function, but somehow it seems like I can't use % in tables.
+
+So that is what I have so far:
+
+<table border=""0"" style=""width:100%;border-collapse:collapse;"">
+ <tr style=""width:100%"">
+ <td style=""width:30px;"">1</td> <!--Fixed width-->
+ <td style=""width: calc( (100% - 230px) / 100 * 40);"">Title</td> <!--Width should be 40% of the remaining space-->
+ <td style=""width: calc( (100% - 230px) / 100 * 40);"">Interpret</td> <!--Width should be 40% of the remaining space-->
+ <td style=""width: calc( (100% - 230px) / 100 * 20);"">Album</td> <!--Width should be 20% of the remaining space-->
+ <td style=""width:80px;"">Year</td><!--Fixed width-->
+ <td style=""width:180px;"">YouTube</td><!--Fixed width-->
+ </tr>
+</table>
+
+How I see it, it should work, but it isn't.
+
+Does anybody know how to solve this? Or maybe has an other suggestion how I could reach my goal?","Tables have difficult rules about distributing the space of the columns because they distribute space dependent on the content of the cells by default. Calc (atm) just wont work with that. 
+
+What you can do however is to set the table-layout attribute for the table to force the child td elements to get the exact width you declared. For this to work you also need a width (100% works) on the table.
+
+table{
+ table-layout:fixed; /* this keeps your columns with at the defined width */
+ width: 100%; /* a width must be specified */
+
+ display: table; /* required for table-layout to be used 
+ (since this is the default value it is normally not necessary;
+ just included for completeness) */
+}
+
+and then use plain percentages on the remaining columns.
+
+td.title, td.interpret{
+ width:40%;
+}
+td.album{
+ width:20%;
+}
+
+After using up the space for the fixed width columns, the remaining space is distributed between the columns with relative width.
+
+For this to work you need the default display type display: table (as opposed to say, display: block). This however means you can no longer have a height (including min-height and max-height) for the table.
+
+See your modified Example.","[catatan: informasi tidak tersedia] the use of `calc()` with table widths specifically. However, there are some general principles regarding fixed-width and variable-width `td` elements in tables.
+
+1. If you need fixed-width columns, set the table's layout using `table-layout: fixed;`. This allows you to specify widths for individual table cells. To do this, you can define a fixed width for your table such as `width: 500px;` for the table.
+
+2. It's important to remember that percentages in table columns work differently. According to the rendering rules, each column will take a relative width based on the available space, which may not always yield expected results when using `calc()`.
+
+3. To include spacing between table cells, use the `border-spacing` property on the `<table>`, since percentages and margin properties do not apply effectively to table cells, as indicated in.
+
+4. If you're trying to adjust widths dynamically but within a defined structure (like maintaining the overall width), you might use the `calc()` function for `width` in conjunction with the fixed widths you've defined, but be aware that calculating those widths can be tricky due to how table cells are rendered. 
+
+Since the specific interaction with `calc()` and percentage widths in tables wasn't detailed I would suggest trying a simpler approach first, such as setting fixed widths directly and using percentages for the remaining space wisely without complex calculations."
+P1-593699,"Question title: Which Messages are supported for subscriptions in commercetools
+Tags: message, subscriptions, commercetools
+Question body: I'm currently playing with and validating commercetools api.
+I want to subscribe to a certain SQS queue, in order to push messages to this queue. 
+However if im trying to add a subscription for a certain message type, the api returns:
+
+ {""statusCode"":400,""message"":""The TypeId 'DeliveryAdded' is unknown or not supported by subscriptions."",""errors"":[{""code"":""InvalidInput"",""message"":""The TypeId 'DeliveryAdded' is unknown or not supported by subscriptions.""}]}] with root cause
+
+For resourceTypeId, I use the above mentioned names (e.g. DeliveryAdded)
+The request itself is fine.
+I tried some different types, always with the same result. Is there any MessageType, which is actually supported for subscriptions ? 
+
+Edit:
+
+ POST https://api.sphere.io/some-project/subscriptions HTTP/1.1
+
+{
+""destination"" : {
+ ""type"" : ""SQS"",
+ ""accessKey"" : ""XXXXXXXX"",
+ ""accessSecret"" : ""XXXXXXXX"",
+ ""region"" : ""EU"",
+ ""queueUrl"" : ""https://sqs.eu-central-1.amazonaws.com/XXXXXX/YYYYYYYY""
+},
+""messages"" : [ {
+ ""resourceTypeId"" : ""CustomerCreated""
+} ]","for the CustomerCreated Message the resourceTypeId should be customer
+
+please find a list of supported resource type ids on:
+
+http://dev.commercetools.com/http-api-projects-subscriptions.html#changesubscription","To address the issue you're encountering with your subscription to message types in **commercetools**, let's break down the problem and the solution.
+
+### Understanding the Error
+
+The error message you're receiving indicates that the `TypeId 'DeliveryAdded'` is not recognized or supported for subscriptions. The **commercetools** platform has a specific set of message types you can subscribe to, and it seems that `DeliveryAdded` is not one of them.
+
+### Supported Message Types
+
+In commercetools, you can subscribe to various message types that correspond to events in the system. Commonly accepted `resourceTypeId` values you might use include, but are not limited to:
+
+- `CustomerCreated`
+- `CustomerUpdated`
+- `OrderCreated`
+- `OrderUpdated`
+- `ProductCreated`
+- `ProductUpdated`
+- `CartCreated`
+- `CartUpdated`
+ 
+You can always refer to the [official commercetools documentation](https://docs.commercetools.com/api/http-messages#message-types) for the full list of supported message types.
+
+### Steps to Fix
+
+1. **Check Supported Types**: Verify which types are supported for subscriptions. The `DeliveryAdded` type may not be supported, hence the error. For your current use case, consider using known types like `CustomerCreated` or `OrderCreated`.
+
+2. **Adjust Your Subscription Request**: Modify your API request to only include supported message types. Here's an example request using `CustomerCreated`:
+
+ ```json
+ {
+ ""destination"" : {
+ ""type"" : ""SQS"",
+ ""accessKey"" : ""XXXXXXXX"",
+ ""accessSecret"" : ""XXXXXXXX"",
+ ""region"" : ""EU"",
+ ""queueUrl"" : ""https://sqs.eu-central-1.amazonaws.com/XXXXXX/YYYYYYYY""
+ },
+ ""messages"" : [
+ {
+ ""resourceTypeId"" : ""CustomerCreated""
+ },
+ {
+ ""resourceTypeId"" : ""OrderCreated""
+ }
+ ]
+ }
+ ```
+
+ Ensure that each `resourceTypeId` in your subscription request is one that is indeed supported.
+
+3. **Testing**: After making the changes, test the subscription request again to confirm that it works without returning errors.
+
+4. **Consult Documentation**: If you have specific needs around the `DeliveryAdded` event or others that are not supported, you may need to look into alternative ways to handle those events, such as through webhook configurations or other integrations.
+
+### Conclusion
+
+Ensure that you are using only the supported message types in your subscription request. By doing so, you should no longer encounter the `TypeId 'DeliveryAdded' is unknown or not supported by subscriptions` error. Always refer to the official commercetools documentation for the most accurate and up-to-date information on supported message types."
+P1-894139,"Question title: Heroku push rejected failed: npm ERR! 404 Not Found: event-stream@3.3.6. This causes a build fail
+Tags: mongodb, express, heroku, handlebars.js
+Question body: I am getting the error:
+
+ Heroku push rejected failed to define node.js node not defined in package.json
+
+My app works locally, this is an Express MongoDB using handlebars. My gitignore has node_modules in it and the strange part is I am using nodemon and not node.
+
+package.json:
+
+{
+""name"": ""Jukebox"",
+""version"": ""1.1.0"",
+""engines"": {
+ ""node"": ""11.3.0"",
+ ""npm"": ""6.4.1""
+},
+""private"": true,
+""scripts"": {
+""start"": ""node ./bin/www"",
+""dev"": ""nodemon ./bin/www""
+},
+""dependencies"": {
+""cookie-parser"": ""~1.4.3"",
+""debug"": ""~2.6.9"",
+""dotenv"": ""^6.1.0"",
+""express"": ""~4.16.0"",
+""hbs"": ""~4.0.1"",
+""http-errors"": ""~1.6.2"",
+""method-override"": ""^3.0.0"",
+""mongoose"": ""^5.3.6"",
+""morgan"": ""~1.9.0"",
+""nodemon"": ""^1.18.4""
+},
+""description"": ""Jukebox is an app where users can add their favorite songs for others to discover. There will be a maximum number of 32 songs that can be added. When user selects genre the artists of that genre will populate the grid and a button will appear to add artist."",
+""main"": ""app.js"",
+""repository"": {
+ ""type"": ""git"",
+ ""url"": ""git+https://github.com/chuckderosier/Jukebox.git""
+},
+""author"": """",
+""license"": ""ISC"",
+""bugs"": {
+ ""url"": ""https://github.com/chuckderosier/Jukebox/issues""
+},
+""homepage"": ""https://github.com/chuckderosier/Jukebox#readme""
+
+}","You need to specify a Node.js version within your package.json that matches 
+the runtime you’re developing and testing with.
+
+Do the following:
+
+Within your cmd line type: node --version and see what version of Node you're developing with.
+
+Add an engines section within your package.json specifying your node version from step 1. For example something similar to this:
+
+""engines"": {
+ ""node"": ""10.3.0""
+}
+
+For more information checkout the Heroku documentation for Nodejs buildpacks","To address the ""Heroku push rejected failed: npm ERR! 404 Not Found: event-stream@3.3.6"" error as well as the issue of ""node not defined in package.json"", follow these steps:
+
+1. **Define Node.js Version**: Your `package.json` specifies ""node"": ""11.3.0"". However, you should specify a supported version of Node.js for Heroku. The configuration should include a more compatible version, such as 16.x. You can update the `engines` section in your `package.json` like so:
+
+ ```json
+ ""engines"": {
+ ""node"": ""16.x""
+ }
+ ```
+
+ This is aligned with recommendations to avoid versioning issues on Heroku.
+
+2. **Check for Required Modules**: The error mentioning `event-stream` suggests that the dependency might not be in the specified version or it isn't compatible. You may want to check your `package.json` to ensure that all dependencies are correctly listed and that there are no deprecated or removed packages. If `event-stream` is required by another package, make sure its parent package specifies a valid version. [catatan: informasi tidak tersedia] how to handle this specific dependency conflict, so you'll need to verify this in your project setup.
+
+3. **Ensure Correct Deployment Procedure**: If you make changes to `package.json`, ensure you commit the changes and push them again to Heroku. The typical commands would be:
+
+ ```bash
+ git add.
+ Git commit -m ""update package.json with Node version""
+ git push heroku master
+ ```
+
+ This step is essential to ensure that Heroku deploys your updated configuration. 
+
+4. **Review.gitignore**: You mentioned having `node_modules` in your `.gitignore`, which is correct. This ensures that your local modules do not interfere with the Heroku deployment, as Heroku will install the dependencies fresh based on your `package.json`. Ensure no other files are mistakenly ignored that are needed for your build.
+
+By following these steps, you should be able to resolve the push rejection and build failure on Heroku. If issues persist related to specific package versions, please refer to each package's documentation or repository for compatibility and installation instructions, [catatan: informasi tidak tersedia] this part."
+P1-663628,"Question title: Multithreaded DbContext Operations
+Tags: c#, multithreading, .net-core, async-await, entity-framework-core
+Question body: The following code (on a single DbContext) results in ""A second operation started on this context before a previous operation completed"".
+
+[HttpGet]
+[Route(""api/[controller]/circuit"")]
+public async Task<IEnumerable<object>> GetAllCircuits()
+{
+ var circuits = await Task.WhenAll((await _context.Circuits.ToListAsync()).Select(async x => new
+ {
+ x.Id,
+ x.FastestLap,
+ x.LengthInMiles,
+ Country = await _context.Countries.FirstOrDefaultAsync(c => c.Id == x.CountryId),
+ Map = await _context.Maps.FirstOrDefaultAsync(m => m.Id == x.MapId),
+ Locations = await _context.Locations.Where(l => l.CircuitId == x.Id).ToListAsync()
+ }));
+
+ return circuits;
+}
+
+I was able to fix this by stripping out the async/await and Task.WhenAll parts, and replacing them with .Result, which seems to be a big no-no in .NET. Fixed example below:
+
+[HttpGet]
+[Route(""api/[controller]/circuit"")]
+public async Task<IEnumerable<object>> GetAllCircuits()
+{
+ var circuits = (await _context.Circuits.ToListAsync()).Select(x => new
+ {
+ x.Id,
+ x.FastestLap,
+ x.LengthInMiles,
+ Country = _context.Countries.FirstOrDefaultAsync(c => c.Id == x.CountryId).Result,
+ Map = _context.Maps.FirstOrDefaultAsync(m => m.Id == x.MapId).Result,
+ Locations = _context.Locations.Where(l => l.CircuitId == x.Id).ToListAsync().Result
+ });
+
+ return circuits;
+}
+
+My three questions are:
+
+Why does this happen?
+
+Is the ""fixed"" code clean? If not, please could you suggest a better approach?
+
+Can I just use .ToList() rather than the async variant?
+
+Thanks!","Why does this happen?
+
+DbContext doesn't allow multiple operations on the same db connection. In this case, you have one call (ToListAsync) followed by multiple concurrent calls (the Select).
+
+Is the ""fixed"" code clean? If not, please could you suggest a better approach?
+
+No. You shouldn't use .Result.
+
+Your options are:
+
+(Ideal) Change the LINQ query so that it includes all the necessary information in one query, e.g., using joins or includes. This is the ideal solution because there's only one query and the db server can handle it most efficiently.
+
+Only do one operation at a time, since you only have one connection. This is why the .Result is working, but a better solution would be to use await, just do them one at a time instead of using Select with Task.WhenAll. The disadvantage to this approach is that the operations are only done one at a time.
+
+Keep the multiple operations, and open up one db connection per operation. The disadvantage to this approach is that it requires multiple db connections.
+
+Can I just use .ToList() rather than the async variant?
+
+The ToListAsync isn't the problem. The problem is Select + WhenAll.","To address your questions regarding the multithreading DbContext operations, I'll provide insights from the Stack Overflow community.
+
+1. **Why does this happen?**
+ The error ""A second operation started on this context before a previous operation completed"" occurs because Entity Framework Core does not support multiple parallel operations being run on the same `DbContext` instance. If multiple async operations are triggered simultaneously without awaiting, EF Core will throw an error as it expects each operation to complete before another can start. This is due to the fact that `DbContext` is not thread-safe, and concurrent use of the same instance can lead to conflicts and undefined behavior.
+
+2. **Is the ""fixed"" code clean? If not, please could you suggest a better approach?**
+ Using `.Result` to get results from async operations can lead to deadlocks and blocks the calling thread, which is generally discouraged in asynchronous programming. While this approach may seem to work, it is not considered clean or advisable. Instead, a better approach would be to instantiate separate `DbContext` instances for each operation that runs concurrently or to await all operations correctly. This can be achieved by restructuring the code to await each asynchronous call individually or by using a `Task` object that holds a `DbContext` for concurrent queries.
+
+ Here’s an example of how you might refactor the method:
+ ```csharp
+ [HttpGet]
+ [Route(""api/[controller]/circuit"")]
+ public async Task<IEnumerable<object>> GetAllCircuits()
+ {
+ var circuitsList = await _context.Circuits.ToListAsync();
+ var tasks = circuitsList.Select(async x =>
+ {
+ var countryTask = _context.Countries.FirstOrDefaultAsync(c => c.Id == x.CountryId);
+ var mapTask = _context.Maps.FirstOrDefaultAsync(m => m.Id == x.MapId);
+ var locationsTask = _context.Locations.Where(l => l.CircuitId == x.Id).ToListAsync();
+
+ await Task.WhenAll(countryTask, mapTask, locationsTask);
+
+ return new
+ {
+ x.Id,
+ x.FastestLap,
+ x.LengthInMiles,
+ Country = await countryTask,
+ Map = await mapTask,
+ Locations = await locationsTask
+ };
+ });
+
+ return await Task.WhenAll(tasks);
+ }
+ ```
+ This way, each nested query awaits properly, and you avoid blocking the thread.
+
+3. **Can I just use `.ToList()` rather than the async variant?**
+ Using `.ToList()` instead of the async variant is possible, but it is not recommended in an async context. If your action method is declared as asynchronous, it's best practice to use the asynchronous counterparts like `ToListAsync()`. Mixing synchronous and asynchronous code can lead to various issues, including blocking behavior, which defeats the purpose of using async/await. 
+
+In summary, the retrieved sources emphasize the importance of handling asynchronous operations correctly in Entity Framework to avoid concurrency issues and recommend avoiding the use of `.Result` in favor of proper async patterns."
+P1-940952,"Question title: User Login in asp.net MVC
+Tags: asp.net, asp.net-mvc, database
+Question body: I am just a beginner of ASP.NET MVC. I have done some page by asp.net mvc but now I need to do form log in by using MVC. The login user name and password are store in database. Can anyone propose or share me some idea of how to do that? I really have no idea about that. Thanks.","Since you are new to Asp.net MVC, I would suggest you to follow a tutorial which will provide a great insight of how things shape up in this new framework. You can follow the Tutorial MVC Music Store from asp.net
+
+It contains all the basic ingredients of a web application from user authentication to CRUD operations.","Sure! Creating a user login system in ASP.NET MVC involves several steps. Below, I’ll outline a simplified approach to achieve this:
+
+### 1. Set Up Your Database
+
+First, ensure that you have a database set up to store user credentials. Here’s a basic example using SQL Server:
+
+```sql
+CREATE TABLE Users (
+ UserId INT PRIMARY KEY IDENTITY,
+ Username NVARCHAR(50) NOT NULL,
+ PasswordHash NVARCHAR(256) NOT NULL
+);
+```
+
+### 2. Create a Model
+
+Create a model to represent the user. In your Models folder, create a file called `User.cs`:
+
+```csharp
+public class User
+{
+ public int UserId { get; set; }
+ public string Username { get; set; }
+ public string PasswordHash { get; set; }
+}
+```
+
+### 3. Create a ViewModel for Login
+
+It is a good practice to use ViewModels for passing data between your views and controllers. Create a `LoginViewModel.cs`:
+
+```csharp
+public class LoginViewModel
+{
+ public string Username { get; set; }
+ public string Password { get; set; }
+}
+```
+
+### 4. Create the Login View
+
+Create a view named `Login.cshtml` in your `Views/Account` folder.
+
+```html
+@model YourNamespace.Models.LoginViewModel
+
+<h2>Login</h2>
+
+@using (Html.BeginForm(""Login"", ""Account"", FormMethod.Post))
+{
+ @Html.AntiForgeryToken()
+ 
+ <div>
+ @Html.LabelFor(m => m.Username)
+ @Html.TextBoxFor(m => m.Username)
+ </div>
+ <div>
+ @Html.LabelFor(m => m.Password)
+ @Html.PasswordFor(m => m.Password)
+ </div>
+ <button type=""submit"">Login</button>
+}
+```
+
+### 5. Create Account Controller
+
+Create an `AccountController.cs`:
+
+```csharp
+using System.Linq;
+using System.Web.Mvc;
+using YourNamespace.Models; // Change to your actual namespace
+
+public class AccountController : Controller
+{
+ private YourDbContext db = new YourDbContext(); // Your database context here
+
+ // GET: /Account/Login
+ public ActionResult Login()
+ {
+ return View();
+ }
+
+ // POST: /Account/Login
+ [HttpPost]
+ [ValidateAntiForgeryToken]
+ public ActionResult Login(LoginViewModel model)
+ {
+ if (ModelState.IsValid)
+ {
+ // Look for the user in the database
+ var user = db.Users.FirstOrDefault(u => u.Username == model.Username);
+
+ if (user != null && VerifyPassword(model.Password, user.PasswordHash))
+ {
+ // Set up authentication cookies (optional)
+ // FormsAuthentication.SetAuthCookie(user.Username, false);
+ 
+ return RedirectToAction(""Index"", ""Home""); // Redirect on successful login
+ }
+ ModelState.AddModelError("""", ""Invalid username or password."");
+ }
+ return View(model);
+ }
+
+ private bool VerifyPassword(string password, string storedHash)
+ {
+ // You'll want to implement hashing passwords in a production app.
+ return password == storedHash; // This is a simple comparison; use a hash in real life.
+ }
+
+ // Log out method (optional)
+ public ActionResult LogOut()
+ {
+ // FormsAuthentication.SignOut();
+ return RedirectToAction(""Login"");
+ }
+}
+```
+
+### 6. Add Authentication
+
+You may want to use **Forms Authentication** for user sessions. You can implement this by configuring it in your `web.config` file or use ASP.NET Identity:
+
+```xml
+<authentication mode=""Forms"">
+ <forms loginUrl=""~/Account/Login"" timeout=""2880"" />
+</authentication>
+```
+
+### 7. Hashing Passwords
+
+**Important:** Never store passwords in plaintext. Always hash your passwords using a secure algorithm like BCrypt. You can use libraries like [BCrypt.Net](https://github.com/BcryptNet/bcrypt.net).
+
+Here's an example method for hashing passwords:
+
+```csharp
+public string HashPassword(string password)
+{
+ return BCrypt.Net.BCrypt.HashPassword(password);
+}
+```
+
+### 8. Validation
+
+Make sure to validate your ViewModel properly for additional security.
+
+### Summary
+
+This is a basic outline of how to create a user login system in ASP.NET MVC. From here, you can expand upon this by adding features like forgot password, email confirmation, account lockout, etc. Make sure to focus on security, especially around password handling and user data protection.
+
+If you have any specific questions or run into issues, feel free to ask!"

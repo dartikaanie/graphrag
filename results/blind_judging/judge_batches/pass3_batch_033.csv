@@ -1,0 +1,1183 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-277361,"Question title: Match a string String against large list of regexps, performance, in Java
+Tags: java, regex, string, list
+Question body: I have following:
+
+private static List<Pattern> pats;
+
+This list contains around 90 patterns that is instantiated before iteration. The patterns are complex, like:
+
+System.out.println(""pat: "" + pats.get(0).toString());
+
+// pat: \bsingle1\b|\bsingle2\b|(?=.*\bcombo1\b)(?=.*\bcombo2\b)|\bsingle3\b|\bwild.*card\b ...
+
+Some of the patterns contains around 40-50 single words or combination of words, as the regex above shows. The words can contain wildcards.
+
+Now, I have a list of strings, sentences on around 30-60 characters each. I iterate through them and for every string in the list, I iterate them through the list of patterns and perform a pattern.match(""This is one of the strings in my list"").find() until I get a match, which I mark down and save somewhere else, then I break out of iteration through patterns and continue with the next string in the list.
+
+This is a categorization job, so several strings can match on the same pattern.
+
+My problem is that this of course takes a lot of execution time, I am looking for a more efficient way to solve this problem.
+
+Any suggestions?","Q: Optimizing CPU Usage in Java Regex Matching
+A: <p>There are a few changes you can make.</p>
+<p>You can greatly reduce the CPU consumption by creating re-usable objects.</p>
+<pre class=""lang-java prettyprint-override""><code>public class Example {
+    Pattern pattern = Pattern.compile(&quot;\\bpurchase\\b&quot;);
+    Matcher matcher;
+
+    private boolean isMatchPattern(String text) {
+        matcher = pattern.matcher(text);
+        return matcher.find();
+    }
+}
+</code></pre>
+<p>Behind the scenes, upon each call of <code>String.matches</code>, a new <code>Pattern</code> and <code>Matcher</code> object is created.</p>
+<p>To combat this, you can create <code>Pattern</code> and <code>Matcher</code> fields within your class.<br />
+Then, access these fields from within your <code>isMatchPattern</code> method.</p>
+<p>Furthermore, for the regular expression pattern, there is no need to capture the text &quot;purchase&quot;, so you can remove the parentheses.</p>
+<p>Additionally, the context of a <code>Pattern</code> pattern is non-conforming; it's expected to be anywhere within the text.<br />
+As opposed to a <code>String.matches</code> call, which requires the entire parameter to match.<br />
+So, you don't need the starting and ending <code>.*</code>, as they are redundant.</p>
+<p>In regard to using an <code>String.indexOf</code>, or <code>String.contains</code>.</p>
+<p>If you require the word-boundary check, then this is somewhat out of the question in terms of an idiomatic approach, as you'd have to make more than one call.</p>
+<p>If you don't require the check, then this would be the way to go.</p","Q: iterate through foreach loop - takes long for processing c#
+A: <p>If performance is a problem, I would suggest this alternate approach:</p>
+
+<ol>
+<li>Place the 100k words into a <code>HashSet</code> with a case-insensitive comparer.  The hash set <a href=""http://c-sharp-snippets.blogspot.com/2010/03/runtime-complexity-of-net-generic.html"" rel=""nofollow"">lookup complexity</a> is O(1), i.e., constant time.</li>
+<li>Use a regular expression to locate each word, and add the necessary formatting where the word appears in the HashSet.</li>
+</ol>
+
+<p>The below code shows initialization:</p>
+
+<pre><code>List&lt;string&gt; words = new List&lt;string&gt;();
+ // add words to list (omitted)
+
+ // add words in list to a new hashset with a case insensitive comparer
+ HashSet&lt;string&gt; wordsset
+     = new HashSet&lt;string&gt;(l, StringComparer.InvariantCultureIgnoreCase);
+</code></pre>
+
+<p>Then you can process each word in the input text to identify words that are keywords, and format accordingly.  The function will return the string with identified words formatted to bold (in hypertext).</p>
+
+<pre><code>string FormatWithSearchTerms(string input, HashSet&lt;string&gt; keywords)
+{
+        Regex r = new Regex(@""\b\w+\b""); // find individual words.
+                                         // (Note: refinement may be needed for 
+                                         // special cases, like words with 
+                                         // embedded punctuation.)
+
+        return r.Replace(input, (m) =&gt;
+        {
+            string v = m.Value;
+            if (keywords.Contains(v))
+                return m.Result(""&lt;b&gt;$0&lt;/b&gt;"");
+            else return v;
+        });
+}
+</code></pre>
+
+<p>Running the code against a paragraph of text takes about","Q: Regex Match Performance Issue For Spintax Parser
+A: <p>I have implemented my fast version (no <code>Regex</code>, no <code>Split</code>, no <code>Substring</code>, no <code>Replace</code> and other string manipulation methods). To copy string I'm using <code>String.CopyTo</code> which copies symbols to a plain <code>char</code> array.</p>
+
+<p>This code fully supports nested Spintaxes (potentially unlimited depth). One restriction is maximum number of options per Spintax, currently it is 100, but can be changed to 1000 or more... Another restriction is maximum length of input string, it is 100000 now, but can be increased too. </p>
+
+<p>Concerning performance - my tests showed that this code is >15 times faster than any optimised Regex solution (including Jim Mischel's one) and ~5 times faster than versions which are using Substring and other String manipulation methods. I have tested this in Release mode with Optimize Code setting in VS 2012.</p>
+
+<pre><code>    static int[] partIndices = new int[100];
+    static int[] depth = new int[100];
+    static char[] symbolsOfTextProcessed = new char[100000];
+
+    public static String SpinEvenMoreFaster(String text)
+    {
+        int cur = SpinEvenMoreFasterInner(text, 0, text.Length, 0);
+        return new String(symbolsOfTextProcessed, 0, cur);
+    }
+
+    public static int SpinEvenMoreFasterInner(String text, int start, int end, int symbolIndex)
+    {
+        int last = start;
+        for (int i = start; i &lt; end; i++)
+        {
+            if (text[i] == '{')
+            {
+                int k = 1;
+                int j = i + 1","Q: Java: Efficient means of using mutually exclusive RegExs (15) for 2.5M Strings?
+A: <p>Try this:</p>
+
+<pre><code>Pattern p = Pattern.compile(""^(?:([A-Z]+)|([a-z]+)|([0-9]+)|([\\p{Punct}\\s]+)|.)*$"");
+Matcher m = p.matcher("""");
+Scanner sc = new Scanner(new File(""test.txt""));
+while (sc.hasNextLine())
+{
+  String line = sc.nextLine();
+  StringBuilder sb = new StringBuilder();
+  if (m.reset(line).matches())
+  {
+    sb.append(m.start(1) &gt; -1 ? ""U"" : ""-"");
+    sb.append(m.start(2) &gt; -1 ? ""L"" : ""-"");
+    sb.append(m.start(3) &gt; -1 ? ""N"" : ""-"");
+    sb.append(m.start(4) &gt; -1 ? ""P"" : ""-"");
+  }
+  System.out.printf(""%s : %s%n"", sb.toString(), line);
+}
+</code></pre>
+
+<p>sample output:</p>
+
+<pre class=""lang-none prettyprint-override""><code>U--- : AAAA
+-L-- : aaaa
+--N- : 2222
+---P : %%%%
+UL-- : AAAa
+U-N- : AAA2
+U--P : AAA%
+</code></pre>
+
+<p>Each type of character is assigned its own capturing group.  The <code>start(int)</code> method tells where the latest capture of that group started; a value of <code>-1</code> means that group didn't participate in the match.  (You could also use <code>m.group(int) != null</code>.)</p>
+
+<p>I didn't do anything about failed matches because I don't know how you want to handle that.  Also, be aware that","Q: Combining (OR) arbitrary regular expressions
+A: <p>Some regex engines (e.g. PCRE) have the construct <code>(?|...)</code>. It's like a non-capturing group, but has the nice feature that in every alternation groups are counted from the same initial value. This would probably immediately solve your problem. So if switching the language for this task is an option for you, that should do the trick.</p>
+
+<p>[<strong>edit:</strong> In fact, it will still cause problems with clashing <em>named</em> capturing groups. In fact, the pattern won't even compile, since group names cannot be reused.]</p>
+
+<p>Otherwise you will have to manipulate the input patterns. hyde suggested renumbering the backreferences, but I think there is a simpler option: making all groups named groups. You can assure yourself that the names are unique.</p>
+
+<p>So basically, for every input pattern you create a unique identifier (e.g. increment an ID). Then the trickiest part is finding capturing groups in the pattern. You won't be able to do this with a regex. You will have to parse the pattern yourself. Here are some thoughts on what to look out for if you are simply iterating through the pattern string:</p>
+
+<ul>
+<li>Take note when you enter and leave a character class, because inside character classes parentheses are literal characters.</li>
+<li>Maybe the trickiest part: ignore all opening parentheses that are followed by <code>?:</code>, <code>?=</code>, <code>?!</code>, <code>?&lt;=</code>, <code>?&lt;!</code>, <code>?&gt;</code>. In addition there are the option setting parentheses: <code>(?idmsuxU-idmsuxU)</code> or <code>(?idmsux-idmsux:some"
+P3-600601,"Question title: Store do something after sync with autoSync enabled
+Tags: extjs, extjs4.1
+Question body: I'm trying to detect and remove those fields that after a sync are still on the store but are not added to the database (success: false). Then, return an error message to the user (with some error codes). However I can only see a ""beforesync"" event in store documentation.
+
+Are there any possibility to do such a thing? I'm trying with ""update"" events but they are called after syncing only if the sync is successfull (otherwise they are called only before sync).
+
+I can't really find an event that is fired after sync.
+Any solution for this?
+
+Notice that I'm using autoSync, that's why I can't hook to the callback, otherwise everything will be easier.
+
+Another important point I can see in the documentation is:
+
+Code:
+
+Ext.data.Model.EDIT
+Ext.data.Model.REJECT
+Ext.data.Model.COMMIT
+
+Why REJECT event is never fired? I thought that if success = false REJECT would be called, do I require something like a 404 to obtain that result?
+
+EDIT: No, I can't find a way to fire REJECT version of the update event. Any suggestion?","Q: ExtJS 4.2.1 - reject changes in store after getting error from server
+A: <p>This should be addressed from the controller. If the call to a sync method fails it will trigger an failure callback where you can reject changes.</p>
+
+<pre><code>store.sync({
+  failure : function(){
+     store.rejectChanges();
+  }
+});
+</code></pre>
+","Q: Using $q.reject to stop chain from executing
+A: <p><code>.synch()</code> uses a callback API, you can use <code>$q.when</code> and <code>$q.reject</code> to promisify it.</p>
+
+<pre><code>return localDB.sync(remoteDB).on('complete', function () {
+   return $q.when(""done!"");
+}).on('error', function (err) {
+   return $q.reject(err);
+});
+</code></pre>
+
+<p>Also, when chaining promises, you need to make sure you either <code>throw</code> an error or return a rejected promise, otherwise you will trigger the <code>resolve</code>/<code>success</code> handler.</p>
+
+<p>so either <code>.on('error', errorHandler)</code> didn't ran as you though it would
+or <code>Pouch.sync()</code> didn't invoke your function.</p>
+","Q: Validation data in Ext.Model
+A: <p>Model validations don't reject changes by themselves. Editing a model through some other component (like stores or grid editors) may provide this feature. Validations only come into play when calling the <code>validate</code> or <code>isValid</code> methods on a model.</p>
+
+<p>If your models are part of a store, you can listen for the store's <code>update</code> event (<a href=""http://docs.sencha.com/extjs/4.2.0/#!/api/Ext.data.AbstractStore-event-update"" rel=""nofollow"">link to docs</a>). From within the event handler, you can validate the model and reject any changes you want.</p>
+
+<pre><code>// Simple demonstration
+store.on('update', function (store, model, operation) {
+    if (operation === Ext.data.Model.EDIT &amp;&amp; !model.isValid()) {
+        model.reject();
+    }
+});
+</code></pre>
+","Q: Should synchronous code called by Promise .then create a new Promise
+A: <p>It's optional.</p>
+
+<p>If you return a promise from the <code>syncFunction</code>, then your original promise will resolve only after the new promise resolves and any value returned by the new promise will be passed to the next <code>then</code> in the chain.</p>
+
+<p>If you return a non-Promise value, that will be passed to the next <code>then</code> in the chain.</p>
+
+<p>To reject from within <code>syncFunction</code>, just throw an exception.</p>
+","Q: How to wait until all stores are Sync in ExtJs?
+A: <p>I do it with <code>Promise</code> like this:</p>
+
+<pre><code> // Sync grid data if exist dirty data
+ Promise.all(
+     Ext.ComponentQuery.query('grid')
+     .map(grid =&gt; grid.getStore())
+     .filter(s =&gt; (s.getNewRecords().length + s.getUpdatedRecords().length + s.getRemovedRecords().length) &gt; 0)
+     .map(s =&gt; new Promise((resolve, reject) =&gt; {
+           s.sync({
+               success: () =&gt; { resolve(); },
+               failure: () =&gt; { reject(); }
+           });
+      }))
+      ).then(() =&gt; {
+           //do something
+      });
+</code></pre>
+"
+P3-906898,"Question title: Working with JavaScript in Visual Studio 2012
+Tags: javascript, visual-studio, visual-studio-2012
+Question body: I am working on an old website that uses the Ext framework. It has a huge .js file at its core. I'm not a front-end web guy, I usually write the server and service side code, so I'm unfamiliar with getting heavy with JavaScript in Visual Studio.
+
+In this file, there's this snippet:
+
+...
+
+// private
+onDestroy : function(){
+ if(this.manager){
+ this.manager.unregister(this);
+ }
+ Ext.Window.superclass.onDestroy.call(this);
+},
+
+...
+
+How do I find the 'manager' member there? I can't F12 to it and there's no combobox full of members at the top of the editor.
+
+Is this just how it is with JavaScript? Is it because VS has poor support? Is it something to do with the way the project/files are setup?
+
+Please don't mention alternative IDEs, or if you do, don't pass opinion on them that might get us in trouble with the SO police. Woop, woop.","Q: Visual Studio 2012 ExtJS IntelliSense
+A: <p>Adding reference path to ext-all within your js file will provide support.  Specifically, using the ext-all-debug-w-comments provides supporting comments provided by sencha.</p>
+
+<pre><code>/// &lt;reference path=""../../../ext/ext-all-debug-w-comments.js"" /&gt;
+</code></pre>
+","Q: Better way to call superclass method in ExtJS
+A: <p>Yes indeed, <code>supr()</code> isn't documented. I've been looking forward to using it in ExtJS 3.0.0 (an Ext staff member replied in the forums, they had added it in that version), but it seems horribly broken.</p>
+
+<p>It currently does not traverse the inheritance hierarchy, but rather go up one level, then gets stuck on this level, loops endlessly and blows up the stack (IIRC). So, if you have two or more <code>supr()</code> in a row, your app will break. I have not found any useful information on <code>supr()</code> in neither the docs nor the forums.</p>
+
+<p>I don't know about the maintenance releases 3.0.x, since I did not get an support license ...</p>
+","Q: JavaScript Plug In for Visual Studio?
+A: <p>I'm looking forward (it's not available as yet) to the JavaScript support in ReSharper 6: <a href=""http://blogs.jetbrains.com/dotnet/2010/09/resharper-6-javascript-css-support-coming-up/"" rel=""nofollow"">http://blogs.jetbrains.com/dotnet/2010/09/resharper-6-javascript-css-support-coming-up/</a> </p>
+","Q: IDE Suggestion required.Envionment : ASP.NET-VB-JAVASCRIPT
+A: <p>It would be helpful for you to provide details on what sort of ""help"" you're looking for.</p>
+
+<p>VS2008 has better JavaScript support than VS2005 in general, including JavaScript debugging.  <a href=""http://weblogs.asp.net/scottgu/archive/2007/07/19/vs-2008-javascript-debugging.aspx"" rel=""nofollow noreferrer"">Here's a link from Scott Guthrie about VS2008 JavaScript support</a>.</p>
+
+<p>With jQuery, you can add intellisense to Visual Studio to help you out.  <a href=""http://weblogs.asp.net/scottgu/archive/2008/11/21/jquery-intellisense-in-vs-2008.aspx"" rel=""nofollow noreferrer"">Here's another link to a post from Scott Guthrie</a> about enabling the intellisense.</p>
+","Q: Which JavaScript framework does Visual Studio natively support?
+A: <p>If you have either documented or debug versions of the framework you want to use, <a href=""http://weblogs.asp.net/scottgu/archive/2007/06/21/vs-2008-javascript-intellisense.aspx"" rel=""nofollow noreferrer"">VS 2008 will give you IntelliSense</a> of the referenced JS libraries.</p>
+
+<p>If you've installed the <a href=""http://blogs.msdn.com/webdevtools/archive/2008/11/07/hotfix-to-enable-vsdoc-js-intellisense-doc-files-is-now-available.aspx"" rel=""nofollow noreferrer"">additional IntelliSense hotfix</a> <a href=""http://code.msdn.microsoft.com/KB958502/Release/ProjectReleases.aspx?ReleaseId=1736"" rel=""nofollow noreferrer"">KB958502</a>, you can take advantage of VS automatically finding copies of documented JS files named .vsdoc.js or .debug.js next to your referenced minified versions.</p>
+
+<p>Going forward, VS 2010 will have even more support for JavaScript, working out parameter types from usage, etc.</p>
+
+<p>Microsoft have started offering <strong>support</strong> for jQuery - which is different to VS supporting a JavaScript framework - this means that you can phone MS up and say your site isn't working with jQuery, and they will help you fix it (as a standard support incident, like they would if you found an issue in VS itself, or IIS, or even Word).</p>
+"
+P3-973653,"Question title: How can we close a toggle menu with an outside click
+Tags: javascript, html, css, navigation-drawer, nav
+Question body: I'm new to coding, I am have a made a decent looking website (https://garibpathshala.in/) with a toggle nav menu for mobiles.
+
+is there any way so that if we click outside the menu it'll close the menu.
+
+Please have a look at my code and help me :)
+
+HTML
+
+ <ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+ </ul>
+ 
+ <div class=""burger"">
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+ </div>
+
+JS
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+//Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+//Animate Links
+links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """"
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+});
+});
+
+Here is a screenshot of the nav menu","Q: Close the menu on click
+A: <p>one way, hope it helps </p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>    $(document).ready(function() {
+        $('.click').click(function() {
+                $('.nav__right').slideToggle(""fast"");
+        });
+    });</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.0/jquery.min.js""&gt;&lt;/script&gt;
+&lt;nav class=""nav""&gt;
+    &lt;div class=""nav__left""&gt;
+      &lt;h3&gt;&lt;a href=""#home""&gt;DenisMasot&lt;/a&gt;&lt;/h3&gt;
+    &lt;/div&gt;
+    &lt;input type=""checkbox"" /&gt;&lt;label class=""burger"" for=""nav""&gt;&lt;/label&gt;
+  &lt;button class=""click""&gt;click me&lt;/button&gt;
+    &lt;ul  class=""nav__right""&gt;
+      &lt;li class=""active""&gt;
+        &lt;h3&gt;&lt;a href=""#home""&gt;home&lt;/a&gt;&lt;/h3&gt;
+      &lt;/li&gt;
+      &lt;li&gt;
+        &lt;h3&gt;&lt;a href=""#about""&gt;À propos&lt;/a&gt;&lt;/h3&gt;
+      &lt;/li&gt;
+      &lt;li&gt;
+        &lt;h3&gt;&lt;a href=""#production""&gt;Réalisation&lt;/a&gt;&lt;/h3&gt","Q: Close the menu on click
+A: <p>It can be done with DOM API using <a href=""https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener"" rel=""nofollow noreferrer"">addEventListener()</a> on document. You then need logic to find if the click target was on the menu or any of its elements, or somewhere else on the page.</p>
+
+<p><code>isDescendent()</code> borrowed from <a href=""https://stackoverflow.com/questions/2234979/how-to-check-in-javascript-if-one-element-is-contained-within-another"">How to check in Javascript if one element is contained within another</a></p>
+
+<p>The menu can then be hidden with <code>element.style.display = 'none'</code></p>
+
+<p>I would question motivation to not use jQuery, you'll be making a lot more work for yourself in the long run... </p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var menu = document.querySelector(""nav.nav"");
+var checkbox = document.querySelector(""input[type=checkbox]"");
+
+document.addEventListener(""click"", function(e) {
+  if (menu != e.target &amp;&amp; 
+      ! isDescendant(menu, e.target)) {
+    console.log(""Clicked somewhere else"");
+    menu.style.display = 'none';
+    checkbox.checked = false;
+  }
+  
+}, false);
+
+function isDescendant(parent, child) {
+     var node = child.parentNode;
+     while (node != null) {
+         if (node == parent) {
+             return true;
+         }
+         node = node.parentNode;
+     }
+     return false;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div&gt;
+  Rest of page","Q: Close toggle menu after clicking outside of it and on a link
+A: <p>The simplest way is to add an Event Listener in the whole document and use the conditional to see where you are clicking. Here's a Codepen with this logic: <a href=""https://codepen.io/alac1984/pen/RwNVKOe"" rel=""nofollow noreferrer"">https://codepen.io/alac1984/pen/RwNVKOe</a></p>
+
+<p>HTML:</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;meta name=""viewport"" content=""width=device-width, initial-scale=1""&gt;
+&lt;link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css""&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;!-- Simulate a smartphone / tablet --&gt;
+&lt;div class=""mobile-container""&gt;
+
+&lt;!-- Top Navigation Menu --&gt;
+&lt;div class=""topnav""&gt;
+  &lt;a href=""#home"" class=""active""&gt;Logo&lt;/a&gt;
+  &lt;div id=""myLinks""&gt;
+    &lt;a href=""#news""&gt;News&lt;/a&gt;
+    &lt;a href=""#contact""&gt;Contact&lt;/a&gt;
+    &lt;a href=""#about""&gt;About&lt;/a&gt;
+  &lt;/div&gt;
+  &lt;a href=""#"" class=""icon"" id=""myButton""&gt;
+    &lt;i id=""itag"" class=""fa fa-bars""&gt;&lt;/i&gt;
+  &lt;/a&gt;
+&lt;/div&gt;
+
+&lt;div style=""padding-left:16px""&gt;
+  &lt;h3&gt;Vertical Mobile Navbar&lt;/h3&gt;
+  &lt","Q: Close menu after clicking the menu link
+A: <p>You need to assign the click event to the links and let the link trigger the close button.</p>
+
+<pre><code>$('.menu ul li a').on(""click"", function (e) {
+  burger.click();
+});
+</code></pre>
+","Q: Close menu after clicking the menu link
+A: <p>Same way you toggle it when you press the burger button.
+The code needs to be on a function, to be <a href=""https://en.wikipedia.org/wiki/Don%27t_repeat_yourself"" rel=""nofollow noreferrer"">DRY</a></p>
+
+<pre><code>var toggleMenu = function () {
+  var burger = $("".hamburger-box"");
+  var overlay = $(""#overlay"");
+  var menu = $('.js-nav').parent().find('.menu');
+
+  burger.toggleClass(""active"");
+  menu.toggleClass('active');
+  overlay.toggle();
+}
+
+$("".hamburger-box, .js-nav a"").on(""click"", toggleMenu);
+</code></pre>
+
+<p>The important part is <code>$("".hamburger-box, .js-nav a"")</code> where you also bind the event to the links of the menu, and therefore the menu get closed.</p>
+"
+P3-332346,"Question title: How to ignore button to capture click of buttons inside the button that we ignore in Template10?
+Tags: c#, uwp, template10
+Question body: I want to click a combobox inside a template10 HamburgerMenu literal button. How do I do that.
+
+<Controls:HamburgerMenu x:Name=""MyHamburgerMenu"" PaneWidth=""272"">
+
+ <Controls:HamburgerMenu.PrimaryButtons>
+ <!-- user potrait -->
+ <Controls:HamburgerButtonInfo ButtonType=""Literal"" ClearHistory=""True"">
+ <RelativePanel Margin=""52,4,12,4"">
+ <Ellipse
+ x:Name=""Potrait""
+ Width=""100""
+ Height=""100""
+ Margin=""4""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.AlignTopWithPanel=""True""
+ Stroke=""Black"">
+ <Ellipse.Fill>
+ <ImageBrush ImageSource=""ms-appx:///Assets/child potrait.jpg"" Stretch=""UniformToFill"" />
+ </Ellipse.Fill>
+ </Ellipse>
+ <ComboBox
+ x:Name=""User""
+ Margin=""4""
+ HorizontalAlignment=""Stretch""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.Below=""Potrait"">
+ <ComboBoxItem Content=""Amir"" IsSelected=""True"" />
+ <ComboBoxItem Content=""Aishah"" />
+ <ComboBoxItem Content=""Alia"" />
+ </ComboBox>
+ <ComboBox
+ Margin=""4""
+ HorizontalAlignment=""Stretch""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.Below=""User"">
+ <ComboBoxItem Content=""Matematik"" IsSelected=""True"" />
+ <ComboBoxItem Content=""Bahasa Malaysia"" />
+ <ComboBoxItem Content=""Bahasa Inggeris"" />
+ </ComboBox>
+ </RelativePanel>
+ </Controls:HamburgerButtonInfo>
+
+https://i.sstatic.net/cwl7F.png
+
+I want to click the combobox under the potrait. Right now, when i click anywhere near the potrait(including the combobox), hamburger pane collapse.
+
+Thanks.","Q: UWP Template10 Hide hamburger button when menu is open
+A: <p>So, look. You have discovered a bug in Template 10. I have corrected that bug and I will push it up to NuGet later this week. If you are not using NuGet but the code from GitHub then you will discover the code works fine when you get latest. Otherwise, you will need to wait a few days.</p>
+
+<p>Here's how you do it, I included the ValueWhenConverter because it looks like you might not know about it. If you don't want to use it, you don't have to.</p>
+
+<pre><code>&lt;Page xmlns:converters=""using:Template10.Converters""&gt;
+
+&lt;Page.Resources&gt;
+    &lt;converters:ValueWhenConverter x:Key=""VisBoolConverter""&gt;
+        &lt;converters:ValueWhenConverter.When&gt;
+            &lt;x:Boolean&gt;True&lt;/x:Boolean&gt;
+        &lt;/converters:ValueWhenConverter.When&gt;
+        &lt;converters:ValueWhenConverter.Value&gt;
+            &lt;Visibility&gt;Collapsed&lt;/Visibility&gt;
+        &lt;/converters:ValueWhenConverter.Value&gt;
+        &lt;converters:ValueWhenConverter.Otherwise&gt;
+            &lt;Visibility&gt;Visible&lt;/Visibility&gt;
+        &lt;/converters:ValueWhenConverter.Otherwise&gt;
+    &lt;/converters:ValueWhenConverter&gt;
+&lt;/Page.Resources&gt;
+
+&lt;Controls:HamburgerMenu x:Name=""MyHamburgerMenu"" 
+    HamburgerButtonVisibility=""{Binding IsOpen, 
+    RelativeSource={RelativeSource Mode=Self}, 
+    Converter={StaticResource VisBoolConverter}}""&gt;
+&lt;/Controls:HamburgerMenu&gt;
+</code></pre>
+
+<p>Looks like this.</p>
+
+<p><a href=""https://i.sstatic.net/za","Q: Modify HamburgerButtonVisibility property from different views
+A: <p>If you are using Template10 then in the Shell.xaml.cs you should have this:</p>
+
+<pre><code>  public static Shell Instance { get; set; }
+
+        public static HamburgerMenu HamburgerMenu { get { return Instance.MyHamburgerMenu; } }
+
+        public Shell()
+        {
+            Instance = this;
+            this.InitializeComponent();
+        }    
+</code></pre>
+
+<p>Which will allow you to access the shell instance from anywhere from you app, and with code:</p>
+
+<pre><code>var h = Shell.HamburgerMenu;
+  h.HamburgerButtonVisibility = MyVisibilityParam;
+</code></pre>
+
+<p>you can acces the visibility of the HamburgerButton, MyVisibilityparam here can be <code>Visibility.Collapsed</code> or <code>Visibility.Visible</code></p>
+","Q: how to Detect selected item in ContentControl in wpf
+A: <p>You could add a ""SelectedItem"" dependency property to your custom control and bind the <code>SelectedItem</code> property of the <code>ListBox</code> in the <code>ControlTemplate</code> to this one:</p>
+
+<pre><code>&lt;!-- HamburgerMenu Items List--&gt;
+&lt;ListBox x:Name=""listbox"" ItemsSource=""{TemplateBinding Content}""
+                         SelectedItem=""{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}}""
+                         HorizontalAlignment=""Left"" Margin=""0,40,0,0"" VerticalAlignment=""Top"" ScrollViewer.HorizontalScrollBarVisibility=""Disabled"" SelectedIndex=""0""/&gt;
+</code></pre>
+
+<p>You then bind your new dependency property to the source property in your window:</p>
+
+<pre><code>&lt;local:HamburgerMenuItem ... SelectedItem=""{Binding YourSourceProperty}"" /&gt;
+</code></pre>
+","Q: Template 10 : HamburgerButton Visibility Issue
+A: <p>Okay, this is going to be a long answer but bear with me. </p>
+
+<hr>
+
+<h2>Getting things cleared</h2>
+
+<ol>
+<li>your custom hamburger Icon shows up in towards the right because you might be using the Hamburger Template in <code>T10</code> which has a <code>shell.xaml</code> view for the hamburger behavior of the app.</li>
+<li>The <code>shell.xaml</code> replaces the current window and each <code>Page</code> or <code>Frame</code> is hosted in the <code>shell.xaml</code>. This ways you'll be able to have a hamburger menu in all your pages without having to add a new control in each view. If this is not your requirement, I would advise you to use <code>Minimal Template</code> and then add the <code>Hamburger Control</code> from the <code>T10</code> or use a <code>splitview</code> if you want to create the boilerplate stuff for yourself.</li>
+<li>If you want to edit the view of the Hamburger Icon, you can simply go to the <code>shell.xaml</code> and add edit the icon or the control in any way. </li>
+</ol>
+
+<hr>
+
+<h2>Your solution:</h2>
+
+<ol>
+<li>You can edit the hamburger icon from the <code>T10</code> project source code provided on GitHub to make it look like the Triangle and then import the modified class with Resource Dictionary or the dll. </li>
+<li>To avoid the highlight and all the button like behavior of the Hamburger Icon on <code>Tapped</code>, <code>PointerPressed</code>, <code>mouse Over</code> and others, consider creating a style that helps you to do so under it's <code>","Q: Template10 Not able to make Hamburger pane start closed. Any hints?
+A: <p>If you created the project using a Template10 template, you should see a Shell.xaml.cs. In there is code to get a reference to HamburgerMenu  </p>
+
+<pre><code>public static HamburgerMenu HamburgerMenu =&gt; Instance.NMAHamburgerMenu;
+</code></pre>
+
+<p>Then in App.xaml.cs you can </p>
+
+<pre><code>HamburgerMenu.IsOpen = false; //close Hamburger pane
+</code></pre>
+
+<p>or
+    HamburgerMenu.HamburgerButtonVisibility = Visibility.Collapsed;</p>
+"
+P3-552328,"Question title: Does Apache Camel support Fabric?
+Tags: jboss, apache-camel, fuseesb
+Question body: I am a beginner to Camel, and only recently I have become familiar with Camel EIPs.
+
+So far all my test projects use sockets or HTTP endpoints; each client wishing to communicate with another server (or service) needs to know all the available network addresses of each implementation (e.g. a list of protocols, host name & ports).
+
+To fix this, I remembered a suggestion made by a user here, that pointed me to Camel Fabric. According to the Fuse documentation, it 
+
+ (...) provides a way to reuse Fabric's discovery mechanism to expose physical socket & HTTP endpoints into the runtime registry using a logical name (...)
+
+Quote Source
+
+However, I have not found any living examples on how to use this in the Camel in Action book, nor on the Internet. Everything I find requires JBoss tools and Fuse.
+
+Consequently I have a question:
+
+Does Camel support this feature? If yes, where can I find an example in Java DSL to study?","Q: Apache Camel support for dotnet
+A: <p>There is no Apache Camel .Net project. Apache Camel is written in Java and runs on JVM. However you can use other languages with Camel such as JavaScript, Groovy, Kotlin, Python etc.</p>
+<p>But there is no .Net support from Apache Camel project.</p>
+<p>There could be integration frameworks written in .Net that resemble Apache Camel.</p>
+","Q: how to use FUSE ESB glue multiple applications
+A: <p>You can use messaging for that. Fuse ESB comes with ActiveMQ as the messaging solution out of the box. Then you can have application A send a message to a queue, which application B pickup, and send back a response on a response queue, for application A to receive.</p>
+
+<p>You can also use other kind of transports such as HTTP, web service, TCP, and many many more.</p>
+
+<p>Fuse ESB comes also out of the box with Apache Camel which has a lot of transports and components ready to use. See the list here: <a href=""http://camel.apache.org/components"" rel=""nofollow"">http://camel.apache.org/components</a></p>
+
+<p>I suggest you read the Fuse ESB production introduction guide at: <a href=""https://access.redhat.com/knowledge/docs/en-US/Fuse_ESB_Enterprise/7.1/html-single/Product_Introduction/index.html"" rel=""nofollow"">https://access.redhat.com/knowledge/docs/en-US/Fuse_ESB_Enterprise/7.1/html-single/Product_Introduction/index.html</a></p>
+","Q: When would you use an enterprise service bus and an integration framework like Apache Camel?
+A: <p>At a functional level, Apache Camel does everything that all the other ESB's do and is a fine choice for pretty much any integration work. It has connectors (components in camel-speak) for every transport you can think of, deals with clustering, can provide a JMS broker and whatever else you need to integrate.  </p>
+
+<p>It doesn't have the nice UI's and IDEs that other tools (Tibco, webMethods, Boomi etc) which is a big advantage. The developers might actually write unit tests if you use Camel :) I'm joking of course, integration devs never write unit tests. </p>
+
+<p>In terms of ""weight"" Camel itself is not too bloated. It can be used as a standalone runtime or you can simply leverage the integration capabilities as a library in another app. It heavily utilises spring and can run a large number of threads, so requires a reasonable amount of memory (~512Mb JVM Heap would be the lower bound) but is not difficult to use. It wont fight you. </p>
+
+<p>JBoss Fuse is the full blown Red Hat supported Enterprise ESB. It is based around Camel, but uses apache karaf as the runtime which is a OSGi container. This is heavy weight but gives you a very powerful ESB runtime, deployment model and management interface and you can buy commercial support for Fuse and ActiveMQ from Red Hat. This is the more traditional ""ESB"" platform, but deep down inside all the integration functionality comes from Camel.   </p>
+","Q: How to consume external websocket API in Apache Camel since ahc-ws deprecate?
+A: <p>Looks like it's not deprecated yet. There is just a suggestion for that. ahc-wss is very useful currently and there is no viable alternative for the same. websocket component requires tedious tweaking of secure storage parameters and is just kills the purpose of wss. I hope they don't deprecate ahc-wss without a proper replacement though.</p>
+","Q: How to install Apache Camel?
+A: <h2>Camel, Java-projects and build-tools</h2>
+<p>Apache Camel works like any other Java library or framework, meaning that in order to use the framework you'll have to include its java binaries (i.e .jar files) to your project as dependencies. Now to make things simpler most developers use either <strong>Maven</strong> or <strong>Gradle</strong> to create, manage and build their java projects.</p>
+<p>From these two I would recommend <strong>Maven</strong> as it seems to be the preferred option for Camel developers with most examples (including ones in official camel site) using it. To install maven follow the official <a href=""https://maven.apache.org/install.html"" rel=""nofollow noreferrer"">how to install maven</a> guide.</p>
+<h2>Maven archetypes</h2>
+<p>To create example camel project you can use <strong>maven archetypes</strong> which are basically project templates that can be used to create various types of new projects. <strong>If you're reading Camel in Action you might be better off using Camel version 2.x.x in your projects with Java Development Kit version 8.</strong>  Camel 3.x.x is pretty similar so it should be fairly easy to learn that after learning the basics with 2.x.x.</p>
+<p>After installing maven you can use your Java IDE (i.e IntelliJ, VSCode, Eclipse or Netbeans) to create project from maven archetype with <strong>groupId:</strong> org.apache.camel.archetypes <strong>artifactId</strong>: camel-archetype-java and <strong>version:</strong> 2.25.4</p>
+<p><strong>Or use maven command line command:</strong></p>
+<pre class=""lang-sh prettyprint-override""><code># Create new camel java project"
+P3-262752,"Question title: Showing Json response in `RecyclerView` using `CardView` in Android Studio in Java
+Tags: android, android-recyclerview, android-volley
+Question body: I have to show my JSON response in a recycler view using card view with use of volley library .My JSON response is something like
+
+{
+""id"": 87,
+""parent_id"": 0,
+""shipping"": {
+ ""first_name"": ""JPbrajesh"",
+ ""last_name"": ""kumar"",
+ },
+""payment_method"": ""COD"",
+""line_items"": [
+ {
+ ""id"": 16,
+ ""name"": ""abc"",
+ ""price"": 85
+ },
+ {
+ ""id"": 17,
+ ""name"": ""zxc"",
+ ""price"": 38
+ },
+ {
+ ""id"": 18,
+ ""name"": ""asd"",
+ ""price"": 136
+ }
+ ],
+""tax_lines"": [],
+""shipping_lines"": [
+ {
+ ""id"": 19,
+ }
+],
+""fee_lines"": [],
+""_links"": {
+ ""self"": [
+ {
+ ""href"": ""https://example.com/wp-json/wc/v2/orders/87""
+ }
+ ],
+ ""collection"": [
+ {
+ ""href"": ""https://example.com/wp-json/wc/v2/orders""
+ }
+ ]
+}
+
+}
+
+`i have to show (Line_items) in a recycler view using volley Library.Please provide some related steps.Thankyou in advance for kind support.","Q: Display JSON data on Android using GSON and Volley
+A: <pre><code>C:\Users\xxx\Downloads\GSONVolleyTutorial-master\GSONVolleyTutorial-master\app\src\main\java\com\kylewbanks\gsonvolleytutorial\PostActivity.java:70: error: no suitable constructor found for ArrayAdapter(&lt;anonymous Listener&lt;String&gt;&gt;,int,int,List&lt;String&gt;)
+                ArrayAdapter&lt;String&gt; adapter = new ArrayAdapter&lt;String&gt;(this,R.layout.single_post_item,R.id.textView, posts_strs);
+                                               ^
+    constructor ArrayAdapter.ArrayAdapter(Context,int,int,String[]) is not applicable
+      (argument mismatch; &lt;anonymous Listener&lt;String&gt;&gt; cannot be converted to Context)
+    constructor ArrayAdapter.ArrayAdapter(Context,int,int,List&lt;String&gt;) is not applicable
+      (argument mismatch; &lt;anonymous Listener&lt;String&gt;&gt; cannot be converted to Context)
+</code></pre>
+
+<p>Since the code which creates the <code>ArrayAdapter</code> is inside an anonymous inner class, <code>this</code> refers to the instance of that anonymous class. To access the <code>this</code> pointer of the <code>PostActivity</code> instance which contains the anonymous class, use <code>PostActivity.this</code> instead.</p>
+","Q: E/Volley: com.android.volley.ParseError: org.json.JSONException
+A: <h2>Difference between JSONObject and JSONArray</h2>
+
+<p>Json Object are enclosed within {} <br/>
+<code>eg: { ""name"" : ""Ramu"", ""age"" : ""21""}</code></p>
+
+<p>Json Array are enclosed within []<br/>
+<code>eg: [{ ""name"" : ""Ramu"", ""age"" : ""21""}, { ""name"" : ""Arnav"", ""age"" : ""12""}]</code>
+<hr/></p>
+
+<h2>Your case</h2>
+
+<blockquote>
+  <p><a href=""https://i.sstatic.net/WhPD8.png"" rel=""nofollow noreferrer"">Your Json structure</a></p>
+</blockquote>
+
+<p>Your Object name is <code>events</code> so you need to get the JSONArray from JSONObject using <code>events</code> as id<br/></p>
+
+<blockquote>
+  <p>JSONArray jsonArray = response.getJSONArray(""events""); <br/></p>
+</blockquote>
+
+<p>And then iterate over the array of json Objects.
+<br/></p>
+
+<pre><code>for (int i = 0; i &lt; jsonArray.length(); i++) {
+
+    JSONObject Jobj = jsonArray.getJSONObject(i);
+
+    \\You can read each object using Jobj now
+
+}
+</code></pre>
+
+<p>The paramerters passed to Volley request is wrong, you need to specify GET or POST Method of url calls. Check the below code.</p>
+
+<blockquote>
+  <p>The correct code should be<br/></p>
+</blockquote>
+
+<pre><code>package com.kedaiit.dev.jadwalin;
+
+import android.app.ProgressDialog;
+import android.os.Bundle;
+import android.support.annotation.NonNull;
+import android.support.annotation.Nullable;
+import android.support.v4.app.Fragment;
+import android.support.v7.widget.DividerItemDecoration;
+import","Q: Recycler View not showing JSON data in kotlin
+A: <p>follow this code this work for me. <code>(var adaptor = custom_adopter(item, applicationContext)</code> <code>away_recycler.adapter = adaptor</code>          <code>progressBar2?.visibility = View.INVISIBLE )</code> singe the value to adaptor after the loop.</p>
+
+<pre><code>class MainActivity : AppCompatActivity() {
+
+    var progressBar2:ProgressBar?=null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        var item = ArrayList&lt;dumy_item_list&gt;()
+        var progressBar2 = findViewById&lt;ProgressBar&gt;(R.id.progressBar2)
+        var away_recycler = findViewById&lt;RecyclerView&gt;(R.id.away_recycler)
+        away_recycler.layoutManager = GridLayoutManager(applicationContext, 1)
+
+        var url = ""https://apps.faizeqamar.website/charity/api/organizations""
+        var rq: RequestQueue = Volley.newRequestQueue(this)
+
+            var sr = StringRequest(Request.Method.GET, url, Response.Listener { response -&gt;
+                var jsonResponse = JSONObject(response)
+                var jsonArray: JSONArray = jsonResponse.getJSONArray(""data"")
+                for (i in 0..jsonArray.length() - 1) {
+                    var jsonObject: JSONObject = jsonArray.getJSONObject(i)
+                   var name = jsonObject.getString(""ngo_name"")
+                   var about = jsonObject.getString(""ngo_desc"")
+                    item.add(dumy_item_list(name,about))
+
+
+                }
+                var adaptor = custom_adopter(item, applicationContext)
+                away_recycler.adapter = adaptor
+                progressBar2?.visibility = View.INVISIBLE
+
+
+
+            },
+                Response.ErrorListener { error -&gt;
+
+                })
+
+            rq.add(sr)
+
+        }
+</code></pre>
+","Q: volley error org.json.JSONException: No value for
+A: <pre><code>    import android.os.Bundle;
+    import android.support.annotation.NonNull;
+    import android.support.annotation.Nullable;
+    import android.support.v4.app.Fragment;
+    import android.util.Log;
+    import android.view.LayoutInflater;
+    import android.view.View;
+    import android.view.ViewGroup;
+    import android.widget.ArrayAdapter;
+    import android.widget.ImageView;
+    import android.widget.ListView;
+    import android.widget.TextView;
+
+    import com.android.volley.Request;
+    import com.android.volley.RequestQueue;
+    import com.android.volley.Response;
+    import com.android.volley.VolleyError;
+    import com.android.volley.toolbox.JsonObjectRequest;
+    import com.android.volley.toolbox.Volley;
+    import com.comp.app.news.R;
+    import com.comp.app.news.activities.NewsItems;
+
+    import org.json.JSONArray;
+    import org.json.JSONException;
+     import org.json.JSONObject;
+
+    import java.util.ArrayList;
+    import java.util.List;
+
+
+    public class NewsFragment extends Fragment {
+
+    private List&lt;NewsItems&gt; newsFeed = new ArrayList&lt;&gt;();
+
+    public NewsFragment() {
+    // Required empty public constructor
+    }
+
+   @Override
+public void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+}
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container,
+                      Bundle savedInstanceState) {
+     // Inflate the layout for this fragment
+   return inflater.inflate(R.layout.fragment_news, container, false);
+
+    }
+
+    @Override
+    public void onViewCreated(View view, @Nullable Bundle    savedInstanceState) {
+ super.onViewCreated(view, savedInstanceState);
+ getActivity().setTitle(""News"");
+
+ RequestQueue queue = Volley.newRequestQueue(getActivity().getApplicationContext());
+
+ JsonObjectRequest newsReq = new JsonObjectRequest(Request.Method.GET,
+         ""https://raw.githubusercontent.com/sumbganesh/temp/master/convertjson.json"",
+         null,
+         new Response.Listener&lt;JSONObject&gt;() {
+             @Override
+             public void onResponse(JSONObject response) {
+                 try {
+                 JSONArray News","Q: Android Volley Listview onclicklistener
+A: <p>friend thanks for your support but nothing works
+now finaly I found solution</p>
+
+<p>You should define on all of the child objects in the item listview (TextView, ImageView etc.):</p>
+
+<pre><code>android:clickable=""false""
+android:focusable=""false""
+android:focusableInTouchMode=""false""
+</code></pre>
+
+<p>And for the root item RelativeLayout / LinearLayout and so, define:</p>
+
+<pre><code>android:clickable=""false""
+android:descendantFocusability=""blocksDescendants""
+android:focusable=""false""
+android:focusableInTouchMode=""false""
+</code></pre>
+
+<p>And it works now</p>
+"
+P3-764936,"Question title: Backwards compatibility on iOS 8 with an app that uses NETunnelProviderManager
+Tags: ios, ios8, vpn, networkextension
+Question body: I have an app that is currently works fine on iOS 8, and we are adding support for a device-level VPN via NETunnelProviderManager. The app with the VPN extension works fine with iOS 9 and 10, but now no longer installs in iOS 8 with the following error:
+
+[Error :appex bundle at /private/var/mobile/Library/Caches/com.apple.mobile.installd.staging/temp.tdt5DO/extracted/MYAPP.app/PlugIns/NetworkExtension.appex with id myapp.ID specifies a value (com.apple.networkextension.packet-tunnel) for the NSExtensionPointIdentifier key in the NSExtension dictionary in its Info.plist that does not correspond to a known extension point] 
+
+I was planning on checking the iOS version at runtime and just not calling these APIs, but because of this failure the app doesn't even get to runtime.
+
+Is there anyway I can get this to install and deal with it at runtime? It isn't really feasible for me to make a separate app just for iOS 8.
+
+While my app uses the VPN extension, it can do some things w/o it so I want to keep iOS 8 support going forward, at least for a little while.","Q: Xamarin iOS VPN app extension not starting packet tunnel provider class
+A: <p>Two issues.</p>
+<ol>
+<li><p>I still do not agree the value for key <strong>com.apple.developer.networking.networkextension</strong> is <strong>packet-tunnel</strong>. You cannot deploy to a real device with that value. Even you download provisional certificate from Apple developer website with which you are signing and open it in text editor though it is a binary file, it clearly states the value as <strong>packet-tunnel-provider</strong>, how come then <strong>packet-tunnel</strong> works is a mystery to me. <em>I lost 2 weeks for it.</em></p>
+</li>
+<li><p>As I mentioned I changed 'Action Sheet' extension to 'Network Extension', during the convert process I missed adding <strong>[Register]</strong> annotation on my <strong>PacketTunnelProvider</strong> class that I registered as the class supporting extension code. Probably NSDictionary nil error was related to it, not sure.</p>
+</li>
+</ol>
+<p>Now extension class is called, constructor and StartTunnel method is called and I can see logs in console app still not in 'Application Output', may be it will show logs for main app only.</p>
+","Q: Easy way to detect if I am using framework not available to older iOS
+A: <p>Take a look at my <code>MJGAvailability.h</code> <a href=""https://github.com/mattjgalloway/MJGFoundation/blob/master/Source/Utilities/MJGAvailability.h"" rel=""nofollow"">here on GitHub</a>. Basically it defines the right preprocessor <code>#define</code>s so that newer APIs will look like they're deprecated, so you get a compiler warning. There's some documentation at the top of the file, but basically you just do this in your PCH file:</p>
+
+<pre><code>#define __IPHONE_OS_VERSION_SOFT_MAX_REQUIRED __IPHONE_4_3
+#import ""MJGAvailability.h""
+</code></pre>
+
+<p>For if you want to support down to iOS 4.3.</p>
+
+<p>It's certainly not 100% foolproof, but I find it incredibly useful for doing what you're asking.</p>
+
+<p>If you want to suppress a warning because maybe you know that it's OK to use that API (you've surrounded it with a <code>respondsToSelector</code> for example) then you can do something like this:</p>
+
+<pre><code>UINavigationBar *navBar = self.navigationController.navigationBar;
+if ([navBar respondsToSelector:@selector(setBackgroundImage:forBarMetrics:)]) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored ""-Wdeprecated-declarations""
+    [navBar setBackgroundImage:[UIImage imageNamed:@""navbar_bg.png""] forBarMetrics:UIBarMetricsDefault];
+#pragma clang diagnostic pop
+}
+</code></pre>
+","Q: iOS8 extension unable to use AFNetworking library
+A: <p>quote from <a href=""https://github.com/AFNetworking/AFNetworking/pull/2589"" rel=""nofollow""> Guard for unsupported features of iOS 8 extensions #2589 </a></p>
+
+<blockquote>
+  <p>To fix this issue i had to put AF_APP_EXTENSIONS=1 as a preprocessor
+  macro for the Pods-hitta.se WatchKit Extension-AFNetworking target.
+  Adding #define AF_APP_EXTENSIONS to the prefix header didn't work,
+  neither did adding it as a preprocessor macro to the watch extension
+  target work.</p>
+</blockquote>
+
+<p>So click on Pods project in Project Navigator, then select Pods-{your-app-name-extension}-AFNetworking. Next go to <em>Build Settings</em> and find <em>Preproccessor Macros</em> where you add new line with ""AF_APP_EXTENSIONS=1""</p>
+
+<p>Also wrap it with <em>+#if !defined(AF_APP_EXTENSIONS)</em> at beginning. And end it <em>+#endif</em></p>
+
+<p>full example of wrapping: </p>
+
+<pre><code>- (void)updateNetworkActivityIndicatorVisibility {
++#if !defined(AF_APP_EXTENSIONS)
+     [[UIApplication sharedApplication] setNetworkActivityIndicatorVisible:[self isNetworkActivityIndicatorVisible]];
++#endif
+}
+</code></pre>
+","Q: Have iOS 9 project support iOS 8
+A: <p>Make sure that the device your testing on isn't updated to iOS9 if your application is set to launch targeted at iOS8.</p>
+
+<p>If you are using the simulators I don't think it should be a problem as the simulators I believe automatically change to what your development target is. However, if you are trying to run on you own device that is below the development target of your project you will get an error.</p>
+
+<p><strong>EDIT 1:</strong> I may have misunderstood your question. What do you mean your <em>""the project you made supports iOS9""?</em></p>
+
+<p><strong>EDIT 2:</strong>
+<em>The platform line in your Podfile should be set to the lowest supported version. In otherwords use this:
+platform :ios, '8.4'</em></p>
+","Q: AFNetworking : the current deployment target does not support automated _weak references
+A: <p>Weak references are only supported with iOS 5.0 and later. If your deployment target is set to 4.3 then you can't use <code>weak</code>. The error is probably coming from AFNetworking.</p>
+
+<p>Drop support for iOS 4.3 if you can or don't use AFNetworking.</p>
+"
+P3-554676,"Question title: How to display icon on Image.network?
+Tags: flutter, dart
+Question body: How to display icon on Image.network? I used the Stack widget, it does not help, the icon is under the image and it is not visible. I want my IconButton to be displayed on the image in the top right corner, but the Stack widget is not working for me.
+
+SliverGrid(
+ gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(),
+ delegate: SliverChildBuilderDelegate(childCount: product.length,
+ (BuildContext context, int index) {
+ final media =
+ product[index].media?.map((e) => e.toJson()).toList();
+ final photo = media?[0]['links']['local']['thumbnails']['350'];
+ final productItem = product[index];
+ return GestureDetector(
+ onTap: () {
+ Navigator.push(
+ context,
+ MaterialPageRoute(
+ builder: (context) => ProductScreen(
+ name: productItem.name,
+ link: productItem.link,
+ )));
+ },
+ child: Container(
+ padding: REdgeInsets.only(left: 2, right: 2, top: 5),
+ decoration: BoxDecoration(
+ color: Colors.white,
+ borderRadius: BorderRadius.circular(8)),
+ child: Column(
+ children: <Widget>[
+ InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ IconButton(onPressed: () {}, icon: Icon(Icons.favorite),),
+ Image.network(),
+ ]
+ ),
+ ),
+ ),
+ SizedBox(
+ height: 10.h,
+ ),
+ Text(),
+ SizedBox(height: 8.h),
+ Text(),
+ SizedBox(height: 5.h),
+ buildButton(index, productItem.id),
+ ],
+ ),
+ ),
+ );
+ }),
+ ),","Q: How to overlay Icon on image in flutter
+A: <p>You can wrap it into <code>Stack</code>:</p>
+
+<pre class=""lang-dart prettyprint-override""><code>Stack(
+  children: &lt;Widget&gt;[
+    Container(
+        decoration: new BoxDecoration(color: Colors.white),
+        alignment: Alignment.center,
+        height: 240,
+        child: Image.network(used_car.imageUrl,fit: BoxFit.fill)
+    ),
+    Align(
+      alignment: Alignment.bottomRight,
+      child: Icon(Icons.favorite),
+    )
+  ],
+)
+</code></pre>
+","Q: Stack with 2 image not aligning flutter
+A: <p>You don't need to use <code>Expanded</code> widget</p>
+<p>try this:</p>
+<pre><code>Row(
+          children: [
+            IntrinsicHeight(
+              child: Stack(
+                alignment: Alignment.bottomRight,
+                children: [
+                  Image.network(
+                    Urls.ImageUrl+vendorModel.cover_photo,
+                    height: 80,
+                    fit: BoxFit.fitWidth,
+                  ),
+                  Icon(
+                    Icons.favorite,
+                    color: Colors.red
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 8,),
+            Column(children: [
+              Text('text1'),
+              Text('text2'),
+              Text('text3'),
+              Text('text4')
+            ],mainAxisSize: MainAxisSize.min,)
+          ],
+        )
+</code></pre>
+","Q: I want that onPressed method in IconButton return a new Container
+A: <p>You have to do something like:</p>
+
+<pre><code>  List&lt;String&gt; favorites;
+  String selectedIcon;
+  Widget build(BuildContext context) {
+    return Column(
+      children: &lt;Widget&gt;[
+        Row(children: favorites.map((String src) =&gt; IconButton(
+          icon: Image.network(src),
+          onPressed: (){
+            setState(() {
+              selectedIcon = src;
+            });
+          },
+        )).toList(),),
+        Container(
+          child: Image.network(selectedIcon),
+        )
+      ],
+    );
+  }
+</code></pre>
+
+<p>There are no alignment, styles, decoration in this code, I think you can add what you need by yourself</p>
+","Q: I want that onPressed method in IconButton return a new Container
+A: <p>The return value of <code>onPressed</code> is just ignored.</p>
+
+<pre><code>final VoidCallback onPressed;
+</code></pre>
+
+<p>returning from a callback passed around does <strong>not</strong> return the enclosing function (<code>build()</code>) and therefore returning the container won't have any effect.</p>
+
+<p>What you rather want is something like</p>
+
+<pre><code>   onPressed: () {
+     setState(() {isPressed = true;})
+   }
+
+   bool isPressed = false;
+
+   build() {
+     if(isPressed) {
+       return new Container(
+         child: Column(
+           children: &lt;Widget&gt;[
+             Image.network(favorites[0])
+           ],
+         ),
+       );
+     } else {
+       return /* as you have it in your question */
+     }
+   }
+</code></pre>
+
+<p>Calling <code>setState()</code> will cause <code>build()</code> to be executed again and there you can check the flat <code>isPressed</code> (or perhaps better name it <code>wasPressed</code>) and return different content this time.</p>
+","Q: How to overlay Icon on image in flutter
+A: <p>You can do it better using <code>Positioned</code> widget..in the <code>Stack</code>.</p>
+
+<pre><code>Container(
+   decoration: new BoxDecoration(color: Colors.white),
+   height: 240,
+   child: Stack(
+     children: &lt;Widget&gt;[
+        Image.network(used_car.imageUrl,fit: BoxFit.fill),
+        Positioned(
+          bottom: 15, right: 15, //give the values according to your requirement
+          child: Icon(Icons.favorite),
+        ),
+     ],
+  ),
+),
+</code></pre>
+"
+P3-695950,"Question title: Searchable Combobox in Office Ribbon Control (Addin Express)
+Tags: c#, .net, outlook, office-addins, addin-express
+Question body: I'm developing an outlook addin using Addin Express Library. I'm currently using the adxribboncontrol.I need to implement ability to search the control based on user input.For a normal winforms control this can be easily implemented as suggested in this SO question Selecting an item in comboBox by typing
+
+But i dont know how to implment this is office ribbon control.The control does not have the relavent properties.How can i get over this issue.","Q: .NET Custom search on combobox auto-complete
+A: <p>ACO_NOPREFIXFILTERING is not introduced until Windows Vista. Supporting the behavior in Windows Forms would be a breaking change.</p>
+","Q: How to make ComboBox auto complete within Items
+A: <p>Here's a CodeProject link that does exactly what you described: <a href=""http://www.codeproject.com/Tips/631196/ComboBox-with-Suggest-Ability-based-on-Substring-S"" rel=""nofollow"">http://www.codeproject.com/Tips/631196/ComboBox-with-Suggest-Ability-based-on-Substring-S</a></p>
+
+<p>As the author of the project puts it:</p>
+
+<blockquote>
+  <p>The problem is: you cannot define the way the suggested items are
+  filtered/determined. It's always a 'StartsWith'-search...That's why i
+  decided to write my own class...the input...matches one more item
+  because it's a <em>Contains</em>-search.</p>
+</blockquote>
+","Q: Textbox search with dropdown results
+A: <p>This functionality is supported out of the box in Windows Forms 2.0 and beyond.  Check out the <a href=""http://msdn.microsoft.com/en-us/library/system.windows.forms.textbox.autocompletesource.aspx"" rel=""nofollow noreferrer"">AutoCompleteSource</a> and <a href=""http://msdn.microsoft.com/en-us/library/system.windows.forms.textbox.autocompletemode.aspx"" rel=""nofollow noreferrer"">AutoCompleteMode</a> properties of both the TextBox and ComboBox windows forms objects.</p>
+","Q: How to suggest ComboBox values by searching
+A: <p>There are two main ways to get autocomplete on a combo box.  The first is to set the source to the comboBox.Items:</p>
+
+<pre><code>        comboBox1.AutoCompleteMode = AutoCompleteMode.Suggest;
+        comboBox1.AutoCompleteSource = AutoCompleteSource.ListItems;
+        comboBox1.Items.AddRange(new []{""Omg"", ""So Kewel"","" I love it""}); 
+</code></pre>
+
+<p>The second is to set up a custom source.  In the second case the drop down arrow will reveal nothing but the autocomplete will show when you start typing.</p>
+
+<pre><code>        comboBox1.AutoCompleteMode = AutoCompleteMode.Suggest;
+        comboBox1.AutoCompleteSource = AutoCompleteSource.CustomSource;
+
+        var list = new List&lt;string&gt;() {""Omg"", ""So Kewl"", ""I love it""};
+        var collection = new AutoCompleteStringCollection();
+        collection.AddRange(list.ToArray());
+
+        comboBox1.AutoCompleteCustomSource = collection;
+</code></pre>
+","Q: Override Winforms ComboBox Autocomplete Suggest Rule
+A: <p>Before Windows Vista, the Autocomplete object <a href=""http://msdn.microsoft.com/en-us/library/bb762479(VS.85).aspx"" rel=""nofollow noreferrer"">match candidates with prefix only</a>, so you need to <a href=""http://msdn.microsoft.com/en-us/magazine/cc301412.aspx"" rel=""nofollow noreferrer"">cook your own</a>.</p>
+
+<p>If you need to reset the suggestion list when it is visible, <a href=""http://jiangsheng.spaces.live.com/blog/cns!1BE894DEAF296E0A!732.entry"" rel=""nofollow noreferrer"">use IAutoCompleteDropDown::ResetEnumerator</a>.</p>
+"

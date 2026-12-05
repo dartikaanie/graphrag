@@ -1,0 +1,2012 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-780778,"Question title: Transformer summariser pipeline giving different results on same model with fixed seed
+Tags: deep-learning, nlp, huggingface-transformers, transformer-model, summarization
+Question body: I am using a HuggingFace summariser pipeline and I noticed that if I train a model for 3 epochs and then at the end run evaluation on all 3 epochs with fixed random seeds, I get a different results based on whether I restart the python console 3 times or whether I load the different model (one for every epoch) on the same summariser object in a loop, and I would like to understand why we have this strange behaviour.
+
+While my results are based on ROUGE score on a large dataset, I have made this small reproducible example to show this issue. Instead of using the weights of the same model at different training epochs, I decided to demonstrate using two different summarization models, but the effect is the same. Grateful for any help.
+
+Notice how in the first run I firstly use the facebook/bart-large-cnn model and then the lidiya/bart-large-xsum-samsum model without shutting the python terminal. In the second run I only use lidiya/bart-large-xsum-samsum model and get different output (which should not be the case).
+
+NOTE: this reproducible example won't work on a CPU machine as it doesn't seem sensitive to torch.use_deterministic_algorithms(True) and it might give different results every time when run on a CPU, so should be reproduced on a GPU.
+
+FIRST RUN
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+# random text taken from UK news website
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run quite a lot of people over and we now have to deal with the aftermath.”
+Attacking a lack of leadership while Boris Johnson is away on holiday, he said: “We’ve got to have some action. The captain of the ship is on shore leave, right, nobody’s in charge at the moment.”
+Lord Rose, who is a former boss of Marks & Spencer, said action was needed to kill “pernicious” inflation, which he said “erodes wealth over time”. He dismissed claims by the Tory leadership candidate Liz Truss’s camp that it would be possible for the UK to grow its way out of the crisis.
+""""""
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+tokenizer = AutoTokenizer.from_pretrained(""facebook/bart-large-cnn"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""facebook/bart-large-cnn"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+
+tokenizer = AutoTokenizer.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+print(output)
+
+output from lidiya/bart-large-xsum-samsum model should be
+
+[{'summary_text': 'The UK economy is in crisis because of inflation. The government has been slow to react to it. Boris Johnson is on holiday.'}]
+
+SECOND RUN (you must restart python to conduct the experiment)
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run q …[truncated]","Q: PyTorch DataLoader uses same random seed for batches run in parallel
+A: <p>It seems this works, at least in Colab:</p>
+<pre><code>dataloader = DataLoader(dataset, batch_size=1, num_workers=3, 
+    worker_init_fn = lambda id: np.random.seed(id) )
+</code></pre>
+<p>EDIT:</p>
+<blockquote>
+<p>it produces identical output (i.e. the same problem) when iterated over epochs. – iacob</p>
+</blockquote>
+<p>Best fix I have found so far:</p>
+<pre><code>...
+dataloader = DataLoader(ds, num_workers= num_w, 
+           worker_init_fn = lambda id: np.random.seed(id + epoch * num_w ))
+
+for epoch in range ( 2 ):
+    for batch in dataloader:
+        print(batch)
+    print()
+</code></pre>
+<p>Still can't suggest closed form, thing depends on a var (<code>epoch</code>) then called. Ideally It must be something like <code>worker_init_fn = lambda id: np.random.seed(id + EAGER_EVAL(np.random.randint(10000) )</code> where EAGER_EVAL evaluate seed on loader construction, before lambda is passed as parameter. Is it possible in python, I wonder.</p>
+","Q: Why did the bart-large-cnn summarization model giving funny output with different length settings?
+A: <h2>Q2: After above message this it publishes a summary of total 2211 characters. How did it get that?</h2>
+<p>A: The length that the model sees is not the no. of characters, so Q2 is out-of-scope question. It's more appropriate to determine if the output of the model is shorter than the input no. of subwords tokens.</p>
+<h4>How we humanly decide no. of words is kinda different from how the model sees no. of tokens, i.e.</h4>
+<pre><code>from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained(&quot;facebook/bart-large-cnn&quot;)
+
+text = &quot;&quot;&quot;We see ChatGPT as an engine that will eventually power human interactions with computer systems in a familiar, natural, and intuitive way. As ChatGPT stated, large language models can be put to work as a communication engine in a variety of applications across a number of vertical markets. Glaringly absent in its answer is the use of ChatGPT in search engines. Microsoft, which is an investor in OpenAI, is integrating ChatGPT into its Bing search engine. The use of a large language model enables more complex and more natural searches and extract deeper meaning and better context from source material. This is ultimately expected to deliver more robust and useful results. Is AI coming for your job? Every wave of new and disruptive technology has incited fears of mass job losses due to automation, and we are already seeing those fears expressed relative to AI generally and ChatGPT specifically. The year 1896, when Henry Ford rolled out his first automobile, was probably not a good year for buggy whip makers. When IBM introduced its first mainframe, the System/360, in 1964, office workers feared replacement","Q: HuggingFace Inference Endpoints extremely slow performance
+A: <p>To test the one CPU core efficiency I used:</p>
+<pre><code>from sentence_transformers import SentenceTransformer
+import time
+
+sentences = [&quot;This is an example sentence each sentence is converted&quot;] * 10
+
+model = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device='cpu')
+
+for i in range(100):
+    start_time = time.time()
+    embeddings = model.encode(sentences)
+    end = time.time()
+    print(&quot;Time taken: &quot;, end - start_time)
+</code></pre>
+<p>And ran it with:</p>
+<pre><code>taskset -c 0 python soquestion.py
+</code></pre>
+<p>Which run 10 sentence embeddings in this much seconds:</p>
+<pre><code>...
+Time taken:  0.035448551177978516
+Time taken:  0.035162925720214844
+Time taken:  0.03574204444885254
+Time taken:  0.035799264907836914
+Time taken:  0.03513455390930176
+Time taken:  0.03690838813781738
+Time taken:  0.035082340240478516
+Time taken:  0.035216331481933594
+Time taken:  0.0348513126373291
+... 
+</code></pre>
+<p>But if I use all of my cores:</p>
+<pre><code>...
+Time taken:  0.016519546508789062
+Time taken:  0.01624751091003418
+Time taken:  0.017212390899658203
+Time taken:  0.016582727432250977
+Time taken:  0.019","Q: Score not improving in iterative training using PyKEEN pipeline
+A: <p>I suggest you explicitly save the model and reload it in your loop, pykeen provides a way to save it to a path <a href=""https://pykeen.readthedocs.io/en/stable/api/pykeen.pipeline.PipelineResult.html#pykeen.pipeline.PipelineResult.save_model"" rel=""nofollow noreferrer"">here</a></p>
+<pre><code>import torch
+
+for i in range(budget):
+    test = pipeline(
+        dataset=dataset,
+        model=model,
+        training_kwargs=dict(
+            num_epochs=epochs,
+            use_tqdm_batch=False,
+        ),
+        random_seed=seed,
+        negative_sampler='basic'
+    )
+
+    scores.append(round(test.metric_results.get_metric(&quot;hits_at_10&quot;), 3))
+    
+    test.save_to_directory('./path/to/your/directory')
+    model = torch.load('./path/to/your/directory/trained_model.pkl')
+
+print(scores)
+</code></pre>
+","Q: Are these normal speed of Bert Pretrained Model Inference in PyTorch
+A: <p>No, you can speed it up.</p>
+<p>First, why are you testing it with batch size 1?</p>
+<p>Both <code>tokenizer</code> and <code>model</code> accept batched inputs. Basically, you can pass a 2D array/list that contains a single sample at each row. See the documentation for tokenizer: <a href=""https://huggingface.co/transformers/main_classes/tokenizer.html#transformers.PreTrainedTokenizer.__call_"" rel=""nofollow noreferrer"">https://huggingface.co/transformers/main_classes/tokenizer.html#transformers.PreTrainedTokenizer.__call_</a>_ The same applies for the models.</p>
+<p>Also, your for loop is sequential even if you use batch size larger than 1. You can create a test data and then use <code>Trainer</code> class with <code>trainer.predict()</code></p>
+<p>Also see this discussion of mine at the HF forums: <a href=""https://discuss.huggingface.co/t/urgent-trainer-predict-and-model-generate-creates-totally-different-predictions/3426"" rel=""nofollow noreferrer"">https://discuss.huggingface.co/t/urgent-trainer-predict-and-model-generate-creates-totally-different-predictions/3426</a></p>
+"
+P3-349860,"Question title: how do I get nested pojo result from php mysql
+Tags: php, mysql, json, pojo
+Question body: How to get nested pojo result like this one,
+
+object
+------object
+------object
+------------object
+------array
+
+This is I got from somewhere I forgot, but it has no code for make this result.
+
+{
+ ""success"": true,
+ 
+ ""counter"": {
+ ""pending"": 100,
+ ""rejected"": 200,
+ ""completed"": 300,
+ ""expired"": 400,
+ ""total"": 3200
+ },
+ ""pie_statistics"": {
+ ""assigned"": 120,
+ ""opened"": 212,
+ ""in-progress"": 100,
+ ""completed"": 320,
+ ""done"": 433,
+ ""rejected"": 111,
+ ""expired"": 332
+ },
+ 
+ ""bar_months"":[
+ ""jan"",
+ ""feb"",
+ ""mar""
+],
+ 
+ ""bar_pending"":[
+ 100,
+ 200,
+ 300
+ ],
+ 
+ ""bar_rejected"":[
+ 140,
+ 220,
+ 340
+ ],
+ 
+ 
+ ""bar_completed"":[
+ 170,
+ 290,
+ 310
+ ]
+ 
+}
+
+with my code like this
+
+<?php 
+
+require ""connection.php"";
+
+$query = ""SELECT a.kondisi, k.area, COUNT(k.area) AS carea, COUNT(k.nrp) AS cnrp
+ FROM tb_absens AS a
+ INNER JOIN tb_karyawans AS k 
+ ON a.nrp = k.nrp
+ WHERE a.kondisi = 'Sehat' 
+ GROUP BY k.area"";
+
+$data = mysqli_query($conn, $query);
+$json_array = array();
+
+while($row = mysqli_fetch_array($data)){
+ array_push($json_array, array(
+ ""success"" => true,
+ ""cnrp"" => $row[""cnrp""],
+ ""area"" => $row[""area""],
+ ""kondisi"" => $row[""kondisi""],
+ ));
+}
+
+echo json_encode($json_array);
+
+the result of mine like this
+
+[
+{
+ ""success"": true,
+ ""cnrp"": ""1"",
+ ""area"": ""Administrator"",
+ ""kondisi"": ""Sehat""
+},
+{
+ ""success"": true,
+ ""cnrp"": ""2"",
+ ""area"": ""AMK CPBP"",
+ ""kondisi"": ""Sehat""
+},..
+]
+
+Yeah I know it's somekind old question, with many of questions similiar to. But I have no clue at all. I appreciate any help. Thanks.","Q: PHP Count Values json inside Foreach
+A: <p>I think this is the solution what you looking for. Just run the code.</p>
+<pre><code>$emailtemplates = '{&quot;result&quot;:&quot;success&quot;,&quot;totalresults&quot;:13,&quot;startnumber&quot;:0,&quot;numreturned&quot;:13,&quot;orders&quot;:{&quot;order&quot;:[{&quot;id&quot;:121,&quot;ordernum&quot;:1991897965,&quot;userid&quot;:1,&quot;contactid&quot;:0,&quot;date&quot;:&quot;2020-10-09 09:38:14&quot;,&quot;nameservers&quot;:&quot;&quot;,&quot;transfersecret&quot;:&quot;&quot;,&quot;renewals&quot;:&quot;&quot;,&quot;promocode&quot;:&quot;&quot;,&quot;promotype&quot;:&quot;&quot;,&quot;promovalue&quot;:&quot;&quot;,&quot;orderdata&quot;:&quot;[]&quot;,&quot;amount&quot;:&quot;52500.00&quot;,&quot;paymentmethod&quot;:&quot;banktransfer&quot;,&quot;invoiceid&quot;:1000000017,&quot;status&quot;:&quot;Active&quot;,&quot;ipaddress&quot;:&quot;0.0.0.0&quot;,&quot;fraudmodule&quot;:&quot;maxmind&quot;,&quot;fraudoutput&quot;:&quot;{\u0022code\u0022:\u0022ACCOUNT_ID_REQUIRED\u0022,\u0022error\u0022:\u0022An account ID and license key are required to use this service.\u0022,\u0022http_response_code\u0022:401}&","Q: PHP Count Values json inside Foreach
+A: <p>Using standard functions you can achieve the result easily.</p>
+<pre><code>$emailtemplates = '{&quot;result&quot;:&quot;success&quot;,&quot;totalresults&quot;:13,&quot;startnumber&quot;:0,&quot;numreturned&quot;:13,&quot;orders&quot;:{&quot;order&quot;:[{&quot;id&quot;:121,&quot;ordernum&quot;:1991897965,&quot;userid&quot;:1,&quot;contactid&quot;:0,&quot;date&quot;:&quot;2020-10-09 09:38:14&quot;,&quot;nameservers&quot;:&quot;&quot;,&quot;transfersecret&quot;:&quot;&quot;,&quot;renewals&quot;:&quot;&quot;,&quot;promocode&quot;:&quot;&quot;,&quot;promotype&quot;:&quot;&quot;,&quot;promovalue&quot;:&quot;&quot;,&quot;orderdata&quot;:&quot;[]&quot;,&quot;amount&quot;:&quot;52500.00&quot;,&quot;paymentmethod&quot;:&quot;banktransfer&quot;,&quot;invoiceid&quot;:1000000017,&quot;status&quot;:&quot;Active&quot;,&quot;ipaddress&quot;:&quot;0.0.0.0&quot;,&quot;fraudmodule&quot;:&quot;maxmind&quot;,&quot;fraudoutput&quot;:&quot;{\u0022code\u0022:\u0022ACCOUNT_ID_REQUIRED\u0022,\u0022error\u0022:\u0022An account ID and license key are required to use this service.\u0022,\u0022http_response_code\u0022:401}&quot;,&quot;","Q: Laravel - Count registrations status per event
+A: <p>Ok, I'm answering my own question with the help of thiout, thanks for giving hints. </p>
+
+<p>Here is the solution: </p>
+
+<pre><code>$status = Status::select([
+        'statuses.id',
+        'statuses.statusName',
+        \DB::raw('count(registration.status_id) as count')
+    ])-&gt;join('registration','registration.status_id','=','statuses.id')
+        -&gt;where('event_id', '=', $id)
+        -&gt;groupBy('registration.status_id')
+        -&gt;get();
+    return $status;
+</code></pre>
+
+<p>I hope it helps someone else! </p>
+
+<p><strong>Results</strong></p>
+
+<pre><code>[
+  {
+   id: 1,
+   statusName: ""NEW"",
+   count: 10
+  },
+ {
+  id: 2,
+  statusName: ""REVIEWED"",
+  count: 14
+ },
+ {
+ id: 3,
+ statusName: ""APPROVED"",
+ count: 12
+ },
+ {
+ id: 4,
+ statusName: ""REJECTED"",
+ count: 3
+ }
+]
+</code></pre>
+
+<p>Cheers ! </p>
+","Q: Combine results based on condition during group by
+A: <p>I'm sure theres a more ""proper"" way but this is what i could quickly come up with:</p>
+
+<pre><code>    [
+        { 
+            ""$group"" : {
+                ""_id"" : ""$result"", 
+                ""id"" : {
+                   ""$first"" : ""$result""
+                }, 
+                ""labelKey"" : {
+                    ""$first"" : {
+                        ""$ifNull"" : [
+                            ""$result"", 
+                            ""$result""
+                        ]
+                    }
+                }, 
+                ""value"" : {
+                    ""$sum"" : 1.0
+                }
+            }
+        }, 
+        { 
+            ""$group"" : {
+                ""_id"" : {
+                    ""$cond"" : [{
+                           $or: [
+                              {""$eq"": [""$_id"", ""Approved""]},
+                              {""$eq"": [""$_id"", ""Rejected""]},
+                           ]}}, 
+                        ""$_id"", 
+                        """"
+                    ]
+                }, 
+                ""temp"" : {
+                    ""$push"" : {
+                        ""_id"" : ""$_id"", 
+                        ""labelKey"" : ""$labelKey""
+                    }
+                }, 
+                ""count"" : {
+                    ""$sum"" : ""$value""
+                }
+            }
+        }, 
+        { 
+            ""$unwind"" : ""$temp""
+        }, 
+        { 
+            ""$project"" : {
+                ""_id"" : ""$temp._id"", 
+                ""labelKey"": ""$temp.labelKey"",
+                ""count"" : ""$count""
+            }
+        }
+    ], 
+);
+</code></pre>
+
+<p>Due to the fact the second group is only on 4 documents tops i don't feel too bad about doing this.</p>
+","Q: Get the total number of missed chat on json using php
+A: <p>In PHP you can loop through the data and get the count like below:</p>
+
+<pre><code>$chats='{
+  ""chats"": [
+    {
+      ""department_name"": ""Lesson and Fee Support"",
+      ""id"": ""1706.2327063.QNoy006lji184"",
+      ""end_timestamp"": ""2017-06-28T06:16:12Z"",
+      ""referrer_search_terms"": """",
+      ""referrer_search_engine"": """",
+      ""missed"": true
+    },
+    {
+      ""department_name"": ""Lesson and Fee Support"",
+      ""id"": ""1706.2327063.QNoy006lji184"",
+      ""end_timestamp"": ""2017-06-28T06:16:12Z"",
+      ""referrer_search_terms"": """",
+      ""referrer_search_engine"": """",
+      ""missed"": false
+    },
+    {
+      ""department_name"": ""Lesson and Fee Support"",
+      ""id"": ""1706.2327063.QNoy006lji184"",
+      ""end_timestamp"": ""2017-06-28T06:16:12Z"",
+      ""referrer_search_terms"": """",
+      ""referrer_search_engine"": """",
+      ""missed"": false
+    },
+    {
+      ""department_name"": ""Lesson and Fee Support"",
+      ""id"": ""1706.2327063.QNoy006lji184"",
+      ""end_timestamp"": ""2017-06-28T06:16:12Z"",
+      ""referrer_search_terms"": """",
+      ""referrer_search_engine"": """",
+      ""missed"": true
+    },
+    {
+      ""department_name"": ""Lesson and Fee Support"",
+      ""id"": ""1706.2327063.QNoy006lji184"",
+      ""end_timestamp"": ""2017-06-28T06:16:12Z"
+P3-149565,"Question title: Detect touch move event on mobile divices
+Tags: javascript, html, touch-event
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","Q: Distinguish between touch only and mouse-and-touch devices
+A: <p>Alright, my mistake. I tried a different google search approach and that way, i found the answer:</p>
+
+<p><a href=""https://stackoverflow.com/questions/21054126/how-to-detect-if-a-device-has-mouse-support][1]"">How to detect if a device has mouse support?</a></p>
+
+<p>In order to summarize, this is the code I am using:</p>
+
+<pre><code>if (window.matchMedia(""(any-pointer: coarse)"").matches) {
+    hasTouch = true;
+}
+if (matchMedia('(pointer:fine)').matches) {
+    hasMouse = true;
+}
+</code></pre>
+
+<p>This way, you can detect if:</p>
+
+<p>-The device has touch only (hasTouch&amp;&amp;!hasMouse)</p>
+
+<p>-The device has mouse only (!hasTouch&amp;&amp;hasMouse)</p>
+
+<p>-The device has both touch and mouse (hasTouch&amp;&amp;hasMouse)</p>
+","Q: touch and move sprite doesn't track well
+A: <p>You have to keep in mind that <code>-(void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event</code> ONLY gets called when the moving finger writes (sorry couldn't help the Inspector Clouseau reference). </p>
+
+<p>In effect what happens is that the user can very quickly move his/her finger from one location to the next and as soon the the finger is lifted, your position updates stops.</p>
+
+<p>What I suggest you do is create a CGPoint property and have <code>-(void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event</code> store the location in the CGPoint property.</p>
+
+<p>Then in your <code>-(void)update:(CFTimeInterval)currentTime</code> you add the code that actually moves the player to the finger coordinates. This should make things a lot smoother.</p>
+","Q: How to determine if browser supports properties on event object?
+A: <p>This doesn't seem to be possible. <a href=""https://stackoverflow.com/a/17397852/31671"">TJ's solution</a> doesn't tell me if the properties exist (they're never present, even on devices which support them).</p>
+
+<p>So, it looks like I'm stuck with...</p>
+
+<pre><code>document.body.addEventListener(""touchmove"", function(event) {
+    if (event.scale) {
+         // ...
+    }
+});
+</code></pre>
+","Q: How to detect if a device has mouse support?
+A: <pre><code>var clickHandler = (isMouseEventSupported('click') ? 'click' : 'touchstart');
+
+function isMouseEventSupported(eventName) {
+    var element = document.createElement('div');
+    eventName = 'on' + eventName;
+    var isSupported = (eventName in element);
+    if (!isSupported) {
+       element.setAttribute(eventName, 'return;');
+       isSupported = typeof element[eventName] == 'function';
+    }
+    element = null;
+    return isSupported;
+}
+</code></pre>
+
+<p>This is code from a friend/coworker of mine and he based it off of: <a href=""http://perfectionkills.com/detecting-event-support-without-browser-sniffing/"" rel=""nofollow"">http://perfectionkills.com/detecting-event-support-without-browser-sniffing/</a></p>
+","Q: How to detect if a device has mouse support?
+A: <p>As of 2021 pointerevents is implemented in all major browsers.</p>
+<p>It gives you the posibility to dynamically detect pointerdevices mouse, touch and pen.</p>
+<pre><code>var is_touch_device=(('ontouchstart' in window)||
+                    (navigator.maxTouchPoints &gt; 0)||
+                    (navigator.msMaxTouchPoints &gt; 0));
+
+var has_mouse_support=false;
+document.addEventListener(&quot;pointermove&quot;, function(evt) {
+  var pointerType=evt.pointerType;
+  /*** Safari quirk  ***/
+  if(pointerType===&quot;touch&quot;&amp;&amp;evt.height===117.97119140625
+                         &amp;&amp;evt.height===evt.width)pointerType=&quot;mouse&quot;;
+  /*** Safari quirk  ***/
+  has_mouse_support=(pointerType===&quot;mouse&quot;);
+}
+</code></pre>
+<p>It is of course dependent on the user moving the mousepointer.</p>
+<p>Even safari on ipadOS 14.4.2 detects it, if AssistiveTouch is activated! But there seems to be some quirks in pointerType detection there. It detects pointerType as mouse first time the mouse is used and no touch has been performed. But if you later use touch, it will not detect and change to pointerType of mouse, if mouse is used after touch! No surprise!</p>
+<p><strong>Edit:</strong> After some messing around with ipadOS safari i have discovered that, when mouse is used after touch, the pointerevent width and height are the exact same, which in ipadOS 14.4.2 is 117.97119140625 every time mouse is used. This can be used as a not to reliable workaround. Who knows when they will change the width/height? Another pec"
+P3-667804,"Question title: How to eval a number into possible combinations
+Tags: c#
+Question body: I'm looking for a cleaver way to evaluate some numbers and set some properties. Each hex digit needs evaluated to see what it supports. given a number pattern ABCDEF here is what each digit supports.
+
+A = 8 Supports B, 4 Supports C, 2 Supports D, 1 Supports E, 0 nothing
+
+B = 8 Supports F, 4 Supports G, 2 Supports H, 1 Supports I, 0 nothing
+
+C = 8 Supports J, 4 Supports K, 2 Supports L, 1 Supports M, 0 nothing
+
+D = 8 Supports O, 4 Supports P, 2 Supports Q, 1 Supports R, 0 nothing
+
+E = 8 Supports S, 4 Supports T, 2 Supports U, 1 Supports V, 0 nothing
+
+F = 8 Supports W, 4 Supports X, 2 Supports Y, 1 Supports Z, 0 nothing
+
+The supporting Letters B-Z are individual Booleans properties representing all possible supported items.
+
+so, the number 0B6000 evaluated supports FHIKL, number 076000 supports KLMNO, and number 0B3000 supports FHIQR. My first thought was to get combinations of 8,4,2,1 then loop each digit checking a total of each combination. Maybe there is an easier way?","Q: Find if a permutation (using + and -) on a string of integers matches a number
+A: <p>I'll give start help, with the approach for such a solution.</p>
+
+<ul>
+<li>formal problem statement;</li>
+<li>data model;</li>
+<li>algorithm;</li>
+<li>heuristics, cleverness.</li>
+</ul>
+
+<p>For N digits there are some 3^N possibilities.
+The solution must model the running data as:</p>
+
+<ul>
+<li>the <code>digits</code>, as <code>int[]</code></li>
+<li>the <code>sum</code></li>
+<li><code>index</code> from which to advance, prior digits were done.</li>
+<li>number <code>part</code>already tried, plus <code>sign</code>. Sign must come separate (as -1, +1) as the coming digit may be 0;</li>
+</ul>
+
+<p>(What I leave out is the collecting of the entire result.)</p>
+
+<p>The brute force solution then could be: </p>
+
+<pre><code>boolean solve(int[] digits, int sum) {
+    return solve(digits, sum, 1, 0, 0);
+}
+
+boolean solve(int[] digits, int sum, int signum, int part, int index) {
+    if (index &gt;= digits.length) {
+        return signum * part == sum;
+    }
+    // Before the digit at index do either nothing, +, or -
+    return solve(digits, sum, signum, part * 10 + digits[index], index + 1)
+            || solve(digits, sum - signum * part, 1, 0, index + 1)
+            || solve(digits, sum - signum * part, -1, 0, index + 1);
+}
+</code></pre>
+
+<p","Q: Prolog find all subsets matching condition
+A: <p>I think I found the solution I needed, although I'm not sure if it's efficient or the recommended way. Provided the following functors:</p>
+
+<pre><code>isSuitable(X) :- ...
+
+scoreSum([], 0).
+scoreSum([H,T], Tot) :- getScore(H,F),scoreSum(T, Rest), Tot is F+Rest.
+</code></pre>
+
+<p>And the condition:</p>
+
+<pre><code>cond(L) :- scoreSum(L, R), R &gt; 10.
+</code></pre>
+
+<p>I can get only the sets that meet the given condition:</p>
+
+<pre><code>suitables(L) :- setof(X, isSuitable(X), S), setof(R, (powerset(S, R), cond(R)),L).
+</code></pre>
+
+<p>Where powerset gives me all the subsets of the given set:</p>
+
+<pre><code>powerset([], []).
+powerset([_|T], P) :- powerset(T,P).
+powerset([H|T], [H|P]) :- powerset(T,P).
+</code></pre>
+
+<p>So instead of getting all the combinations, I've based on <a href=""https://stackoverflow.com/questions/4146117/gnu-prolog-powerset-modification"">this question</a> to get all sets of the list.</p>
+","Q: Subsequence of a string
+A: <p>So, I see you want to implement a method: <code>subSequence(s, n)</code>: Which returns a collection of all character character <em>combinations</em> from <code>s</code> of length <code>n</code>, such that ordering is preserved.</p>
+
+<p>In the spirit of your desire to <strong>not</strong> provide you with code, I assume you would prefer no pseudo-code either.  So, I will explain my suggested approach in a narrative fashion, leaving the translation to procedural code as an exercise-to-the-reader(TM).</p>
+
+<p>Think of this problem where you are obtaining all combinations of character <em>positions</em>, which could be represented as an array of bits (a.k.a. flags).  So where <code>s=""abcd""</code> and <code>n=3</code> (as in your example), all combinations could be represented as follows:</p>
+
+<pre><code>1110 = abc
+1101 = abd
+1011 = acd
+0111 = bcd
+</code></pre>
+
+<p>Note, that we start with a bit-field where all characters are turned ""on"" and then shift the ""off"" bit over by 1.  Things get interesting in an example where <code>n &lt; length(s) - 1</code>.  For example, say <code>s=""abcd""</code> and <code>n=2</code>.  Then we have:</p>
+
+<pre><code>1100 = ab
+1001 = ad
+1010 = ac
+0110 = bc
+0101 = bd
+0011 = cd
+</code></pre>
+
+<p>The recursion comes into play when you analyze a sub set of the bit-fields.  Hence, a recursive call would reduce the size of the bit-field and ""bottom-out"" where you have","Q: How to get truth table of function (( c + ~d ) * b ) * ~( d + a * e )
+A: <p>I would like to show an additional, already existing solution. It is well structured and commented. It is published at github. Please see <a href=""https://github.com/Armin-Montigny/MCDC"" rel=""nofollow noreferrer"">here</a></p>
+<p>The intended purpose of this program is to calculate MCDC test pairs. But it does of course also all that you want. I do not recommend to copy and paste, but you could read and learn, how to do your implementation.</p>
+<p>This code reads exactly the strings that you specified. It also creates a truth table. But this is only a minor part of the whole functionality.</p>
+<p>So, what you need to do, is, to compile the string in something that could can be evaluated as a boolean expression.</p>
+<p>For that, I first defined the input alphabet and the language, described by a grammar. Then, I created a compiler, consisting of a scanner (lexer), parser and code generator. Actually I created 2 compilers, with the same front end and 2 different back ends. So, 2 different code generators. One, for a virtual machine that can evaluate the boolean expression for any combination of input variables. And, the 2nd backend, will create an abstract syntax tree, with which I evaluate all possible MCDC test pairs.</p>
+<p>As said, the first code generator creates Op code for a virtual machine. With this machine, the truth table and with that all minterms are calculated. Then Quine and McCluskey is used (2 different implementations) to minimize the boolean expression. And at the end, and optimzed version of Petricks method is used to solve the unate coverage problem and identify the minimum set of prime implicants.</p>
+<p","Q: String Combinations With Character Replacement
+A: <p>You don't need recursion here, you can enumerate your patterns and treat them as binary numbers. For example, if you have three zeros in your string, you get:</p>
+
+<pre><code>0    000    ....0..0....0...
+1    001    ....0..0....o...
+2    010    ....0..o....0...
+3    011    ....0..o....o...
+4    100    ....o..0....0...
+5    101    ....o..0....o...
+6    110    ....o..o....0...
+7    111    ....o..o....o...
+</code></pre>
+
+<p>You can implement that with bitwise operators or by treating the chars that you want to replace like an odometer.</p>
+
+<p>Below is an implementation in C. I'm not familiar with C# and from the other answers I see that C# already has suitable standard classes to implement what you want. (Although I'm surprised that so many peolpe propose recursion here.) </p>
+
+<p>So this is more an explanation or illustration of my comment to the question than an implementation advice for your problem.</p>
+
+<pre><code>int binrep(char str[])
+{
+    int zero[40];       // indices of zeros
+    int nzero = 0;      // number of zeros in string
+    int ncombo = 1;     // number of result strings
+    int i, j;
+
+    for (i = 0; str[i]; i++) {
+        if (str[i] == '0') {
+            zero[nzero++] = i;
+            ncombo &lt;&lt;= 1;
+        }
+    }
+
+    for (i = 0; i &lt; ncombo; i++) {
+        for (j = 0; j &lt; n"
+P3-327309,"Question title: How to make scrollable tab in Android?
+Tags: android, tabs, scrollable
+Question body: I have 9 tab but in fill mode. I want to make these thabs scrollable. But i dont know the trick. I tried many methods but still nothing.
+
+My Activity :
+
+ package com.bani.fragment2;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.support.v7.widget.Toolbar;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.WindowManager;
+
+public class MainActivity extends AppCompatActivity {
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+ WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ final Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ toolbar.setTitle(""Fragment 1"");
+ setSupportActionBar(toolbar);
+
+ TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 1""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 2""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 3""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 4""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 5""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 6""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 7""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 8""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 9""));
+ tabLayout.setTabGravity(TabLayout.GRAVITY_CENTER);
+
+ final ViewPager viewPager = (ViewPager) findViewById(R.id.pager);
+ final PagerAdapter adapter = new PageAdapter(getSupportFragmentManager(), tabLayout.getTabCount());
+ viewPager.setAdapter(adapter);
+ viewPager.addOnPageChangeListener(new TabLayout.TabLayoutOnPageChangeListener(tabLayout));
+ tabLayout.setOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+ @Override
+ public void onTabSelected(TabLayout.Tab tab) {
+ switch(tab.getPosition()) {
+ case 0:
+ viewPager.setCurrentItem(0);
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ case 1:
+ viewPager.setCurrentItem(1);
+ toolbar.setTitle(""Fragment 2"");
+ break;
+ case 2:
+ viewPager.setCurrentItem(2);
+ toolbar.setTitle(""Fragment 3"");
+ break;
+ case 3:
+ viewPager.setCurrentItem(3);
+ toolbar.setTitle(""Fragment 4"");
+ break;
+ case 4:
+ viewPager.setCurrentItem(4);
+ toolbar.setTitle(""Fragment 5"");
+ break;
+ case 5:
+ viewPager.setCurrentItem(5);
+ toolbar.setTitle(""Fragment 6"");
+ break;
+ case 6:
+ viewPager.setCurrentItem(6);
+ toolbar.setTitle(""Fragment 7"");
+ break;
+ case 7:
+ viewPager.setCurrentItem(7);
+ toolbar.setTitle(""Fragment 8"");
+ break;
+ case 8:
+ viewPager.setCurrentItem(8);
+ toolbar.setTitle(""Fragment 9"");
+ break;
+ default:
+
+ viewPager.setCurrentItem(tab.getPosition());
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ }
+
+ }
+
+ @Override
+ public void onTabUnselected(TabLayout.Tab tab) {
+
+ }
+
+ @Override
+ public void onTabReselected(TabLayout.Tab tab) {
+
+ }
+ });
+}
+
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.menu_main, menu);
+ return true;
+}
+
+@Override
+public boolean onOptionsItemSelected(MenuItem item) {
+ int id = item.getItemId();
+ if (id == R.id.action_settings) {
+ return true;
+ }
+
+ return super.onOptionsItemSelected(item);
+}
+}
+
+And this is my layout with Tab:
+ 
+
+<android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_alignParentTop=""true""
+ android:background=""?attr/colorPrimary""
+ android:elevation=""6dp""
+ android:minHeight=""?attr/actionBarSize""
+ android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""
+ app:popupTheme=""@style/ThemeOverlay.AppCompat.Light""/>
+
+<android.support.design.widget.TabLayout
+ android:id=""@+id/tab_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_below=""@+id/toolbar""
+ android:background=""?attr/colorPrimary""
+ android …[truncated]","Q: Scrolling in Fragment doesn't work into a TabLayout
+A: <p>You have put the viewpager code inside AppBarLayout in activity_main.xml. Cut and Paste the ViewPager outside AppBarLayout. Copy this code in your activity_main.xml. Hope it solves your problem. </p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+
+&lt;android.support.design.widget.CoordinatorLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""&gt;
+
+&lt;android.support.design.widget.AppBarLayout
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""&gt;
+
+&lt;android.support.v7.widget.Toolbar
+    android:id=""@+id/toolbar""
+    android:layout_width=""match_parent""
+    android:layout_height=""?attr/actionBarSize""
+    android:background=""@color/colorPrimary""
+    app:layout_scrollFlags=""scroll|enterAlways""
+    app:popupTheme=""@style/ThemeOverlay.AppCompat.Light"" /&gt;
+
+    &lt;android.support.design.widget.TabLayout
+        android:id=""@+id/tabs""
+        android:layout_width=""match_parent""
+        android:layout_height=""wrap_content""
+        android:background=""@color/white""
+        app:tabIndicatorColor=""@color/colorPrimary""
+        app:pstsIndicatorHeight=""3dip""
+        app:pstsTextAllCaps=""false""
+        app:tabPaddingStart=""2dp""
+        app:tabPaddingEnd=""2dp""
+        app:tabGravity=""fill""/&gt;
+
+
+&lt;/android.support.design.widget.AppBarLayout&gt;
+
+&lt;android.support.v4.view.ViewPager
+        android:id=""@+id/viewpager""
+       ","Q: Horizontal Scrollable Tabs Using FragmentTabHost In A Class That Extends Fragment
+A: <p>try the below </p>
+
+<p>for xml</p>
+
+<pre><code>&lt;android.support.v4.app.FragmentTabHost xmlns:android=""http://schemas.android.com/apk/res/android""
+    android:id=""@android:id/tabhost""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent"" &gt;
+
+    &lt;LinearLayout
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:gravity=""center""
+        android:orientation=""vertical"" &gt;
+
+
+            &lt;HorizontalScrollView
+                android:id=""@+id/horizontalScrollView""
+                android:layout_width=""wrap_content""
+                android:layout_height=""wrap_content""
+                android:background=""@color/tabsColor""
+                android:scrollbars=""none"" &gt;
+
+                &lt;TabWidget
+                    android:id=""@android:id/tabs""
+                    android:layout_width=""wrap_content""
+                    android:layout_height=""wrap_content""
+                    android:background=""@color/tabsColor""
+                    android:gravity=""center_horizontal"" /&gt;
+            &lt;/HorizontalScrollView&gt;
+
+        &lt;FrameLayout
+            android:id=""@android:id/tabcontent""
+            android:layout_width=""fill_parent""
+            android:layout_height=""fill_parent"" /&gt;
+    &lt;/LinearLayout&gt;
+
+&lt;/android.support.v4.app.FragmentTabHost&gt;
+</code></pre>
+
+<p>for your fragment</p>
+
+<pre><code>public class HomeFragment extends Fragment {
+
+    private FragmentTabHost mTabHost;
+
+    TabWidget widget;
+    HorizontalScrollView hs;
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container,
+            Bundle savedInstanceState) {
+        View rootView = inflater.inflate(R.layout.fragment_home, container,
+                false);
+
+        initView(rootView);
+
+        return rootView;
+   ","Q: Scroll view inside a fragment with tablayout and view pager not scrolling
+A: <p>This option work for me.</p>
+
+<p>Activity layout</p>
+
+<pre><code>&lt;android.support.design.widget.CoordinatorLayout
+xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""
+android:background=""@color/white""&gt;
+
+&lt;android.support.design.widget.AppBarLayout
+    android:id=""@+id/main.appbar""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:theme=""@style/AppTheme.AppBarOverlay""&gt;
+        &lt;android.support.v7.widget.Toolbar&gt;&lt;/android.support.v7.widget.Toolbar&gt;
+        /*this toolbar not apply*/
+&lt;/android.support.design.widget.AppBarLayout&gt;
+&lt;ViewPager
+    android:id=""@+id/container""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""
+    app:layout_behavior=""@string/appbar_scrolling_view_behavior""&gt;
+&lt;/ViewPager&gt;
+&lt;/android.support.design.widget.CoordinatorLayout&gt;
+</code></pre>
+
+<p>Fragment layout</p>
+
+<pre><code>&lt;android.support.v4.widget.NestedScrollView
+xmlns:android=""http://schemas.android.com/apk/res/android""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""&gt;
+&lt;LinearLayout
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:orientation=""vertical""
+    android:paddingBottom=""@dimen/activity_vertical_margin""
+    android:paddingLeft=""@dimen/activity_horizontal_margin""
+    android:paddingRight=""@dimen/activity_horizontal_margin""
+    android:paddingTop=""@dimen/activity_vertical_margin""&gt;
+        /**other elements here","Q: FragmentTabHost with horizontal scroll
+A: <p>Based on my experience, the <code>FragmentTabHost</code> doesn't care much about the xml definitions, things must be made programmatically. I got it working by leaving out the <code>HorizontalScrollView</code> from the xml and adding it in my <code>onCreate</code> for the <code>FragmentActivity</code>.</p>
+
+<p>The xml:</p>
+
+<pre><code>&lt;android.support.v4.app.FragmentTabHost xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:id=""@android:id/tabhost""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent"" &gt;
+
+    &lt;LinearLayout
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:orientation=""vertical"" &gt;
+
+        &lt;TabWidget
+            android:id=""@android:id/tabs""
+            android:layout_width=""match_parent""
+            android:layout_height=""wrap_content""
+            android:orientation=""horizontal"" /&gt;
+
+        &lt;FrameLayout
+            android:id=""@android:id/tabcontent""
+            android:layout_width=""0dp""
+            android:layout_height=""0dp""
+            android:layout_weight=""0"" /&gt;
+
+        &lt;FrameLayout
+            android:id=""@+id/realtabcontent""
+            android:layout_width=""match_parent""
+            android:layout_height=""match_parent""
+            android:layout_weight=""1"" /&gt;
+    &lt;/LinearLayout&gt;
+
+&lt;/android.support.v4.app.FragmentTabHost&gt;
+</code></pre>
+
+<p>Then in the onCreate after adding the tabs (also programmatically):</p>
+
+<pre><code>TabWidget tw = (TabWidget) findViewById(android.R.id.tabs);
+LinearLayout ll","Q: How to scroll across fragments with TabLayout?
+A: <p>Here is some example code I have for the TabLayout:</p>
+
+<p>Gradle:</p>
+
+<pre><code>dependencies {
+     compile 'com.android.support:support-v4:23.2.0'
+     compile 'com.android.support:design:23.2.0'
+}
+</code></pre>
+
+<p>Main activity: </p>
+
+<pre><code>private TabLayout tabLayout;
+private ViewPager viewPager;
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    setContentView(R.layout.activity_main);
+
+    viewPager = (ViewPager) findViewById(R.id.viewpager);
+    setupViewPager(viewPager);
+
+    tabLayout = (TabLayout) findViewById(R.id.tablayout);
+    tabLayout.setupWithViewPager(viewPager);
+
+}
+
+private void setupViewPager(ViewPager viewPager) {
+    ViewPagerAdapter adapter = new ViewPagerAdapter(getSupportFragmentManager());
+    adapter.addFragment(new PeopleFragment(), ""People"");
+    adapter.addFragment(new PeopleFragment(), ""Group"");
+    adapter.addFragment(new PeopleFragment(), ""Calls"");
+    viewPager.setAdapter(adapter);
+}
+</code></pre>
+
+<p>ViewPagerAdapter:</p>
+
+<pre><code>private final List&lt;Fragment&gt; mFragmentList = new ArrayList&lt;&gt;();
+private final List&lt;String&gt; mFragmentTitleList = new ArrayList&lt;&gt;();
+
+public ViewPagerAdapter(FragmentManager fm) {
+    super(fm);
+}
+
+@Override
+public Fragment getItem(int position) {
+    return mFragmentList.get(position);
+}
+
+@Override
+public int getCount() {
+    return mFragmentList.size();
+}
+
+@Override
+public CharSequence getPageTitle(int position) {
+    return mFragmentTitleList.get(position);
+}
+
+public void addFragment(Fragment fragment, String title) {
+    mFragmentList.add(fragment);
+    mFragmentTitleList.add(title);
+}
+</code></pre>
+
+<p>main_activity.xml</p>
+
+<pre><code>&lt;?xml version=""1.0"
+P3-224448,"Question title: Cannot deploy an AIR application to an iPod Touch
+Tags: air, flash-builder, ipod-touch
+Question body: I'm using Flash Builder 4.5 with Flex SDK 4.5.1, and when trying to deploy an app to a 2nd gen iPod Touch with latest available iOS I get an error saying the app is not valid, and according to some Adobe sites, only 1st generation iPods aren't supported. The application works fine in an iPhone.
+
+Should I change some setting, update to AIR SDK 3.1, or am I wrong thinking my app should work on this device despite Adobe's pages?","Q: Adobe AIR on iPhone
+A: <p>CS5.5 comes with Air 2.6, which has these iOS system requirements:</p>
+
+<p>iPod Touch 3rd &amp; 4th generation, iPhone 3GS, and iPhone 4 iPad</p>
+
+<p>I don't think it supports 3G.  This also goes for Air 3.x.</p>
+
+<p>cf. <a href=""http://kb2.adobe.com/cps/890/cpsid_89099.html"" rel=""nofollow"">Air 2.6 specs</a>, <a href=""http://www.adobe.com/products/air/tech-specs.html"" rel=""nofollow"">Air 3 specs</a></p>
+","Q: Flash Builder and iOS
+A: <p>iOS is not supported with Flex Mobile Projects in the current builds of Flash Builder 4.5.</p>
+
+<p>According to the <a href=""http://zaa.tv/2011/04/360flex-denver-2011-day-1-keynote/"" rel=""nofollow"">Adobe keynote</a> given at 360|Flex Denver, an update will be provided in June that will allow for targeting of iOS and Blackberry Playbook with Flex projects.  </p>
+
+<p>I believe you should be able to target iOS in ActionScript only projects.</p>
+
+<hr>
+
+<p>It has been a long time passed since I answered this question.  Current version of Flash Builder do indeed support targeting iOS, for both flex projects and ActionScript projects.</p>
+","Q: Flash Builder and iOS
+A: <p>You can now target iOS in MXML projects. If your install doesn't have the option in the wizard, do these two things:</p>
+
+<ul>
+<li>Download the latest SDK (4.5.1, currently)</li>
+<li>In Flash Builder, Choose <code>Help</code> > <code>Search for Flash Builder Updates...</code> from the menus.</li>
+</ul>
+
+<p>The latter should then show the option to install iOS support.</p>
+","Q: Air 2.6 iOS - cannot install on Device
+A: <p>just found:</p>
+
+<p>Supported iOS devices
+As part of supporting the latest and most powerful Flash runtime features on iOS, we have chosen to drop support for the original iPhone and the iPhone 3G, along with iPhone OS 3. AIR 2.6 supports building apps for the following iOS 4 devices:</p>
+
+<ul>
+<li>iPhone 3GS and iPhone 4</li>
+<li>iPod Touch (3rd Generation and 4th Generation)</li>
+<li>iPad</li>
+</ul>
+
+<p>source: <a href=""http://www.adobe.com/devnet/air/articles/whats-new-in-air-26.html"" rel=""nofollow"">http://www.adobe.com/devnet/air/articles/whats-new-in-air-26.html</a></p>
+
+<p>Im developing for 2nd Gen Ipod Touch +</p>
+","Q: flash builder 4.6. how to build air 3.3 sdk in windows
+A: <p>Daniel Albu has some <a href=""http://www.flashdeveloper.co/post/10985842021/overlay-adobe-air-32-in-flash-builder-46"" rel=""nofollow"">good instructions</a> for overlaying an SDK.</p>
+
+<ol>
+<li><p><a href=""http://www.adobe.com/devnet/air/air-sdk-download.html"" rel=""nofollow"">Download the AIR SDK</a></p></li>
+<li><p>Locate your current SDKs from your Flash Builder directory</p>
+
+<pre><code>Windows 32-bit: C:\Program Files\Adobe\Adobe Flash Builder 4.6\sdks 
+Windows 64-bit: C:\Program Files (x86)\Adobe\Adobe Flash Builder 4.6\sdks)
+</code></pre></li>
+<li><p>Make a copy of the current SDK folder (4.6.0 folder) and change the name of the new folder to 4.6.0_AIR3.3</p></li>
+<li><p>Overwrite the new SDK folder (4.6.0_AIR3.3) with the newly loaded AIR 3.3 SDK.  You should approve all overwrite notifications you get from the operating system during this process.</p></li>
+<li><p>Rename the new SDK - Go to the new SDK directory (4.6.0_AIR3.3) and edit flex-sdk-description.xml.  Change the value inside the  tags to Flex 4.6.0 (AIR 3.3).</p></li>
+<li><p>Add the new ‘Playerglobal.swc’ file to add support for Flash Player 11.  <a href=""http://download.macromedia.com/get/flashplayer/updaters/11/player"
+P3-260204,"Question title: Why Javascript Singleton is written like this?
+Tags: javascript, design-patterns
+Question body: Everywhere I saw an implementation of singleton in javascript in a such manner:
+
+var Singleton = (function () {
+ var instance;
+
+ function createInstance() {
+ var object = new Object(""I am the instance"");
+ return object;
+ }
+
+ return {
+ getInstance: function () {
+ if (!instance) {
+ instance = createInstance();
+ }
+ return instance;
+ }
+ };
+})();
+
+Here we can see that it returns a function which we must call in order to get an object. Question: Why we can't just write like this:
+
+var Singleton = (function () {
+
+ function privateMethod() {
+ ...
+ }
+
+ return {
+ publicMethod1: function() { },
+ publicMethod2: function() { },
+ };
+})();
+
+Somebody will say that reason is for inheritance support. However, I don't see a difference. Anyway Singleton is an object now.","Q: Java singleton usage
+A: <p>The <a href=""https://en.wikipedia.org/wiki/Singleton_pattern"" rel=""nofollow noreferrer"">wikipedia page</a> on the pattern indicates several common uses:</p>
+
+<p><a href=""https://en.wikipedia.org/wiki/Facade_pattern"" rel=""nofollow noreferrer"">Facade</a> objects are often singletons because only one Facade object is required.</p>
+
+<p><a href=""https://en.wikipedia.org/wiki/State_pattern"" rel=""nofollow noreferrer"">State objects</a> are often singletons (i.e. a global state).</p>
+
+<p>Singletons are often preferred to global variables because:</p>
+
+<ul>
+<li>They do not pollute the global namespace (or, in languages with namespaces, their containing namespace) with unnecessary variables.</li>
+<li>They permit lazy allocation and initialization, whereas global variables in many languages will always consume resources.</li>
+</ul>
+
+<p><a href=""https://rads.stackoverflow.com/amzn/click/com/0321356683"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Effective Java</a> recommends that you create a singleton by using a single value enum to prevent multiple instances being created. This also prevents any subclassing. This does have the side effect of making testing harder.</p>
+
+<p>One of the benefits of using a singleton is that it becomes much easier to control concurrent access, as the singleton object itself is ideal as the locking object for synchronisation.</p>
+","Q: Singleton with Arguments in Java
+A: <p>Another reason Singletons are an anti-pattern is that if written according to recommendations, with private constructor, they are very hard to subclass and configure to use in certain unit tests.  Would be required in maintaining legacy code, for example.</p>
+","Q: Implementting Singleton Design Pattern [Please Suggest]
+A: <p>As Kieren says, it's not thread-safe... and <em>also</em> you've allowed classes to derive from it, which means it's not really a singleton:</p>
+
+<pre><code>public class SingletonBasher : Singleton
+{
+}
+
+Singleton x = Singleton.Instance();
+Singleton y = new SingletonBasher();
+</code></pre>
+
+<p>It should be invalid for <code>x</code> and <code>y</code> to be different references and both of them to be non-null - it violates the concept of a singleton.</p>
+
+<p>(And yes, I'd recommend <a href=""http://csharpindepth.com/Articles/General/Singleton.aspx"" rel=""nofollow"">my article on singleton implementations</a> too :)</p>
+","Q: Implementting Singleton Design Pattern [Please Suggest]
+A: <p>A better way to implement singleton (as Joshua Bloch's Effective Java) is to use enum:</p>
+
+<pre><code>enum Singleton {
+    INSTANCE();
+    private Singleton() {
+       ....
+    }
+}
+</code></pre>
+
+<p>If you insist with your approach, you need to do three more things:</p>
+
+<ul>
+<li>make the constructor private (as Jon Skeet's suggestion)</li>
+<li>make _instance volatile</li>
+<li>double lock the Instance()</li>
+</ul>
+","Q: Regarding singleton design pattern
+A: <p>Josh Bloch recommends using an enum:</p>
+
+<pre><code>   public enum Foo {
+       INSTANCE;
+   }
+</code></pre>
+
+<p>For an explanation, see his <a href=""https://sites.google.com/site/io/effective-java-reloaded"" rel=""nofollow"">Effective Java Reloaded</a> talk at Google I/O 2008.</p>
+
+<p>In summary:</p>
+
+<blockquote>
+  <p>""This approach is functionally equivalent to the public field
+  approach, except that it is more concise, provides the serialization
+  machinery for free, and provides an ironclad guarantee against
+  multiple instantiation, even in the face of sophisticated
+  serialization or reflection attacks. While this approach has yet to be
+  widely adopted, a single-element enum type is the best way to
+  implement a singleton.""</p>
+</blockquote>
+"
+P3-220089,"Question title: Handle empty recycle viewr within fragments
+Tags: java, android, android-recyclerview, android-volley
+Question body: I am trying to make an application where using Recycle View and Volley to get data from server and also I used Navigation drawer and fragments,Everything working fine except When no data on recycle-view I want to show a notice like ""there is no data!""I searched over internet multiple times but haven't get a proper solution or I couldn't understand properly because I am totally beginner.
+
+bellow is my java files
+
+1.Adapter
+
+package com.eworld.myapplication;
+
+import android.content.Context;
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+
+import com.squareup.picasso.Picasso;
+
+import java.util.List;
+
+public class ExchangesAdapter extends RecyclerView.Adapter<ExchangesViewHolder> {
+
+ private List<ExchangesSetterGetter>exchangeList;
+ private Context context;
+
+ public ExchangesAdapter(List<ExchangesSetterGetter> exchangeList, Context context) {
+ this.exchangeList = exchangeList;
+ this.context = context;
+ }
+
+ @NonNull
+ @Override
+ public ExchangesViewHolder onCreateViewHolder(@NonNull ViewGroup viewGroup, int i) {
+ View view=LayoutInflater.from(viewGroup.getContext()).inflate(R.layout.cardlayout,viewGroup,false);
+ ExchangesViewHolder viewHolder=new ExchangesViewHolder(view);
+ return viewHolder;
+ }
+
+ @Override
+ public void onBindViewHolder(@NonNull ExchangesViewHolder exchangesViewHolder, int i) {
+ String status="""";
+
+ final ExchangesSetterGetter exchangesPosition=exchangeList.get(i);
+
+ if (exchangesPosition.getStatus().equals(""1"")) {
+ status = ""Awaiting Confirmation"";
+ } else if (exchangesPosition.getStatus().equals(""2"")) {
+ status = ""Awaiting Payment"";
+ } else if (exchangesPosition.getStatus().equals(""3"")) {
+ status = ""Processing"";
+ } else if (exchangesPosition.getStatus().equals(""4"")) {
+ status = ""proceed"";
+ } else if (exchangesPosition.getStatus().equals(""5"")) {
+ status = ""Timeout"";
+ } else if (exchangesPosition.getStatus().equals(""6"")) {
+ status = ""Denied"";
+ } else if (exchangesPosition.getStatus().equals(""7"")) {
+ status = ""Canceled"";
+ } else if (exchangesPosition.getStatus().equals(""8"")) {
+ status = ""Unknown"";
+ }
+ exchangesViewHolder.gatewayFrom.setText(exchangesPosition.getAmountFrom() + "" "" + exchangesPosition.getCurrencyFrom() + "" "" + exchangesPosition.getExchangeFrom());
+ exchangesViewHolder.gatewayTo.setText(exchangesPosition.getAmountTo() + "" "" + exchangesPosition.getCurrencyTo() + "" "" + exchangesPosition.getExchangeTo());
+ exchangesViewHolder.status.setText(status);
+
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgSend()).into(exchangesViewHolder.imgSendFrom);
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgReceived()).into(exchangesViewHolder.imgSendTo);
+
+ }
+
+ @Override
+ public int getItemCount() {
+ return exchangeList.size();
+ }
+}
+
+2.View Holder
+
+ package com.eworld.myapplication;
+
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+public class ExchangesViewHolder extends RecyclerView.ViewHolder {
+
+ ImageView imgSendFrom,imgSendTo;
+ TextView gatewayFrom,gatewayTo,status;
+ public ExchangesViewHolder(@NonNull View itemView) {
+ super(itemView);
+
+ imgSendFrom=itemView.findViewById(R.id.img1);
+ imgSendTo=itemView.findViewById(R.id.img2);
+ gatewayFrom=itemView.findViewById(R.id.tv1);
+ gatewayTo=itemView.findViewById(R.id.tv2);
+ status=itemView.findViewById(R.id.tv3);
+ }
+}
+
+3.Getter and Setter(Data model)
+
+package com.eworld.myapplication;
+
+public class ExchangesSetterGetter {
+
+ private String exchangeFrom,exchangeTo,status,imgSend,imgReceived,currencyFrom,currencyTo,amountFrom,amountTo;
+
+ public ExchangesSetterGetter(String exchangeFrom, String exchangeTo, String status, String imgSend, String imgReceived, String currencyFrom, String currencyTo, String amountFrom, String amountTo) {
+ this.exchangeFrom = exchangeFrom;
+ this.exch …[truncated]","Q: RecyclerView error: No adapter attached; skipping layout
+A: <p>Getting data from internet is an <code>async</code> task and may takes too long, here you don't bind any <code>adapter</code> to the <code>recyclerView</code> until you get a response and this is not the usual right way, If you don't get any response for some reasons (e.g no internet connection), then <code>recyclerView.setAdapter</code> won't run, So I suggest you to create an empty adapter first, Then whenever you get response just update the <code>adapter</code> :</p>
+
+<pre><code>@Override
+public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+
+    View rootView = inflater.inflate(R.layout.fragment_home, container, false);
+
+    recyclerView = (RecyclerView) rootView.findViewById(R.id.movies_recycler_view);
+    recyclerView.setLayoutManager(new LinearLayoutManager(getActivity()));
+
+    //Pass empty list to (predefined) adapter
+    adapter = new ChannelAdapter (new ArrayList&lt;&gt;(), rowLayout, getActivity());
+    //Bind it to recyclerView
+    recyclerView.setAdapter(adapter);
+
+    getChannelData();
+    // Inflate the layout for this fragment
+    return rootView;
+}
+</code></pre>
+
+<p>Add some method to your adapter in case you want add <code>Channel</code> :</p>
+
+<pre><code>public void addChannel(Channel channel) {
+channels.add(channel);
+notifyDatasetChanged();//even better notifyItemInserted();
+}
+</code></pre>
+
+<p>Now in your response listener add the response body that you got to the adapter:</p>
+
+<pre><code>@Override
+        public void onResponse(Call&lt;ChannelResponse&gt; call, Response&lt;ChannelResponse&gt; response) {
+
+            //Use a loop to add channels you got
+            adapter.addChannel(responsebodyItems);
+        }
+</code></pre>
+","Q: Android: RecyclerView not showing List Items in a Fragment
+A: <p>Ok, first off, your Fragment should be structured more like the following. In your <code>onCreateView</code>, just inflate the layout, and then in <code>onViewCreated</code>, that's when you bind/populate your information.</p>
+
+<p>And we're also using <code>newInstance</code>, as that's the standard way to create new Fragments.</p>
+
+<p>Note, I am using <code>android.support.v4.app.Fragment</code>, not the older <code>Fragment</code>.</p>
+
+<pre><code>public class CarFrontFragment extends Fragment {
+
+    public ImageView bumper; // Do not use static views.
+    public ImageView hood;
+
+    @Nullable
+    @Override
+    public View onCreateView(LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_car_front, container, false);
+    }
+
+    @Override
+    public void onViewCreated(View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+
+        // Bind your views.
+        RecyclerView list = (RecyclerView) view.findViewById(R.id.front_recyclerview);
+        bumper = (ImageView) view.findViewById(R.id.fbumperselected);
+        hood = (ImageView) view.findViewById(R.id.hoodselected);
+
+        // Create your layout manager.
+        LinearLayoutManager layout = new LinearLayoutManager(getContext());
+        list.setLayoutManager(layout);
+
+        // Fetch your items.
+        List&lt;ItemObject&gt; rowListItem = getAllItemList();
+
+        // Set your adapter
+        RecyclerViewAdapter adapter = new RecyclerViewAdapter(getContext(), rowListItem);
+        list.setAdapter(adapter);
+
+    }
+
+    // Creating a new Fragment through newInstance.
+    public static CarFrontFragment newInstance() {
+        return new CarFrontFragment();
+    }
+
+
+    // Fetching items, passing in the View they will control.
+    private List&lt;ItemObject&gt; getAllItemList(){
+        List&lt;Item","Q: How to detect if RecyclerView is empty?
+A: <p>You can check if it's empty by running:</p>
+
+<pre><code>if (adapter.getItemCount() == 0)
+</code></pre>
+
+<p>If it's not working it means you haven't Override the getItemCount on your adapter! so make sure it's overrided:</p>
+
+<pre><code>@Override
+public int getItemCount() {
+    return mDataSet.size(); // Where mDataSet is the list of your items
+}
+</code></pre>
+
+<p>Update:
+So based on your update this is how you could proceed. In my opinion you just need a callback. You are checking if the list is empty on your onViewCreated. You should, instead, use a callback. Do something like that:</p>
+
+<pre><code>public void onViewCreated(View view, Bundle savedInstanceState) {
+    super.onViewCreated(view, savedInstanceState);
+    LinearLayoutManager layoutManager = new LinearLayoutManager(getActivity());
+    layoutManager.setOrientation(LinearLayoutManager.VERTICAL);
+    layoutManager.supportsPredictiveItemAnimations();
+    recyclerView.setLayoutManager(layoutManager);
+    recyclerView.setItemAnimator(new DefaultItemAnimator());
+    recyclerView.setClickable(true);
+    recyclerView.setHasFixedSize(true);
+    recyclerView.addItemDecoration(new DividerItemDecoration(getActivity(), DividerItemDecoration.VERTICAL_LIST));
+
+    pDialog = new ProgressDialog(getActivity());
+    pDialog.setMessage(""Retrieving data from Server"");
+    pDialog.show();   
+}
+</code></pre>
+
+<p>In the class you are using to populate your jsonList, I assume an asynctask or a separate class add this:</p>
+
+<pre><code>private OnJsonLoaded mListener;
+
+public void setOnJsonLoadedListener(OnJsonLoaded listener) {
+    mListener = listener;
+}
+
+public interface OnJsonLoaded {
+    void onJsonLoaded(ArrayList&lt;HashMap&lt;String, String&gt;&gt; list);
+}
+</code></pre>
+
+<p>now, in the asynctask that populate ur jsonLise or when the json parser finish his job, call","Q: RecyclerView does not show anything immediately
+A: <p><em>well there are couple of points</em>  </p>
+
+<ol>
+<li>get list method returning empty list after made volley request.</li>
+<li>make sure list filled data from the server then call the set data. </li>
+</ol>
+
+<p>you have to try something like below. </p>
+
+<pre><code>public class MainActivity extends AppCompatActivity {
+
+RecyclerView recyclerView;
+
+private static MyAdapter adapter;
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    setContentView(R.layout.activity_main);
+
+    Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+    setSupportActionBar(toolbar);
+    getSupportActionBar().setDisplayHomeAsUpEnabled(false);
+    getSupportActionBar().setHomeButtonEnabled(false);
+
+    recyclerView = (RecyclerView) findViewById(R.id.myRecyclerView);
+    // show some loading bar
+     initData();
+
+}
+
+  private void initData() {
+    TitleCreator titleCreator = TitleCreator.get(this);
+    List&lt;TitleParent&gt; titles = titleCreator.getAll();
+    List&lt;ParentObject&gt; parentObject = new ArrayList&lt;&gt;();
+
+    for(TitleParent title:titles)
+    {
+        List&lt;Object&gt; childList = getList(title);
+        title.setChildObjectList(childList);
+        parentObject.add(title);
+    }
+
+
+}
+ private void setData(List&lt;ParentObject&gt; parentObject) {
+ // load the data here            
+    adapter = new MyAdapter(this,parentObject);
+            adapter.setParentClickableViewAnimationDefaultDuration();
+adapter.setParentAndIconExpandOnClick(true);
+
+recyclerView.setLayoutManager(new LinearLayoutManager(this));
+recyclerView.setAdapter(adapter);
+}
+
+
+@Override
+protected void onSaveInstanceState(Bundle outState) {
+    super.onSaveInstanceState(outState);
+    ((MyAdapter)recyclerView.getAdapter()).onSaveInstanceState(outState);
+}
+
+@Override
+public void onBackPressed() {
+    super.onBackPressed();
+    overridePendingTransition(R.anim.left_enter, R.anim.right_out);
+}
+
+private List&lt;Object&gt; getList(final","Q: How to properly get RecyclerView Adapter from Fragment?
+A: <p>Fragment is not created when you are trying to call the method.So check is the fragment is attached before accessing the adapter.</p>
+
+<pre><code>public ListRecyclerViewAdapter getListAdapter() {
+    if(this.isAdded() &amp;&amp; adapter!=null){
+        return adapter;
+    }
+ return null;   
+}
+</code></pre>
+
+<p>Also load the fragment in oncreate of activity and call the adpter reference method in onresume</p>
+
+<pre><code>public class DataActivity extends FragmentActivity {
+
+        @Override
+        protected void onCreate(@Nullable Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            setContentView(R.layout.activity_main);
+            listFragment = new ListFragment(itemsToDisplay);
+            FragmentTransaction fragmentTransaction = getSupportFragmentManager().beginTransaction();
+            fragmentTransaction.replace(R.id.fragment_list_container, listFragment).commit();
+        }
+        @Override
+        protected void onResume() {
+            super.onResume();
+            ListRecyclerViewAdapter wantedAdapter = listFragment.getAdapter();
+        }
+
+    }
+</code></pre>
+"
+P3-501217,"Question title: X509 Certification Path Validation
+Tags: java, certificate, x509
+Question body: In a application I have developed, I check the certificate sended by a client in an incoming message : in addition of basic certificate validity check (certificate signature, expiry date ...), I check if the client is trusted.
+
+For this, I've created a keystore containing only trusted certificates : if a received certificate is not in the list, i reject the incoming message.
+A client certificate is in a certificate path, I check all the certification path.
+
+For certification path validation, i'm using the following algo :
+(wikipedia)
+
+1) Starting from the client certificate
+
+2) While the current certificate is not the root :
+
+3) Searching a parent certificate in the keystore : for this, i search a certificate in the keystore where SubjectDN = IssuerDN of the current certificate. If not found, the tested certificate is not valid
+
+4) The signature of the current certificate is checked by using the public key of the parent certificate
+
+So, the entire path is validated
+
+Here the full code of the validator :
+(thanks to the author of this article)
+
+Please note, that here, the revocation list (CRL) check is disabled.
+
+ public class CertificateChainValidator {
+private static Logger logger = Logger.getLogger(CertificateChainValidator.class);
+
+/**
+ * path of the keystore.
+ */
+private static final String TRUSTED_KEYSTORE = ""/trusted.jks"";
+
+/**
+ * password for opening the keystore.
+ */
+private static final char[] TRUSTED_KEYSTORE_PWD = new char[] { '$' , '$' , '$','$','$','$','$'};
+
+/**
+ * the keystore loaded.
+ */
+private static KeyStore trustedKeystore;
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param keyStore
+ * containing all trusted certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws KeyStoreException
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+public static boolean validateKeyChain(final X509Certificate client, final KeyStore keyStore)
+ throws KeyStoreException, CertificateException, InvalidAlgorithmParameterException,
+ NoSuchAlgorithmException, NoSuchProviderException {
+ X509Certificate[] certs = new X509Certificate[keyStore.size()];
+ int i = 0;
+ Enumeration<String> alias = keyStore.aliases();
+
+ while (alias.hasMoreElements()) {
+ certs[i++] = (X509Certificate) keyStore.getCertificate(alias.nextElement());
+ }
+
+ return validateKeyChain(client, certs);
+}
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param trustedCerts
+ * is Array containing all trusted X509Certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+@SuppressWarnings(""unchecked"")
+private static boolean validateKeyChain(final X509Certificate client, final X509Certificate... trustedCerts)
+ throws CertificateException, InvalidAlgorithmParameterException, NoSuchAlgorithmException,
+ NoSuchProviderException {
+ boolean found = false;
+ int i = trustedCerts.length;
+ CertificateFactory cf = CertificateFactory.getInstance(""X.509"");
+ TrustAnchor anchor;
+ @SuppressWarnings(""rawtypes"")
+ Set anchors;
+ CertPath path;
+ @SuppressWarnings(""rawtypes"")
+ List list;
+ PKIXParameters params;
+ CertPathValidator validator = CertPathValidator.getInstance(""PKIX"");
+
+ while (!found && i > 0) {
+ anchor = new TrustAnchor(trustedCerts[--i], null);
+ anchors = Collections.singleton(anchor);
+
+ list = Arrays.asList(new Certificate[] { client });
+ path = cf.generateCertPath(list);
+
+ params = new PKIXParameters(anchors);
+ params.setRevocationEnabled(false);
+
+ if (logger.isDebugEnabled()) {
+ logger.debug(String.format(""Test certificate chain : client=%s IssuerDN=%s"", client.getIssuerDN(),
+ trustedCerts[i].getSubjectDN()));
+ }
+
+ if (client.getIssuerDN().equals(trustedCerts[i].getSubjectDN())) { …[truncated]","Q: How to query the root certificate?
+A: <p>There are cryptoAPI functions to establish certificate trust.</p>
+
+<p>I recommend that you go through the following links to understand the basics.</p>
+
+<p>Refer to</p>
+
+<p><a href=""http://msdn.microsoft.com/en-us/library/aa380252%28v=VS.85%29.aspx#certificate_chain_verification_functions"" rel=""nofollow"">Certificate Chain Verification Functions</a></p>
+
+<p><a href=""http://etutorials.org/Programming/secure+programming/Chapter+10.+Public+Key+Infrastructure/10.6+Performing+X.509+Certificate+Verification+with+CryptoAPI/"" rel=""nofollow"">Performing X.509 Certificate Verification with CryptoAPI</a></p>
+","Q: Verify signature of PE file
+A: <p><strong>Assumption: the following is done on Cygwin with OpenSSL 0.9.8e</strong></p>
+<p>For the &quot;unsupported certificate purpose&quot;, the immediate signer may have no S/MIME purpose.</p>
+<blockquote>
+From <a href=""http://web.archive.org/web/20070222015429/http://www.openssl.org/docs/apps/verify.html"" rel=""nofollow noreferrer"">OpenSSL documentation</a>:<br>
+-purpose purpose<br>
+&nbsp;&nbsp;&nbsp;&nbsp;the intended use for the certificate. Without this option no chain verification will be done.
+</blockquote>
+<pre>
+$ openssl x509 -purpose -in goodcert.pem -noout
+Certificate purposes:
+SSL client : No
+SSL client CA : No
+SSL server : No
+SSL server CA : No
+Netscape SSL server : No
+Netscape SSL server CA : No
+<b>S/MIME signing : No
+S/MIME signing CA : No
+S/MIME encryption : No
+S/MIME encryption CA : No</b>
+CRL signing : No
+CRL signing CA : No
+<b>Any Purpose : Yes
+Any Purpose CA : Yes
+</b></pre>
+<p>With reference to <a href=""http://openssl.6102.n7.nabble.com/Question-regarding-PKCS7-verify-td19016.html"" rel=""nofollow noreferrer"">this</a>, I added the switch &quot;-purpose any&quot;. Then I no longer see &quot;unsupported certificate purpose&quot; but still encounter same digest &amp; signature failures as you.</p>
+<pre>
+1900:error:21071065:PKCS7 routines:PKCS7_signatureVerify:digest failure:pk7_doit.c:948:
+1900:error:21075069:PKCS7 routines:PKCS7_verify:signature","Q: Android java.security.cert.CertPathValidatorException: Trust anchor for certification path not found
+A: <p>I am answering to this to give an idea about the scenario and solution as per the android developer site for others benefit. I have solved this using custom trust manager.</p>
+
+<p>The problem was with the server certificate, it misses intermediate certificate authority. However with the first flow certificate path is completed somehow and result was successful certificate path validation.</p>
+
+<p>There is a solution for this in <a href=""https://developer.android.com/training/articles/security-ssl.html#MissingCa"" rel=""noreferrer"">android developer site</a>. it suggest to use custom trust manager that trusts this server certificate or it suggest to server to include the intermediate CA in the server chain.</p>
+
+<p>custom trust manager. source: <a href=""https://developer.android.com/training/articles/security-ssl.html#UnknownCa"" rel=""noreferrer"">https://developer.android.com/training/articles/security-ssl.html#UnknownCa</a></p>
+
+<pre><code>// Load CAs from an InputStream
+// (could be from a resource or ByteArrayInputStream or ...)
+CertificateFactory cf = CertificateFactory.getInstance(""X.509"");
+// From https://www.washington.edu/itconnect/security/ca/load-der.crt
+InputStream caInput = new BufferedInputStream(new FileInputStream(""load-der.crt""));
+Certificate ca;
+try {
+    ca = cf.generateCertificate(caInput);
+    System.out.println(""ca="" + ((X509Certificate) ca).getSubjectDN());
+} finally {
+    caInput.close();
+}
+
+// Create a KeyStore containing our trusted CAs
+String keyStoreType = KeyStore.getDefaultType();
+KeyStore keyStore = KeyStore.getInstance(keyStoreType);
+keyStore.load(null, null);
+keyStore.setCertificateEntry(""ca"", ca);
+
+// Create a TrustManager that trusts the CAs in our KeyStore
+String tmfAlgorithm = TrustManagerFactory.getDefaultAlgorithm","Q: How can I figure out an unknown error in an X509Chain?
+A: <p>Have you tried adding some more logging? That's gotten me out of couple a of related errors in the past (I once spent more hours than I care to remember debugging a certificate related issue only to realize that someone had set the clock forward to a time when my certificate was no longer valid).</p>
+
+<p>I finnaly managed to locate the problem after reading Jeff P Sanders <a href=""http://blogs.msdn.com/jpsanders/archive/2009/09/16/troubleshooting-asp-net-the-remote-certificate-is-invalid-according-to-the-validation-procedure.aspx"" rel=""nofollow noreferrer"">great blog post</a> about the process of debugging certificate related errors. It's written for asp.net clients but it works equally well for regular .net clients.</p>
+
+<p>The core of it is <a href=""http://blogs.msdn.com/jpsanders/archive/2009/03/24/my-favorite-system-net-trace-configuration-file-dumps-process-id-and-date-time-information.aspx"" rel=""nofollow noreferrer"">adding a couple of trace listeners</a> to your (App|Web).Config file. The one you're probably going to be most interested in is the tracewriter for System.Net and maybe System.Net.Sockets.</p>
+
+<pre><code>&lt;configuration&gt;
+&lt;system.diagnostics&gt;
+    &lt;trace autoflush=""true"" /&gt;
+    &lt;sources&gt;
+        &lt;source name=""System.Net""&gt;
+            &lt;listeners&gt;&lt;add name=""System.Net""/&gt;&lt;/listeners&gt;
+        &lt;/source&gt;
+        &lt;source name=""System.Net.Sockets""&gt;
+            &lt;listeners&gt;&lt;add name=""System.Net""/&gt;&lt;/listeners&gt;
+        &lt;/source","Q: The remote certificate is invalid according to the validation procedure - can`t solve this
+A: <p>For clients to trust a server, they check a number of properties on the certificate that the server is exposing for TLS, things such as 'is the certificate for the expected domain', 'has the certificate expired'. One of the things that the client will check is the certificate chain, which is a chain of trust. </p>
+
+<p><a href=""https://knowledge.digicert.com/solution/SO16297.html"" rel=""nofollow noreferrer"">https://knowledge.digicert.com/solution/SO16297.html</a></p>
+
+<p>When you purchase a certificate from a certificate authority, this is partly what you are buying - for example, lets look at the certificate used by Facebook.</p>
+
+<p><a href=""https://i.sstatic.net/MimpL.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/MimpL.png"" alt=""Facebook Chain""></a></p>
+
+<p>They have a wildcard certificate that will work for all sub-domains of facebook, and the trusted root certificate authority is DigiCert (<a href=""https://www.digicert.com/welcome/compatibility.htm"" rel=""nofollow noreferrer"">https://www.digicert.com/welcome/compatibility.htm</a>). By using the Digicert CA, which is widely trusted, the client knows that the Facebook certificate was Issued by Digicert,  and it is therefore OK to trust the Facebook certifcate. </p>
+
+<p>This is the part you are missing. You're using a self-signed certificate, your clients don't know about a root CA and can't establish a chain of trust. By manually accepting the certificate, you're getting around the root cause, but obviously this doesn't work for clients you don't fully control. </p>
+
+<p><a href=""https://letsencrypt"
+P3-486263,"Question title: How can we close a toggle menu with an outside click
+Tags: javascript, html, css, navigation-drawer, nav
+Question body: I'm new to coding, I am have a made a decent looking website (https://garibpathshala.in/) with a toggle nav menu for mobiles.
+
+is there any way so that if we click outside the menu it'll close the menu.
+
+Please have a look at my code and help me :)
+
+HTML
+
+ <ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+ </ul>
+ 
+ <div class=""burger"">
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+ </div>
+
+JS
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+//Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+//Animate Links
+links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """"
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+});
+});
+
+Here is a screenshot of the nav menu","Q: Close toggle menu after clicking outside of it and on a link
+A: <p>The simplest way is to add an Event Listener in the whole document and use the conditional to see where you are clicking. Here's a Codepen with this logic: <a href=""https://codepen.io/alac1984/pen/RwNVKOe"" rel=""nofollow noreferrer"">https://codepen.io/alac1984/pen/RwNVKOe</a></p>
+
+<p>HTML:</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;meta name=""viewport"" content=""width=device-width, initial-scale=1""&gt;
+&lt;link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css""&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;!-- Simulate a smartphone / tablet --&gt;
+&lt;div class=""mobile-container""&gt;
+
+&lt;!-- Top Navigation Menu --&gt;
+&lt;div class=""topnav""&gt;
+  &lt;a href=""#home"" class=""active""&gt;Logo&lt;/a&gt;
+  &lt;div id=""myLinks""&gt;
+    &lt;a href=""#news""&gt;News&lt;/a&gt;
+    &lt;a href=""#contact""&gt;Contact&lt;/a&gt;
+    &lt;a href=""#about""&gt;About&lt;/a&gt;
+  &lt;/div&gt;
+  &lt;a href=""#"" class=""icon"" id=""myButton""&gt;
+    &lt;i id=""itag"" class=""fa fa-bars""&gt;&lt;/i&gt;
+  &lt;/a&gt;
+&lt;/div&gt;
+
+&lt;div style=""padding-left:16px""&gt;
+  &lt;h3&gt;Vertical Mobile Navbar&lt;/h3&gt;
+  &lt","Q: Close the menu on click
+A: <p>It can be done with DOM API using <a href=""https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener"" rel=""nofollow noreferrer"">addEventListener()</a> on document. You then need logic to find if the click target was on the menu or any of its elements, or somewhere else on the page.</p>
+
+<p><code>isDescendent()</code> borrowed from <a href=""https://stackoverflow.com/questions/2234979/how-to-check-in-javascript-if-one-element-is-contained-within-another"">How to check in Javascript if one element is contained within another</a></p>
+
+<p>The menu can then be hidden with <code>element.style.display = 'none'</code></p>
+
+<p>I would question motivation to not use jQuery, you'll be making a lot more work for yourself in the long run... </p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var menu = document.querySelector(""nav.nav"");
+var checkbox = document.querySelector(""input[type=checkbox]"");
+
+document.addEventListener(""click"", function(e) {
+  if (menu != e.target &amp;&amp; 
+      ! isDescendant(menu, e.target)) {
+    console.log(""Clicked somewhere else"");
+    menu.style.display = 'none';
+    checkbox.checked = false;
+  }
+  
+}, false);
+
+function isDescendant(parent, child) {
+     var node = child.parentNode;
+     while (node != null) {
+         if (node == parent) {
+             return true;
+         }
+         node = node.parentNode;
+     }
+     return false;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div&gt;
+  Rest of page","Q: Click outside nav to close
+A: <p>The code works fine, there are only two minor tweaks to make it work completely:</p>
+
+<ol>
+<li><p>Attach the <code>click</code> event listener to the <code>document</code> and not to the <code>body</code>.</p>
+
+<pre><code>$(document).on(""click"", function() {
+   $('#navwrapper').removeClass('is-visible');
+}); 
+</code></pre>
+
+<p>Right now you only have one element (<code>#cd-nav</code>) in the <code>body</code>, and it has <code>position:absolute</code>; That means that it is taken out of the regular flow of the document, ""emptying"" the <code>body</code>, that will have a height of 0 and you will never be able to click on it. So attach the event handler to the <code>document</code> instead of the <code>body</code>. </p>
+
+<p>Note: This many not be necessary on the real page, as I guess that you will have more content that will occupy the window, but it applies for the demo that you posted in the question.</p></li>
+<li><p>Stop propagation of events when the element that opens the menu is clicked.</p>
+
+<pre><code>$('.cd-nav-trigger').on('click', function(e){
+    e.preventDefault();
+    e.stopPropagation();
+</code></pre>
+
+<p>The click event will bubble to the <code>body</code> and the <code>document</code>, so even if the trigger displays it, then the event will bubble up and the <code>click</code> event handler of the document will hide it. You want to stop the propagation to avoid that.</p></li>
+</ol>
+
+<hr>
+
+<p>You can see it working in this code (find the changes by looking for the comment <","Q: Click anywhere outside of menu to close menu
+A: <p>A better way to do it is creating an overlay element behind the header and hide it and the menu when it is clicked.</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>jQuery(document).ready(function($){
+    $('.btn-open-menu').click(function () {
+        $('header').addClass('open');
+     $('html').addClass('open');
+      $('html, body').addClass('noscroll');
+
+    });
+
+    $('.link-menu').click(function () {
+        $('header').removeClass('open');
+      $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+    $('.btn-close-menu').click(function () {
+        $('header').removeClass('open');
+     $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+  
+      $('.btn-open-menu2').click(function () {
+        $('header').addClass('open');
+     $('html').addClass('open');
+        $('html, body').addClass('noscroll');
+    });
+
+    $('.link-menu').click(function () {
+        $('header').removeClass('open');
+      $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+    $('.btn-close-menu2').click(function () {
+        $('header').removeClass('open');
+     $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+    
+    $('.overlay').click(function () {
+        $('header').removeClass('open');
+     $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+
+
+});</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code> header {
+    ","Q: Close menu after clicking the menu link
+A: <p>Try something like this : </p>
+
+<pre><code>var burger = "".hamburger-box"",
+    overlay = ""#overlay"",
+    menu = "".menu"",
+    menuLink = menu + "" a"";
+
+function toogleMenu(){
+  $(burger).toggleClass(""active"");
+  $(menu).toggleClass('active');
+  $(overlay).toggle();
+}
+
+$(burger + ', ' + menuLink).click(toogleMenu);
+</code></pre>
+"

@@ -1,0 +1,1321 @@
+row_id,question,generated_answer
+P2-433993,"Question title: Trying to inherit three base classes and can't
+Question body: I have a few questions related to the design of my User class but
+they are different enough that I think they should be independent
+questions.
+
+So, the first is related to inheritance of base classes. I am currently
+inheriting two classes, ProfileBase and ISessionMgrEntry as such:
+
+public class User : ProfileBase, ISessionMgrEntry
+
+But, I also want to inherit a third class, MembershipUser, like this:
+
+public class User : ProfileBase, MembershipUser, ISessionMgrEntry
+
+However, the compiler won't let me do that. Why? And, how do I get
+around this?
+
+Thanks.
+
+PS - ASP.NET 3.5 / C#
+
+EDIT
+
+Hi. I think the below solution may work for what I am trying to acheive. It seems pretty simple and straight forward. I am doing this so I can create a complete/combined User object. Does anybody see any reason why this might cause problems? One that came up while I was ding this is overlapping properties. For example, both MembershipUser and ProfileBase share ""UserName"". Should I just chose one or the other or will this be a design flaw? Suggestions? Thanks again.
+
+public class User
+{
+ #region Constructors
+ 
+ private readonly MembershipUser _MembershipUser;
+ private readonly ProfileBase _ProfileBase;
+ 
+ #endregion
+
+ public User()
+ {
+ _MembershipUser = new MembershipUser();
+ _ProfileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _MembershipUser.Comment as string; }
+ set { _MembershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _ProfileBase.IsAnonymous as bool; }
+ } 
+
+ ....
+}","In C#, you cannot directly inherit from multiple classes because it does not support multiple inheritance for classes. This is by design to avoid complexity and ambiguity that can arise from inheriting from multiple classes, such as the ""diamond problem."" Instead, C# supports multiple interface implementation, which allows a class to implement multiple interfaces.
+
+Here’s how to address your situation:
+
+### Understanding the Problem
+
+You've run into the limitation of C# where a class cannot have more than one base class. In your case, you want `User` to inherit from `ProfileBase`, `MembershipUser`, and implement the `ISessionMgrEntry` interface. You can inherit from only one class, but you can implement multiple interfaces.
+
+### Possible Solutions
+
+#### 1. Use Composition Instead of Inheritance
+
+As you've suggested in your edit, instead of trying to inherit from multiple classes, you can use composition. In your `User` class, you can include instances of `MembershipUser` and `ProfileBase`, thereby utilizing their functionalities without direct inheritance. 
+
+Here’s your revised implementation:
+
+```csharp
+public class User
+{
+ private readonly MembershipUser _membershipUser;
+ private readonly ProfileBase _profileBase;
+
+ public User()
+ {
+ _membershipUser = new MembershipUser();
+ _profileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _membershipUser.Comment; }
+ set { _membershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _profileBase.IsAnonymous; }
+ }
+
+ // Other members specific to User can go here...
+}
+```
+
+**Note:** Ensure that `MembershipUser` and `ProfileBase` are instantiated correctly according to their constructors, as they may require parameters. Adjust the constructor of `User` accordingly.
+
+#### 2. Addressing Property Overlap
+
+You mentioned that both `MembershipUser` and `ProfileBase` have overlapping properties, such as `UserName`. You should only have one property in your `User` class to represent this value. Depending on your application's needs, you might choose to expose one of these properties. 
+
+If you decide to implement a `UserName` property, you could do it like this:
+
+```csharp
+public string UserName
+{
+ get { return _membershipUser.UserName; } // or _profileBase.UserName based on your design
+ set 
+ { 
+ _membershipUser.UserName = value; 
+ // Consider if you should set it on _profileBase too (or don't if it's unnecessary)
+ }
+}
+```
+
+### Conclusion
+
+When working with C#, remember to leverage composition when trying to incorporate functionalities from multiple classes. This approach promotes code reusability and can lead to a more flexible design. In case of property conflicts, make decisions based on design needs and ensure clarity in which property you are exposing."
+P2-158704,"Question title: Using a exists with a spatial query in oracle results in an error
+Question body: I try to query all items that are within a distance of 130 km to each other.
+If I use a exists in the where part I get an exception:
+
+This works fine:
+
+select *
+from tbl_geometry g1, tbl_geometry g2
+where sdo_within_distance(g1.GEOMETRY, g2.GEOMETRY, 'distance=130 unit=km')='TRUE'
+and g1.id <> g2.id;
+
+Here I get an exception:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g3
+ where g1.id <> g3.id
+ and sdo_within_distance(g1.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+);
+
+Error:
+[72000][13226] ORA-13226: interface not supported without a spatial index ORA-06512: at ""MDSYS.MD"", line 1723 ORA-06512: at ""MDSYS.MDERR"", line 8 ORA-06512: at ""MDSYS.SDO_3GL"", line 1052
+
+Adding another instance of tbl_geometry ""solves"" the problem:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g2, tbl_geometry g3
+ where g2.id = g1.id
+ and g2.id <> g3.id
+ and sdo_within_distance(g2.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+ );
+
+Any idea how I can use the exists without having 2 tbl_geometry in there for no reason.
+
+Thanks.","The issue you are encountering with using `EXISTS` in a spatial query appears to stem from the requirement for a spatial index when using certain spatial predicates, such as `SDO_WITHIN_DISTANCE`. The error you are seeing (""interface not supported without a spatial index"") indicates that the first argument to `SDO_WITHIN_DISTANCE` is not spatially indexed, which is a prerequisite for performing spatial queries in Oracle.
+
+To fix this, ensure that the geometry column in the `tbl_geometry` table has a spatial index created on it. You can create a spatial index as follows:
+
+```sql
+CREATE INDEX idx_tbl_geometry ON tbl_geometry(GEOMETRY) INDEXTYPE IS MDSYS.SPATIAL_INDEX;
+```
+
+After creating the spatial index, your original `EXISTS` query should work without throwing the error. 
+
+This is confirmed by the information stating, ""A spatial index is required if you want to perform any kind of spatial query"" from. 
+
+Since you want to avoid adding another instance of `tbl_geometry` in your `EXISTS` clause, this solution of creating a spatial index should allow you to use the `EXISTS` clause directly while keeping your query structure cleaner, as obtaining the geometric distance conditions would now function as required. 
+
+[catatan: informasi tidak tersedia] any other aspect related to alternative ways to structure the query without a second instance or detailed performance implications of such changes."
+P2-792923,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","When dealing with the Android NDK and the C++ STL, especially in a JNI context where you have no control over the consumer app, it's imperative to consider potential conflicts with other libraries and runtimes. Let's address your questions systematically:
+
+### 1. Using Static C++ Runtime with `ANDROID_STL=c++_static`
+
+Using a static C++ runtime (`c++_static`) can lead to potential compatibility issues. Since each library that includes `c++_static` will have its own copy of the C++ runtime, if another library uses a different static runtime (such as `gnustl_static`), this can result in conflicts, particularly with issues related to object ownership, memory management, and exceptions. Here are a few considerations:
+
+- **Potential for Conflict**: If the consuming application or other libraries include `gnustl_static` or another static library, you will end up with separate instances of the STL, which can lead to undefined behavior when sharing objects. This includes issues with exception handling as well.
+ 
+- **Recommendation**: It's generally safer to use `c++_shared`, as it ensures that all the components of the app—including yours—share the same C++ standard library runtime. This decreases the risk of conflicts, but you need to ensure that `c++_shared` is also included in the application using your library.
+
+### 2. Using Shared C++ Runtime with `ANDROID_STL=c++_shared`
+
+When you use `c++_shared`, you are explicitly telling the linker to link against the shared version of the C++ STL. This means:
+
+- **Shared Runtime Assurance**: If the application and all libraries use `c++_shared`, only one instance of the `libc++` runtime will be loaded. Therefore, whatever STL component you use (e.g., `std::string`, `std::vector`) will be drawn from `libc++`.
+ 
+- **Potential for Conflicts**: However, if another library in the application links against `gnustl_static`, there could be runtime conflicts since you'll effectively have two different C++ runtimes in use. If `c++_shared` and `gnustl_static` get mixed, it can lead to unexpected behavior if, for instance, an `std::string` object created by your library is passed to a function expecting a `std::string` from `gnustl_static`, or vice versa.
+
+### Recommendations
+
+Considering these points, here’s a path forward that could mitigate potential issues:
+
+1. **Use `c++_shared`**: Unless you know specifically that the consuming application will not use any static C++ libraries, using `c++_shared` is your safest bet. It allows for shared compatibility, but make sure to document this requirement clearly when providing your library.
+
+2. **Documentation**: Clearly document your library's C++ runtime requirements for consumers of your library—for example, specifying that they need to avoid static runtimes or ensure compatibility with your chosen runtime.
+
+3. **Isolation**: If your library can operate within its own namespace and avoids global static initializers that might conflict across different runtime libraries, that can also help prevent potential issues.
+
+4. **Custom Build of STL**: If you want a minimalist STL, consider creating a custom version or using features in CMake to only include the functionalities you need. However, ensure it still adheres to the expected ABI compatibility with the chosen runtime.
+
+5. **Modern NDK**: Lastly, consider upgrading your NDK version if possible. The newer versions come with better support for CMake and generally improved tooling, reducing complications around STL management.
+
+By following these guidelines, you'll improve the chances of your JNI library integrating smoothly with various applications that might use different versions of the C++ runtime."
+P2-630409,"Question title: How to select the first auto suggestion using Selenium and Java
+Question body: I am entering the name which is I want to search then it is displayed auto suggestion, but I am not able to select the first option from autosuggestion.
+
+This is eclipse oxygen with TestNG plugin
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");// This is working But after that option selection is not working
+
+driver.findElement(By.cssSelector("".list-group-item:first-child"")).click(); // Issue is here
+
+Html code:
+
+<li class=""list-group-item list-group-item-action py-3 tabindex fs-1-1 bg-offwhite"" id=""indexTab1"" href=""970-ABILIFY"" name=""ABILIFY - ARIPIPRAZOLE"">ABILIFY - ARIPIPRAZOLE</li>","To select the first auto-suggestion using Selenium and Java, you can follow these steps:
+
+1. After sending the search text to the input field, ensure that you properly wait for the auto-suggest options to appear. In your case, since you're currently using `By.className(""searchfilter"")` to input the search term, make sure that the suggestions are fully loaded before trying to click on them.
+
+2. Instead of using the CSS selector `"".list-group-item:first-child""` to click the first suggestion, which might be problematic if the class names or the structure change, you could use a more reliable method with XPath.
+
+3. Use an explicit wait to ensure that the first suggestion is visible before trying to click it. For example:
+
+ ```java
+ WebDriverWait wait = new WebDriverWait(driver, 10);
+ WebElement firstSuggestion = wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath(""//li[contains(@class, 'list-group-item')][1]"")));
+ firstSuggestion.click();
+ ```
+
+This code waits up to 10 seconds for the first suggestion element to be visible before attempting to click on it. This is a more reliable approach as it ensures that the element is interactable.
+
+[catatan: informasi tidak tersedia] how to implement the explicit wait for your specific case, but they provide insights into using XPath for selecting auto-suggestions successfully, particularly from examples on handling Google search auto-suggestions (,, ). Please ensure that your application waits for the correct elements to be present before interacting with them in any case."
+P2-985027,"Question title: How can I compare two arrays and run a function depending on the number of matching items (regardless of index)?
+Question body: I had a previous solution with .forEach that didn't consider the fact that the answers can be selected in the wrong order, so the items at to be at the same exact index. If it was selected in the wrong order it wouldn't match (even though it was the right answer).
+
+Now I'm trying a solution with .every, but it's not changing score when the button ""check answers"" is clicked. In case you'd like to check the entire code here it is (it's a bit too much to type in - I'm new to stackoverflow so lmk if a better method is suggested to share multiple components): https://replit.com/@arshia93/Quizzical#sections/QuizData.jsx
+
+function scoreQuiz(allCorrectAnswers, selections) {
+ let totalScore = 0;
+ if(allCorrectAnswers.length === selections.length) {
+ return allCorrectAnswers.every((element, index) => {
+ element === selections[index] ? totalScore++ : totalScore
+ })
+ setScore(totalScore) 
+ } 
+ setFinished(!finished)
+}","[catatan: informasi tidak tersedia] the specific problem of comparing two arrays to count matching items regardless of index and running a function depending on the number of matches. They also do not address issues related to using `.every` in that context.
+
+However, based on the general knowledge and JavaScript practices, if you want to check for matches regardless of their order, you could use a combination of array methods like `.filter()` or a frequency map strategy. Here's an outline of a potential solution that you might consider implementing:
+
+1. **Create a Frequency Map**: Count occurrences of each answer in both arrays.
+2. **Compare the Count**: Check whether the count of each answer in the selections matches that in the correct answers.
+
+[catatan: informasi tidak tersedia] specific details or code related to the issue you're experiencing, please refer to them for concepts relevant to working with arrays in quiz contexts, such as the basics of comparing answers in quizzes, but they do not offer a solution for your particular problem."
+P2-110487,"Question title: onViewCreated with compatibility library
+Question body: In an Android application I have a fragment implemented that overrides onViewCreated to set up some OnClickListeners once the view is there. 
+
+This all works fine when I implement. However as soon as I add the compatibility library v4 r3 it seems that the method is not called at all. 
+
+For now I am migrating my setup into onResume but that is really not ideal. So here are my questions:
+
+Is this a bug in the compatibility library? 
+
+Is there a better workaround? 
+
+After some more digging and trying different things I got this stacktrace, which lets me believe it is indeed a bug in the compatibility library.
+
+10-07 14:25:11.130: ERROR/AndroidRuntime(2964): FATAL EXCEPTION: main
+ java.lang.NoSuchMethodError: android.support.v4.app.Fragment.onViewCreated
+ at roboguice.fragment.RoboFragment.onViewCreated(RoboFragment.java:18)
+
+But even more weirdly. Looking at the compatibility library source that method is actually there but it is empty.","To address the issue you are experiencing with the `onViewCreated` method not being called while using the compatibility library v4, consider the following points:
+
+1. **FragmentActivity Usage**: Ensure that your fragment is hosted in a `FragmentActivity` instead of a regular `Activity`, especially when dealing with fragments from the support library. This is crucial as it provides the necessary support to work with fragments correctly. This approach ensures compatibility across different Android versions.
+
+2. **Correct Import**: When using the support library, make sure you are importing the right classes. Use `android.support.v4.app.Fragment` and `android.support.v4.app.FragmentManager` for fragment-related operations. This practice ensures that you are leveraging the support library's capabilities correctly.
+
+3. **Fragment Class**: Since you mentioned `RoboFragment`, ensure that it correctly extends from `android.support.v4.app.Fragment` or `androidx.fragment.app.Fragment` if you are using the AndroidX library. This will enable it to inherit the correct functionality, including `onViewCreated`.
+
+If you continue to experience issues, double-check your setup and consider revisiting how the fragment lifecycle methods are called in relation to the specific library version. [catatan: informasi tidak tersedia] whether this is a bug in the compatibility library or provide a direct workaround for your situation."
+P2-694246,"Question title: Java Memory Used
+Question body: I am trying to find out the amount of RAM consumed by a map. So, I did the following;-
+
+Map<String,Double> cr = crPair.collectAsMap(); // 200+ entries
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+Map<String,Double> gen = new HashMap<>();
+gen.putAll(cr);
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+
+The response I got was:- 
+
+free memory = 940714880
+free memory = 940714880
+
+I basically wanted to see how many entries my map can support before exceeding a particular threshold. This however implies no extra bytes. What am I missing? Also, can anyone give a rough estimate as to the amount of space taken by a hashmap(order of 1000 entries).","[catatan: informasi tidak tersedia] specifics regarding how to address your question about determining the amount of RAM consumed by a `HashMap` or providing a rough estimate of the space taken by a `HashMap` with around 1000 entries. However, I can note some relevant information regarding memory management and initial configurations:
+
+1. To improve the memory efficiency of your `HashMap`, consider adjusting the initial size and load factor during its initialization. By default, a `HashMap` has an initial capacity of 16 and a load factor of 0.75. You could set a larger initial size and a load factor of 1 to avoid resizing until the map reaches its max capacity.
+
+2. Another vital aspect is the JVM's memory management. Depending on how memory is allocated, the JVM runs with a default maximum heap size, which one can adjust using parameters like `-Xmx`. 
+
+Unfortunately, for the specific estimation of the memory consumed by a `HashMap`, [catatan: informasi tidak tersedia] an exact formula or calculation details."
+P2-761679,"Question title: multi-region deployment in Azure using ARM
+Question body: I am performing multi-region deployment in Azure using ARM. The only approach I could find so far is by using copy operation as explained here
+However, in the beginning of the post author wrote that some of you might think that it’s not such great idea, and I can appreciate that.
+
+Why is that? What could be alternative to copy function? What is ‘official’ recommendation from MSFT to implement multi-region deployment in ARM?","[catatan: informasi tidak tersedia] the specific aspects of how to fix the problem regarding multi-region deployment in Azure using ARM, alternative methods to the `copy` function, or official recommendations from Microsoft for implementing multi-region deployment in ARM."
+P2-782232,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","[catatan: informasi tidak tersedia] a direct solution to the problem of finding USB serial ports from a.NET application under Windows 7 while running as a standard user and encountering ""Access Denied"" errors with WMI. However, I can provide some related information that might help guide you in the right direction available.
+
+1. The use of `SerialDevice.GetDeviceSelector()` is mentioned as a way to enumerate serial devices, which may be relevant when considering alternatives to WMI for accessing device information. This method allows listing serial devices on a Windows platform and could potentially work for your requirements ().
+
+2. Alternatively, for FTDI devices, information specifically about the connected device is often more accessible through Plug and Play devices. However, when using FTDI, you typically get the information related to the FTDI adapter itself rather than the device connected through it. If you need to retrieve specific details about the device behind the FTDI cable, you might need to consider using FTDI libraries or tools like FT_Prog to customize descriptors ().
+
+3. The `SetupAPI` has been mentioned as a potential alternative for gathering device information, but there doesn't appear to be a complete PInvoke template available. However, pursuing this approach could yield results if successfully implemented.
+
+In summary, consider using the `SerialDevice.GetDeviceSelector()` for device enumeration and explore `SetupAPI` for further integration, as detailed examples or templates are not covered."
+P2-182328,"Question title: Outputing multidimensional array - many levels
+Question body: I am looking for a way to output a multidimensional array as a simple table.
+
+I got it by processing xml available here http://google.com/complete/search?output=toolbar&q=adam with the simple function
+
+function convertXmlObjToArr($obj) { 
+$json = json_encode($obj);
+$array = json_decode($json,TRUE);
+
+return $array;
+
+} 
+
+and got an array
+
+ array(1){ [""CompleteSuggestion""]=>
+ array(10) {
+ [0]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam sandler""
+ }
+ }
+ }
+ [1]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(11) ""adam levine""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""33200000""
+ }
+ }
+ }
+ [2]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam carolla""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(7) ""5570000""
+ }
+ }
+ }
+ [3]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam lambert""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""45400000""
+ }
+ }
+ }
+ [4]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(17) ""adam sandler died""
+ }
+ }
+ }
+ [5]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(19) ""adam sandler movies""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""43600000""
+ }
+ }
+ }
+ [6]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(13) ""adam morrison""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""13800000""
+ }
+ }
+ }
+ [7]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adams golf""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""30500000""
+ }
+ }
+ }
+ [8]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adam yauch""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""19700000""
+ }
+ }
+ }
+ [9]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(9) ""adam west""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(9) ""137000000""
+ }
+ }
+ }
+ }
+}
+
+Now I would like to output it and face 2 problems:
+
+How do I ""dig into"" the relevant information (""data"" and ""int"") in an array structured like this? So far I was dealing with much simpler arrays (not so ""deep"").
+I am trying to for it via foreach loop 
+
+foreach($googleKeywords->CompleteSuggestion as $suggestion){
+
+ echo""{$this->suggestion->data}"";
+ }
+
+but keep getting ""Trying to get property of non-object"" error.
+
+As you notice some of the data is not complete - there is a name in ""data"" but not corresponding …[truncated]","To output your multidimensional array and address your issues, follow these steps:
+
+1. **Accessing Nested Array Information**: To ""dig into"" the relevant information such as ""data"" and ""int"", you need to correctly traverse the nested array structure. Given your example, you will need to adjust your foreach loop to access the array elements instead of treating them as objects. Modify your loop as follows:
+
+```php
+Foreach($googleKeywords['CompleteSuggestion'] as $suggestion) {
+ // Check if ""suggestion"" is set
+ if (isset($suggestion['suggestion']['@attributes']['data'])) {
+ $data = $suggestion['suggestion']['@attributes']['data'];
+ } else {
+ $data = ""no data"";
+ }
+ 
+ // Check if ""num_queries"" is set
+ if (isset($suggestion['num_queries']['@attributes']['int'])) {
+ $int = $suggestion['num_queries']['@attributes']['int'];
+ } else {
+ $int = ""no data"";
+ }
+ 
+ echo ""Suggestion: $data, Queries: $int <br>"";
+}
+```
+
+This code accesses the nested attributes correctly and outputs ""no data"" when a key does not exist.
+
+2. **Error Troubleshooting**: The ""Trying to get property of non-object"" error arises because you are attempting to access array elements using object notation (->), which is incorrect here as you are working with arrays, not objects. Use array notation ([]) as shown above to avoid this error.
+
+3. **Conditionally Displaying Information**: The modified code also checks if the ""int"" field is set and displays ""no data"" if it is not available. This is accomplished with the `isset()` function to avoid any notices or errors.
+
+[catatan: informasi tidak tersedia] advanced handling of nested arrays for output directly but provide foundational approaches to handling multidimensional arrays, such as using loops and checking array keys. Please refer to the provided modifications for specific solutions to your problems."
+P2-728691,"Question title: Return VLA and usage
+Question body: I have the following function:
+
+int* create_matrix_2(int rows, int cols)
+{
+ double (*A)[rows][cols] = malloc(sizeof(int[rows][cols]));
+
+ for (int row = 0; row < rows; row++)
+ {
+ for (int col = 0; col < cols; col++)
+ {
+ *A[row][col] = row * cols + col;
+ }
+ }
+
+ for (int row = 0; row < rows; row++)
+ {
+ for (int col = 0; col < cols; col++)
+ {
+ printf(""%lf, "" , *A[row][col]);
+ }
+ printf(""\n"");
+ }
+ return A;
+}
+
+My question is: How do I return the VLA from that function, what is the type and how do I write that as a function signature and how do I use it where I receive the returned array?
+
+At the moment I am trying to do it like this:
+
+int (*matrix2)[height][width] = create_matrix_2(height, width);
+
+for (int row = 0; row < height; row++)
+{
+ for (int col = 0; col < width; col++)
+ {
+ printf(""%d"" , (*matrix2)[row][col]);
+ }
+ printf(""\n"");
+}
+
+and then run: gcc 2d_array_test.c -o 2d_array_test.out -std=c99 -O0
+
+But this results in the following problems:
+
+2d_array_test.c: In function ‘main’:
+2d_array_test.c:35:34: warning: initialization from incompatible pointer type [enabled by default]
+ int (*matrix2)[height][width] = create_matrix_2(height, width);
+ ^
+2d_array_test.c: In function ‘create_matrix_2’:
+2d_array_test.c:105:2: warning: return from incompatible pointer type [enabled by default]
+ return A;
+ ^
+
+EDIT#1:
+
+I tried to use the code suggested by alk, but it gives me a lot of errors while compiling. Here is a separate programm, which contains your suggested code with a main function: http://pastebin.com/R6hKgvM0
+I get the following errors:
+
+2d_array_test_new.c: In function ‘main’:
+2d_array_test_new.c:18:2: warning: passing argument 3 of ‘create_matrix’ from incompatible pointer type [enabled by default]
+ if (-1 == create_matrix(height, width, &matrix))
+ ^
+2d_array_test_new.c:10:5: note: expected ‘int **’ but argument is of type ‘int (**)[(sizetype)(height)][(sizetype)(width)]’
+ int create_matrix(size_t, size_t, int**);
+ ^
+2d_array_test_new.c: At top level:
+2d_array_test_new.c:37:5: error: conflicting types for ‘create_matrix’
+ int create_matrix(size_t rows, size_t cols, int(**a)[rows][cols])
+ ^
+2d_array_test_new.c:10:5: note: previous declaration of ‘create_matrix’ was here
+ int create_matrix(size_t, size_t, int**);
+ ^
+2d_array_test_new.c: In function ‘create_matrix’:
+2d_array_test_new.c:45:11: error: ‘EINVAL’ undeclared (first use in this function)
+ errno = EINVAL;
+ ^
+2d_array_test_new.c:45:11: note: each undeclared identifier is reported only once for each function it appears in
+2d_array_test_new.c:40:6: warning: variable ‘errno’ set but not used [-Wunused-but-set-variable]
+ int errno;
+ ^
+
+The errors mainly seem to be about the return type. How do I write the type of that array correctly?","To create and return a dynamically allocated two-dimensional array (which resembles a variable-length array, or VLA) in C, we can't directly return a VLA because its size must be known at compile time. Instead, we'll use a pointer to pointer (or a pointer to an array) and dynamically allocate memory for the array. 
+
+Here’s how to fix your implementation. We'll create a function that dynamically allocates a 2D array of integers, populates it, and returns a pointer to the first element. 
+
+### Corrected Implementation:
+
+1. **Function Signature**: The function should return a pointer to a pointer of integers (`int**`), which is commonly used for such scenarios.
+
+2. **Memory Allocation and Initialization**: Allocate memory row by row.
+
+3. **Return Type**: The return statement should reflect the pointer type being returned from the function.
+
+Here's a corrected version of your `create_matrix_2` function:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int** create_matrix_2(int rows, int cols) {
+ // Allocate memory for an array of int pointers (rows)
+ int** A = malloc(rows * sizeof(int*));
+
+ for (int row = 0; row < rows; row++) {
+ // Allocate memory for each row (cols)
+ A[row] = malloc(cols * sizeof(int));
+ for (int col = 0; col < cols; col++) {
+ A[row][col] = row * cols + col; // Initialize the matrix
+ }
+ }
+
+ return A;
+}
+
+void free_matrix(int** matrix, int rows) {
+ for (int i = 0; i < rows; i++) {
+ free(matrix[i]); // Free each row
+ }
+ free(matrix); // Free the row pointers
+}
+
+int main() {
+ int height = 3; // Example height
+ int width = 4; // Example width
+ 
+ int** matrix2 = create_matrix_2(height, width);
+
+ // Print the matrix
+ for (int row = 0; row < height; row++) {
+ for (int col = 0; col < width; col++) {
+ printf(""%d "", matrix2[row][col]);
+ }
+ printf(""\n"");
+ }
+
+ // Free the allocated memory
+ free_matrix(matrix2, height);
+ 
+ return 0;
+}
+```
+
+### Explanation:
+
+1. **Memory Allocation**:
+ - We first allocate memory for `rows` number of pointer-to-int (i.e., `int*`).
+ - For each of these pointers (representing each row), we allocate memory for `cols` integers.
+
+2. **Initialization**:
+ - We initialize each element in the matrix with a calculated value (in this case, `row * cols + col`).
+
+3. **Freeing Memory**:
+ - A separate function `free_matrix` is provided to free the allocated memory once it is no longer needed.
+
+### Usage:
+- In the `main` function, we call `create_matrix_2` and receive the 2D array pointer. We can then use it as a regular multidimensional array.
+- Don't forget to free the memory to avoid memory leaks.
+
+### Compiling the Code:
+Use the following command to compile the code without warnings (make sure your C compiler supports at least C99 standard):
+
+```sh
+gcc -o matrix_program matrix_program.c -std=c99
+```
+
+This should solve the issue and work as expected."
+P2-596071,"Question title: Loading large images in XNA (Monogame), very unstable
+Question body: In my game I'm trying to load very large 10,000 by 10,000 png images (they need to be that large because I'm using large non-repeating 4k textures as backgrounds), however loading them using
+
+Texture2D[] CMap = new Texture2D[10]; //This texture is 4k 10,000*10,000
+Texture2D[] Map = new Texture2D[10]; //This texture is just 2,500* 2,500, it's for collision
+
+...
+
+Map[i] = Content.Load<Texture2D>(PathString);
+CMap[i] = Content.Load<Texture2D>(cPathString);
+
+Is very hit or miss. Every now and then I get this error
+
+An unhandled exception of type 'System.InvalidOperationException' occurred in MonoGame.Framework.dll
+
+Additional information: This image format is not supported
+
+How I can fix this error is by simply cutting and pasting the declarations somewhere else in the same area but before or after other declarations. I'm guessing this is a memory management issue overlook with XNA (I'm actually using Monogame) having a hard time handling such large textures.
+
+Sometimes it loads the first two map textures but then gives me an error for the third one after that, or the one after that, so I know the code mostly works it's just very unstable for some reason. So is there something I can do to fix this?
+
+Also, I'm loading these textures during runtime. All my maps at once would hog ram I'd imagine.","[catatan: informasi tidak tersedia] specific solutions for loading large images in XNA (Monogame) and related memory management issues. However, I can provide some general guidelines based on common practices in similar contexts:
+
+1. **Resize Images**: It's often recommended to resize large images before loading them into memory. According to general practices, very large images can lead to memory issues. Reducing the image size could be beneficial.
+
+2. **Use Image Loading Libraries**: [catatan: informasi tidak tersedia] direct libraries for XNA or Monogame, using efficient libraries for handling images could lead to better performance and less memory usage, similar to recommendations for Android (e.g., using Glide or Picasso in ).
+
+3. **Load Textures Lazily**: If possible, load textures as needed rather than loading all at once. This approach is mentioned regarding loading images during runtime and managing memory efficiently across devices (also reflected in ).
+
+4. **Implement Memory Management Best Practices**: Managing memory efficiently is crucial. Ensure that unused textures are properly disposed of and that you are not keeping references to textures that are no longer needed. 
+
+5. **Monitor Memory Usage**: Keep an eye on memory usage while the game is running, which can help identify when you're hitting memory limits.
+
+Unfortunately, specific technical recommendations or code examples related directly to XNA (Monogame) handling of large textures and the 'System.InvalidOperationException' error are not covered."
+P2-663775,"Question title: Python Selenium: How can I specify a ""no timeout"" WebDriverWait?
+Question body: I'm using Selenium WebDriverWait in a Python function decorated with @timeout(). Since timeout is handled at the function level, I really don't need WebDriverWait to timeout. Is there a way to have a WebDriverWait instance with no timeout?",[catatan: informasi tidak tersedia] how to create a WebDriverWait instance with no timeout in Python Selenium.
+P2-744679,"Question title: Auto Creating a Table in SQL
+Question body: I wonder if someone can help?
+
+I am new to PHP and have started creating a membership based website as a project to try and learn some new PHP and I was wondering what the correct syntax would be to auto-create a table?
+
+Here is my current code, I am looking to create an individual table for each user however upon trying and trying I can't seem to get it to work!
+
+Any suggestions/corrections?
+
+<?php
+ require(""dbconnection.php"");
+
+ if(empty($_SESSION['username'])) {
+ header(""Location: index.php"");
+ die(""Redirecting to index.php""); 
+ }
+
+ $user = $_SESSION['username'];
+ $sql = ""CREATE TABLE $user (id int(5) NOT NULL)"";
+ $result = mysql_query($sql);
+
+ if(!$result) {
+ echo ""FAILED"";
+ }
+ echo ""CREATED"";
+?>
+
+The dbconnection.php file is working correctly as all my other pages call it in order to carry out other tasks.","To auto-create a table in SQL based on the provided code, there are a few corrections and improvements you should consider:
+
+1. **Use Backticks Around Table Names**: In SQL, it's a good practice to use backticks (`` ` ``) around table names, especially when they contain special characters like spaces or are similar to reserved words. Since your username may not adhere to standard naming conventions, update your SQL statement like this: 
+
+ ```php
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ ```
+
+ This change helps avoid syntax errors related to table naming.
+
+2. **Check for Existing Tables**: Before creating a new table for each user, check if the table already exists. You could use something like this:
+
+ ```php
+ $checkTable = ""SHOW TABLES LIKE '$user'"";
+ $result = mysql_query($checkTable);
+ if (mysql_num_rows($result) == 0) {
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ $result = mysql_query($sql);
+ if (!$result) {
+ echo ""FAILED"";
+ } else {
+ echo ""CREATED"";
+ }
+ } else {
+ echo ""Table already exists."";
+ }
+ ```
+
+ This ensures you don’t attempt to create a table that already exists, which might lead to errors.
+
+3. **Error Handling**: Make sure to include error reporting to assist in troubleshooting. Adding the following code at the beginning of your script can help:
+
+ ```php
+ error_reporting(E_ALL);
+ ini_set(""display_errors"", 1);
+ ```
+
+ This will enable error reporting and show any issues that occur when executing the SQL commands .
+
+4. **Connection Method**: It’s advisable to use PDO or MySQLi instead of the deprecated `mysql` functions. Consider refactoring your code to use PDO as shown below:
+
+ ```php
+ $username = 'your_db_username';
+ $password = 'your_db_password';
+ $dsn = 'mysql:host=localhost;dbname=your_db_name';
+
+ try {
+ $conn = new PDO($dsn, $username, $password);
+ $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+ 
+ $checkTable = $conn->prepare(""SHOW TABLES LIKE :user"");
+ $checkTable->execute(['user' => $user]);
+ 
+ if ($checkTable->rowCount() == 0) {
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ $conn->exec($sql);
+ echo ""CREATED"";
+ } else {
+ echo ""Table already exists."";
+ }
+ } catch (PDOException $e) {
+ echo ""Connection failed: "" . $e->getMessage();
+ }
+ ```
+
+ This change provides better security and error handling options than the old `mysql` extension .
+
+By making these adjustments, your code should successfully create a new table for each user while preventing errors related to existing tables and enhancing security and error reporting practices."
+P2-321023,"Question title: Error creating new Android project with Android Studio
+Question body: I just created a new project Android with Android Studio and I have chosen the minimum SDK 9 (Gingerbread) and the activity NavigationDrawer Activity, once chosen and created the project I get the following error:
+
+Error:Execution failed for task ':app:processDebugManifest'.
+> Manifest merger failed : uses-sdk:minSdkVersion 9 cannot be smaller than version 14 declared in library [com.android.support:design:26.0.0-alpha1] C:\xxx\xxx\.android\build-cache\bd439271136a9bc6f4bc228104359605401bab70\output\AndroidManifest.xml
+ Suggestion: use tools:overrideLibrary=""android.support.design"" to force usage
+
+And I have not touched anything or modified anything that has created the Android Studio itself and I have updated the SDK with the latest versions.
+
+Any suggestion?
+
+Gradle:
+
+apply plugin: 'com.android.application'
+
+android {
+ compileSdkVersion 26
+ buildToolsVersion ""26.0.1""
+ defaultConfig {
+ applicationId ""xx.xx.xx.seguros""
+ minSdkVersion 9
+ targetSdkVersion 26
+ versionCode 1
+ versionName ""1.0""
+ testInstrumentationRunner ""android.support.test.runner.AndroidJUnitRunner""
+ }
+ buildTypes {
+ release {
+ minifyEnabled false
+ proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+ }
+ }
+}
+
+dependencies {
+ compile fileTree(dir: 'libs', include: ['*.jar'])
+ androidTestCompile('com.android.support.test.espresso:espresso-core:2.2.2', {
+ exclude group: 'com.android.support', module: 'support-annotations'
+ })
+ compile 'com.android.support:appcompat-v7:26.+'
+ compile 'com.android.support:design:26.+'
+ compile 'com.android.support.constraint:constraint-layout:1.0.2'
+ testCompile 'junit:junit:4.12'
+}","To resolve the error you're facing when creating a new Android project in Android Studio, you need to address the `minSdkVersion` that you've set to 9, which is incompatible with the libraries you are trying to use. Specifically, the error message indicates that the `com.android.support:design:26.0.0-alpha1` library requires a minimum SDK version of 14, therefore you have two potential solutions:
+
+1. **Increase the `minSdkVersion`:** You can change your app's `minSdkVersion` to 14 or higher, since the library you are using does not support versions earlier than 14. This can be done in your `build.gradle` file under the `defaultConfig` section. 
+
+2. **Use an Older Version of the Library:** If you want to keep your `minSdkVersion` at 9, you would need to switch to an older version of the `appcompat-v7` and `design` libraries that supports `minSdkVersion` 9. However, the specific version you should switch to is not detailed. 
+
+The exact modification in your `build.gradle` file to change the `minSdkVersion` would look like this:
+
+```groovy
+DefaultConfig {
+ applicationId ""xx.xx.xx.seguros""
+ minSdkVersion 14 // Change this to 14
+ targetSdkVersion 26
+ versionCode 1
+ versionName ""1.0""
+ testInstrumentationRunner ""android.support.test.runner.AndroidJUnitRunner""
+}
+```
+ 
+Alternatively, ensure your dependencies in the `build.gradle` look similar to:
+
+```groovy
+Compile 'com.android.support:appcompat-v7:25.0.0' // or other appropriate older versions
+Compile 'com.android.support:design:25.0.0' // or other appropriate older versions
+```
+ 
+Be cautious about using version wildcards (e.g., `26.+`), as this can lead to compatibility issues if a new version is released later that no longer supports your chosen `minSdkVersion`. 
+
+Please [catatan: informasi tidak tersedia] specific older versions of the libraries that can maintain support for `minSdkVersion` 9; hence you would need to find a compatible version manually."
+P2-171319,"Question title: I am New To Flutter And I am In Bind with SetState Operation, I am Trying to Organize Code in a Block By Block way but setState is not working,
+Question body: This is The code I am using, I have Created a New Folder name HomePage in the lib folder and placed my Home.dart file there, Every thing was great until I got to setState. setState is Simply not Working.
+
+Main.Dart Code
+
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+main() => runApp(new DarkX());
+
+class DarkX extends StatefulWidget {
+
+ @override
+ State<StatefulWidget> createState() {
+ return new DarkXState();
+ }
+
+}
+
+class DarkXState extends State<DarkX>{
+
+@override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage();
+ return home;
+ }
+
+} 
+
+Home.Dart Code `
+
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage {
+
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ }
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+now when I use setState in refreshHomePage function, its not working and an warning ""The declaration 'setState' isn't referenced.
+Try removing the declaration of 'setState'.dart(unused_element)"" is showing. Any suggestions Please.
+Any help is Appreciated.","The issue you're facing with the `setState` method not working is due to the fact that you're trying to call `setState` inside a class (`DarkXAppHomePage`) that is not a `StatefulWidget`. The `setState` method is only available within a `State` class, which is where you can manage state and trigger rebuilds of the UI. 
+
+To fix the problem, you should manage the state within the `DarkX` class, which is a `StatefulWidget`. You can pass a callback function to your `DarkXAppHomePage` class that calls `setState` in the parent widget, allowing you to change the loading state. Here's how you can modify your `Home.dart` code to make this work:
+
+1. Remove the `createHomePageScaffold` method from the `DarkXAppHomePage` and replace it so that it accepts a callback for refreshing.
+2. Use the callback inside the button's `onPressed` method.
+
+Here’s a modified version of your `Home.dart`:
+
+```dart
+Import 'package:flutter/material.dart';
+
+Class DarkXAppHomePage {
+ var _isLoading = true;
+
+ createHomePage(Function onRefresh) {
+ var homePageScaffold = createHomePageScaffold(onRefresh);
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(Function onRefresh) {
+ var homeAppbar = homeAppBar(onRefresh);
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(Function onRefresh) {
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(onRefresh);
+ var appBar = new AppBar(title: text, actions: <Widget>[refreshbutton]);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody() {
+ var loadingState = _isLoading? CircularProgressIndicator(): createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPressed) {
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: onPressed);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ void refreshHomePage() {
+ _isLoading = false; // Update the loading state here
+ }
+
+ //Create Text
+ createText(String text) {
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon() {
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+}
+```
+
+And modify your `main.dart` to pass a function that calls `setState`:
+
+```dart
+Class DarkXState extends State<DarkX> {
+ @override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage(refreshHomePage);
+ return home;
+ }
+
+ void refreshHomePage() {
+ setState(() {
+ // Calls the refresh function in DarkXAppHomePage which updates the loading state
+ DarkXAppHomePage().refreshHomePage();
+ });
+ }
+}
+```
+
+In this approach, `refreshHomePage` is defined in the `DarkXState` and calls `setState`, allowing it to correctly trigger a rebuild when the refresh button is pressed. The modified code organizes the state management correctly within the `State` class, following best practices for Flutter development. 
+
+[catatan: informasi tidak tersedia] this specific guidance for managing state across classes appropriately."
+P2-846971,"Question title: no X-Forwarded-For with Traefik 2 on bare metal Kubernetes with ClusterIP Service and kube-keepalive-vip
+Question body: My setup is a bare metal cluster running Kubernetes 1.17. I'm using Traefik 2(.3.2) as a reverse proxy and to get failover for my machines I use kube-keepalive-vip [1].
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+ name: kube-keepalived-vip-config
+ namespace: kube-system
+data:
+ 172.111.222.33: kube-system/traefik2-ingress-controller
+
+Therefore my traefik service is of default type cluster IP and references an external IP provided by the kube-keepalive-vip service:
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+ name: traefik2-ingress-controller
+ namespace: kube-system
+spec:
+ selector:
+ app: traefik2-ingress-controller
+ ports:
+ - protocol: TCP
+ name: web
+ port: 80
+ - protocol: TCP
+ name: webs
+ port: 443
+ externalIPs:
+ - 172.111.222.33
+
+This works as it is. Now I want to restrict some of my applications to be accessible only from a specific subnet inside my network. Since my requests are handled by kube-keepalive-vip and also kube-proxy, the client IP in my requests is not the one of the actual client anymore. But as far as I got the documentation kube-proxy is setting the real ip in the X-Forwarded-For header. So my Middleware looks like this:
+
+internal-ip-whitelist:
+ ipWhiteList:
+ sourceRange:
+ - 10.0.0.0/8 # my subnet
+ - 60.120.180.240 # my public ip
+ ipStrategy:
+ depth: 2 # take second entry from X-Forwarded-For header
+
+Now each request to the ingresses this middleware is attached to is rejected. I checked the Traefik logs and saw, that the requests contain some X-Forwarded-* headers, but there is no X-Forwarded-For :(
+
+Has anyone any experience with this and can point me to my error? Is there probably something wrong with my Kubernetes setup? Or is there something missing in my kube-keepalive-vip config?
+
+Thanks in advance!
+
+[1] https://github.com/aledbf/kube-keepalived-vip","To address the issue of not receiving the `X-Forwarded-For` header in your Traefik setup, you can consider two options mentioned:
+
+1. **Use Proxy Protocol**: This option requires that both HAProxy and Traefik are configured to use the proxy protocol. The recommendation is to implement ""send-proxy-v2"" to ensure that the client IP address is forwarded correctly to Traefik. However, this requires that all clients connecting to Traefik must also support the proxy protocol. If any client does not use this protocol, you may run into communication errors ().
+
+2. **Use X-Forwarded-For Header**: This approach is generally preferred as it allows connections from any HTTP(S) client. It requires that HAProxy is in HTTP mode and configured with additional parameters, such as using the `option forwardfor` directive. This will ensure that the client's real IP is sent in the `X-Forwarded-For` header ().
+
+Before making these changes, ensure that your current setup is correctly configured for either option. Since you are using `kube-keepalive-vip`, it would also be wise to check if there are additional configurations required in the `kube-keepalive-vip` setup that could impact how these headers are passed along.
+
+[catatan: informasi tidak tersedia] configuration specifics regarding your `kube-keepalive-vip` configuration or any potential issues related to it."
+P2-541719,"Question title: Store do something after sync with autoSync enabled
+Question body: I'm trying to detect and remove those fields that after a sync are still on the store but are not added to the database (success: false). Then, return an error message to the user (with some error codes). However I can only see a ""beforesync"" event in store documentation.
+
+Are there any possibility to do such a thing? I'm trying with ""update"" events but they are called after syncing only if the sync is successfull (otherwise they are called only before sync).
+
+I can't really find an event that is fired after sync.
+Any solution for this?
+
+Notice that I'm using autoSync, that's why I can't hook to the callback, otherwise everything will be easier.
+
+Another important point I can see in the documentation is:
+
+Code:
+
+Ext.data.Model.EDIT
+Ext.data.Model.REJECT
+Ext.data.Model.COMMIT
+
+Why REJECT event is never fired? I thought that if success = false REJECT would be called, do I require something like a 404 to obtain that result?
+
+EDIT: No, I can't find a way to fire REJECT version of the update event. Any suggestion?","To address your problem with detecting and removing fields from the store after a sync operation when `autoSync` is enabled, you can utilize a combination of utilizing Promises and the `sync` method callbacks. Since you mentioned that you are looking for a way to handle cases where the sync fails and leaves unchanged records in the store, you'll want to listen for the completion of that sync operation.
+
+You can use the `sync` method with a failure callback to manage this situation. Specifically, when a sync operation fails, you can programmatically reject changes or remove unwanted records. Here’s one way to do it:
+
+1. Utilize the `sync` method provided by the store.
+2. Implement a Promise to manage the success and failure scenarios of the sync operation.
+3. In the failure callback, you can add logic to specifically handle the records that were not synced to the database.
+
+Here’s a code snippet that demonstrates this approach:
+
+```javascript
+Store.sync({
+ success: function() {
+ // Handle the success scenario, if needed
+ },
+ failure: function() {
+ // Logic to remove items not added to the database
+ store.getNewRecords().forEach(record => {
+ if(/* condition to check if record was not added */) {
+ store.remove(record);
+ // Optionally, return an error message to the user
+ }
+ });
+ }
+});
+```
+
+If you need a guarantee that all stores are synced before taking some action, you can also wrap the `sync` logic in a `Promise.all()` method ensuring that you wait until all sync operations are completed before proceeding with any user notifications or additional processing.
+
+Regarding the `REJECT` event you're inquiring about, [catatan: informasi tidak tersedia] information about how or when this specific event is triggered during the sync process. Therefore, it remains unclear how you can obtain or utilize the `REJECT` event."
+P2-963056,"Question title: Nodejs promise not working as it should?
+Question body: I am using nodejs and the library Promises/A+ (Chose this one as it seems to be the most popular) https://www.npmjs.com/package/promise. The problem I am facing is even though the async function is completing as it should, it is completing after the failure statement. So sv + ' No it failed' is always printed before a console.log message (which indicated it was successful) I have in the async method. This console.log message should be printed before as it is inside of the async method. I am stuck why this happening? The promise always runs as it failed even though the async method return as it has succeeded?
+
+My Code:
+
+ var promise = new Promise(function (resolve, reject) {
+
+ var u = asyncmethod(some_var);
+
+ if (u){
+ resolve(some_var)
+ }
+ else{
+ reject(some_var);
+ }
+ });
+
+ promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+ }, function(em) {
+ console.log(sv + ' No it failed');
+ });","The issue you're experiencing seems to stem from the fact that the variable `u` is assigned the promise returned by `asyncmethod(some_var)`, but the evaluation of `u` happens immediately without waiting for the promise to resolve or reject. Since `asyncmethod` is likely an asynchronous function, it will not complete before the evaluation of `if (u)` occurs, which means `u` may not hold the expected value that indicates success or failure.
+
+To address this problem, you should handle the result of the `asyncmethod` using `.then()` and `.catch()`, or by using `async/await`. Here's a revised version of your code using `async/await`:
+
+```javascript
+Var promise = new Promise(async function (resolve, reject) {
+ try {
+ var result = await asyncmethod(some_var); // Await the result of the async method
+ resolve(result); // Resolve the promise with the result
+ } catch (error) {
+ reject(error); // Reject the promise if an error occurs
+ }
+});
+
+Promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+}).catch(function(em) {
+ console.log(sv + ' No it failed');
+});
+```
+
+This adjustment ensures that the promise inside your `new Promise` constructor properly resolves or rejects based on the outcome of `asyncmethod(some_var)`. By using `await`, you pause execution until the promise settles, allowing you to effectively handle the outcome before resolving or rejecting the outer promise.
+
+[catatan: informasi tidak tersedia] this specific example or solution directly. However, they touch on important concepts related to promise handling and async functions that might help clarify the issues related to async execution. For example, source explains the importance of waiting for promises to resolve properly in asynchronous contexts. It emphasizes that if promises are not awaited correctly, issues such as unhandled rejections may occur."
+P2-898047,"Question title: Loading large images in XNA (Monogame), very unstable
+Question body: In my game I'm trying to load very large 10,000 by 10,000 png images (they need to be that large because I'm using large non-repeating 4k textures as backgrounds), however loading them using
+
+Texture2D[] CMap = new Texture2D[10]; //This texture is 4k 10,000*10,000
+Texture2D[] Map = new Texture2D[10]; //This texture is just 2,500* 2,500, it's for collision
+
+...
+
+Map[i] = Content.Load<Texture2D>(PathString);
+CMap[i] = Content.Load<Texture2D>(cPathString);
+
+Is very hit or miss. Every now and then I get this error
+
+An unhandled exception of type 'System.InvalidOperationException' occurred in MonoGame.Framework.dll
+
+Additional information: This image format is not supported
+
+How I can fix this error is by simply cutting and pasting the declarations somewhere else in the same area but before or after other declarations. I'm guessing this is a memory management issue overlook with XNA (I'm actually using Monogame) having a hard time handling such large textures.
+
+Sometimes it loads the first two map textures but then gives me an error for the third one after that, or the one after that, so I know the code mostly works it's just very unstable for some reason. So is there something I can do to fix this?
+
+Also, I'm loading these textures during runtime. All my maps at once would hog ram I'd imagine.","To fix the problem of loading large images in XNA (MonoGame) and encountering instability, especially an `InvalidOperationException` indicating that the image format is not supported, you can consider the following solutions:
+
+1. **Reduce Bitmap Size**: Ensure that your texture sizes are not excessively large for the device you're targeting. For instance, loading very large bitmaps into memory can result in memory management issues. It is suggested to lower the resolution of the images when possible, as loading an uncompressed 10,000x10,000 texture could easily exceed memory limits on certain devices. (While this specific context does refer to Android devices, the principle applies broadly in graphics programming.) 
+
+2. **Load Textures Dynamically**: Since you are loading these textures during runtime, consider loading only the textures needed for the current level or screen, instead of all at once. This approach minimizes memory usage. For example, you could implement a system to load texture assets based on the current game state or area, keeping only those in memory that are currently necessary. This is a similar practice noted regarding loading bitmaps selectively based on usage. 
+
+3. **Use Alternative Methods for Loading**: If you're facing unhandled exceptions when loading certain textures, you could explore using alternative methods for accessing texture data. Although the specific context provided doesn't address MonoGame directly, it does mention using `Image.FromStream` to avoid exceptions in other contexts, which may inspire similar alternative approaches within MonoGame's framework. 
+
+4. **Testing Memory Limits**: It would also be beneficial to test your application under lower memory limits to see how many and what sizes of textures can be loaded without causing errors, as larger resolutions could easily exceed memory allocations as seen in Android. This might involve mimicking lower-end devices during your tests. 
+
+Aspects related to bitmap size, memory management, and potential testing strategies, but do not specifically detail solutions exclusive to MonoGame. Therefore, while the outlined strategies can help address the issue, [catatan: informasi tidak tersedia] additional MonoGame or XNA-specific solutions directly."

@@ -1,0 +1,1471 @@
+row_id,question,reference_answer,generated_answer
+P1-674251,"Question title: Do I need business objects?
+Tags: c#, asp.net
+Question body: I'm learning to program using C# and ASP.NET with a SQL Server database. I have developed a system to store and view trades taken on a financial market. Basic functionality is:
+
+Add/Update/Delete an Order
+
+Add/Update/Delete a Trade (a trade comprises one or more orders)
+
+View trades
+
+View orders
+
+There are other entities as well, things like Brokers, Accounts, Strategies, etc that support the main Order and Trade entities.
+
+I have designed my program to have a Database utility class called DBUtil which has all the interfaces to the database. For example to add a new trade I would call DBUtil.InsertTrade(<params>), to add an order DBUtil.InsertOrder(<params>), to update a trade, DBUtil.UpdateTrade(<params>), etc. I was wondering if it would be better to create a Trade class, an Order class, a Broker class, etc. Would that improve the elegance, quality and maintainability of the program? It seems like adding a lot more code for no benefit, well, I can't see the benefits right now of taking such an approach.
+
+As far as I can see adding a Trade class would simply create an extra layer of code, because I would have to call DBUtil.InsertTrade() from the Trade class anyway when adding a trade, for example.","It really depends on what the application will grow into and who will maintain it.
+
+IF you are happy with it at the minute then why change it. 
+
+I would advise you to read up on software development patterns, at the minute it sounds like you are using the Active Record pattern, and that is OK:
+
+http://en.wikipedia.org/wiki/Active_record_pattern
+
+What you are thinking of is moving to a Domain Driven Design solution.
+
+http://en.wikipedia.org/wiki/Domain-driven_design","To improve the elegance, quality, and maintainability of your program, it is recommended to implement business objects (or domain entities) such as Trade, Order, and Broker classes. 
+
+1. **Encapsulation of Logic**: By having classes for your core entities, you can encapsulate not only the data but also the behavior related to those entities. For example, the Trade class could contain methods related to trade calculations, validations, or state management, alongside methods to interact with the database. This approach keeps the database interaction code more focused and organized within the relevant context of the business logic, rather than having all interactions mixed in a utility class like `DBUtil` .
+
+2. **Separation of Concerns**: Separating your data access logic from your business logic improves maintainability. It promotes a clear distinction between how data is accessed and manipulated, and the actual business rules surrounding that data . This is crucial as your application grows, especially with multiple entities interacting with each other.
+
+3. **Improved Reusability**: A structured design allows you to reuse business logic more effectively. For instance, if you have methods in the Trade class that handle trade-related operations, you can use those methods across different parts of your application without redundancy. Each entity performs its own operations, aligning with the principles of Object-Oriented Programming .
+
+4. **Data Access Layer (DAL)**: Your DAL (like your `DBUtil`) can serve as a lower tier that is solely responsible for interacting with the database. The business entities can then utilize this DAL to perform their database operations without directly exposing database utility methods throughout your application .
+
+In summary, transitioning to a design where you have specific classes for your key entities can yield significant benefits in maintainability, clarity, and structure of your application. The design should encourage your entities to manage their persistence operations while keeping the database interaction logic organized in a utility or service layer."
+P1-630041,"Question title: Undocumented groupRectangles variants in OpenCV
+Tags: opencv
+Question body: In cascadedetect.cpp in OpenCV, there are several variants of groupRectangles function:
+
+void groupRectangles(std::vector<Rect>& rectList, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& weights, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& rejectLevels, std::vector<double>& levelWeights, int groupThreshold, double eps);
+
+But in the OpenCV document, only the first variant is documented clearly, the second variant is mentioned but the weights argument is not explained. The third isn't even mentioned.
+
+Can anyone explain the meanings of weights, rejectLevels, and levelWeights?","I read the groupRectangles source code and understood the meanings of these parameters to some degree.
+
+groupRectangles is defined in cascadedetect.cpp, which is used by traincascade project in OpenCV. This project uses viola-jones's cascaded adaboost framework to detect objects, thus it has several cascade stages, and each of them is a strong classifier. The cascade classifier by default outputs positive only if the input sample passed every stage, but you can also set it to output the index of stage at which the sample is rejected if you want to plot a ROC curve.
+
+So rejectLevels means the index of stage at which the rectangle is rejected. According to source code, the effect of weight is same as rejectLevels.
+
+The above two parameters may not be very practical for us, but levelWeights is sometimes useful. It's originally the score of the rectangle outputted by the stage which rejects it, but we can use it for a more general purpose. If every rectangle has a score(no matter where it comes from), and we want to get the scores of grouped rectangles, the documented variant of groupRectangles won't help us. We must use the third one, with rejectLevels set to zeros:
+
+vector<int> levels(wins.size(), 0);
+groupRectangles(wins, levels, scores, groupThreshold, eps);
+
+In which scores is the scores of wins. They have same size.","The `groupRectangles` function in OpenCV is used to consolidate overlapping rectangles typically generated by object detection methods (like Haar cascades). When using this function in various forms, you can handle different levels of grouping based on associated weights and rejection levels. Here's an explanation of the variants and the parameters that are not well-documented:
+
+### Variants of `groupRectangles`
+
+1. **Basic Variant**:
+ ```cpp
+ void groupRectangles(std::vector<Rect>& rectList, int groupThreshold, double eps);
+ ```
+ This variant groups the rectangles based on the specified `groupThreshold` and `eps`. The `groupThreshold` specifies the minimum number of rectangles that need to be present to form a group, while `eps` is a relative threshold for merging rectangles (how similar the rectangles must be).
+
+2. **Weights Variant**:
+ ```cpp
+ void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& weights, int groupThreshold, double eps);
+ ```
+ In this variant, the `weights` parameter is an array where you assign a weight or importance to each rectangle in `rectList`. When grouping rectangles, these weights can influence the grouping behavior by indicating how reliable or significant each rectangle is. Higher weights could indicate more confidence in detection, which would result in those rectangles being given priority during the grouping process.
+
+3. **Reject Levels and Level Weights Variant**:
+ ```cpp
+ void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& rejectLevels, std::vector<double>& levelWeights, int groupThreshold, double eps);
+ ```
+ - **`rejectLevels`**: This parameter is an array that indicates the confidence levels at which each rectangle was accepted or rejected. It corresponds to the detection stages in cascaded classifiers. This means you can specify how reliable the detection is based on the level of the classifier that produced it.
+ - **`levelWeights`**: This array holds the weights corresponding to the reject levels. It indicates how much each level contributes to the rectangle's overall weight. Together, `rejectLevels` and `levelWeights` allow more sophisticated filtering based on both how confident you are about the detections (rejectLevels) and how much you prioritize detections from specific cascades (levelWeights).
+
+### Usage of Parameters
+
+1. **`weights`**: Helps prioritize more confident detections; rectangles with higher weights can lead to their groups being chosen over those with lower confidence.
+ 
+2. **`rejectLevels`**: Useful in scenarios with multi-stage classifiers, where you want to analyze how confident you are in each detection based on the level at which it was accepted.
+
+3. **`levelWeights`**: Gives you additional control by altering the significance of those levels when considering groups of rectangles, which can be utilized in detecting overlapping objects with different confidence levels.
+
+### Summary
+
+The undocumented parameters provide more control and flexibility for object detection tasks, especially in scenarios where you need to handle varying confidence levels for different detections. For complete understanding, it’s beneficial to review the source code directly for insights into how OpenCV implements these functions or to experiment with these parameters in practice for your specific use case."
+P1-311976,"Question title: CORBA/Webstart application doesn't work with Java7u55 anymore
+Tags: java-7, java-web-start, corba
+Question body: My CORBA/Webstart application using an alternative ORB implementation (OpenORB) doesn't work with Java7u55 anymore.
+
+The following exception occurs:
+
+Error org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+ at org.omg.CORBA.ORB.create_impl_with_systemclassloader(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ at org.openorb.CORBA.kernel.OpenORBLoader.init(Unknown Source)
+ at org.openorb.CORBA.ORB.set_parameters(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ ...
+Caused by: java.lang.ClassNotFoundException: org.openorb.CORBA.ORBSingleton
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.security.AccessController.doPrivileged(Native Method)
+ at java.net.URLClassLoader.findClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at sun.misc.Launcher$AppClassLoader.loadClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at java.lang.Class.forName0(Native Method)
+ at java.lang.Class.forName(Unknown Source)
+ ... 17 more
+
+I think a a change in orb.omg.CORBA.ORB.init() is the reason the class for the ORB implementation wasn't found anymore as SystemClassLoader is used here now to create the ORB instance instead of current Thread's ContextClassLoader as before.
+
+As a workaround I've copied the Jar containing org.omg.CORBA API of the ORB implementation I'm using to <jre-home>/lib/endorsed/ expecting that it will be used instead but still the implementation in rt.jar is used.
+
+Any ideas how to work around this problem?","Finally I found a workaround which doesn't work for the currently used OpenORB but for JacORB (3.4).
+
+Oracle obviously updated the release notes suggesting to configure only the org.omg.CORBA.ORBClass property but to ommit org.omg.CORBA.ORBSingletonClass which means the default singleton implementation shipped with Java will be used which is visible for the SystemClassLoader.
+
+This may not work with all ORBs and in fact it doesn't work with OpenORB as it checks org.omg.CORBA.ORBSingletonClass but my application works without problems with the mentioned version of JacORB now.","The issue you are experiencing with your CORBA/Webstart application using OpenORB and Java 7 update 55 is related to a change in the `org.omg.CORBA.ORB.init()` method. In this update, the ORB Singleton class is now created using the System ClassLoader instead of the current thread's context class loader. This change can cause class loading issues, such as the `ClassNotFoundException` you're encountering for the `org.openorb.CORBA.ORBSingleton` class .
+
+To work around this problem, you have a couple of options:
+
+1. **Copy the OpenORB JAR to the Endorsed Directory**: You mentioned that you've already copied the JAR containing the `org.openorb.CORBA` API to the `<jre-home>/lib/endorsed/` directory. This is a valid approach. It is intended to allow your classes to be loaded outside the WebStart class loader . However, it seems you are finding that the implementation in `rt.jar` is still being prioritized over your JAR. This may suggest that the endorsed directories are not being correctly recognized or that there’s another issue at play in classloading.
+
+2. **Specify the ORBClass Property**: Another workaround you can try is to specify only the `org.omg.CORBA.ORBClass` property while omitting the `org.omg.CORBA.ORBSingletonClass` property in your application. This approach has worked for other users facing similar issues when using JacORB . Keep in mind that this solution may not work with all ORB implementations; for OpenORB specifically, it may trigger type-checks that fail to recognize the correct instance of `ORBSingleton`.
+
+These approaches allow you to potentially restore functionality to your CORBA/Webstart application under the new constraints introduced in Java 7u55. If these workarounds do not resolve your issue, further investigation may be necessary to understand specific classpath and classloading configurations within your Java environment."
+P1-700521,"Question title: Get the string id of a button
+Tags: java, android, eclipse, radio-button
+Question body: my button has a string id 
+
+<RadioButton 
+android:id=""@+id/Dirty"" 
+android:text=""Very Dirty"" 
+
+and I would like to use the name Dirty in my code but I cant use get Text since the display name of the radio button is different from what I need and get Id returns an integer.
+
+Any suggestions on how to get the ""Dirty"" from my selected radio button?
+
+Thanks.
+
+Code (from comments)
+
+RadioButton rb = (RadioButton) findViewById(selectedId); 
+String sel = (String) rb.getText();","Try this:
+
+int selectedRdBtnId = radioGroup.getCheckedRadioButtonId();
+radioButton = (RadioButton) findViewById(selectedRdBtnId);
+String rbText = radioButton.getText();
+
+Edit:
+
+For getting id, I would suggest implementing onCheckedChangeListener.
+
+radioGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+
+ @Override
+ public void onCheckedChanged(RadioGroup radioGroup, int radioButtonID) {
+ //radioButtonID contains selected radio button's ID.
+
+ case R.id.dirty:
+ //do something
+ break;
+ case R.id.clean:
+ //something else
+ break;
+ default:
+ //default action
+ break;
+ }
+});
+
+Hope this helps.","To get the string ""Dirty"" from your selected radio button based on its ID, you can utilize the RadioButton's ID to find it in your code. Here's how you can modify your approach:
+
+1. First, ensure you retrieve the ID of the selected radio button using `getCheckedRadioButtonId()` method from the RadioGroup.
+2. Then, use that ID to find the corresponding RadioButton with `findViewById()`.
+3. Finally, directly access the text property from the RadioButton using `getText()` method.
+
+Here is the suggested code snippet:
+
+```java
+Int selectedId = ApproveorReject.getCheckedRadioButtonId(); // Gets the ID of the selected RadioButton
+RadioButton rb = (RadioButton) findViewById(selectedId); // Finds the RadioButton using the ID
+String sel = rb.getText().toString(); // Gets the text of the RadioButton as a String
+```
+
+Note that you should be careful while handling the case when no button is selected. In that case, `selectedId` would be `-1`, and attempting to find a RadioButton with that ID will result in a null reference. Make sure to add a check for that as well.
+
+It is highlighted that you can get the text of the selected RadioButton by using the following code:
+
+```java
+RadioButton btn=(RadioButton)findViewById(ApproveorReject.getCheckedRadioButtonId());
+String selectedText=btn.getText().toString();
+```
+This shows the correct approach to retrieve the text from the selected radio button. 
+
+Additionally, you can handle the RadioGroup's selection change by implementing an `OnCheckedChangeListener`, which allows you to get the selected radio button in real-time as the user makes their selection, as shown here:
+
+```java
+ApproveorReject.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+ public void onCheckedChanged(RadioGroup group, int checkedId) {
+ RadioButton rb=(RadioButton)findViewById(checkedId);
+ String param = rb.getText().toString(); // This will now give you the selected text
+ }
+});
+```
+This way, you can dynamically respond to user inputs. 
+
+[catatan: informasi tidak tersedia] information on how to directly extract the string ""Dirty"" from the ID itself; however, using the steps and code snippets above will allow you to get the desired output based on the ID of the selected radio button."
+P1-662728,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Tags: java, angularjs, spring, spring-mvc, spring-security
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.",You're faced with two options. Either just post what Spring is expecting from you (i.e. simple j_username and j_password parameters) or configure a different set of filters and auth providers that will construct and expect a different token (not UsernamePasswordToken that is being created by UsernamePasswordAuthenticationFilter now). Your auth provider should expect the new token type and check for it in its supports(Class<?> clazz) method.,"To address the issue of using AngularJS with Spring Security while sending a JSON request and encountering problems with the `UserandPasswordAuthenticationFilter`, you can follow these recommendations based on the information provided:
+
+1. **Change the Content-Type Header**: When making a POST request with AngularJS, ensure that the request's content type is correctly set so that Spring can handle it. Instead of transmitting the data as JSON, you can send the `username` and `password` as URL-encoded form data. This would involve structuring the `$http.post` call as follows:
+
+ ```javascript
+ var data = 'j_username=' + userInfo.username + '&j_password=' + userInfo.password;
+
+ $http({
+ method: 'POST',
+ url: 'login',
+ data: data,
+ headers: {
+ 'Content-Type': 'application/x-www-form-urlencoded'
+ }
+ }).success(function(data) {
+ // Some response handling
+ });
+ ```
+
+ This method allows you to avoid issues related to how Spring Security handles authentication parameters (which it expects as form data) rather than JSON, thereby resolving the problem where `request.getParameter('username')` and `request.getParameter('password')` return NULL. This approach is supported by.
+
+2. **Verify Request Mapping Method**: Ensure that the request mapping for the login endpoint is correctly set to handle POST requests. You need to have something like the following in your Spring Controller:
+
+ ```java
+ @RequestMapping(value = ""/login"", method = RequestMethod.POST)
+ public String loginPage(Model model) {
+ // handle login logic
+ return ""redirect:/home"";
+ }
+ ```
+
+ This setup guarantees that your `/login` path accepts POST requests, which is a necessary condition for the client-side request to be processed correctly (as seen in and ).
+
+3. **Avoiding Additional Filters**: Since your goal is to enable Spring Security to interpret the incoming data correctly as authentication parameters, adding custom filters might not be necessary if the above adjustments are made. Spring Security inherently expects the data in a specific format (application/x-www-form-urlencoded), and modifying your AngularJS code in this manner should suffice.
+
+[catatan: informasi tidak tersedia] further insights into the need for custom filters for parsing JSON strings. Following these recommendations should resolve the issue effectively."
+P1-257131,"Question title: Promise.race() multiple resolved promises
+Tags: javascript, promise
+Question body: The Promise.race() method returns a promise that fulfills or rejects as soon as one of the promises in an iterable fulfills or rejects, with the value or reason from that promise.
+
+Taken from MDN site.
+
+I have 5 promises and I need to know once any 2 promises are resolved, taking performance under consideration.
+
+const sleep = ms =>
+ new Promise(r => setTimeout(r, ms))
+
+async function swimmer (name) {
+ const start = Date.now()
+ console.log(`${name} started the race`)
+ await sleep(Math.random() * 5000)
+ console.log(`${name} finished the race`)
+ return { name, delta: Date.now() - start }
+}
+
+const swimmers =
+ [ swimmer(""Alice""), swimmer(""Bob""), swimmer(""Claire""), swimmer(""David""), swimmer(""Ed"") ];
+
+Promise.race(swimmers)
+ .then(({ name }) => console.log(`*** ${name} is the winner!!! ***`))
+ .catch(console.error)
+
+This will return the fastest swimmer but I would like to print once I get 2 promises resolved.
+
+How can I do it?","You could write a custom implementation of Promise.race that returns a promise that is resolved with the result of 2 promises that are resolved before others.
+
+Following code example shows an implementation:
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ // array to store the results of fulfilled promises
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ // push the promise fulfillment value to the ""results""
+ // array only if we aren't already finished
+ if (results.length < expectedCount) {
+ results.push(result);
+ 
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+Demo
+
+
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+const swimmers = [
+ swimmer('Alice'),
+ swimmer('Bob'),
+ swimmer('Claire'),
+ swimmer('David'),
+ swimmer('Ed'),
+];
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ if (results.length < expectedCount) {
+ results.push(result);
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+customPromiseRace(swimmers, 2).then(console.log).catch(console.error);","To achieve a scenario where you get notified once any two promises have resolved, you can use an approach that combines an array to keep track of resolved promises and a counter to ensure you only act once two have been fulfilled.
+
+Instead of using `Promise.race()`, which resolves as soon as the first promise resolves, you can utilize a combination of `Promise.all()` with a counter or use an accumulator pattern to collect results as they resolve.
+
+Below is an implementation that captures the result of the first two resolved promises and prints them. You can use an array to hold the results as they come in:
+
+```javascript
+const sleep = (ms) =>
+ new Promise((resolve) => setTimeout(resolve, ms));
+
+async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+const swimmers = [
+ swimmer(""Alice""),
+ swimmer(""Bob""),
+ swimmer(""Claire""),
+ swimmer(""David""),
+ swimmer(""Ed""),
+];
+
+// Function to accumulate promises
+function getFirstNResolved(promises, n) {
+ const results = [];
+ return new Promise((resolve) => {
+ promises.forEach((promise) => {
+ promise.then((result) => {
+ results.push(result);
+ if (results.length === n) {
+ resolve(results);
+ }
+ });
+ });
+ });
+}
+
+// Call the function and wait for 2 promises to resolve
+getFirstNResolved(swimmers, 2).then((results) => {
+ results.forEach(({ name }) => {
+ console.log(`*** ${name} finished!!! ***`);
+ });
+});
+```
+
+### Explanation:
+
+1. **swimmer function**: This models the behavior of swimmers completing their races. Each swimmer resolves their promise after a random amount of time.
+
+2. **getFirstNResolved function**: This function takes an array of promises and a number `n`, indicating how many promises you want to wait for before resolving. 
+ - It creates a new promise that resolves when `n` promises have resolved.
+ - It uses an array `results` to store the results of the resolved promises, checking if the length of this array matches `n` to resolve the enclosing promise.
+
+3. **Calling getFirstNResolved**: Finally, we call this function with our array of swimmer promises, waiting for 2 to resolve. When that happens, it logs the results.
+
+This approach allows you to efficiently handle the resolution of multiple promises without using `Promise.race()`, effectively providing the behavior you need by accumulating results."
+P1-272529,"Question title: Is there a best or recommended practice for naming Entity Framework migrations?
+Tags: entity-framework, naming-conventions
+Question body: When using Entity Framework code first migrations is there a best practice for choosing a name for each migration? For example each name might contain a version number or the change(s) made to the model or both.
+
+Add-Migration Added Manager.Employees
+Add-Migration Add_Employee_ManagerId
+Add-Migration version 2
+Add-Migration v2_Add_Employee_ManagerId
+
+Any tips for selecting a good naming strategy for a project with multiple developers and many migrations?
+
+I found a similar question but no answers.","In the Microsoft docs it states:
+
+ The migration name can be used like a commit message in a version control system. For example, if I made changes to save customer reviews of products, I might choose something like AddProductReviews.
+
+So by their provided example of AddProductReviews I'm thinking that Upper Camel Case is what Microsoft recommends.
+
+https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/","[catatan: informasi tidak tersedia] best practices for naming Entity Framework migrations in detail. However, they offer some insights that can help guide the naming strategy:
+
+1. **Consistency and Meaningfulness**: It's important to adopt naming conventions that are meaningful and consistent across the project, as the conventions are personal or business choices that should be maintained throughout the project. For example, using singular names for tables in alignment with object-oriented programming practices is mentioned, suggesting that a similar approach could apply to naming migrations, with a preference for clarity over redundancy ().
+
+2. **Versioning**: The naming could also incorporate version numbers, as seen in the examples provided in your question, recognizing that it might be important in scenarios where you need to track migration history clearly ().
+
+3. **Temporary Naming in Refactoring**: When dealing with multiple versions of a model, it's often effective to include indications in the names that reflect this, such as using suffixes like `*Legacy` for older versions (). This could inform a strategy where you include the type of change or its significance in the migration name, indicating temporary or versioned states.
+
+Overall, while specific best practices for naming Entity Framework migrations weren't detailed it is advisable to focus on meaningful, consistent, and clear naming conventions that suit your team's needs. Consider version control as an element of your naming strategy, especially for larger teams or projects."
+P1-444056,"Question title: MS Teams Bot -- Is it possible to invoke a botMessagePreview from a task/submit activity as opposed to from a composeExtension/submitAction activity?
+Tags: javascript, node.js, botframework, microsoft-teams
+Question body: I am building a messaging extension in Teams that uses task modules and sends adaptive cards.
+
+I want to invoke the same task module from both a messaging extension command and from a button on an adaptive card that is sent to the user.
+
+The intended flow through the application is the following:
+
+End user launches a task module containing a react page by clicking a messaging extension command under the compose box -> user finds an object in the task module -> user clicks an 'export to chat' button on the react page -> microsoftTeams.tasks.submitTask() is triggered on the react page -> task module closes -> in the bot activity handler handleTeamsMessagingExtensionSubmitAction returns a botMessagePreview like shown here -> user is able to preview the adaptive card and can send it as a message from the bot to the chat.
+
+The adaptive card contains a button ""View Object"":
+
+ {
+ type: ""Action.Submit"",
+ title: ""View Object"",
+ data: {
+ msteams: {
+ type: ""task/fetch"",
+ },
+ goToUrl: url,
+ },
+ }
+
+From the adaptive card, I am able to invoke a task module, but this time I have to use handleTeamsTaskModuleFetch instead of handleTeamsMessagingExtensionFetchTask. This means that once the end user submits the task module they will not see the botMessagePreview because that functionality seems to be exclusive to the messaging extension. Is there any way I can work around this?
+
+So far I have tried duplicating my logic from the messaging extension handlers in handleTeamsTaskModuleFetch and handleTeamsTaskModuleSubmit but I haven't found a way to avoid side effects that crash my app or a way to display the botMessagePreview.","This seems to be not possible to invoke a botMessagePreview from a task/submit activity.
+
+botMessagePreview functionality is not supported for task/submit activity.
+
+This functionality supported in Messaging extension.
+
+Ref Doc: https://learn.microsoft.com/en-us/microsoftteams/platform/resources/messaging-extension-v3/create-extensions?tabs=typescript","[catatan: informasi tidak tersedia] this specific scenario regarding invoking a `botMessagePreview` from a task/submit activity as opposed to from a `composeExtension/submitAction` activity. The discussion only pertains to using the Bot Framework SDK for handling welcome messages and proactive messages with minimal insights on combining task modules with messaging extensions beyond what has been mentioned. Therefore, I cannot provide a direct solution to your problem."
+P1-995993,"Question title: How to set a button to execute a for loop?
+Tags: javascript, arrays, for-loop
+Question body: My code starts on first item in the first array and iterate through the second array. If the first item in the first array is the same as the item in the second array the value is printed to the console. So in this snippet Nandos and KFC should print to console.
+
+Then once the first item in the first array has been compared to all of the items in the second array we would move to the second item in the first array and compare it to all the items in the second array.
+
+I want to execute the for loop once the button is clicked.
+
+I tried to make the for loop a function and to execute the function once the button was clicked but nothing happened.
+
+<button id=""search"">Search</button>
+
+var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+ for (var i=0; i<=restaurantsOne.length; i++) {
+ for (var j=0; j<=restaurantsTwo.length; j++){
+ if (restaurantsOne[i] == restaurantsTwo[j]){
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+
+I would like the for loop to execute once the button was clicked","You haven't linked the button to the loop! Wrap the loop in a function and then add an 'onclick' handler to the button that references the loop function.
+
+
+
+var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+function compareArrays () {
+ for (var i = 0; i < restaurantsOne.length; i++) {
+ for (var j = 0; j < restaurantsTwo.length; j++){
+ if (restaurantsOne[i] == restaurantsTwo[j]){
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+ }
+
+<button id=""search"" onclick=""compareArrays()"">Search</button>
+
+
+
+
+
+
+Also, it's worth mentioning that you should use i < restaurantsOne.length instead of i <= restaurantsOne.length because the array index starts from 0 and array[array.length] will actually refer to an index that doesn't exist.
+
+ie. 
+
+restaurantsOne.length // 5
+
+restaurantsOne[0] // Nandos
+restaurantsOne[1] // King Rooster
+restaurantsOne[2] // Chick-
+restaurantsOne[3] // Dominoes
+restaurantsOne[4] // KFC
+restaurantsOne[5] // undefined","To execute your for loop when the button is clicked, you need to wrap your for loop inside a function and use the button's event listener to call that function when clicked. Here’s how you can modify your code:
+
+1. Define a function that contains your for loop.
+2. Attach an event listener to the button that calls this function when the button is clicked.
+
+Here is an example implementation:
+
+```javascript
+Var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+Var restaurantsTwo = [""Nandos"", ""MacDonalds"", ""Burger King"", ""KFC"", ""Pizza Hut""];
+
+Function searchRestaurants() {
+ for (var i = 0; i < restaurantsOne.length; i++) {
+ for (var j = 0; j < restaurantsTwo.length; j++) {
+ if (restaurantsOne[i] === restaurantsTwo[j]) {
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+}
+
+Document.getElementById(""search"").addEventListener(""click"", searchRestaurants);
+```
+
+In this example:
+
+- The `searchRestaurants` function contains the nested for loops you provided.
+- The button with the id `""search""` is set up to call `searchRestaurants` when it is clicked.
+
+Some important notes:
+- Change the condition in your for loops to use `<` instead of `<=` because array indices start at 0 and go up to their length minus 1. Using `<=` would lead to an ""index out of bounds"" error. This suggestion on array traversal is implied based on general programming practices but not explicitly stated.
+
+[catatan: informasi tidak tersedia] the specific implementation details in your question."
+P1-645617,"Question title: Excel js addin and COM object
+Tags: excel, office-js
+Question body: MS introduced JavaScript API for Excel. Based on the doc it seems like it supports desktop version of Excel too. 
+
+For c# VSTO addin the way to communicate with Excel is through Marshaling (COM object). Chaos happens if too many COM objects are acquired without proper clean up. 
+
+So the question is, does the js addin has those pitfalls? More specifically does js API use COM at all? If it does, is there any difference between Windows and Mac version? I thin Mac does not have the concept of COM (correct me if im wrong)","The Office.js APIs don't share any of the COM legacy with the current VBA/VSTO/COM add-in model. It's brand new code, written specifically for cross-platform needs. Where possible (e.g., Excel), the vast majority of this new code is actually shared between Desktop and Online and iOS and Mac. For other host applications, the code itself might not be shared, but we do everything we can to ensure consistency -- and for the new host-specific APIs (Word, Excel, and OneNote namespaces), have been favoring implementing APIs where support can be uniform across all the hosts. That is, if an API says that it's part of ExcelApi 1.3, you can be guaranteed that any of the Excel platforms (Desktop, iOS, etc.) that support 1.3 (Office.context.requirements.isSetSupported('ExcelApi', 1.3) === true) will have all of the APIs that are part of that set.","Certainly! You’re correct that Microsoft has introduced the Office JavaScript API for Excel, which allows developers to create add-ins using JavaScript, HTML, and CSS. Below are details regarding your concerns about COM objects and the differences in behavior between the Windows and Mac versions of Excel when using Office add-ins.
+
+### Understanding JavaScript API for Excel
+
+1. **COM Object Usage**:
+ - **No Direct COM Use**: The Office JavaScript API does not directly use COM objects. Unlike VSTO (Visual Studio Tools for Office) add-ins, which communicate with Excel via COM interop, Office JS interacts with the Excel host through an asynchronous model. This means that you do not have to manage COM objects, which mitigates the potential issue of resource leaks that could occur with unmanaged resources in VSTO add-ins. 
+
+2. **Asynchronous Programming**:
+ - Office JS is designed around asynchronous operations. You use promises to handle asynchronous calls, which help prevent some of the pitfalls seen with synchronous COM calls in VSTO. Make sure to handle errors and follow best practices regarding asynchronous operations.
+
+### Platform Differences: Windows vs. Mac
+
+1. **COM on Windows**: 
+ - As you noted, VSTO add-ins on Windows rely heavily on COM for communication. However, they require careful management of COM resources to prevent memory leaks or issues associated with unmanaged resources.
+ 
+2. **No COM on Mac**:
+ - You’re correct that Mac does not support COM, which means that the Office JavaScript API is inherently designed to work without the complexities of COM on Mac. The JavaScript API abstracts away those complexities and is optimized for cross-platform compatibility.
+ 
+3. **Consistency**: 
+ - The JavaScript API aims to provide a consistent experience across both Windows and Mac versions of Excel. Although there may be some differences in terms of the APIs available or features supported, the general principles of operation remain the same.
+
+### Fixing Problems/Issues Associated with JavaScript Add-ins
+
+If you are facing specific issues with your Office JS add-in (e.g., performance problems, unexpected behaviors), here are some best practices to follow:
+
+1. **Handle Asynchronous Calls Properly**: 
+ - Ensure that you are correctly managing promises and handling errors in your asynchronous code.
+
+2. **Optimize API Calls**: 
+ - Minimize the number of API calls by batching operations when possible. For instance, reading or writing data in bulk is more efficient than multiple individual calls.
+
+3. **Review Logs**: 
+ - Use the logging capabilities in your add-in to trace issues and understand the flow of data and execution. Ensure that you have error handling and logging in place to capture failures.
+
+4. **Test on Both Platforms**: 
+ - If you are developing features specific to Excel, make sure to test on both Windows and Mac environments to catch any API discrepancies early in the development cycle.
+
+5. **Stay Updated**: 
+ - Microsoft continuously updates the Office JavaScript API. Keep up with the latest changes, improvements, and best practices by following the official documentation and community forums.
+
+Overall, while there are distinct operational models between VSTO and Office JS, the JavaScript API is designed with cross-platform compatibility and resource management in mind, aiming to reduce complexity and potential pitfalls associated with COM management. If you encounter specific issues, providing error messages and a more detailed description of the problem can help in diagnosing and providing a more tailored solution."
+P1-563303,"Question title: Godaddy with Open XML SDK
+Tags: openxml-sdk, asp.net-development-serv
+Question body: I am trying to load the Open XML SDK library in my webpage on Godaddy.
+
+I am not able to load the dll properly.
+
+I asked the technical support, but all they said is create a folder in their IIS setting and something about ""ASP.NET application DLLs"" which I don't get.
+
+I think this library should be ok since it just manipulates XML files.
+
+The error I'm getting is:
+
+CS0246: The type or namespace name 'DocumentFormat' could not be found (are you missing a using directive or an assembly reference?)","I was able to solve the error by using the tick box ""Create Application Root"".
+
+Note that the application created using the IIS manager on GoDaddy should be the same name as the application created on GoDaddy using the FTP.
+
+This was answered using GoDaddy support.","When you're facing an issue with loading the Open XML SDK library on a GoDaddy-hosted ASP.NET application, particularly an error like `CS0246: The type or namespace name 'DocumentFormat' could not be found`, it typically suggests that the assembly (DLL) is either not referenced correctly in your application or not deployed properly. Here’s how you can troubleshoot and resolve this issue:
+
+### 1. Ensure DLL Availability
+
+**a. Install Open XML SDK:**
+If you haven't already installed the Open XML SDK, you can do it via NuGet in your project. Use the Package Manager Console and run:
+
+```shell
+Install-Package DocumentFormat.OpenXml
+```
+
+This will add the necessary DLL to your project.
+
+**b. Check the `bin` Folder:**
+Make sure that the `DocumentFormat.OpenXml.dll` file is present in the `bin` directory of your project before deploying to GoDaddy. If you're using Visual Studio, this should automatically happen when you build your project, assuming you're using a reference to the NuGet package.
+
+### 2. Verify Project References
+
+Make sure your project has a reference to the Open XML SDK library:
+
+1. In Visual Studio, go to `Solution Explorer`.
+2. Right-click on references and select `Add Reference`.
+3. Ensure that `DocumentFormat.OpenXml` is checked in the list.
+
+### 3. Deploying Files
+
+After confirming that the DLL is present in your local build, follow these steps when deploying to GoDaddy:
+
+**a. Publish Your Application:**
+Use the Publish feature in Visual Studio to package your site. This will take care of copying all necessary files to your deployed application.
+
+**b. Manual Upload:**
+If you’re manually uploading files, ensure that:
+- Your `bin` folder with the assemblies (DLLs) is completely uploaded.
+- Any necessary web.config modifications are made to reference the specific versions.
+
+### 4. Check IIS Settings
+
+If GoDaddy support suggested creating a folder for ""ASP.NET application DLLs"", they might be referring to the need for your DLLs to be loaded from a specific directory. Here’s what to check related to the IIS setup:
+
+- **Application Pool Settings:** Ensure that the application pool is using the correct version of .NET for your application. For Open XML SDK, you typically want a .NET Framework version that supports it (e.g., .NET Framework 4.5 or later).
+- **Folder Permissions:** Ensure that your application pool user has read permissions to the `bin` directory where your DLL is located.
+
+### 5. Debugging Tips
+
+- **Verify the Using Statement:** Ensure that you have the following using statement at the top of your code file:
+
+```csharp
+using DocumentFormat.OpenXml;
+```
+
+- **Check .NET Framework Version:** If you are using features that require a higher version of the framework, ensure your hosting environment supports that version.
+ 
+- **Server Errors:** If you continue to receive errors, consider enabling detailed error messages in your web.config for better diagnostics.
+
+```xml
+<configuration>
+ <system.web>
+ <customErrors mode=""Off"" />
+ </system.web>
+</configuration>
+```
+
+### 6. Contact GoDaddy Support Again
+
+If all else fails, contacting GoDaddy support with specific details might help. They can guide you on server configurations and permissions that may be affecting assembly loading.
+
+By following these steps, you should be able to resolve the issue with loading the Open XML SDK on your GoDaddy-hosted ASP.NET application. Good luck!"
+P1-221886,"Question title: How to disable the PhpStorm debugger cues from appearing
+Tags: ide, phpstorm, jetbrains-ide
+Question body: I don't know how I enabled this feature, but I can't seem to get rid of it. Every time I click a button in the debugger that little window appears, and flashes for a few seconds. It looks like an accessibility feature, but I can't figure out how to get rid of it. Any suggestions?","Must be one of the 3rd party (not bundled) plugins. 
+
+Go to Settings (Preferences on Mac) | Plugins and browse through descriptions of all non-bundled plugins. Quite possibly it is a Key Promoter plugin.","[catatan: informasi tidak tersedia] how to disable the PhpStorm debugger cues or address the specific issue of the flashing window in the debugger. Therefore, I'm unable to provide a solution."
+P1-813341,"Question title: How to make scrollable tab in Android?
+Tags: android, tabs, scrollable
+Question body: I have 9 tab but in fill mode. I want to make these thabs scrollable. But i dont know the trick. I tried many methods but still nothing.
+
+My Activity :
+
+ package com.bani.fragment2;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.support.v7.widget.Toolbar;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.WindowManager;
+
+public class MainActivity extends AppCompatActivity {
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+ WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ final Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ toolbar.setTitle(""Fragment 1"");
+ setSupportActionBar(toolbar);
+
+ TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 1""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 2""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 3""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 4""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 5""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 6""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 7""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 8""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 9""));
+ tabLayout.setTabGravity(TabLayout.GRAVITY_CENTER);
+
+ final ViewPager viewPager = (ViewPager) findViewById(R.id.pager);
+ final PagerAdapter adapter = new PageAdapter(getSupportFragmentManager(), tabLayout.getTabCount());
+ viewPager.setAdapter(adapter);
+ viewPager.addOnPageChangeListener(new TabLayout.TabLayoutOnPageChangeListener(tabLayout));
+ tabLayout.setOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+ @Override
+ public void onTabSelected(TabLayout.Tab tab) {
+ switch(tab.getPosition()) {
+ case 0:
+ viewPager.setCurrentItem(0);
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ case 1:
+ viewPager.setCurrentItem(1);
+ toolbar.setTitle(""Fragment 2"");
+ break;
+ case 2:
+ viewPager.setCurrentItem(2);
+ toolbar.setTitle(""Fragment 3"");
+ break;
+ case 3:
+ viewPager.setCurrentItem(3);
+ toolbar.setTitle(""Fragment 4"");
+ break;
+ case 4:
+ viewPager.setCurrentItem(4);
+ toolbar.setTitle(""Fragment 5"");
+ break;
+ case 5:
+ viewPager.setCurrentItem(5);
+ toolbar.setTitle(""Fragment 6"");
+ break;
+ case 6:
+ viewPager.setCurrentItem(6);
+ toolbar.setTitle(""Fragment 7"");
+ break;
+ case 7:
+ viewPager.setCurrentItem(7);
+ toolbar.setTitle(""Fragment 8"");
+ break;
+ case 8:
+ viewPager.setCurrentItem(8);
+ toolbar.setTitle(""Fragment 9"");
+ break;
+ default:
+
+ viewPager.setCurrentItem(tab.getPosition());
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ }
+
+ }
+
+ @Override
+ public void onTabUnselected(TabLayout.Tab tab) {
+
+ }
+
+ @Override
+ public void onTabReselected(TabLayout.Tab tab) {
+
+ }
+ });
+}
+
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.menu_main, menu);
+ return true;
+}
+
+@Override
+public boolean onOptionsItemSelected(MenuItem item) {
+ int id = item.getItemId();
+ if (id == R.id.action_settings) {
+ return true;
+ }
+
+ return super.onOptionsItemSelected(item);
+}
+}
+
+And this is my layout with Tab:
+ 
+
+<android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_alignParentTop=""true""
+ android:background=""?attr/colorPrimary""
+ android:elevation=""6dp""
+ android:minHeight=""?attr/actionBarSize""
+ android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""
+ app:popupTheme=""@style/ThemeOverlay.AppCompat.Light""/>
+
+<android.support.design.widget.TabLayout
+ android:id=""@+id/tab_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_below=""@+id/toolbar""
+ android:background=""?attr/colorPrimary""
+ android …[truncated]","I tried to set tab gravity to MODE_SCROLLABLE
+
+That is not a gravity value. That is a value to be passed to setTabMode() on the TabLayout (tabs.setTabMode(TabLayout.MODE_SCROLLABLE)).
+
+This sample project from this book has an activity that toggles between three fixed tabs and ten scrollable tabs:
+
+/***
+ Copyright (c) 2012-15 CommonsWare, LLC
+ Licensed under the Apache License, Version 2.0 (the ""License""); you may not
+ use this file except in compliance with the License. You may obtain a copy
+ of the License at http://www.apache.org/licenses/LICENSE-2.0. Unless required
+ by applicable law or agreed to in writing, software distributed under the
+ License is distributed on an ""AS IS"" BASIS, WITHOUT WARRANTIES OR CONDITIONS
+ OF ANY KIND, either express or implied. See the License for the specific
+ language governing permissions and limitations under the License.
+
+ From _The Busy Coder's Guide to Android Development_
+ https://commonsware.com/Android
+ */
+
+package com.commonsware.android.tablayout;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.view.Menu;
+import android.view.MenuItem;
+
+public class MainActivity extends AppCompatActivity {
+ private SampleAdapter adapter;
+ private TabLayout tabs;
+
+ @Override
+ public void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.main);
+
+ ViewPager pager=(ViewPager)findViewById(R.id.pager);
+
+ adapter=new SampleAdapter(this, getSupportFragmentManager());
+ pager.setAdapter(adapter);
+
+ tabs=(TabLayout)findViewById(R.id.tabs);
+ tabs.setupWithViewPager(pager);
+ tabs.setTabMode(TabLayout.MODE_FIXED);
+ }
+
+ @Override
+ public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.actions, menu);
+
+ return(super.onCreateOptionsMenu(menu));
+ }
+
+ @Override
+ public boolean onOptionsItemSelected(MenuItem item) {
+ if (item.getItemId()==R.id.fixed) {
+ item.setChecked(!item.isChecked());
+
+ if (item.isChecked()) {
+ adapter.setPageCount(3);
+ tabs.setTabMode(TabLayout.MODE_FIXED);
+ }
+ else {
+ adapter.setPageCount(10);
+ tabs.setTabMode(TabLayout.MODE_SCROLLABLE);
+ }
+
+ adapter.notifyDataSetChanged();
+ tabs.setTabsFromPagerAdapter(adapter);
+
+ return(true);
+ }
+
+ return(super.onOptionsItemSelected(item));
+ }
+}","To make your `TabLayout` scrollable in your Android application, you need to ensure that you set the correct attributes in your XML layout. Here are the steps to achieve this based on your provided code and the context retrieved:
+
+1. **Change the TabLayout Mode**: Set the `app:tabMode` attribute of your `TabLayout` to `scrollable`. You'll need to add this attribute in your layout XML file where the `TabLayout` is defined. It should look like the following:
+
+ ```xml
+ <android.support.design.widget.TabLayout
+ android:id=""@+id/tab_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ app:tabMode=""scrollable""
+ android:layout_below=""@+id/toolbar""
+ android:background=""?attr/colorPrimary""
+ android:elevation=""6dp""
+ android:minHeight=""?attr/actionBarSize""
+ android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""/>
+ ```
+
+ This change will allow the tabs to scroll if there are too many tabs to fit in the available width .
+
+2. **Remove Conflicting Attributes**: If you have any previously set attributes such as `app:tabGravity=""fill""` or `app:tabMode=""fixed""`, make sure to remove them as they could override your scrollable setting .
+
+3. **CoordinatorLayout Requirement**: Ensure that your `TabLayout` is placed inside a `CoordinatorLayout` and that your layout is correctly set up with the necessary `xmlns` namespace for the `app` attributes. Your layout should begin with:
+
+ ```xml
+ <android.support.design.widget.CoordinatorLayout
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+ ```
+
+ This is essential as some custom behaviors of the `TabLayout` may rely on having the correct parent layout .
+
+4. **Scroll Flags**: If you have an `AppBarLayout`, adding scroll flags to your `Toolbar` may help in achieving a better scrolling effect. Ensure you set `app:layout_scrollFlags` to `""scroll|enterAlways""` in your `Toolbar` definition .
+
+By following these suggestions, your `TabLayout` should be correctly configured to allow for scrolling with your nine tabs. Make sure to compile and run your application after making these changes to see the effects. If you continue to experience issues, please confirm that there are no other conflicting settings in your layout or adapter configuration."
+P1-315379,"Question title: dyld[2932]: Library not loaded
+Tags: ios, xcode, game-engine, dyld
+Question body: I am currently Programming a Game Engine with C++ and Xcode. It has iOS and Mac support! The Engine compiles into a .dylib file. My Program linked with the Engine works just fine on my Mac. It also works in the iOS Simulator. But when i try to execute it on my Device it crashes. The Output:
+
+dyld[2932]: Library not loaded: /usr/local/lib/libGameGears.dylib Referenced from: <DD6C5269-FC7E-34C0-98E6-4E57F8A3C98E> /private/var/containers/Bundle/Application/2EE68390-F98A-483B-B3DC-99680A1060A0/GameGears-iOS.app/GameGears-iOS Reason: tried: '/usr/lib/system/introspection/libGameGears.dylib' (errno=2, not in dyld cache), '/usr/local/lib/libGameGears.dylib' (errno=2), '/private/preboot/Cryptexes/OS/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/lib/libGameGears.dylib' (errno=2, not in dyld cache)
+
+Thank you for your Help.
+
+Things that have already tried:
+
+Setting the Library Search Path
+
+Setting the Runtime Path
+
+I checked Device compatibility",Alright. Turns out iOS and it's Child Platforms don't support standalone Dynamic Libraries. You must wrap them into a Framework. [Solved by eskimo on the Apple Developer Forum],"The issue you're experiencing with the error `dyld: Library not loaded` appears to be related to the fact that your dynamically linked library (`libGameGears.dylib`) is not being found on the iOS device. This is often due to incorrect configurations in your Xcode project.
+
+Here are some recommendations to resolve the issue:
+
+1. **Check your Library Search Path**: Ensure that you have correctly set the library search paths in your Xcode project. You should set it to include the path where your `libGameGears.dylib` is located. 
+
+2. **Set the Runtime Search Path**: You may also need to set the ""Runpath Search Paths"" (or ""LD_RUNPATH_SEARCH_PATHS"") in your Xcode project settings. This should point to the directories containing the dynamic libraries needed at runtime. Typically, this is set to `@executable_path/Frameworks` for frameworks included in the app bundle. 
+
+3. **Verify Library is Included in the App Bundle**: Ensure that your `libGameGears.dylib` is included in the app bundle when you build your app for deployment on your device. This means the `.dylib` file must be added to the ""Copy Files"" build phase of your target as a Framework.
+
+4. **Use the Correct Architecture**: Make sure that your `libGameGears.dylib` supports the architectures required by your iOS device. If your device is configured to run a certain architecture (like arm64), ensure your library is compiled to support this.
+
+[catatan: informasi tidak tersedia] specific instructions on resolving issues with custom dynamic libraries on iOS devices or related build configurations, but the common practices outlined above should help you troubleshoot the configuration issues you're encountering."
+P1-851742,"Question title: how to rephrase this code to get past clippy::manual_let_else
+Tags: rust, rust-clippy
+Question body: after some upgrade of msrv I get this (In a project I dont own, just doing the msrv upgrade, so removing the 'pedantic' is not OK)
+
+error: this could be rewritten as `let...else`
+ --> asyncgit/src/sync/config.rs:99:2
+ |
+99 | / let entry = match entry_res {
+100 | | Ok(ent) => ent,
+101 | | Err(_) => return Ok(None),
+102 | | };
+ | |______^ help: consider writing: `let Ok(ent) = entry_res else { return Ok(None) };`
+
+on this code
+
+let entry_res = cfg.get_entry(key);
+
+let entry = match entry_res {
+ Ok(ent) => ent,
+ Err(_) => return Ok(None),
+ };
+
+get_entry returns a Result<T,...>
+
+The suggested fix is not valid code - unless I missed something obvious
+
+Edit. When I say not valid code, I mean it won't compile, I am sure the syntax is correct and that it's my fault for not being able to follow what it's trying to do. But it's for sure a clippy bug
+
+EDIT2 : apparently a known bug https://github.com/rust-lang/rust-clippy/issues/10171","The suggested fix is not valid code - unless I missed something obvious
+
+The suggested fix seems to have a pretty simple error (which you should report): it should be
+
+let Ok(entry) = entry_res else { return Ok(None) };
+
+Otherwise it creates the wrong top-level binding (ent rather than entry).
+
+Aside from that, the suggested code has been valid code since 1.65.0, released November 2022 (and longer than that on nightly).
+
+Though it is possible clippy does not properly take MSRV in account, I've no idea.","The issue you're encountering with Clippy's `manual_let_else` linting rule suggests that the code can be more idiomatically expressed using the `let ... else` construct introduced in Rust 1.64. This construct is designed to simplify pattern matching on `Result` types when you want to handle the `Err` case differently.
+
+Here's the code you provided initially:
+
+```rust
+let entry_res = cfg.get_entry(key);
+
+let entry = match entry_res {
+ Ok(ent) => ent,
+ Err(_) => return Ok(None),
+};
+```
+
+Clippy suggests rewriting it like this:
+
+```rust
+let Ok(ent) = entry_res else { return Ok(None) };
+```
+
+However, if you're getting a compilation error with that suggestion, it may be due to not using a recent enough version of Rust that supports the `let ... else` syntax or due to surrounding context that disallows it. 
+
+To fix the original code while adhering to the `manual_let_else` lint without changing the project settings, you can use the following alternative patterns that maintain compatibility with the code while avoiding Clippy complaints:
+
+### Alternative 1: `if let`
+
+```rust
+let entry_res = cfg.get_entry(key);
+
+if let Ok(ent) = entry_res {
+ let entry = ent;
+ // Use `entry` as needed here
+} else {
+ return Ok(None);
+}
+```
+
+### Alternative 2: Early Return with `?`
+
+If you can return a `Result<T, E>` instead of an `Option<T>`, you can leverage the `?` operator to simplify error handling:
+
+```rust
+let entry = cfg.get_entry(key).map_err(|_| None)?.to_owned(); // As long as you handle Option correctly
+```
+
+However, this change would mean adjusting the return type of your enclosing function if it's not currently returning a `Result`.
+
+### Conclusion
+
+Given you can't modify the project's linting options, the best approach would be to switch to an `if let` pattern or ensure your dependency on Rust syntax is correct. If you're still having issues after these adjustments and are confident in your toolchain version, you may want to revisit the settings or consult the specific Clippy issue for any additional context or updates.
+
+If somehow the direct suggestion from Clippy still fails, and knowing that the linked issue suggests a bug, keeping your compiler version up-to-date could resolve future blocks; however, the alternatives provided should help you get past the current lint warning."
+P1-711474,"Question title: Install VsVim in Visual Studio 2013
+Tags: visual-studio-2013, vsvim
+Question body: When I try to install VsVim in Visual Studio 2013, I receive the error:
+
+The installation was unable to install the extension to all the selected products. For more information, click on the install log link at the bottom of the dialog.
+This extension is not installable on any currently installed products.
+
+11/27/2013 6:32:49 PM - Microsoft VSIX Installer
+11/27/2013 6:32:49 PM - -------------------------------------------
+11/27/2013 6:32:49 PM - Initializing Install...
+11/27/2013 6:32:49 PM - Extension Details...
+11/27/2013 6:32:49 PM - Identifier : VsVim.Microsoft.e214908b-0458-4ae2-a583-4310f29687c3
+11/27/2013 6:32:49 PM - Name : VsVim
+11/27/2013 6:32:49 PM - Author : Jared Parsons
+11/27/2013 6:32:49 PM - Version : 1.4.2.0
+11/27/2013 6:32:49 PM - Description : VIM emulation layer for Visual Studio
+11/27/2013 6:32:49 PM - Locale : en-US
+11/27/2013 6:32:49 PM - MoreInfoURL : http://blogs.msdn.com/b/jaredpar
+11/27/2013 6:32:49 PM - InstalledByMSI : False
+11/27/2013 6:32:49 PM - SupportedFrameworkVersionRange : [4.0,5.0]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Supported Products : 
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.1]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - References : 
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Searching for applicable products...
+11/27/2013 6:32:49 PM - Found installed product - Microsoft Visual Studio Express 2013 for Windows Desktop
+11/27/2013 6:32:49 PM - Found installed product - Global Location
+11/27/2013 6:32:49 PM - VSIXInstaller.NoApplicableSKUsException: This extension is not installable on any currently installed products.
+ at VSIXInstaller.App.InitializeInstall()
+ at System.Threading.Tasks.Task.InnerInvoke()
+ at System.Threading.Tasks.Task.Execute()
+
+Any ideas? I really like this extension!",You have Visual Studio Express 2013 installed. The express editions do not support extensions so VsVim cannot be installed. Only the full versions support extensions so you would to buy Visual Studio 2013 to be able to install VsVim.,"The error message you are encountering when trying to install VsVim in Visual Studio 2013 indicates that the extension is not compatible with the version of Visual Studio you have installed. From the provided installation log, it appears you have ""Microsoft Visual Studio Express 2013 for Windows Desktop"" installed.
+
+To resolve this issue, consider the following steps:
+
+1. **Check Compatibilities**: Ensure that the version of VsVim you are trying to install supports Visual Studio 2013. The log message states that VsVim is designed to target Visual Studio versions, including 12.0, which corresponds to Visual Studio 2013. If the specific version you're using (VsVim 1.4.2.0) doesn't support the Express edition, this could be the cause of the problem. [catatan: informasi tidak tersedia] the specific compatibility of VsVim with different editions of Visual Studio, so you may need to verify this from the extension's documentation.
+
+2. **Use a Supported Edition**: If you are using the Express version of Visual Studio 2013, consider upgrading to a Professional, Premium, or Ultimate edition, as many extensions may have restrictions against the Express versions. Some extensions may specifically look for Professional or Ultimate editions (, ).
+
+3. **Install from Another Source**: If you're certain that the version of VsVim you are attempting to install is compatible, try downloading the installation file directly rather than going through the VSIX Installer to ensure you get the correct version.
+
+[catatan: informasi tidak tersedia] detailed information on resolving specific compatibility issues for VsVim, I recommend checking the official VsVim documentation or the Visual Studio Marketplace page for VsVim for any additional installation requirements or compatibility notes."
+P1-612573,"Question title: spell checker reccommendation
+Tags: c#, .net, winforms, spell-checking
+Question body: have been going through here and google looking for a spellcheck solution. I see there are LOTS of items, but most of them are a year or more old...so I'm bringing the subject up for a fresh perspective. The project is a vs2010 c# winforms with currently 18 windows and growing. So definately want something easy to implement. We currently have the program being used by clients, so I would want the upgrade from their perspective to be seemless.
+
+We currently don't require our clients to have MS Word, and we prefer to not require it. So, trying to stay away from this one.
+
+NetSpell was looking like the solution, but once I started looking at the project, it appears to be completely abandoned.
+
+The NHunspell was another possibility, but on their website the latest news was from Oct 2010.
+
+I see that the WPF has the spellchecker class, and while some say it's ok to integrate with the winforms, others (such as Jon Skeet whom I find very knowledgable) say don't do it. Has this changed, because most post I see like this are over a year old...
+
+Is there something else out there, free, that most likely won't be abandoned a week after I start using it?
+
+Thanks,
+Dave K.","I'm ""answering"" this just so that it doesn't remain an 'unanswered' question.
+
+Hans Passant gave the most viable solution to the problem ( Trying to use the C# SpellCheck class ), please one up him there if you find it helpful as well. There is just, as he put it, nagging problem with the Font. It appears blurry next to the winforms fonts, even with changing to his suggested Segoe UI font. other then the bluriness, i haven't noticed any other problems","Here are some recommendations for implementing a spell-checking solution in your C# WinForms application:
+
+1. **Consider NetSpell**: Despite your concern about its apparent abandonment, NetSpell is a free spell-checking engine written entirely in managed C# code. It generates suggestions for misspelled words using phonetic matching and has support for multiple languages with user-added words. You might want to give it a try as it can be integrated into both Windows and Web Form projects. 
+
+2. **Explore the Win32 Spellcheck API**: Another option discussed is the Win32 Spellcheck API, which allows you to check spelling within your application. This API does not have a first-party wrapper in.NET, but creating your own wrapper is an option you could consider if you're comfortable with low-level API calls.
+
+3. **Evaluate NHunspell**: While NHunspell could be a viable alternative, its last updates were noted as being from 2010, which may raise concerns about long-term support. Like NetSpell, it is suggested as an option but proceed with caution regarding its continued maintenance. 
+
+4. **Avoiding Integration with WPF**: There are differing opinions on integrating WPF's SpellChecker class into WinForms applications. While some have done so successfully, it might introduce unnecessary complexity, especially if those recommendations are outdated. It may be safer to stick with a solution specifically designed for WinForms, like NetSpell or the Win32 API.
+
+5. **Looking for Alternatives**: [catatan: informasi tidak tersedia] specific alternatives beyond NetSpell and NHunspell that are actively maintained. You may need to conduct further research to find any newer libraries or solutions that fit your requirements and have a stable release history.
+
+These options should help you integrate a spell-checking feature into your application while ensuring a seamless upgrade for your clients."
+P1-195359,"Question title: Trouble uploading a codeigniter website to the ftp
+Tags: php, codeigniter, ftp, http-status-code-404, warnings
+Question body: I have been trying to upload a codeigniter website but for some reason it shows errors i do not have on my local environment. These errors popped up after i uploaded the files:
+
+ A PHP Error was encountered
+
+ 
+ Severity: Warning Message: Cannot modify header information - headers
+ already sent by (output started at
+ [basepath]/application/config/constants.php:1)
+
+ 
+ Filename: core/Common.php 
+
+ 
+ Line Number: 568
+
+404 Page Not Found
+
+ The page you requested was not found.
+
+ 
+ A PHP Error was encountered
+
+ 
+ Severity: Core Warning
+
+ 
+ Message: PHP Startup: Unable to load dynamic library
+ '/opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so' -
+ /opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so: cannot open
+ shared object file: No such file or directory
+
+ 
+ Filename: Unknown
+
+ 
+ Line Number: 0
+
+I have changed the database settings so that it would connect to the online database. I also followed the correct guide which suggested which setting to change to be able to access the files on the new server. I am however pestered by errors which seem to come from codeigniter's own files.
+
+Has anyone encountered any of there errors, or can anyone make sense of them? Help would really be appreciated!","Your error occurs due to Ioncube security extension website.
+As far as i know, this error could be caused by unsupported version of PHP. You have installed PHP 5.6 and Ioncube may still not support it. You should upgrade your ioncube extension or downgrade PHP.","It looks like you're facing a couple of issues after uploading your CodeIgniter application to your FTP server. Let's address these errors step by step.
+
+### 1. PHP Warning: ""Cannot modify header information - headers already sent""
+
+This error typically occurs when your PHP script tries to send HTTP headers after it has already started sending output (like HTML or whitespace) to the browser. Here are the steps to troubleshoot this issue:
+
+- **Check for Whitespace/BOM**: Open the `application/config/constants.php` file and check if there are any extra spaces or new lines before the `<?php` tag or after the closing `?>` tag. Ideally, you should not have a closing `?>` tag at the end of PHP-only files to prevent trailing whitespace issues.
+
+- **File Encoding**: Ensure that the file is saved without a Byte Order Mark (BOM) if you are using UTF-8 encoding. You can do this in most code editors by choosing the right save options (e.g., in Notepad++, select ""UTF-8 without BOM"" in the encoding options).
+
+- **Short Tags**: If you used `<?` instead of `<?php`, make sure that PHP short tags are enabled in the PHP configuration of your server.
+
+### 2. HTTP Status Code 404 (Page Not Found)
+
+This error suggests that the request is being made for a page that doesn't exist on the server. Here are a few points to check:
+
+- **.htaccess File**: If you are using an `.htaccess` file for routing (common in CodeIgniter), ensure that it has been uploaded correctly. The file should be present in the root directory of your application. If it’s missing or misconfigured, that could result in 404 errors.
+
+- **Base URL**: Check your `config/config.php` file and ensure that the `base_url` is set correctly. It should reflect the URL of your live server.
+
+ ```php
+ $config['base_url'] = 'https://your-domain.com/';
+ ```
+
+- **Mod_rewrite**: Make sure that the `mod_rewrite` module is enabled in your server's Apache configuration, as CodeIgniter heavily relies on this for routing. If you're using a shared hosting service, you may need to contact support to verify this.
+
+### 3. PHP Warning: ""Unable to load dynamic library""
+
+The last warning indicates that PHP is trying to load the `ioncube_loader.so` extension but is unable to find it. This usually happens if the required extension is not installed on the server. Here’s how to resolve this:
+
+- **Verify PHP Extensions**: Check with your hosting provider to see if `ionCube` is supported. If not, you may need to find an alternative for any ionCube-encoded files.
+
+- **Remove ionCube Loader**: If your application does not depend on ionCube, you can search for and remove any lines in your `php.ini` or `httpd.conf` file (if you have access) that load this extension (usually something like `extension=ioncube_loader.so`). Alternatively, you may need to comment it out.
+
+### Additional Steps
+
+- **Check PHP Version**: Make sure that your server's PHP version matches the version you're using in your local environment. CodeIgniter's behavior can change depending on the PHP version, so it is essential to have compatibility.
+
+- **Error Reporting**: Consider setting up error reporting in CodeIgniter to catch other potential issues. You can do this in `index.php`:
+
+ ```php
+ error_reporting(E_ALL);
+ ini_set('display_errors', 1);
+ ```
+
+### Conclusion
+
+After making the adjustments mentioned above, try re-uploading your files and checking for errors again. If issues persist, enable error logging in CodeIgniter to acquire more detailed information about what is causing the problems. Logs are located in `application/logs/` and can be useful for debugging. If you continue to have issues, please reach out for further assistance!"
+P1-635167,"Question title: how is boost::property_map implemented in boost and how to change it
+Tags: c++, algorithm, boost, graph, boost-graph
+Question body: I was wondering how the property maps are implemented in a boost Graph. For example, 
+
+I have vertex and edge properties defined like this:
+
+ //vertex property:-->
+ struct NodeInfo { int a , b , c; }; //actual bundled property
+
+ struct NodeInfoPropertyTag { // tag and kind (as in boost documentation)
+ typedef boost::vertex_property_tag kind;
+ static std::size_t const num;
+ };
+
+ std::size_t const NodeInfoPropertyTag::num = (std::size_t) &NodeInfoPropertyTag::num;
+
+ //typedef the Vertex Property
+ typedef boost::property <NodeInfoPropertyTag, NodeInfo> NodeProperty;
+
+ //Similar fashion for Edge Property --> some property for each edge of graph.
+ typedef boost::property <EdgeInfoPropertyTag, EdgeInfo> EdgeProperty;
+
+My graph is typedef'd as below:
+
+ typedef boost::adjacency_list <vecS, vecS, undirectedS, NodeProperty, EdgeProperty, no_property, listS> Graph_t;
+
+Now, while initializing the graph G using above typedef, I can assign properties to vertices and edges with the properties 
+
+for eg:
+
+ Graph_t G;
+ typedef graph_traits<Graph_t>::vertex_descriptor vd_t;
+ // edge_descriptor ed_t;
+
+ NodeInfo ninfo1, ninfo2; //put some values in ninfo 
+ vd_t v = add_vertex (ninfo1, G) //add a vertex in G with property ninfo1 
+ vd_t u = add_vertex (ninfo2, G) //add a vertex in G with property ninfo2
+
+ EdgeInfo einfo; //initialize edgeinfo for edge property
+ add_edge (u, v, einfo, G ) edge (u, v) with property einfo is added in G
+
+To access node property of any vertex I can use the any of the 2 methods as follows:
+
+ //method 1: direct method: using Tags
+
+ // for a vertex ""v"" --> get()
+ NodInfo info = boost::get (NodeInfoPropertyTag(), G, v) //get v's property
+
+ //modify info 
+
+ //put the modified property
+ put (NodeInfoPropertyTag(), G, v, info) // (put in G, key = v, value = info )
+
+ //method 2 : using property maps.
+
+ //Edge Map and Node Map 
+ typedef typename boost::property_map <Graph_t, EdgeInfoPropertyTag>::type EdgeMap;
+ typedef typename boost::property_map <Graph_t, NodeInfoPropertyTag>::type NodeMap;
+
+ //edge e --> get
+ EdgeInfo einfo = boost::get (EdgeMap, e)
+
+ //modify einfo
+
+ //put 
+ put (EdgeMap, e, einfo) //put in the EdgeMap key = e, value = einfo
+
+Now, both the operations are essentially same: i.e. using
+
+ //former is translated to the latter --> 
+ get(NodeInfoPropertyTag(), G, ""key"") is equivalent to get (NodeMap, ""key"")
+
+My question is:
+
+how are these properties are stored in the Graph object. 
+
+Is it stored in a map such as std::map<> ? or some list ? or some efficient map-like data structure. 
+
+If so, how can I modify the underlying data structure to std::unordered_map or even 
+concurrent_hashmap or boost::vector_property_map ? 
+
+Note: 
+I am not sure I could use vector_prop_map (here) but I would really like to use it so that
+the vertex id becomes the vector index and more efficient --> it could cause problem in edges though
+
+My graph would contain a million vertices and many many edges, in this way searching in 
+the std::map<> would still be log(n) as such but I want the portability to change the 
+underlying data structure so that I can use unordered_map / concurrent_hashmap 
+
+I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm 
+and so would desire concurrent access the to the property map which is going to be 
+modified by threads. 
+
+Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.","how are these properties are stored in the Graph object.
+
+The properties are not stored individually or anything like that.
+
+The vertex and edge properties are stored within the vertices and the edges of the graph. There is no use of std::map or some other associative container. Whatever you provide to the adjacency_list as the VertexProperties and EdgeProperties template parameter will be stored in the vertices and edges, i.e., it is the same as when you use std::list<T> where T will be stored in the nodes of the linked-list (along with the necessary next-prev pointers). In other words, adjacency_list will store vertices that contain an object of type VertexProperties, plus whatever edge-lists (in and out) that is needed.
+
+When you use property_map (via get/put functions), it is only doing a bit of template meta-programming magic to create a thin wrapper that will just read/write the correct individual property for a vertex or edge. Conceptually, this is the equivalence:
+
+NodeInfo info = boost::get (NodeInfoPropertyTag(), G, v);
+
+// is conceptual equivalent to:
+
+NodeInfo info = G[v].NodeInfoProperty;
+
+This is all the property-map really does, it looks up the vertex property (by the vertex-descriptor in the given graph object), and it fetches the data member (or sub-object) of the vertex property that corresponds to the given tag type. Figuring out how to obtain the correct data member (or sub-object) for the correct property tag is a piece of template meta-programming magic that figures it out at compile-time (no run-time overhead). And, in general, looking up the vertex property from the vertex-descriptor is a constant-time operation (e.g., dereference a pointer, lookup by index, etc.).
+
+Overall, fetching (for read or write) a specific property for a specific vertex is a constant-time operation. This is true for any of the choices you make with the template arguments of adjacency_list, as far as I know.
+
+ If so, how can I modify the underlying data structure to std::unordered_map or even concurrent_hashmap or boost::vector_property_map ?
+
+You can specify how you want vertices and edges to be stored, via the OutEdgeList, VertexList, and EdgeList. There is no additional storage method for the properties themselves. And using maps or hashmaps doesn't really make much sense in these contexts.
+
+ I would really like to use it so that the vertex id becomes the vector index
+
+This is already the case with adjacency_list when you specify vecS for the VertexList parameter.
+
+ I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm and so would desire concurrent access the to the property map which is going to be modified by threads.
+
+You should look into using Parallel Graph library instead.
+
+ Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.
+
+You can specify the data structures used to store vertex and edge lists. And you can (theoretically) add new types of containers for those as well. However, this is really difficult, in my experience, because the implementation of adjacency_list is very hard to wrap your mind around, and swapping its underlying containers is not nearly as easy as advertised on the Boost website.","[catatan: informasi tidak tersedia] how properties are stored in the Boost Graph object or the specific underlying data structure used (e.g., whether it is a `std::map`, a list, or another structure). Additionally, they do not provide detailed information on how to modify the underlying data structure of Boost Graph to use alternatives like `std::unordered_map`, `concurrent_hashmap`, or `boost::vector_property_map`. Property maps, their use, and examples of accessing and modifying vertex and edge properties, but they do not delve into the specific implementation choices or structural modifications of the Boost Graph Library itself.
+
+1. Regarding how properties are stored in the Boost Graph, property maps allow for various forms of storage, including node-based or tuple-like structures, but it does not specify the exact mechanics for your graph's property storage.
+ 
+2. On the question of whether it is stored in `std::map` or another structure, [catatan: informasi tidak tersedia] or deny the use of `std::map` for property storage and emphasizes the flexibility of Boost property maps without detailing the implementation specifics.
+
+3. As for modifying the underlying data structure to employ `std::unordered_map`, `concurrent_hashmap`, or `boost::vector_property_map`, [catatan: informasi tidak tersedia] a means to change the data structure or guidance on how to implement these modifications within Boost Graph. It provides a high-level overview of property maps and potential uses but lacks specifics on altering the data structure used for properties. 
+
+Thus, for potential solutions to your queries regarding modifying Boost Graph's storage structure for properties, [catatan: informasi tidak tersedia] the necessary information."
+P1-567122,"Question title: how to validate not null elements using with schemaValidation in JAX-WS/JAXB
+Tags: jaxb, jax-ws
+Question body: I am implementing java-first web services using JAX-WS and trying to use the @SchemaValidation to validate required elements that are in my webMethod parameters.
+here is how I declare my required attribute;
+
+@XmlElement(required=true) maps my wsdl schema perfectly(minOccur is not 0 anymore) but the schemaValidation in not validating the passed null elements. 
+
+@XmlElement(required=true, nillable=false)
+public String getClubName() {
+ return clubName;
+}
+
+Any client that uses my API can pass null elements. I don't have a way to prevent this using JAXB.
+
+On the other hand bean validation is working as follows. However not for String fields
+
+@Column(name = ""FOUNDATION_YEAR"", nullable = false) 
+private Integer foundationYear; //schemaValidation validates
+
+@Column(name = ""CLUB_NAME"", length=100, nullable = false)
+private String clubName; //schemaValidation does not validate
+
+How can I use schemaValidation to validate string values? One way is to put restrictions but you can not do that when using java-first web services
+
+<xsd:simpleType name=""NotEmptyString"">
+ <xsd:restriction base=""xsd:string"">
+ <xsd:minLength value=""1""/>
+ </xsd:restriction>
+</xsd:simpleType>
+
+related posts;
+
+Validation for generated JAXB Classes (JSR 303 / Spring)
+
+How to enable schema validation so that JAXB rejects empty element?","Apparently you can do it using JAXB like said here. Or maybe use the Schema Validation Framework as described here. But, IMHO, both the approaches add too much clutter to the code, so I'd go for Guava's Preconditions, which gives you a fast and clean way of doing this. Too bad there's no automatic support for this =/.","[catatan: informasi tidak tersedia] how to validate not null elements specifically using `@SchemaValidation` in JAX-WS/JAXB, particularly for string values. However, it is noted that `@XmlElement(required=true, nillable=false)` may not validate passed null values, and clients can still send null elements. It is mentioned that while schema validation works for non-string fields (e.g., `foundationYear`), it does not seem to validate string fields effectively when using `@Column`.
+
+If you are looking for a way to enforce that string fields are not null or empty in a Java-first web service scenario, you might want to consider creating a simple XML schema that includes restrictions on string fields (similar to the `NotEmptyString` type you provided), but this can introduce complications since you specified that you cannot use such restrictions directly with JAX-WS Java first design.
+
+You may also employ custom validation logic or consider using a different mechanism to perform validation for the string fields in your application if schema validation is not meeting those needs. Unfortunately, this specific issue is not addressed."

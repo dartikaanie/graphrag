@@ -1,0 +1,1103 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-441915,"Question title: How can I access my DataBase (using a context) with my class (which is not an activity)
+Tags: java, android, sqlite
+Question body: I am new to Android Developement and to Java too. I am working on a search tool. I have a SQLite database and the search tool search in it with success. Now I want to use custom suggestions.
+
+The problem is : I want to access my database inside my SearchSuggestionsProvider but can't because i need a context (and the class is not an Activity).
+
+I read that i could pass a context in the constructor but since i'm not creating any objects I can't. Maybe I'm missing something here.
+
+I followed this tutorial : http://weblog.plexobject.com/?p=1689.
+
+Here is my SearchSuggestionsProvider class :
+
+public class SearchSuggestionsProvider extends SearchRecentSuggestionsProvider {
+ static final String TAG = SearchSuggestionsProvider.class.getSimpleName();
+ public static final String AUTHORITY = SearchSuggestionsProvider.class
+ .getName();
+ public static final int MODE = DATABASE_MODE_QUERIES | DATABASE_MODE_2LINES;
+ private static final String[] COLUMNS = {
+ ""_id"", // must include this column
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION,
+ SearchManager.SUGGEST_COLUMN_SHORTCUT_ID };
+
+public SearchSuggestionsProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+}
+
+@Override
+public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() == 0) {
+ return null;
+ }
+
+ MatrixCursor cursor = new MatrixCursor(COLUMNS);
+
+ try {
+ List<Pokemon> list = callmyservice(query);
+ int n = 0;
+ for (Pokemon pokemon : list) {
+ cursor.addRow(createRow(new Integer(n), query, pokemon.getName(),
+ pokemon.getTier()));
+ n++;
+ }
+ } catch (Exception e) {
+ Log.e(TAG, ""Failed to lookup "" + query, e);
+ }
+ return cursor;
+}
+
+private Object[] createRow(Integer id, String text1, String text2,
+ String name) {
+ return new Object[] { id, // _id
+ text1, // text1
+ text2, // text2
+ text1, ""android.intent.action.SEARCH"", // action
+ SearchManager.SUGGEST_NEVER_MAKE_SHORTCUT };
+}
+
+(I didn't show the delete, insert, update function, which throw exceptions anyway)
+The only think I have to do is to create mt own ""callmyservice"" function. This is where I want to access my database.
+
+How can I do this ?
+
+PS : Yes i'm dealing with a Pokemon Application ;D.","Q: SQlite Database: Unable to find context
+A: <p>You are using, <code>DBHelper dbHelper = new DBHelper(this.getApplicationContext());</code> </p>
+
+<p>Instead you should use,</p>
+
+<pre><code>DBHelper dbHelper = new DBHelper(getApplicationContext());
+</code></pre>
+
+<p><strong>Edit-</strong></p>
+
+<p>Try using </p>
+
+<pre><code>MyDb = getApplicationContext().getWritableDatabase();
+</code></pre>
+
+<p>instead of</p>
+
+<pre><code>DBHelper dbHelper = new DBHelper(this.getApplicationContext());
+
+MyDb = dbHelper.getWritableDatabase();
+</code></pre>
+
+<p>Also try removing the <code>finally()</code> block as suggested by <a href=""https://stackoverflow.com/q/14050185/1626878"">this answer</a>.</p>
+","Q: Passing the right App Context to the Database Handler fails
+A: <p>You need to change your getInstance method and Ctor in GoldbekStorageApp to:</p>
+<pre><code>public static synchronized GoldbekStorageApp getInstance(Context con) {
+    if(null == mInstance){
+        mInstance = new GoldbekStorageApp(con);
+    }
+    return mInstance;
+}
+
+    public GoldbekStorageApp(Context con){mContext = con}
+</code></pre>
+<p>Do note, I am not sure why, I just know I've read in several places that holding a static reference to the app Context is not recommended.
+The first time you are calling getInstance you need to make sure you are passing a valid context (i.e getApplicationContext() or MainActivity.this or something of the sort) later calls can be made with passing null as parameter since it will be ignored anyway</p>
+","Q: How to pass database between activities
+A: <p>Question why aren't you just instantiating smsDatabase in the other Activity?  </p>
+
+<p>I won't read too much into that suggestion. It is true that ContentProvider in someways is an overkill but it will provide an off the shelf solution that will sql encapsulation that all the activities in the app can use. You can keep the ContentProvider private so no data will be exposed to the outside.</p>
+","Q: Best practices for SQLite DB and ContentProvider
+A: <p>We have been tuning <a href=""http://ormlite.com/"">ORMLite</a> on Android for a while now and it is working well.  ORMLite supports Android with native database calls and also supports other databases via JDBC.  You annotate your classes/fields and use base DAO classes to persist to SQLite.</p>
+
+<ul>
+<li>CREATE TABLE statements are handled my ORMLite's utility classes.  Most SQL is taken care of by the DAO classes.</li>
+<li>The Android section of the <a href=""http://ormlite.com/docs/ormlite.html"">online documentation</a> explains the class hierarchy.  You implement a <code>DatabaseHelper</code> which helps create an update your database.  Your activities extend <code>OrmLiteBaseActivity</code> (or service or tab) which gives access to helper and DAOs.</li>
+<li>ORMLite does not provide a solution for merging with remote REST servers.</li>
+</ul>
+
+<p>Hope this is somewhat helpful.</p>
+","Q: Best practices for SQLite DB and ContentProvider
+A: <p>Just to complete the list more and more ... Another ORM is the ORM solution provided with the <a href=""http://www.baracus.org"" rel=""nofollow"">BARACUS Framework</a>. It is not inteded to build enterprise sized databases, its more for storing a couple of entities in the database and make it accessible by the app. There is no codegeneration approach inside of it; you simply write your entity pojo, a rowmapper and your table def. Therefore you can make use of DAOs, Dependency Injection, IOC style lifecycle support and much more.</p>
+
+<p>ORM Features so far :</p>
+
+<ul>
+<li><a href=""http://baracusframework.blogspot.de/2013/10/baracus-from-scratch-part-5-advanced.html"" rel=""nofollow"">Lazy Loading (Collections + Lazy References)</a></li>
+<li><a href=""http://baracusframework.blogspot.de/2013/10/baracus-from-scratch-part-3-persistence.html"" rel=""nofollow"">CRUD operations for free</a></li>
+<li>Query by example</li>
+<li>a couple of aspects (autotimestamp etc)</li>
+<li><a href=""http://baracusframework.blogspot.de/2014/03/baracus-from-scratch-part-7-android.html"" rel=""nofollow"">Persistence layer lifecycle support across multiple application releases</a> </li>
+</ul>
+
+<p>For the more sophisticated database stuff (using the ORM is a little bit hand work like in good old spring rowmapper time) I am currently thinking about adding ormlite integration.</p>
+
+<p>For more code details just check the <a href=""https://github.com/gorefest/baracus-tutorial"" rel=""nofollow"">tutorial application on github</a></p>
+"
+P3-868155,"Question title: webdriver wait for ajax request in python
+Tags: python, ajax, selenium, webdriver
+Question body: Currently I am writing webdriver test for search which uses ajax for suggestions. Test works well if I add explicit wait after typing the search content and before pressing enter.
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+time.sleep(2)
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+but
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+fails. I am running tests on ec2 with 1 virtual cpu. I am suspecting, I pressed enter even before GET requests related to search are sent and if I press enter before suggestions, it fails.
+
+Is there any better way that adding explicit waits?","Q: WebDriverWait().until().send_keys giving TimeoutException
+A: <p>The issue you are facing is that the elements you are trying to reach are inside of an IFRAME. Using Selenium, you have to first switch to the IFRAME before interacting with that part of the page. Once you are done with elements inside the IFRAME, make sure you switch back to the default content.</p>
+<p>Additional feedback...</p>
+<ol>
+<li>If you are going to locate an element using the ID, always use <code>By.ID</code> instead of <code>By.XPATH</code>. It's much simpler syntax and easier to read.</li>
+<li>You should always use the <code>EC</code> class methods when possible rather than writing your own custom wait conditions.</li>
+<li>Using <code>sleep</code> is a bad practice and should be avoided whenever possible. Instead use <code>WebDriverWait</code> each time you need to wait for an element as you did earlier in your code.</li>
+</ol>
+<p>Using these suggestions, the updated code would be something like</p>
+<pre><code>self.driver.get('https://permits.placer.ca.gov/CitizenAccess/Default.aspx')       
+driver.switch_to.frame(driver.find_element(By.ID, &quot;ACAFrame&quot;))
+# Log in
+WebDriverWait(driver, 10).until(EC.element_to_be_clickable((By.ID, &quot;ctl00_PlaceHolderMain_LoginBox_txtUserId&quot;)).send_keys(username_placer)
+self.driver.find_element(By.ID, &quot;ctl00_PlaceHolderMain_LoginBox_txtPassword&quot;).send_keys(password_placer)
+self.driver.find_element(By.ID, &quot;ctl00_PlaceHolderMain_LoginBox_btnLogin&quot;).click()
+driver.switch_to.default_content()
+
+# don't use sleep... instead use a WebDriverWait
+</code></pre>
+","Q: .sendKeys() method doesn't work when i tried to put value
+A: <p>The problem is with this line:</p>
+<pre><code>wait.until(ExpectedConditions.elementToBeClickable(searchInp));
+</code></pre>
+<p>According to your log, <code>searchInp</code> is not a clickable element. Inspect your page and maybe change this expected condition to &quot;element present&quot;.  For example:</p>
+<pre><code>    WebDriverWait wait = new WebDriverWait(driver, 30);
+    wait.until(ExpectedConditions.presenceOfElementLocated(locator));
+</code></pre>
+<p>Where <code>locator</code> is one of multiple localization strategies implemented in the <code>org.openqa.selenium.By</code> class:</p>
+<ol>
+<li><code>className(String className)</code></li>
+<li><code>cssSelector(String selectorName)</code></li>
+<li><code>id(String id)</code></li>
+<li><code>linkText(String linkText)</code></li>
+<li><code>name(String name)</code></li>
+<li><code>partialLinkText(String partialLinkText)</code></li>
+<li><code>tagName(String tagName)</code></li>
+<li><code>xpath(String xpath)</code></li>
+</ol>
+<p>The most powerful in my opinion is by XPath. It is also the most complicated. For your case, you could do something like <code>By locator = By.xpath(&quot;some xpath string here&quot;);</code> and then pass that locator to <code>ExpectedConditions</code>.</p>
+<p>I also suggest you read on web driver <code>click</code> method so that you could have a better understanding under what conditions and what type of elements this function will work on.</p>
+<p><strong>UPDATE</strong>:</p>
+<p>Without having intimate knowledge of the structure of the page, is very hard to","Q: Selenium can't find search element inside form
+A: <p>Could be possible your site is taking to long to load , in such cases you can use waits to avoid synchronization issue. </p>
+
+<pre><code>wait = WebDriverWait(driver, 10)
+inputBox = wait.until(EC.element_to_be_clickable((By.XPATH, ""//*[@id='search-query']"")))
+</code></pre>
+
+<p><strong>Note</strong> : Add below imports to your solution</p>
+
+<pre><code> from selenium.webdriver.support import expected_conditions as EC
+ from selenium.webdriver.common.by import By
+ from selenium.webdriver.support.ui import WebDriverWait
+</code></pre>
+","Q: python using selenium webdriver mouser
+A: <p>Try the following <strong>css</strong>:</p>
+<pre><code>.form-control.headerSearchBox.search-input.js-search-autosuggest.as-input
+</code></pre>
+<p><strong>xpath</strong> is even shorter:</p>
+<pre><code>//input[contains(@id,'as-input')]
+</code></pre>
+<p>Explanation: it looks at <code>id</code> that contains <code>as-input</code></p>
+<p>One more suggestion:
+Change</p>
+<pre><code>wait = WebDriverWait(driver, timeout=1)
+</code></pre>
+<p>to</p>
+<pre><code>wait = WebDriverWait(driver, timeout=15)
+</code></pre>
+<p>1 second is too small timeout. It should be at least 10.</p>
+","Q: location of search input term element identified for selenium in python
+A: <p>Consider using a <a href=""https://stackoverflow.com/questions/26566799/wait-until-page-is-loaded-with-selenium-webdriver-for-python"">waitUntil</a> or <a href=""https://chercher.tech/python/waits-selenium-python"" rel=""nofollow noreferrer"">Implicit/Explicit waits</a> method to wait until an element is loaded. This way you can circumvent the error shown above, code below for wait until method. </p>
+
+<pre><code>browser = webdriver.Firefox()
+browser.get(""url"")
+delay = 3 # seconds
+try:
+    myElem = WebDriverWait(browser, delay).until(EC.presence_of_element_located((By.ID, 'IdOfMyElement')))
+    print ""Page is ready!""
+except TimeoutException:
+    print ""Loading took too much time!""
+</code></pre>
+
+<p>You also seem to have an error in the following code</p>
+
+<pre><code>search_box = driver.find_element_by_id(""Find"")
+search_box.send_keys(ticker_symbol)
+search_box.submit()
+</code></pre>
+
+<p>The <code>id=find</code> locates the <code>Search Box</code> and not the <code>input</code> element and therefore sending <code>keys</code> value to a <code>button</code> is incorrect. I would recommend you to use the <code>xpath</code> to uniquely locate the element of your choice.</p>
+
+<p>The following will send a value to the input box and will make a button click on the <code>SEARCH</code> button.</p>
+
+<pre><code>driver.findElement(By.xpath(""//*[@id=""lesscompany""])).sendKeys(""your value"");
+driver.findElement(By.xpath(""//*[@id=""search_button_1""]"")).click();
+</code></pre>
+"
+P3-103708,"Question title: Tensorflow package not found
+Tags: python, tensorflow, conda
+Question body: I am not that well-versed in the packages installation but my Anaconda software has been working perfectly. I tried to install the packages via this link for running Keras and Tensorflow. However, I face the same error whenever I try to install Tensorflow CPU version using the Anaconda Prompt or Command prompt. 
+
+I don't know how to deal with this. I've used
+
+conda create -n tf tensorflow
+pip install tensorflow
+conda install -c conda-forge tensorflow 
+
+The .whl files are throwing errors that it doesn't support the platform. 
+How else should I install Tensorflow?
+
+PS. I also added conda-forge to my channels list. Still the same error:","Q: Tensorflow: Not a supported wheel on this platform
+A: <p>I've encountered the same problem recently when trying to install tensorflow v1.0 on azure vm. None of anaconda versions worked for me. <br>
+So I decided to try upgrading tensorflow to v1.0 on my local pc to see if the error will be reproducible. This resulted in the same error (even though I've installed r0.12 successfully just couple weeks ago).</p>
+
+<p>Reading tensorflow installation notes carefully I've noticed the following sentence:</p>
+
+<blockquote>
+  <p>The Anaconda installation is community supported, not officially
+  supported.</p>
+</blockquote>
+
+<p>So I've decided to try <a href=""https://www.python.org/downloads/release/python-352/"" rel=""nofollow noreferrer"">python 3.5.2 from python.org</a> and this worked immediately.</p>
+
+<p>I believe the problem here is that the latest tensorflow version (1.0) does not work with anaconda yet. 
+Nevertheless if you still want to use anaconda you can try <a href=""https://www.tensorflow.org/versions/r0.12/get_started/os_setup"" rel=""nofollow noreferrer"">tensorflow r0.12</a>, but keep in mind that doing so is not recommended and there were breaking changes from r0.12 to 1.0</p>
+","Q: Installing TensorFlow in python 3.5 Anaconda distro conda env
+A: <p>The version of TensorFlow packaged <a href=""https://conda.anaconda.org/jjhelmus"" rel=""nofollow"">here</a> is version 0.5.</p>
+
+<p>Python 3.x support was introduced in TensorFlow 0.6, so you need to figure out how to install the newest version into Anaconda.</p>
+
+<p>Usually you can install packages into anaconda using <code>pip</code>, but I haven't succeeded with TensorFlow.</p>
+
+<p>EDIT: I just noticed that the documentation hasn't updated the url to the pip-wheel.</p>
+
+<p>To install tensorflow in python 3.5 via pip, use the following command:</p>
+
+<pre><code>$ sudo easy_install --upgrade six
+$ sudo pip install --upgrade https://storage.googleapis.com/tensorflow/mac/tensorflow-0.6.0-py3-none-any.whl
+</code></pre>
+
+<p><a href=""https://storage.googleapis.com/tensorflow/mac/tensorflow-0.5.0-py2-none-any.whl"" rel=""nofollow"">This links</a> to <em>...tensorflow-0.<strong>5</strong>.0-py<strong>2</strong>-none-any.whl</em>, which is an older version of tensorflow for python 2.x.</p>
+
+<p><a href=""https://www.tensorflow.org/versions/0.6.0/get_started/os_setup.html#pip_install"" rel=""nofollow"">Tensorflow get started page link</a>.</p>
+","Q: how to install tensorflow on anaconda python 3.6
+A: <p><strong>UPDATE:</strong> TensorFlow supports Python 3.6 on Windows since version 1.2.0 (see the <a href=""https://github.com/tensorflow/tensorflow/blob/master/RELEASE.md#release-120"" rel=""noreferrer"">release notes</a>)</p>
+
+<hr>
+
+<p>TensorFlow only supports Python 3.5 64-bit as of now. Support for Python 3.6 is a work in progress and you can track it <a href=""http://github.com/tensorflow/tensorflow/issues/6999"" rel=""noreferrer"">here</a> as well as chime in the discussion.</p>
+
+<p>The only alternative to use Python 3.6 with TensorFlow on Windows currently is building TF from source. </p>
+
+<p>If you don't want to uninstall your Anaconda distribution for Python 3.6 and install a previous release you can create a conda environment for Python=3.5 as in:
+<code>
+conda create --name tensorflow python=3.5
+activate tensorflow
+pip install tensorflow-gpu
+</code></p>
+","Q: how to install tensorflow on anaconda python 3.6
+A: <p>I will simply leave this here because none of the other approaches worked for me. Also, I can look it up myself when I need it for new devices.</p>
+<h1>THIS IS THE WAY IT WORKS:</h1>
+<ol>
+<li>Install Anaconda</li>
+<li>Open Anaconda Prompt</li>
+<li><code>conda create --name tensorflow</code></li>
+<li><code>conda activate tensorflow</code></li>
+<li>Search with <code>conda search tensorflow</code> for all available TensorFlow versions</li>
+<li>Choose the one you need (usually the newest one)</li>
+<li>Explicitly name the version now (otherwise it happened to me that version <code>1.14</code> was installed): <code>conda install -c conda-forge tensorflow=YOUR_VERSION</code></li>
+<li>Open Anaconda, choose the new environment and install Spyder</li>
+<li>Install <a href=""https://support.microsoft.com/en-us/help/2977003/the-latest-supported-visual-c-downloads"" rel=""nofollow noreferrer""> Microsoft Visual C++ Redistributable for Visual Studio 2015, 2017 and 2019</a></li>
+<li>Download <a href=""https://www.dll-files.com/download/7b92a6cb5d2cad407c457ab12d2b211d/msvcp140.dll.html?c=WmllUGFUQTg5Uk5iTDVaUithdDNoUT09"" rel=""nofollow noreferrer"">msvcp140.dll</a> and add the <code>.dll</code>-File to the <code>Windows\System32</code> folder</li>
+</ol>
+<p>Now it should work like a charm!</p>
+<h1>TROUBLESHOOT","Q: Installing Tensorflow - not supported wheel
+A: <p>I ran into the same difficulties with the same error. It seems to be that Python 3.6 isn't immediately supported and found a sort of workaround <a href=""https://github.com/tensorflow/tensorflow/issues/6999"" rel=""nofollow noreferrer"">here</a> (note that this involves installing Python 3.5 which I did not already have installed, I don't know if this should be done a different way if its already installed):</p>
+<blockquote>
+<p>If you are using anaconda distribution, you can do the following to use python 3.5 on the new environment &quot;tensorflow&quot;:</p>
+<pre><code>conda create --name tensorflow python=3.5
+activate tensorflow
+conda install jupyter
+conda install scipy
+pip install tensorflow
+\# or
+\# pip install tensorflow-gpu
+</code></pre>
+<p>It is important to add <code>python=3.5</code> at the end of the first line, because it will install Python 3.5.</p>
+</blockquote>
+<p>If you've already created the tensorflow environment (the <code>conda create</code> step), you'll have to delete it and start over. Otherwise, you'll run into an error &quot;<code>CondaValueError: Value error: prefix already exists: C:\[your environment location]</code>&quot; (If you run into the unsupported wheel error, then you probably created the environment already.)</p>
+<p>To delete your previous environment, according to the <a href=""https://docs.conda.io/projects/conda/en/4.6.0/_downloads/52a95608c49671267e40c689e0bc00ca/conda-cheatsheet.pdf"" rel=""nofollow noreferrer"">Conda Cheat Sheet</a>, you first deactivate from <"
+P3-473401,"Question title: Move a local commit to un-master local branch
+Tags: git, version-control, git-commit
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","Q: How can I move a set of commits from master to a separate branch?
+A: <p>You write that you want to <strong>remove</strong> commits from 'master' branch.  This might cause problems if 'master' branch was published (well, commits after <code>rel_2009_07_18</code> are published), and somebody based their work on your 'master'.  But perhaps it is not a problem in your case.</p>
+
+<p>Both solutions below assume that you don't have uncomitted changes</p>
+
+<h3>If you can rewind 'master' branch:</h3>
+
+<pre><code>$ git checkout master
+$ git branch separate_branch
+$ git reset --hard rel_2009_07_18
+</code></pre>
+
+<p>Now 'master' is at <code>rel_2009_07_18</code> tag, and 'separate_branch"" is at where 'master' was.  The final result is exactly the same as in set of steps you proposed (rename 'master' to 'separate_branch', recreate 'master' at <code>rel_2009_07_18</code>), the only difference is in reflogs.</p>
+
+<h3>If you can't rewind 'master' branch</h3>
+
+<pre><code>$ git checkout master
+$ git branch separate_branch
+$ git checkout rel_2009_07_18 -- .
+$ git clean -df
+$ git commit -m 'Reverted to state at rel_2009_07_18'
+</code></pre>
+
+<p>Note that this solution is not tested!  YMMV.</p>
+","Q: moving commits to new branch, removing from current branch on pushed repo
+A: <p>As I understand the situation, someone has pushed commits to <code>master</code> in your central repository (<code>origin</code>) that you don't want there, and you want to (a) fix this on your local repository and then (b) push the fixed branches back to the central repository.  <a href=""https://stackoverflow.com/questions/5395509/moving-commits-to-new-branch-removing-from-current-branch-on-pushed-repo/5395600#5395600"">adymitruk's answer</a> tells you how to force push the master branch - part (b) - but it's worth saying a little about (a) as well.  The final, and most awkward, consideration is (c): how the other people who are using the repository will deal with the rewritten <code>master</code> branch.</p>
+
+<p>Firstly, I think it's worth considering whether it would be OK to just revert the commits that shouldn't be on master.  This option will cause the least disruption to the other people who have already pulled from <code>master</code> and give you less work in explaining to people how do deal with the result - part (c).  However, if you've decided that you mustn't have those commits followed by reverts in the <code>master</code> branch then here are the steps you should take:</p>
+
+<h3>(a) Fixing master locally</h3>
+
+<p>This bit is pretty easy.  As usual with git, make sure that git status is clean.  Then:</p>
+
+<pre><code># Make sure you're on master:
+git checkout master
+
+# Create a branch at this point for the commits that your co-worker should
+# have put on a topic branch:
+git branch ill-advised-ex","Q: How to move code changes from one branch to another in mercurial
+A: <p>Mercurial offers the commands <code>hg rebase</code> (~ git rebase) and <code>hg histedit</code> (~ git rebase --interactive).</p>
+
+<p>As you haven't pushed any of your changes yet, I recommend to simply use rebase:
+<code>hg rebase -sXXX -dYYY</code> where XXX is the first changeset to move and YYY the changeset on top of which you want to place those changesets.</p>
+
+<p>Depending on your mercurial version, both <code>rebase</code> and <code>histedit</code> might need activation in the [extensions] section of your .hgrc</p>
+","Q: Add small change in two branches - git
+A: <p>Use <a href=""https://git-scm.com/docs/git-cherry-pick"" rel=""nofollow noreferrer"">cherry-pick</a> command to apply commit from one branch to another in the following way:</p>
+<ol>
+<li>Find the hash of commit you wish to apply;</li>
+<li><code>git checkout release-branch</code></li>
+<li><code>git cherry-pick &lt;commit-hash&gt;</code></li>
+</ol>
+<p>After that, I would suggest you to merge <code>release-branch</code> back to <code>master</code> to avoid conflicts in the future.</p>
+","Q: How can I revert multiple Git commits (already pushed) to a published repository?
+A: <h3>The Problem</h3>
+<p>There are a number of work-flows you can use. The main point is not to break history in a published branch unless you've communicated with everyone who might consume the branch and are willing to do surgery on everyone's clones. It's best not to do that if you can avoid it.</p>
+<h3>Solutions for Published Branches</h3>
+<p>Your outlined steps have merit. If you need the dev branch to be stable right away, do it that way. You have a number of tools for <a href=""http://git-scm.com/book/en/Git-Tools-Debugging-with-Git"" rel=""noreferrer"">Debugging with Git</a> that will help you find the right branch point, and then you can revert all the commits between your last stable commit and HEAD.</p>
+<p>Either revert commits one at a time, in reverse order, or use the <code>&lt;first_bad_commit&gt;..&lt;last_bad_commit&gt;</code> range. Hashes are the simplest way to specify the commit range, but there are other notations.  For example, if you've pushed 5 bad commits, you could revert them with:</p>
+<pre><code># Revert a series using ancestor notation.
+git revert --no-edit dev~5..dev
+
+# Revert a series using commit hashes.
+git revert --no-edit &lt;last_good_commit_hash&gt;..&lt;last_bad_commit_hash&gt;
+</code></pre>
+<p>This will apply reversed patches to your working directory in sequence, working backwards towards your known-good commit. With the <strong>--no-edit</strong> flag, the changes to your working directory will be automatically committed after each reversed patch is applied.</p>
+<p>See <code>man 1"
+P3-229085,"Question title: Efficient paging in MongoDB using mgo
+Tags: mongodb, go, pagination, mongodb-query, mgo
+Question body: I've searched and found no Go solution to the problem, not with or without using mgo.v2, not on StackOverflow and not on any other site. This Q&A is in the spirit of knowledge sharing / documenting.
+
+Let's say we have a users collection in MongoDB modeled with this Go struct:
+
+type User struct {
+ ID bson.ObjectId `bson:""_id""`
+ Name string `bson:""name""`
+ Country string `bson:""country""`
+}
+
+We want to sort and list users based on some criteria, but have paging implemented due to the expected long result list.
+
+To achieve paging of the results of some query, MongoDB and the mgo.v2 driver package has built-in support in the form of Query.Skip() and Query.Limit(), e.g.:
+
+session, err := mgo.Dial(url) // Acquire Mongo session, handle error!
+
+c := session.DB("""").C(""users"")
+q := c.Find(bson.M{""country"" : ""USA""}).Sort(""name"", ""_id"").Limit(10)
+
+// To get the nth page:
+q = q.Skip((n-1)*10)
+
+var users []*User
+err = q.All(&users)
+
+This however becomes slow if the page number increases, as MongoDB can't just ""magically"" jump to the xth document in the result, it has to iterate over all the result documents and omit (not return) the first x that need to be skipped.
+
+MongoDB provides the right solution: If the query operates on an index (it has to work on an index), cursor.min() can be used to specify the first index entry to start listing results from.
+
+This Stack Overflow answer shows how it can be done using a mongo client: How to do pagination using range queries in MongoDB?
+
+Note: the required index for the above query would be:
+
+db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+)
+
+There is one problem though: the mgo.v2 package has no support specifying this min().
+
+How can we achieve efficient paging that uses MongoDB's cursor.min() feature using the mgo.v2 driver?","Q: Efficient paging in MongoDB using mgo.v2 and MongoDB > 4.2
+A: <p><code>gopkg.in/mgo.v2</code> has long gone unmaintained. The easiest solution for you would be to switch to the <code>github.com/globalsign/mgo</code> mgo driver. It has identical API, so most likely you only have to change the import paths. It is sill somewhat supported, but I believe it will fade away in favor of the <a href=""https://github.com/mongodb/mongo-go-driver"" rel=""nofollow noreferrer"">official mongo-go</a> driver. If you would choose to switch to mongo-go, that has ""built-in"" support for specifying the index <code>min</code> parameter for queries. But know that the mongo-go driver has different API.</p>
+
+<p>Another option would be to fork <code>minquery</code>, and apply the commits I made to the <code>v2.0.0</code> version, including support for the index hints.</p>
+","Q: Relation or document-oriented database will fit more
+A: <ol>
+<li><a href=""http://highlyscalable.wordpress.com/2012/03/01/nosql-data-modeling-techniques/."" rel=""nofollow"">Here's a great post on NoSQL DB-design.</a></li>
+<li>One of the implications of NoSQL is that de-normalization is okay.  You're optimizing for retrieval speed at the expense of storage space.  So, you could make duplicates of all your items and insert them as a sub-array of your sets instances.  OR, you could just insert references in a sub-array on your Set instances.  This would then require 2 queries (1 to fetch the list of ids, and another to fetch all the items matching those ides.</li>
+</ol>
+
+<p>When we move out of relational database into the NoSQL world, this idea of data duplication feels really uncomfortable.  It's perfectly acceptable in NoSQL though, because you're just optimizing for something different.  And yes, if you ever deleted an instance from Items, you'd need to delete the copies from any instance of Sets that has them.</p>
+
+<p>The question boils down to how your application will access the data.  If you're frequently accessing the container and all the details about its contents, then NoSQL might just be a good fit here.</p>
+
+<p>Honestly though, your end users likely won't care, and at the loads that most applications have, you probably wouldn't notice the difference in execution speed.  My recommendation is use what you're familiar with until load and usage dictates that you start optimizing.  That's one of the proverbial Good Problems To Have.</p>
+","Q: Relation or document-oriented database will fit more
+A: <p>From my experience relational dbs are the best choice for most solution. They are mature, their query syntax is intuitive and there are a lot of tools you can use with them to speed up your developement process and make sure your solution is robust. One should have good reasons to consider a NoSQL db. This is no that I don't like NoSQL, I really do and I'm using it when it's required. The most common reasons for it is complex data schema, performance, etc. Why did you start considering NoSQL for your project? The answer to this question is also the answer to the questions you posted here. I suggest googling ""When to use mongo"". To me NoSQL isnot a tool by default it's more a tool to solve a specific problem.</p>
+
+<p>Regarding your post:</p>
+
+<ol>
+<li><p>There's no point to use MongoDB if you don't benefit from it more
+than from MySQL and I'm pretty sure you don't, taking into account
+your example. Your schema is simple and easily mapped to relational
+one and I don't think you are going to have any performance issues
+here. And what's is more important here is your experience with relational dbs.</p></li>
+<li><p>For joins you will have either to denormalize your data or to query
+it separately.</p></li>
+</ol>
+","Q: MongoDB / NoSQL Relationships without AutoIncrement?
+A: <p>If you already have a suitable key, please use that as _id field for correlation between collections. You can also rely on the 12 byte field, as it's not really that much. Please also check whether it is not easier to use embedded documents instead to avoid having to make links all together—that is often the preferred solution in a document database like MongoDB.</p>
+","Q: Optimization of mgo for pathfinding
+A: <p>From the information available, this is what I can deduce:</p>
+
+<ol>
+<li>Your machine seems to be slow, maybe an embedded device?</li>
+</ol>
+
+<p>The stage you called <code>db-fetch</code> doesn't actually access the database. The only thing <code>c.Find(...)</code> does is building a <code>*mgo.Query</code> value. The method is 6 lines long. This shouldn't take more than a millisecond. Unless there's contention on the database object's internal session state, which doesn't seem to be the case because you're using only 4 goroutines.</p>
+
+<ol start=""2"">
+<li>Bottleneck seems to be network and/or reflection</li>
+</ol>
+
+<p><code>query.All(&amp;nodes)</code> is where the query is actually executed on your database. In addition, this phase allocates the slice of nodes it needs and then iteratively decodes bson into your struct definition via reflection.</p>
+
+<ol start=""3"">
+<li>One thing you could try: <code>*mgo.iter</code></li>
+</ol>
+
+<p>Instead of <code>query.All(...)</code> you could use <code>query.Iter()</code> to obtain a <code>*mgo.Iter</code> and iterate batch-wise over your data sets. This might improve performance by better distributing network load over time.</p>
+
+<ol start=""4"">
+<li>Use geospacial indexing, Mongo supports it</li>
+</ol>
+
+<p>See <a href=""http://docs.mongodb.org/manual/core/geospatial-indexes/"" rel=""nofollow"">the documentation</a>. Maybe you're already doing this. If not, it might improve lookup time.</p>
+
+<ol start=""5"">
+<li>Split up your quadrants into subquadrants,"
+P3-378248,"Question title: Chromium Embedded Framework MP3 support
+Tags: mp3, chromium, chromium-embedded, mpeg
+Question body: I've downloaded Chromium Embedded Framework r306 for Windows and built it. Unfortunately, it shows, that it doesn't support mp3:
+
+<script>
+var a = document.createElement(""audio"");
+document.write(a.canPlayType('audio/mpeg'));
+</script>
+
+Output is empty and when I try to open an mp3 file, it can't be played (ogg is playable).
+
+The same time Google Chrome writes ""maybe"" (and it actually plays).
+
+How can I add support for MP3 in CEF?","Q: Audio Not Playing in HTML
+A: <p>I've also tried it with an mp3 audio file (same folder as well) and the code works, so most likely the problem is with the audio file itself. Maybe your navigator doesn't support it, or the name of the file is slightly wrong.</p>
+","Q: Does Chromium Embedded Framework support HTML5 audio?
+A: <p>By default, the support for MP3 audio is disabled for legal reasons. <br />
+You can enable it by rebuilding CEF. See the details here: <br />
+<a href=""https://stackoverflow.com/questions/8033495/chromium-embedded-framework-mp3-support/12354577"">Chromium Embedded Framework MP3 support</a></p>
+","Q: Google Chrome - HTML5 audio and WAV files
+A: <p>I don't get the error in Chrome, but the file does not play. The control is visible, but is not working.</p>
+
+<p>There is a bug report in Chromium project that seems to talk about the behavior:
+<a href=""http://code.google.com/p/chromium/issues/detail?id=83323"" rel=""nofollow"">http://code.google.com/p/chromium/issues/detail?id=83323</a></p>
+
+<p>The gist of it is that .wav can mean a bunch of things and have various encodings. The comments recommend using a plugin to handle this or downloading the file.</p>
+
+<p>For the purposes of serving it on the web, I'd recommend compressing it to an MP3 and an OGG format (if you want to be nice to FOSS people) and including multiple source tags.</p>
+","Q: What are the supported formats for embedding audio in HTML5?
+A: <p>The  tag is supported in Internet Explorer 9+, Firefox, Opera, Chrome, and Safari.</p>
+
+<p>Note: Internet Explorer 8 and earlier versions, do not support the  tag.
+The  tag defines sound, such as music or other audio streams.</p>
+
+<p>Currently, there are 3 supported file formats for the  element: MP3, Wav, and Ogg:</p>
+
+<pre><code>Browser MP3 Wav Ogg
+IE      YES NO  NO
+Chrome  YES YES YES
+Firefox NO  YES YES
+Safari  YES YES NO
+Opera   NO  YES YES
+</code></pre>
+
+<p><strong>Update</strong>: Firefox 21 running on Windows 7, Windows 8, Windows Vista, and Android now supports MP3.</p>
+
+<p>MIME Types for Audio FormatsFormat  MIME-type</p>
+
+<pre><code>MP3 audio/mpeg
+Ogg audio/ogg
+Wav audio/wav
+</code></pre>
+","Q: Audio not working in html5
+A: <p>Firefox doesn't support MP3. It won't show the fallback message because it supports the audio tag.
+<a href=""https://developer.mozilla.org/En/Media_formats_supported_by_the_audio_and_video_elements#MPEG_H.264_%28AAC_or_MP3%29"" rel=""noreferrer"">https://developer.mozilla.org/En/Media_formats_supported_by_the_audio_and_video_elements#MPEG_H.264_(AAC_or_MP3)</a></p>
+"
+P3-842692,"Question title: Using a exists with a spatial query in oracle results in an error
+Tags: oracle-database, oracle11g, geometry, spatial, oracle-spatial
+Question body: I try to query all items that are within a distance of 130 km to each other.
+If I use a exists in the where part I get an exception:
+
+This works fine:
+
+select *
+from tbl_geometry g1, tbl_geometry g2
+where sdo_within_distance(g1.GEOMETRY, g2.GEOMETRY, 'distance=130 unit=km')='TRUE'
+and g1.id <> g2.id;
+
+Here I get an exception:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g3
+ where g1.id <> g3.id
+ and sdo_within_distance(g1.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+);
+
+Error:
+[72000][13226] ORA-13226: interface not supported without a spatial index ORA-06512: at ""MDSYS.MD"", line 1723 ORA-06512: at ""MDSYS.MDERR"", line 8 ORA-06512: at ""MDSYS.SDO_3GL"", line 1052
+
+Adding another instance of tbl_geometry ""solves"" the problem:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g2, tbl_geometry g3
+ where g2.id = g1.id
+ and g2.id <> g3.id
+ and sdo_within_distance(g2.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+ );
+
+Any idea how I can use the exists without having 2 tbl_geometry in there for no reason.
+
+Thanks.","Q: Diff between IN and EXIST in Oracle
+A: <p>It might be very well uses the same optimization path nowadays, they are not different, </p>
+
+<p>aside of this, obviously
+EXISTS accepts subquery  and IN supports subquery and expression list.</p>
+
+<p>in some cases you will have to use IN condition.</p>
+","Q: Why does (SHAPE).SDO_ORDINATES(1) syntax fail, but (SHAPE).ST_PointN(1) succeeds?
+A: <p>[TL;DR]</p>
+<p><code>SDO_ORDINATES</code> is a collection attribute of the <code>MDSYS.SDO_GEOMETRY</code> data type.</p>
+<p><code>ST_POINTN</code> is a member function of (a super-type of) the <code>MDSYS.ST_LINESTRING</code> data type.</p>
+<hr />
+<p>When you use:</p>
+<pre class=""lang-sql prettyprint-override""><code>select sdo_geometry('linestring(1 2, 3 4, 5 6)').sdo_ordinates(1)
+from   dual
+</code></pre>
+<p>Then it the SQL engine processes the syntax as a call to a member function in the form of <code>object_type.member_function(argument)</code> and there is no <code>SDO_ORDINATES</code> member function of the <code>SDO_GEOMETRY</code> data type and the output is:</p>
+<blockquote>
+<pre class=""lang-none prettyprint-override""><code>ORA-00904: &quot;MDSYS&quot;.&quot;SDO_GEOMETRY&quot;.&quot;SDO_ORDINATES&quot;: invalid identifier
+</code></pre>
+</blockquote>
+<p>Because there is no <code>SDO_ORDINATES</code> member function on the <code>MDSYS.SDO_GEOMETRY</code> object.</p>
+<hr />
+<p>If instead, you use:</p>
+<pre class=""lang-sql prettyprint-override""><code>select (sdo_geometry('linestring(1 2, 3 4, 5 6)').sdo_ordinates)(1)
+from   dual","Q: NOT EXISTS clause in Postgresql
+A: <p>There are 3 (main) ways to do this kind of query:</p>
+
+<ol>
+<li><p><code>NOT EXISTS</code> correlated subquery</p></li>
+<li><p><code>NOT IN</code> subquery</p></li>
+<li><p><code>LEFT JOIN</code> with <code>IS NULL</code> check:</p></li>
+</ol>
+
+<p>You found that the first way does work in Greenplum. @Marco and @juergen provided the 2nd way. Here's the 3rd one, it may bypass Greenplum's limitations:</p>
+
+<pre><code>SELECT tabA.* 
+FROM 
+    tabA 
+  LEFT JOIN 
+    tabB 
+      ON  tabB.id = tabA.id 
+      AND tabB.id2 = tabA.id2
+WHERE tabB.id IS NULL ;
+</code></pre>
+
+<p>This (4th way) also works in Postgres (which supports <code>EXCEPT</code> operator):</p>
+
+<pre><code>SELECT a.*
+FROM a
+WHERE id IN
+      ( SELECT id
+        FROM a
+      EXCEPT
+        SELECT id
+        FROM b
+      ) ; 
+</code></pre>
+
+<p>Tested in <a href=""http://sqlfiddle.com/#!1/1dbb8/5"" rel=""noreferrer"">SQL-Fiddle</a> (that all 4 work in Postgres).</p>
+","Q: Cross-joining with a table object propagates rows (without needing Table() function)
+A: <blockquote>
+<p>How is it possible that cross-joining with a table object propagates rows — without needing the <code>Table()</code> function?</p>
+</blockquote>
+<p>In either Oracle 12 or Oracle 18, the <code>TABLE</code> keyword for table collection expressions was made an optional part of the syntax so:</p>
+<pre class=""lang-sql prettyprint-override""><code>SELECT *
+FROM   TABLE(SYS.ODCIVARCHAR2LIST('a', 'b', 'c'));
+</code></pre>
+<p>Will work on all oracle versions (that support collections).</p>
+<p>And:</p>
+<pre class=""lang-sql prettyprint-override""><code>SELECT *
+FROM   SYS.ODCIVARCHAR2LIST('a', 'b', 'c');
+</code></pre>
+<p>Will work from Oracle 18 (and maybe Oracle 12) and do exactly the same thing (but would raise syntax errors in earlier versions).</p>
+<hr />
+<p>I'm trying to find the documentation for the new feature but so far haven't found it.</p>
+","Q: Greenplum: Functions that execute SQL statements from the segDBs are not yet supported
+A: <p>Because Greenplum does distributed processing across multiple nodes, a query within a query cannot utilise the full processing capability, so it is not supported.</p>
+
+<p>When we made the switch we had a similar problem:</p>
+
+<pre><code>select      *,
+            country_name(country_id)
+from        sales
+where       country_id in (224, 105);
+</code></pre>
+
+<p>The function <code>country_name()</code> basically did a sub query for each id to get the country name. So we had to change the query to:</p>
+
+<pre><code>select      *,
+            c.country_name
+from        sales
+left join   country as c using (country_id)
+where       country_id in (224, 105);
+</code></pre>
+
+<p>... and the problem was solved. I know it seems like a lot of work, but the benefits are worth it.</p>
+"
+P3-447787,"Question title: swift NSURLConnetction not working
+Tags: http, swift, connection
+Question body: I am new to the swift. Just couldn't get the below code working on the http request. Other than printing ""start..."", it doesn't print anything else. All the connection methods seem not called at all? Any suggestions?
+
+class Network {
+ var data: NSMutableData = NSMutableData()
+
+ func getAcctSummary() {
+ let urlAcctSummary = ""http://www.google.com""
+ var url: NSURL = NSURL(string: urlAcctSummary)
+ var request: NSURLRequest = NSURLRequest(URL: url)
+ var connection: NSURLConnection = NSURLConnection(request: request, delegate: self, startImmediately: false)
+
+ connection.start()
+
+ println(""started..."")
+ }//getAcctSummary
+
+ func connection(connection: NSURLConnection!, didFailWithError error: NSError!) {
+ println(""Failed with error:\(error.localizedDescription)"")
+ }
+
+ func connection(didReceiveResponse: NSURLConnection!, didReceiveResponse response: NSURLResponse!) {
+ println(""didReceiveResponse"")
+ }
+
+ func connection(connection: NSURLConnection!, didReceiveData conData: NSData!) {
+ self.data.appendData(conData)
+ println(""here 1"")
+ }
+
+ func connectionDidFinishLoading(connection: NSURLConnection!) {
+ println(self.data)
+ println(""here"")
+ }
+}","Q: HTTP Requests in Swift 3
+A: <p>There are a couple problems with your code:</p>
+
+<ol>
+<li>By default, your app cannot connect to insecure (i.e. HTTP) site. It's a feature called App Transport Security. You need to make an exception in your app's <code>Info.plist</code> file to connect to HTTP sites.</li>
+<li>This: <code>dataTask(urlwith: ! as URL)</code>. What are you trying to unwrap with the exclamation mark (<code>!</code>)? What's the variable name?</li>
+</ol>
+
+<p>A lot of class names have changed between Swift 2 and 3 so those answers you've found may not be applicable. Below is an example that connects to <a href=""https://httpbin.org"" rel=""noreferrer"">httpbin.org</a> to get your IP address:</p>
+
+<pre><code>import PlaygroundSupport
+import Foundation
+
+let url = URL(string: ""https://httpbin.org/ip"")
+
+let task = URLSession.shared.dataTask(with: url!) { data, response, error in
+    guard error == nil else {
+        print(error!)
+        return
+    }
+    guard let data = data else {
+        print(""Data is empty"")
+        return
+    }
+
+    let json = try! JSONSerialization.jsonObject(with: data, options: [])
+    print(json)
+}
+
+task.resume()
+PlaygroundPage.current.needsIndefiniteExecution = true
+</code></pre>
+","Q: Error -9807 when accessing HTTPS URLs via Swift
+A: <p>It will probably not solve the https problem but you should always use  stringByAddingPercentEscapesUsingEncoding before converting your links to NSURL</p>
+
+<pre><code>""http://google.com"".stringByAddingPercentEscapesUsingEncoding(NSUTF8StringEncoding)!
+
+""https://na.api.pvp.net/api/lol/na/v1.2/champion/1?api_key=any key"".stringByAddingPercentEscapesUsingEncoding(NSUTF8StringEncoding)! // ""https://na.api.pvp.net/api/lol/na/v1.2/champion/1?api_key=any%20key""
+
+
+func doGET(link: String) {
+  if let url = NSURL(string: link.stringByAddingPercentEscapesUsingEncoding(NSUTF8StringEncoding)!) {
+    var response: NSURLResponse?
+    var error: NSErrorPointer = nil
+    let data = NSURLConnection.sendSynchronousRequest(NSURLRequest(URL: url), returningResponse: &amp;response, error: error)
+    println(""\n\(url)\n"")
+    println(""\(response)\n\n"")
+  } else {
+    println(""Bad URL"")
+  }
+}
+</code></pre>
+","Q: Error -9807 when accessing HTTPS URLs via Swift
+A: <p>Your code should work in a 'normal' environment. But as you mentioned that you are in the university, there might be an issue in accepting the server certificates. So I would recommend you to add the <code>NSURLConnectionDelegate</code> and add the following two methods. I've got the idea from Gordon's answer <a href=""https://stackoverflow.com/questions/933331/how-to-use-nsurlconnection-to-connect-with-ssl-for-an-untrusted-cert/2033823#2033823"">here</a>.</p>
+
+<pre><code>func connection(connection: NSURLConnection, canAuthenticateAgainstProtectionSpace protectionSpace: NSURLProtectionSpace) -&gt; Bool {
+    return protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
+}
+
+func connection(connection: NSURLConnection, didReceiveAuthenticationChallenge challenge: NSURLAuthenticationChallenge) {
+    challenge.sender.useCredential(NSURLCredential(forTrust: challenge.protectionSpace.serverTrust), forAuthenticationChallenge: challenge)
+}
+</code></pre>
+
+<p>The case in the question mentioned is another, but I think you've got the same problem with the server certificates.</p>
+","Q: SwiftUI: URL Request over specific browser
+A: <p><code>http</code>,<code>https</code> or <code>awbs</code> is not just a text, but a definition of the protocol. Protocol defines how the data will be transferred, and there is a specific list of protocol that iOS support. see <a href=""https://en.wikipedia.org/wiki/Internet_protocol_suite"" rel=""nofollow noreferrer"">https://en.wikipedia.org/wiki/Internet_protocol_suite</a> (don't be confused with app-scheme, when you open a link and specific app response to it, these are two different things).</p>
+<p>So when you try to create an instance of a URL object it actually parses a protocol and uses instructions to make a Request.</p>
+","Q: NSURLSession parameters not recognized
+A: <p>In your case that issue can be solved by changing the <code>request.HTTPMethod = ""GET""</code> to <code>request.HTTPMethod = ""POST""</code> <br></p>
+
+<p>You should not send HTTP Body in the get request, to send the data with the body you should change HTTPMethod to <code>post</code></p>
+
+<p><strong>Note</strong>: Please check if this api method supports POST requests, if it don't support post you can't use it with http body/post, as per doc i only find 'get' request for the <code>discover/movie</code> which can be like this: </p>
+
+<pre><code>let url = NSURL(string: ""http://api.themoviedb.org/3/discover/movie?api_key=YOUR_API_KEY"")!
+let request = NSMutableURLRequest(URL: url)
+request.addValue(""application/json"", forHTTPHeaderField: ""Accept"")
+
+let session = NSURLSession.sharedSession()
+let task = session.dataTaskWithRequest(request) { data, response, error in
+    if let response = response, data = data {
+        print(response)
+        print(String(data: data, encoding: NSUTF8StringEncoding))
+    } else {
+        print(error)
+    }
+}
+
+task.resume()
+</code></pre>
+
+<p>Ref: You can check more information from this url: <a href=""http://docs.themoviedb.apiary.io/#reference/discover/discovermovie/get"" rel=""nofollow"">http://docs.themoviedb.apiary.io/#reference/discover/discovermovie/get</a></p>
+"
+P3-312559,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Q: angularfireCollection: know when the data is fully loaded
+A: <blockquote>
+  <p>So, does anyone know how I can know when all the data has been loaded
+  and then assign it to a $scope variable to be displayed in my view? Or
+  is there another way?</p>
+</blockquote>
+
+<p>Remember that all Firebase calls are asynchronous.  Many of your problems are occurring because you're trying to access elements that don't exist yet.  The reason the button click worked for you is because you clicked the button (and accessed the elements) after they had been successfully loaded.</p>
+
+<p>In the case of the <code>optionalCallbackOnInitialLoad</code>, this is a function that will be executed once the initial load of the <code>angularFireCollection</code> is finished. As the name implies, it's optional, meaning that you don't have to provide a callback function if you don't want to.</p>
+
+<p>You can either use this and specify a function to be executed after it's loaded, or you can use <code>$q</code> promises or another promise library of your liking.  I'm partial to <a href=""https://github.com/kriskowal/q"" rel=""nofollow"">kriskowal's Q</a> myself.  I'd suggest reading up a bit on asynchronous JavaScript so you get a deeper understanding of some of these issues.</p>
+
+<p>Be wary that this:</p>
+
+<pre><code>$scope.items = angularFireCollection(ref, function()
+        {
+            console.log(""loaded?"");
+            console.log($scope.items[0]); //undefined
+        });  
+</code></pre>
+
+<p>does correctly specify a callback function, but <code>$scope.items</code> doesn't get assigned until <em>after</em> you've ran the callback.  So, it still won't exist.</p>
+
+<p>If","Q: How to optimise data retrieval and inter-controller data sharing with AngularFire automatic binding?
+A: <p>The Firebase client is smart enough to use a local cache if it exists. Firebase instances are singletons for each base Firebase URL, so attaching multiple listeners at varying paths in the same Firebase will <em>not</em> result in unnecessary network activity.</p>
+
+<p>I recommend creating a <code>$firebase</code> reference in a service, and then using a 3-way data bind for the details of the item in a controller. For example:</p>
+
+<pre class=""lang-js prettyprint-override""><code>var myapp = angular.module(""myapp"", [""firebase""]);
+
+myapp.factory(""ItemService"", [""$firebase"", function($firebase) {
+  return $firebase(itemsListRef);
+}]);
+
+myapp.controller(""DetailCtrl"", [""$scope"", ""ItemService"", function($scope, items) {
+  items.$child(itemId).$bind($scope, 'itemDetail');
+}]);
+</code></pre>
+","Q: How can I bind the radius of my Geofire query in AngularFire?
+A: <p>It's difficult to figure out what you need to do without seeing your code. But in general you'll need to query a Firebase ref that contains the <strong>Geohash</strong> as either the name of the child or the priority.</p>
+
+<p>A good example of such a data structure can be found here: <a href=""https://publicdata-transit.firebaseio.com/_geofire/i"" rel=""nofollow"">https://publicdata-transit.firebaseio.com/_geofire/i</a></p>
+
+<pre><code>i
+  9mgzcy8ewt:lametro:8637: true
+  9mgzgvu3hf:lametro:11027: true
+  9mgzuq55cc:lametro:11003: true
+  9mue7smpb9:nctd:51117: true
+  ...
+l
+  ...
+  lametro:11027
+    0: 33.737797
+    1: -118.294708
+  actransit:1006
+  actransit:1011
+  actransit:1012
+  ...
+</code></pre>
+
+<p>The actual transit verhicles are under the <code>l</code> node. Each of them has an array contains the location of that vehicle as a longitutude and latitude pair.</p>
+
+<p>The <code>i</code> node is an index that maps each vehicle to a Geohash. You can see that the name of each node is built up as <code>&lt;geohash&gt;:&lt;metroarea&gt;:&lt;vehicleid&gt;</code>. </p>
+
+<p>Since the Geohash is at the start of the name, we can filter on Geohash with a Query:</p>
+
+","Q: Get GeoFire to return null if there is no index within radius zone
+A: <p>The <code>key_entered</code> event will only fire when a key enters the geo-query. So if no key ever enters the query it will never fire.</p>
+
+<p>To check if <em>any</em> keys initially are in the geo-query, you can listen for the <code>ready</code> event. This fires after the initial data has loaded, so: </p>
+
+<pre><code>var keysEntered = false;
+geoQuery.on(""key_entered"", function(key, location, distance) {
+    console.log(key + "" entered query at "" + location + "" ("" + distance + "" km from center)"");
+    keysEntered = true;
+  },function(error) {
+    console.log(""Promise was rejected with the following error: "" + error);
+  });
+});
+geoQuery.on(""ready"", function() {
+  console.log(""initial data has loaded"");
+  if (!keysEntered) {
+    console.log(""There was no initial data, so there are no business in range (yet)."");
+  }
+});
+</code></pre>
+
+<p>See the <a href=""https://github.com/firebase/geofire-js/blob/master/docs/reference.md#geoqueryoneventtype-callback"" rel=""nofollow"">API reference of Geofire for JavaScript</a> for more information.</p>
+","Q: Is there a way to get an initial event when using firestore/angularfire collectionChanges() on an empty collection
+A: <blockquote>
+<p>As recommended, I am using collectionChanges instead of collectionData, to only subscribe to the incoming changes instead of getting a whole update of the full data every time.</p>
+</blockquote>
+<p>According to the official documentation regarding <a href=""https://github.com/FirebaseExtended/rxfire/blob/main/docs/firestore.md#collectionchanges"" rel=""nofollow noreferrer"">collectionChanges()</a> function, it is said that:</p>
+<blockquote>
+<p>The collectionChanges() function creates an observable that emits the changes on the specified collection based on the input query.</p>
+</blockquote>
+<p>What is not specified there, is that it emits the changes on the specified collection (only if the collection exists).</p>
+<blockquote>
+<p>This works fine when there is data in the collection. Initially, I am getting a list of &quot;added&quot; events, and then &quot;modified&quot;, &quot;removed&quot;, and &quot;added&quot; as they are happening.</p>
+</blockquote>
+<p>That's the expected behavior since your collection already contains documents. So once you get the initial data, you can then later get all events as they occur.</p>
+<blockquote>
+<p>The problem is that when the collection is empty, I am not getting any event, so I cannot switch from loading to an empty view.</p>
+</blockquote>
+<p>It makes some kind of sense because when a collection in Firestore doesn't contain any documents, that collection doesn't exist at all. A collection will start to exist only when there is at least one document present. Please note that the collections in Firestore don't work like filesystem directories. There is no way you can create an empty collection. The collections are always tied to the documents they contain.</p>
+<blockquote>
+<p>I would"
+P3-689048,"Question title: Building a custom Linux Live CD
+Tags: linux
+Question body: Can anyone point me to a good tutorial on creating a bootable Linux CD from scratch?
+
+I need help with a fairly specialized problem: my firm sells an expansion card that requires custom firmware. Currently we use an extremely old live CD image of RH7.2 that we update with current firmware. Manufacturing puts the cards in a machine, boots off the CD, the CD writes the firmware, they power off and pull the cards. Because of this cycle, it's essential that the CD boot and shut down as quickly as possible.
+
+The problem is that with the next generation of cards, I have to update the CD to a 2.6 kernel. It's easy enough to acquire a pre-existing live CD - but those all are designed for showing off Linux on the desktop - which means they take forever to boot.
+
+Can anyone fix me up with a current How-To?
+
+Update:
+
+So, just as a final update for anyone reading this later - the tool I ended up using was ""livecd-creator"".
+
+My reason for choosing this tool was that it is available for RedHat-based distributions like CentOs, Fedora and RHEL - which are all distributions that my company supports already. In addition, while the project is very poorly documented it is extremely customizable. I was able to create a minimal LiveCD and edit the boot sequence so that it booted directly into the firmware updater instead of a bash shell.
+
+The whole job would have only taken an hour or two if there had been a README explaining the configuration file!","Q: How can I trigger the boot process of a bootable CD after normal boot?
+A: <p>Theoretically, you can use <a href=""http://www.ctyme.com/intr/rb-0720.htm"" rel=""nofollow"">Int13h/AH=4Ch</a> to start a CD-ROM boot from code running under the BIOS.  However, I seem to remember reading that most BIOS implementations don't actually implement this part of the <a href=""http://download.intel.com/support/motherboards/desktop/sb/specscdrom.pdf"" rel=""nofollow"">El Torito</a> standard.  (That was a long time ago, so perhaps you won't have this problem on a modern BIOS, although I wouldn't count on it.)</p>
+
+<p>It is important to note that (in my experience) this is unlikely to work once you've booted an operating system.  DOS doesn't change the CPU mode (provided you don't install any extended memory drivers) but it does change the system context in other ways - for example, IIRC, it hooks several of the BIOS interrupts.  As a result once DOS is running you can't overwrite it (in order to boot another OS from a CD) without things falling over.</p>
+
+<p>So, in order to make this work (a) you have to run your code in the bare BIOS, with no operating system present; and (b) you need a BIOS that implements the boot function properly.  The first part is just a matter of getting the hang of bare assembly and the <a href=""http://www.ctyme.com/intr/cat-003.htm"" rel=""nofollow"">BIOS functions</a>, but the second part is pretty much out of your control.</p>
+","Q: Customizing linux kernel for new board
+A: <p>I doubt that there is short and simple answer to your question. To accomplish this task you should more or less good understand Linux as distribution (kernel + boot scripts + user space software) work together and how make them be a friends.</p>
+
+<p>I could recommend you book, which I found extremely useful as embedded Linux engineer:  <a href=""https://rads.stackoverflow.com/amzn/click/com/0137017839"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Embedded Linux Primer: A Practical Real-World Approach (2nd Edition)</a> I am quite confident it will answer most of your questions.</p>
+","Q: Installing third-party OS over vendor Android
+A: <p>Well first of all this is not the right place to ask. However you are talking about custom roms. CyanogenMod is one of the biggest distributions for Android roms. However you can see it like this:</p>
+
+<p>Your factory phone and the software on it is stable; but gets slowly or totally not upgraded. The factories build exactly the same OS as CyanogenMod does: Android. However everything from Android is open source so you can change everything you want.</p>
+
+<p>That's why we <strong>BUILD</strong> custom roms: it can run on any android device and we can change it to our needs. However you want to <strong>USE</strong> a rom instead of <strong>BUILDING</strong> one. That's why you need to install (also known as flash) a custom rom using a custom recovery. I also suggest you to flash a Gapps package after flashing the rom. That will be usefull if you still want to use Google Play Store and all those stuff.</p>
+
+<p>However be carefull! If you are playing with your phone, there is always a risk of bricking it. You are playing with software which is not very smart to do without the proper knowledge. I suggest you to find more info on XDA-Developers. I think this forum is more for programming questions.</p>
+
+<p>Happy flashing!</p>
+","Q: How can I build a small operating system on an old desktop computer?
+A: <p>First things first. Read, read, read, read, read. You need to have a firm understanding of how the OS works before you can hope to implement your own.  </p>
+
+<p>Grab one of Andrew Tanenbaum's books on operating systems. This is the one we used in my OS class in college:  </p>
+
+<p><a href=""http://ecx.images-amazon.com/images/I/51DptFJH9NL._SL500_AA240_.jpg"" rel=""nofollow noreferrer"">Modern Operating Systems PDF</a></p>
+
+<p><a href=""https://rads.stackoverflow.com/amzn/click/com/0136006639"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Modern Operating Systems on Amazon</a>  </p>
+
+<p>Despite the ridiculous cover, it's a fantastic read, especially for a textbook. Tanenbaum is really an expert in this area and his explanations of how the OS works underneath the hood are clear and easy to understand. This book is mostly theory, but I believe he also has a book that discusses more of the implementation. I've never read it, though, so I can't comment on it.</p>
+
+<p>That should help you bone up on process management, memory management, filesystems, and everything else your OS kernel needs to do to get it up to a bootable state. From that point on it's basically a matter of writing device drivers for the hardware you need to support, and offering implementations of the C library functions to make kernel calls for things like opening files and devices, reading and writing, passing messages between processes, etc.</p>
+
+<p>Read up on x86 assembly (assuming you are designing this for an x86 machine). That should answer  a lot of your questions with regards to moving between processor operating modes.</p>
+
+<p>If","Q: How to develop a GUI program that runs before Windows boots?
+A: <p>Acronis actually boots into a Linux environment that runs from memory.  The GUI is provided by some version of XWindows using most likely a frame buffer device.  The UI toolkit they use was Fox Toolkit last time I checked.</p>
+
+<p>When you exit it, it warm boots the machine to boot back into Windows.  So it's just another boot option, not a pre-boot option.  You could do the same, but creating a live Linux system isn't exactly easy.  You could also look at WinPE as someone suggested above, but there is a lot of licensing that comes with that.</p>
+"

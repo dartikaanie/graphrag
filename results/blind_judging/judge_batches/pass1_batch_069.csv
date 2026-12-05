@@ -1,0 +1,1647 @@
+row_id,question,reference_answer,generated_answer
+P1-947975,"Question title: How to flag if closed app started from push notification using MvvmCross with custom app start
+Tags: c#, xamarin, push-notification, mvvmcross
+Question body: I'm developing a cellphone app for iOS and Android platforms using Xamarin and MvvmCross. I can receive push notifications while the app is in foreground and in background. 
+
+When the app is closed, I also receive the push notifications and when I click on them, the app starts but I know no way to distinguish if the app started because of user clicked on the app icon or because the push notification was clicked. I want to navigate to a concrete view model when the app was closed and is started by a push notification.
+
+I've found this article, which proposes a solution I didn't implement yet, that could solve the problem in platform dependant code (iOS):
+
+https://theconfuzedsourcecode.wordpress.com/2015/09/22/handling-push-notifications-in-xamarin-ios-when-app-is-closed/
+
+Also pointing this direction there's this answer in the xamarin forums:
+
+https://forums.xamarin.com/discussion/67698/ios-notifications-while-app-is-closed
+
+ If the user taps on the banner displayed, the >AppDelegate.FinishedLaunching method is called. The NSDictionary of >options passed in will contain >UIApplication.LaunchOptionsRemoteNotificationKey to let you know the >app was launched because of a push notification. You can check for this >and handle it accordingly for your app. i.e. Display an alert, navigate >to a page, etc.
+
+My question though is, how can I do that in the Core project shared by the different platforms? I've followed the steps shown at the end of this article in he MvvmCross documentation:
+
+https://www.mvvmcross.com/documentation/advanced/customizing-appstart
+
+So my code looks as follows:
+
+App.cs
+
+public class App : MvxApplication<object>
+{
+ public override void Initialize()
+ {
+ CreatableTypes().EndingWith(""Service"").AsInterfaces().RegisterAsLazySingleton();
+ Mvx.IoCProvider.LazyConstructAndRegisterSingleton<IAppStartSynchronizer, AppStartSynchronizer>();
+ Mvx.IoCProvider.RegisterSingleton(() => UserDialogs.Instance);
+
+ RegisterCustomAppStart<HaasSohnAppStart<AppSyncViewModel>>();
+ }
+
+ public override object Startup(object parameter)
+ {
+ //never reached
+ Console.WriteLine(""APP.CS STARTUP"");
+ return base.Startup(parameter); 
+ }
+}
+
+Custom AppStart
+
+public class HaasSohnAppStart<AppSyncViewModel> : MvxAppStart<AppSyncViewModel, object> where AppSyncViewModel : IMvxViewModel<object>
+{
+ public HaasSohnAppStart(IMvxApplication application, IMvxNavigationService navigationService) : base(application, navigationService){}
+
+ /// <summary>
+ /// Don't await the navigation to the first view model to be able to do async operations in the first <typeparamref name=""AppSyncViewModel""/>
+ /// see: https://nicksnettravels.builttoroam.com/post/2018/04/19/MvvmCross-Initialize-method-on-the-first-view-model.aspx
+ /// see: https://stackoverflow.com/questions/49865041/mvvmcross-app-wont-start-after-upgrading-to-version-6-0 
+ /// see: https://github.com/MvvmCross/MvvmCross/issues/2829
+ /// </summary>
+ /// <param name=""hint"">Hint.</param>
+ protected override Task NavigateToFirstViewModel(object hint)
+ {
+ //First of all configure app synchronously to have db connection, api urls, translations, etc configured
+ AppConfig.Initialize().GetAwaiter().GetResult();
+ NavigationService.Navigate<AppSyncViewModel, object>(hint);
+ return Task.CompletedTask;
+ }
+
+ protected override Task<object> ApplicationStartup(object hint = null)
+ {
+ //hint always null
+ Console.WriteLine($""APPSTART APPLICATION STARTUP HINT = {hint}"");
+ return base.ApplicationStartup(hint);
+ }
+}
+
+Extract of first view model
+
+public class AppSyncViewModel : BaseViewModel, IMvxViewModel<object>
+{
+ private IAppStartSynchronizer _appSyncrhronizer;
+ private INetworkAvailable _networkAvailable;
+ private MainController _mainController = MainController.Instance;
+ override public string Title => Strings[""AppSyncViewModel_Label_Title""];
+
+ public string SyncInfo { get; set; } = ""AppSyncViewModel_Label_SyncInProgress"".Translate();
+
+ private bool _comeFromPushNotification;
+ public AppSyncViewModel(IMvxNavigationService na …[truncated]","So the reason you are getting back null for the hint is because MvvmCross overrides the passed in object to null in MvxApplicationDelegate. 
+
+So when you tap a push notification on iOS, the FinishedLaunching method is called with the NSDictionary parameter populated with the LaunchOptionsRemoteNotificationKey. What happens is that this key is overriden to null instead of passed through. 
+
+You can see that happening in the MvvmCross source code here
+
+So the way you fix this issue is in your ApplicationDelegate class, override GetAppStartHint and implement it like this:
+
+protected override object GetAppStartHint(object hint = null)
+{
+ return hint;
+}
+
+This will now return the parameter passed to the method as opposed to null. I am not sure why MvvmCross is over-writing the parameter to null here instead of just passing through the hint parameter.","[catatan: informasi tidak tersedia] the specific implementation details needed to check if the app started from a push notification in an MvvmCross context. However, I can provide general advice based on platform-specific handling for push notifications.
+
+For iOS, when the app is launched by tapping a push notification while the app is closed, the `AppDelegate.FinishedLaunching` method is called with a dictionary of options that includes `UIApplication.LaunchOptionsRemoteNotificationKey`. You would check for this key to determine if the app was opened due to a push notification. However, this handling needs to be incorporated at the platform-specific level within your MvvmCross project. 
+
+You can then pass this information to your shared MvvmCross core project when initializing the application. [catatan: informasi tidak tersedia] specific code or mechanisms for this aspect of MvvmCross integration with push notifications, such as how to capture the launch parameters passed to the `FinishedLaunching` method or how to process them for use in your `Startup` or view models. Thus, you would need to implement that logic according to your app's structure.
+
+The context also discussed managing how to present the view from a notification via the `UNUserNotificationCenterDelegate` method in iOS, which can guide how to structure your app to handle navigate actions from notifications [(SO-53607033)].
+
+If you want to ensure the passing of the parameter from the platform-specific code to the shared core app, consider extending the `Startup` method to accept a parameter indicating if it was a push notification or using a more sophisticated approach to share state via the IoC container. Please refer to the MvvmCross documentation and potentially look into platform-specific forums or resources for more tailored integration steps. 
+
+In conclusion, retrieving specific launch conditions from notifications should be handled in the platform project, and corresponding information should be communicated to your MvvmCross core project, as the relevant MvvmCross methodology for push notifications wasn't covered."
+P1-158338,"Question title: Jaws18 reading Angular data bindings in IE11
+Tags: angularjs, jaws-screen-reader
+Question body: I have been tasked with trying to make some of our webpages 508 compliant. While running through our pages with Jaws18 I noticed that sections that are being added with ng-if or ng-show are being read back as the data bindings. This does not occur when browsing in Chrome, only IE11. (which unfortunately is what I am required to test with.)
+
+When the screen reader gets to the second section that is added with the ng-if the {{rejection.code}} is read back as ""left brace left brace rejection code right brace right brace"". 
+
+Does anyone know how to correct this behavior? 
+
+<form class=""form-horizontal"" id=""SearchForm"" name=""SearchForm"" novalidate> 
+<section id=""test"">
+ <div class=""form-group"">
+ <label for=""pcEmail"" class=""col-sm-3 control-label"">
+ <span class=""glyphicon-asterisk""></span> E-mail
+ </label>
+ <div class=""col-sm-6"">
+ <input type=""email"" ng-pattern=""/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}$/"" class=""form-control""
+ id=""pcEmail"" name=""pcEmail""
+ placeholder=""E-mail""
+ ng-model=""vm.searchModel.email""
+ ng-required=""true""
+ ng-maxlength=""50"" />
+ </div>
+ </div>
+ <div class=""row text-center"" ng-if=""vm.submitBtnVisible"">
+ <div class=""col-md-6"" ng-if=""vm.searchModel.recertificationYearId > 0"">
+ <button class="" btn btn-lg btn-primary"" type=""submit"" ng-disabled=""cediRecertSearchForm.$invalid"" ng-click=""vm.checkStatus(cediRecertSearchForm)"">
+ Check Status
+ </button>
+ </div>
+ </div>
+</section>
+<section ng-if=""vm.searchResult.rejectionReasons && vm.searchResult.rejectionReasons.length >0"" aria-live=""polite"" tabindex=""0"">
+ <div data-cedi-widget-header subtitle=""Rejection Reasons History""></div>
+ <table class=""table table-bordered table-condensed table-responsive"">
+ <thead>
+ <tr>
+ <th>Rejection Code</th>
+ <th>Rejection Desc</th>
+ </tr>
+ </thead>
+ <tbody>
+ <tr ng-repeat=""rejectionCode in vm.searchResult.rejectionReasons"">
+ <td>{{rejectionCode.code}}</td>
+ <td>{{rejectionCode.description}}</td>
+ </tr>
+ </tbody>
+ </table>
+</section>","Please use ng-bind or ng-bind-html instead of {{}}.
+Example:
+
+<tr ng-repeat=""rejectionCode in vm.searchResult.rejectionReasons"">
+ <td ng-bind=""rejectionCode.code""></td>
+ <td ng-bind=""rejectionCode.description""></td>
+</tr>","[catatan: informasi tidak tersedia] specific solutions for fixing the issue with JAWS 18 reading Angular data bindings in IE11. No contextual information is provided that addresses the specific behavior of screen readers with Angular constructs like `ng-if` or `ng-show` in that particular browser.
+
+If you have questions about this issue or need further assistance related to AngularJS or accessibility, please provide additional context or inquire about other related topics."
+P1-575458,"Question title: Where can I access default AppCompat style themes?
+Tags: android, xamarin, xamarin.android
+Question body: I'm using the appcompat support library and theming my activities using @style/Theme.AppCompat etc.
+My resource folder only has layouts and string file, so I don't know where are the styles I'm referring to here.
+Plus I don't have any intellisense, so I would like to access the theme I'm using to get accent colors and different styles and so on without creating new themes.
+I just want to know what I have by default, thanks.","Here you have the list of themes.
+
+Additionally you could consult this file locally in: 
+
+iOS: /Users/yourusername/.local/share/Xamarin/Xamarin.Android.Support.v7.AppCompat/23‌​.3.0.0/embedded/res/values.xml
+
+Windows: User\AppData\Local\Xamarin\Android.Support.v7.AppCompat\23.3.0.0\embedded\res\v‌​alues.xml
+
+Here you have a nice tutorial on how to customize themes.","To access the default AppCompat style themes, you can find the relevant resources in the support library. If you are using Android Studio, you can easily track down the default styles by hovering over `@style/Theme.AppCompat` in your code editor and clicking on it. This action will take you to the `values.xml` file where these styles are defined. You can refer to the default styles listed in this file, such as `Theme.AppCompat.Light`, and others that are part of the AppCompat library.
+
+Additionally, you can view the default themes directly repository at this link: [https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml](https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml). 
+
+[catatan: informasi tidak tersedia] specifics about how to resolve issues with IntelliSense or access to accent colors without creating new themes."
+P1-238353,"Question title: Need solution to remove duplicate code in C#
+Tags: c#, winforms
+Question body: I'm using this right now to clear a tic tac toe table on Microsoft Windows Forms
+
+ button1.Enabled = true;
+ button2.Enabled = true;
+ button3.Enabled = true;
+ button4.Enabled = true;
+ button5.Enabled = true;
+ button6.Enabled = true;
+ button7.Enabled = true;
+ button8.Enabled = true;
+ button9.Enabled = true;
+ button1.Text = """";
+ button2.Text = """";
+ button3.Text = """";
+ button4.Text = """";
+ button5.Text = """";
+ button6.Text = """";
+ button7.Text = """";
+ button8.Text = """";
+ button9.Text = """";
+
+but it's too long so I wanted to use a for loop like this
+
+for (int i = 1; i < 10; i++)
+{
+ button[i].Enable = true;
+ button[i].Text = """";
+}
+
+but it doesn't work so could anyone suggest a solution?","I see what you are thinking, but you cannot dynamically change the name of the variable you are trying to edit in a for loop like that.
+
+In a for loop, it will iterate through a starting value until it reaches a stopping condition. for loops are great for when you have a data structure like a List or an Array where you can enumerate through to get or set values.
+
+The code you have for the for loop is starting to enumerate through either an Array or List that has a name of button. To fix this, I recommend to add the buttons to an Array and then you can use a foreach loop to set the values:
+
+foreach (Button button in buttons){
+ button.Enabled = true;
+ button.Text = """";
+}","[catatan: informasi tidak tersedia] a direct solution for removing duplicate code in the context of clearing a tic-tac-toe table with button controls in a Windows Forms application. However, I can suggest a general approach based on best practices mentioned.
+
+To effectively handle the enabling and clearing of button properties in a tic-tac-toe game, you can create a list or an array of buttons and then iterate over that collection. This will minimize duplicate code. Here’s a modified version of your approach that should work:
+
+1. First, create an array of buttons in your form class:
+
+```csharp
+Private Button[] buttons; // Declare an array of buttons
+
+Public YourFormConstructor() // Constructor for your form
+{
+ InitializeComponent();
+ buttons = new Button[] { button1, button2, button3, button4, button5, button6, button7, button8, button9 }; // Initialize the array
+}
+```
+ 
+2. Then you can use a loop to enable and clear the text for each button:
+
+```csharp
+For (int i = 0; i < buttons.Length; i++)
+{
+ buttons[i].Enabled = true; // Enable the button
+ buttons[i].Text = """"; // Clear the button text
+}
+```
+
+This approach avoids repeating the same lines for each button and should work effectively for your tic-tac-toe clear functionality. Unfortunately, none of this exact solution, but it aligns with the strategy of using collections or arrays to manage controls dynamically as suggested in other answers."
+P1-638179,"Question title: Do I need business objects?
+Tags: c#, asp.net
+Question body: I'm learning to program using C# and ASP.NET with a SQL Server database. I have developed a system to store and view trades taken on a financial market. Basic functionality is:
+
+Add/Update/Delete an Order
+
+Add/Update/Delete a Trade (a trade comprises one or more orders)
+
+View trades
+
+View orders
+
+There are other entities as well, things like Brokers, Accounts, Strategies, etc that support the main Order and Trade entities.
+
+I have designed my program to have a Database utility class called DBUtil which has all the interfaces to the database. For example to add a new trade I would call DBUtil.InsertTrade(<params>), to add an order DBUtil.InsertOrder(<params>), to update a trade, DBUtil.UpdateTrade(<params>), etc. I was wondering if it would be better to create a Trade class, an Order class, a Broker class, etc. Would that improve the elegance, quality and maintainability of the program? It seems like adding a lot more code for no benefit, well, I can't see the benefits right now of taking such an approach.
+
+As far as I can see adding a Trade class would simply create an extra layer of code, because I would have to call DBUtil.InsertTrade() from the Trade class anyway when adding a trade, for example.","It really depends on what the application will grow into and who will maintain it.
+
+IF you are happy with it at the minute then why change it. 
+
+I would advise you to read up on software development patterns, at the minute it sounds like you are using the Active Record pattern, and that is OK:
+
+http://en.wikipedia.org/wiki/Active_record_pattern
+
+What you are thinking of is moving to a Domain Driven Design solution.
+
+http://en.wikipedia.org/wiki/Domain-driven_design","To determine whether you need to create business objects like `Trade`, `Order`, and `Broker` classes in your C# ASP.NET application, we can analyze the situation.
+
+1. **Business Logic Encapsulation**: Having dedicated classes for `Trade`, `Order`, and other entities encapsulates business logic and data, making your application more maintainable. As one of the answers suggests, “if your business logic is not in your database, it is only a recommendation,” indicating the importance of defining business objects that embody the rules and behaviors of your system.
+
+2. **Separation of Concerns**: Creating these classes promotes a cleaner architecture by separating the business logic from data access methods. This is particularly effective in domain-centric architecture as highlighted in the suggestions for structuring a `Business layer with no dependencies`, where business types and operations are well-defined, and a `Data layer with data access objects/repositories` that map from the database to business types. This reinforces a principle of clean code and architectural best practices, making future changes easier to handle.
+
+3. **Ease of Testing and Refactoring**: Implementing business objects allows for better testing and refactoring capabilities. With dedicated classes, you can easily create unit tests for specific business operations without needing to interact directly with the database utility class, which adds complexity to your tests.
+
+4. **Avoiding Code Duplication**: While your current approach with `DBUtil` seems straightforward, separating your concerns into business objects can reduce code duplication over time. By having different classes, you can encapsulate shared behaviors and properties, thus simplifying your code maintenance.
+
+5. **Future Expansion**: If your system grows in complexity or the data model changes, having separate classes will make it easier to adapt to those changes. As applications grow, a more object-oriented (OO) approach is beneficial for refactoring and future expansions.
+
+In conclusion, creating business objects like `Trade`, `Order`, and others will likely improve the elegance, quality, and maintainability of your application, even though it initially seems like adding more layers of code. The benefits include better structure, maintainability, easier testing, and enhanced future-proofing of your application architecture."
+P1-535604,"Question title: Loading large images in XNA (Monogame), very unstable
+Tags: c#, xna
+Question body: In my game I'm trying to load very large 10,000 by 10,000 png images (they need to be that large because I'm using large non-repeating 4k textures as backgrounds), however loading them using
+
+Texture2D[] CMap = new Texture2D[10]; //This texture is 4k 10,000*10,000
+Texture2D[] Map = new Texture2D[10]; //This texture is just 2,500* 2,500, it's for collision
+
+...
+
+Map[i] = Content.Load<Texture2D>(PathString);
+CMap[i] = Content.Load<Texture2D>(cPathString);
+
+Is very hit or miss. Every now and then I get this error
+
+An unhandled exception of type 'System.InvalidOperationException' occurred in MonoGame.Framework.dll
+
+Additional information: This image format is not supported
+
+How I can fix this error is by simply cutting and pasting the declarations somewhere else in the same area but before or after other declarations. I'm guessing this is a memory management issue overlook with XNA (I'm actually using Monogame) having a hard time handling such large textures.
+
+Sometimes it loads the first two map textures but then gives me an error for the third one after that, or the one after that, so I know the code mostly works it's just very unstable for some reason. So is there something I can do to fix this?
+
+Also, I'm loading these textures during runtime. All my maps at once would hog ram I'd imagine.",I believe XNA only supports textures up to the size of 4096x4096. Any larger than that and you have to split up your textures.,"To fix the problem of loading large images in XNA (MonoGame) and encountering instability, especially an `InvalidOperationException` indicating that the image format is not supported, you can consider the following solutions:
+
+1. **Reduce Bitmap Size**: Ensure that your texture sizes are not excessively large for the device you're targeting. For instance, loading very large bitmaps into memory can result in memory management issues. It is suggested to lower the resolution of the images when possible, as loading an uncompressed 10,000x10,000 texture could easily exceed memory limits on certain devices. (While this specific context does refer to Android devices, the principle applies broadly in graphics programming.) 
+
+2. **Load Textures Dynamically**: Since you are loading these textures during runtime, consider loading only the textures needed for the current level or screen, instead of all at once. This approach minimizes memory usage. For example, you could implement a system to load texture assets based on the current game state or area, keeping only those in memory that are currently necessary. This is a similar practice noted regarding loading bitmaps selectively based on usage. 
+
+3. **Use Alternative Methods for Loading**: If you're facing unhandled exceptions when loading certain textures, you could explore using alternative methods for accessing texture data. Although the specific context provided doesn't address MonoGame directly, it does mention using `Image.FromStream` to avoid exceptions in other contexts, which may inspire similar alternative approaches within MonoGame's framework. 
+
+4. **Testing Memory Limits**: It would also be beneficial to test your application under lower memory limits to see how many and what sizes of textures can be loaded without causing errors, as larger resolutions could easily exceed memory allocations as seen in Android. This might involve mimicking lower-end devices during your tests. 
+
+Aspects related to bitmap size, memory management, and potential testing strategies, but do not specifically detail solutions exclusive to MonoGame. Therefore, while the outlined strategies can help address the issue, [catatan: informasi tidak tersedia] additional MonoGame or XNA-specific solutions directly."
+P1-578987,"Question title: Doc2vec and word2vec with negative sampling
+Tags: python, nlp, word2vec, gensim, doc2vec
+Question body: My current doc2vec code is as follows.
+
+# Train doc2vec model
+model = doc2vec.Doc2Vec(docs, size = 100, window = 300, min_count = 1, workers = 4, iter = 20)
+
+I also have a word2vec code as below.
+
+ # Train word2vec model
+model = word2vec.Word2Vec(sentences, size=300, sample = 1e-3, sg=1, iter = 20)
+
+I am interested in using both DM and DBOW in doc2vec AND both Skip-gram and CBOW in word2vec.
+
+In Gensim I found the below mentioned sentence:
+""Produce word vectors with deep learning via word2vec’s “skip-gram and CBOW models”, using either hierarchical softmax or negative sampling""
+
+Thus, I am confused either to use hierarchical softmax or negative sampling. Please let me know what are the differences in these two methods.
+
+Also, I am interested in knowing what are the parameters that need to be changed to use hierarchical softmax AND/OR negative sampling with respect to dm, DBOW, Skip-gram and CBOW?
+
+P.s. my application is a recommendation system :)","Skip-gram or CBOW are different ways to choose the input contexts for the neural-network. Skip-gram picks one nearby word, then supplies it as input to try to predict a target word; CBOW averages together a bunch of nearby words, then supplies that average as input to try to predict a target word.
+
+DBOW is most similar to skip-gram, in that a single paragraph-vector for a whole text is used to predict individual target words, regardless of distance and without any averaging. It can mix well with simultaneous skip-gram training, where in addition to using the single paragraph-vector, individual nearby word-vectors are also used. The gensim option dbow_words=1 will add skip-gram training to a DBOW dm=0 training.
+
+DM is most similar to CBOW: the paragraph-vector is averaged together with a number of surrounding words to try to predict a target word. 
+
+So in Word2Vec, you must choose between skip-gram (sg=1) and CBOW (sg=0) – they can't be mixed. In Doc2Vec, you must choose between DBOW (dm=0) and DM (dm=1) - they can't be mixed. But you can, when doing Doc2Vec DBOW, also add skip-gram word-training (with dbow_words=1). 
+
+The choice between hierarchical-softmax and negative-sampling is separate and independent of the above choices. It determines how target-word predictions are read from the neural-network. 
+
+With negative-sampling, every possible prediction is assigned a single output-node of the network. In order to improve what prediction a particular input context creates, it checks the output-nodes for the 'correct' word (of the current training example excerpt of the corpus), and for N other 'wrong' words (that don't match the current training example). It then nudges the network's internal weights and the input-vectors to make the 'correct' word output node activation a little stronger, and the N 'wrong' word output node activations a little weaker. (This is called a 'sparse' approach, because it avoids having to calculate every output node, which is very expensive in large vocabularies, instead just calculation N+1 nodes and ignoring the rest.)
+
+You could set negative-sampling with 2 negative-examples with the parameter negative=2 (in Word2Vec or Doc2Vec, with any kind of input-context mode). The default mode, if no negative specified, is negative=5, following the default in the original Google word2vec.c code. 
+
+With hierarchical-softmax, instead of every preictable word having its own output node, some pattern of multiple output-node activations is interpreted to mean specific words. Which nodes should be closer to 1.0 or 0.0 in order to represent a word is matter of the word's encoding, which is calculated so that common words have short encodings (involving just a few nodes), while rare words will have longer encodings (involving more nodes). Again, this serves to save calculation time: to check if an input-context is driving just the right set of nodes to the right values to predict the 'correct' word (for the current training-example), just a few nodes need to be checked, and nudged, instead of the whole set. 
+
+You enable hierarchical-softmax in gensim with the argument hs=1. By default, it is not used. 
+
+You should generally disable negative-sampling, by supplying negative=0, if enabling hierarchical-softmax – typically one or the other will perform better for a given amount of CPU-time/RAM. 
+
+(However, following the architecture of the original Google word2vec.c code, it is possible but not recommended to have them both active at once, for example negative=5, hs=1. This will result in a larger, slower model, which might appear to perform better since you're giving it more RAM/time to train, but it's likely that giving equivalent RAM/time to just one or the other would be better.)
+
+Hierarchical-softmax tends to get slower with larger vocabularies (because the average number of nodes involved in each training-example grows); negative-sampling does not (because it's always N+1 nodes). Projects with larger corpuses tend …[truncated]","To address your questions, let's begin by breaking down the concepts and usage of Doc2Vec and Word2Vec, specifically focusing on hierarchical softmax and negative sampling. 
+
+### Differences Between Hierarchical Softmax and Negative Sampling
+
+1. **Hierarchical Softmax:**
+ - Hierarchical softmax is a method that utilizes a binary tree structure to approximate the probability of words in the vocabulary. Each word is represented as a leaf in a binary tree; thus, the model predicts the presence of a word by traversing the tree from the root to the leaf. 
+ - This means that instead of calculating the softmax for the entire vocabulary (which is computationally expensive, especially with large vocabularies), it only computes the probabilities for nodes along this path (logarithmic in size to the vocabulary).
+ - Hierarchical softmax is generally more efficient when dealing with a vast vocabulary.
+
+2. **Negative Sampling:**
+ - Negative sampling is another simplification method where, during training, the model updates weights only for a small subset of ""negative"" samples (words that are not present in the context of the target word).
+ - It allows for the approximation of the softmax function by only training on a small number of negative examples along with the positive sample (the actual context word).
+ - It speeds up training significantly by reducing the number of samples the model trains on directly to just those selected negatives.
+
+### Configuring Parameters for Doc2Vec and Word2Vec
+
+To implement hierarchical softmax or negative sampling on your Doc2Vec and Word2Vec models using Gensim, you'd need to adjust the parameters as follows:
+
+#### For Doc2Vec
+
+- **DM (Distributed Memory) vs. DBOW (Distributed Bag of Words):**
+ - `dm` (0 = DBOW, 1 = DM): Choose 0 or 1 to switch between these two.
+ - You also want to set the following:
+ - For **Hierarchical Softmax:** Set the parameter `hs=1` and `negative=0` when initializing the model. 
+ - For **Negative Sampling:** Set `negative=n`, where `n` is the number of negative samples (usually 5-20 works well).
+
+Example code:
+
+```python
+# For DBOW with negative sampling
+model = doc2vec.Doc2Vec(docs, vector_size=100, window=300, min_count=1, workers=4, epochs=20, dm=0, negative=10)
+
+# For DM with hierarchical softmax
+model = doc2vec.Doc2Vec(docs, vector_size=100, window=300, min_count=1, workers=4, epochs=20, dm=1, hs=1, negative=0)
+```
+
+#### For Word2Vec
+
+- **Skip-gram vs. CBOW:**
+ - `sg=1` for Skip-gram or `sg=0` for CBOW.
+ - Similar to Doc2Vec:
+ - For **Hierarchical Softmax:** Set `hs=1` and `negative=0`.
+ - For **Negative Sampling:** Set `negative=n`.
+
+Example code:
+
+```python
+# For Skip-gram with negative sampling
+model = word2vec.Word2Vec(sentences, vector_size=300, sample=1e-3, sg=1, epochs=20, negative=10)
+
+# For CBOW with hierarchical softmax
+model = word2vec.Word2Vec(sentences, vector_size=300, sample=1e-3, sg=0, epochs=20, hs=1, negative=0)
+```
+
+### Conclusion
+
+- You need to choose between hierarchical softmax or negative sampling based on your preference for computational efficiency and model performance.
+- Adjust the parameters accordingly for both Doc2Vec and Word2Vec models to explore various architectures suited for your recommendation system.
+
+Feel free to ask more if you need clarification on any specific part!"
+P1-691303,"Question title: Get the string id of a button
+Tags: java, android, eclipse, radio-button
+Question body: my button has a string id 
+
+<RadioButton 
+android:id=""@+id/Dirty"" 
+android:text=""Very Dirty"" 
+
+and I would like to use the name Dirty in my code but I cant use get Text since the display name of the radio button is different from what I need and get Id returns an integer.
+
+Any suggestions on how to get the ""Dirty"" from my selected radio button?
+
+Thanks.
+
+Code (from comments)
+
+RadioButton rb = (RadioButton) findViewById(selectedId); 
+String sel = (String) rb.getText();","Try this:
+
+int selectedRdBtnId = radioGroup.getCheckedRadioButtonId();
+radioButton = (RadioButton) findViewById(selectedRdBtnId);
+String rbText = radioButton.getText();
+
+Edit:
+
+For getting id, I would suggest implementing onCheckedChangeListener.
+
+radioGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+
+ @Override
+ public void onCheckedChanged(RadioGroup radioGroup, int radioButtonID) {
+ //radioButtonID contains selected radio button's ID.
+
+ case R.id.dirty:
+ //do something
+ break;
+ case R.id.clean:
+ //something else
+ break;
+ default:
+ //default action
+ break;
+ }
+});
+
+Hope this helps.","To obtain the string ID (""Dirty"") from your selected `RadioButton` in your Android app, you can follow this approach:
+
+1. Use the `getId()` method to retrieve the ID of the selected `RadioButton`.
+2. Compare this ID with the IDs of your `RadioButton` entries (like `R.id.Dirty`).
+3. Based on the ID match, you can then set your string to ""Dirty"".
+
+However, if you want to reference the text directly from the button, you can use the following code to retrieve the text of the selected `RadioButton`, which you already have:
+
+```java
+RadioButton rb = (RadioButton) findViewById(selectedId); 
+String sel = (String) rb.getText();
+```
+
+This method retrieves the text displayed on the `RadioButton`, but since you want the string ID, you'd want to ensure that you are checking against the predefined IDs in your code, [catatan: informasi tidak tersedia] an exact method for getting ""Dirty"" directly without using its display name.
+
+D context:
+- You can retrieve the `RadioButton` by its checked ID and then get its text as shown in. Additionally, there is another approach with an `OnCheckedChangeListener` to handle the button state change which gives you the selected text directly as well.
+
+However, the requirement of linking ""Dirty"" directly to the variable name is not supported; they cover getting the display text or ID but not resolving the button's unique identifier to a specific string such as ""Dirty"" without using the content of the button itself. [catatan: informasi tidak tersedia] that part."
+P1-160541,"Question title: Tensorflow package not found
+Tags: python, tensorflow, conda
+Question body: I am not that well-versed in the packages installation but my Anaconda software has been working perfectly. I tried to install the packages via this link for running Keras and Tensorflow. However, I face the same error whenever I try to install Tensorflow CPU version using the Anaconda Prompt or Command prompt. 
+
+I don't know how to deal with this. I've used
+
+conda create -n tf tensorflow
+pip install tensorflow
+conda install -c conda-forge tensorflow 
+
+The .whl files are throwing errors that it doesn't support the platform. 
+How else should I install Tensorflow?
+
+PS. I also added conda-forge to my channels list. Still the same error:","Your conda is looking in win32 channels. You therefore seem to have installed anaconda as 32-bit. For 32-bit, tensorflow is not available, as you can see in the docs:
+
+ TensorFlow is tested and supported on the following 64-bit systems
+
+Also see this github issue
+
+If you have 32-bit windows then you need to upgrade to a 64-bit system to use tensorflow
+
+If you have a 64-bit system but just downloaded the wrong anaconda version, go ahead and remove it and reinstall using the 64-bit installer","It looks like you are having trouble installing TensorFlow using Anaconda. Below are detailed steps to help you resolve this issue effectively:
+
+### Step 1: Update Anaconda
+Make sure your Anaconda distribution is up to date. Open the Anaconda Prompt and run:
+
+```bash
+conda update conda
+conda update anaconda
+```
+
+### Step 2: Create a New Environment
+Instead of trying to install TensorFlow in the base environment or having multiple conflicting installations, create a new environment specifically for TensorFlow and Keras:
+
+```bash
+conda create -n tf_env python=3.8
+```
+
+You can replace `3.8` with a version that is compatible with the version of TensorFlow you want to install.
+
+### Step 3: Activate the Environment
+Activate the new environment:
+
+```bash
+conda activate tf_env
+```
+
+### Step 4: Install TensorFlow
+You can now install TensorFlow. Use the following command for a CPU-only version:
+
+```bash
+conda install tensorflow
+```
+
+If you specifically need the GPU version and have a compatible NVIDIA GPU, you would do:
+
+```bash
+conda install tensorflow-gpu
+```
+
+### Step 5: Install Keras
+Once TensorFlow is installed, you can install Keras (which is included with TensorFlow):
+
+```bash
+pip install keras
+```
+
+### Step 6: Verify Installation
+To verify the installation, run the following commands in a Python interpreter:
+
+```python
+import tensorflow as tf
+print(tf.__version__)
+```
+
+### Additional Tips:
+- **Avoid using pip and conda interchangeably**: Mixing installations from `pip` and `conda` can cause dependency issues. Stick to one package manager as much as possible in a given environment.
+- **Check for Active Environment**: Make sure you are always working in the correct Anaconda environment.
+- **Platform Compatibility**: When installing from `.whl` files or other sources, ensure that they are compatible with your platform (Windows, Mac, Linux) and Python version.
+
+### Troubleshooting Installation Errors
+If you continue to experience issues:
+
+- **Check Conda Channels**: Ensure that you have the correct channels set. You can list your current channels with:
+
+ ```bash
+ conda config --show channels
+ ```
+
+ You can add channels if necessary:
+
+ ```bash
+ conda config --add channels conda-forge
+ ```
+
+- **Read Error Messages**: Carefully read any error messages for clues about what might be going wrong, such as dependency conflicts or version issues.
+
+### Alternative Installation Method
+If you still face issues with installation via `conda`, you can try installing TensorFlow using `pip`:
+
+```bash
+pip install tensorflow
+```
+
+### Conclusion
+By following these steps, you should be able to resolve the TensorFlow installation issues you've encountered using Anaconda. If problems persist, there may be additional details specific to your setup that would need to be addressed."
+P1-685941,"Question title: How to call promise function recursively
+Tags: javascript, recursion, promise
+Question body: I am trying to call an asynchronous function recursively using javascript promises but haven't found a pattern that works.
+
+This is what I imagine would work:
+
+var doAsyncThing = function(lastId){
+ new Promise(function(resolve, reject){
+ // async request with lastId
+ return resolve(response)
+ }
+}
+
+var recursivelyDoAsyncThing = function(lastId){
+ doAsyncThing(lastId).then(function(response){
+ return new Promise(function(resolve, reject){
+ //do something with response
+ if(response.hasMore){
+ //get newlastId
+ return resolve(recursivelyDoAsyncThing(newLastId));
+ }else{
+ resolve();
+ }
+ });
+ });
+}
+
+recursivelyDoAsyncThing().then( function(){
+ console.log('done');
+});
+
+Why doesn't this work? What have I misunderstood?
+
+Is there a better pattern to solve this problem?","recursivelyDoAsyncThing needs to return a Promise in order to continue the chain. In your case, all you need to do is have doAsyncThing return its Promise:
+
+var doAsyncThing = function(lastId){
+ // Notice the return here:
+ return new Promise(function(resolve, reject){
+
+Then add return to your doAsyncThing call like so:
+
+var recursivelyDoAsyncThing = function(lastId){
+ // Notice the return here:
+ return doAsyncThing(lastId).then(function(response){","The problem with your implementation is that when you create a new Promise within the `recursivelyDoAsyncThing` function, the return value of the Promise constructor is ignored, which means that it does not return anything to the caller. In JavaScript promises, the `resolve` method must be called explicitly to fulfill the promise, rather than relying on the chain to handle it automatically. 
+
+You can address this issue by restructuring your code so that you directly return the promise returned by `doAsyncThing`, effectively flattening the chain without needing to wrap it with another Promise constructor. Here’s a corrected version of your code:
+
+```javascript
+Var doAsyncThing = function(lastId) {
+ return new Promise(function(resolve, reject) {
+ // async request with lastId
+ return resolve(response); // Assuming response is defined from your async request
+ });
+}
+
+Var recursivelyDoAsyncThing = function(lastId) {
+ return doAsyncThing(lastId).then(function(response) {
+ // do something with response
+ if(response.hasMore) {
+ // get newLastId
+ return recursivelyDoAsyncThing(newLastId); // directly return the recursive call
+ }
+ });
+}
+
+RecursivelyDoAsyncThing().then(function() {
+ console.log('done');
+});
+```
+
+This pattern is more straightforward and eliminates the need for an additional Promise constructor. By using `return` in front of both `doAsyncThing` and `recursivelyDoAsyncThing`, you ensure that the promise chain is correctly maintained and handled. 
+
+Additionally, the same principle applies: when working with promise chains and recursion, you should resolve the promises explicitly rather than wrapping them inside new Promise constructors unnecessarily. 
+
+[catatan: informasi tidak tersedia] how your initial code should specifically handle the `response` from `doAsyncThing` since that information isn't provided."
+P1-584838,"Question title: X509 Certification Path Validation
+Tags: java, certificate, x509
+Question body: In a application I have developed, I check the certificate sended by a client in an incoming message : in addition of basic certificate validity check (certificate signature, expiry date ...), I check if the client is trusted.
+
+For this, I've created a keystore containing only trusted certificates : if a received certificate is not in the list, i reject the incoming message.
+A client certificate is in a certificate path, I check all the certification path.
+
+For certification path validation, i'm using the following algo :
+(wikipedia)
+
+1) Starting from the client certificate
+
+2) While the current certificate is not the root :
+
+3) Searching a parent certificate in the keystore : for this, i search a certificate in the keystore where SubjectDN = IssuerDN of the current certificate. If not found, the tested certificate is not valid
+
+4) The signature of the current certificate is checked by using the public key of the parent certificate
+
+So, the entire path is validated
+
+Here the full code of the validator :
+(thanks to the author of this article)
+
+Please note, that here, the revocation list (CRL) check is disabled.
+
+ public class CertificateChainValidator {
+private static Logger logger = Logger.getLogger(CertificateChainValidator.class);
+
+/**
+ * path of the keystore.
+ */
+private static final String TRUSTED_KEYSTORE = ""/trusted.jks"";
+
+/**
+ * password for opening the keystore.
+ */
+private static final char[] TRUSTED_KEYSTORE_PWD = new char[] { '$' , '$' , '$','$','$','$','$'};
+
+/**
+ * the keystore loaded.
+ */
+private static KeyStore trustedKeystore;
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param keyStore
+ * containing all trusted certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws KeyStoreException
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+public static boolean validateKeyChain(final X509Certificate client, final KeyStore keyStore)
+ throws KeyStoreException, CertificateException, InvalidAlgorithmParameterException,
+ NoSuchAlgorithmException, NoSuchProviderException {
+ X509Certificate[] certs = new X509Certificate[keyStore.size()];
+ int i = 0;
+ Enumeration<String> alias = keyStore.aliases();
+
+ while (alias.hasMoreElements()) {
+ certs[i++] = (X509Certificate) keyStore.getCertificate(alias.nextElement());
+ }
+
+ return validateKeyChain(client, certs);
+}
+
+/**
+ * Validate keychain
+ *
+ * @param client
+ * is the client X509Certificate
+ * @param trustedCerts
+ * is Array containing all trusted X509Certificate
+ * @return true if validation until root certificate success, false
+ * otherwise
+ * @throws CertificateException
+ * @throws InvalidAlgorithmParameterException
+ * @throws NoSuchAlgorithmException
+ * @throws NoSuchProviderException
+ */
+@SuppressWarnings(""unchecked"")
+private static boolean validateKeyChain(final X509Certificate client, final X509Certificate... trustedCerts)
+ throws CertificateException, InvalidAlgorithmParameterException, NoSuchAlgorithmException,
+ NoSuchProviderException {
+ boolean found = false;
+ int i = trustedCerts.length;
+ CertificateFactory cf = CertificateFactory.getInstance(""X.509"");
+ TrustAnchor anchor;
+ @SuppressWarnings(""rawtypes"")
+ Set anchors;
+ CertPath path;
+ @SuppressWarnings(""rawtypes"")
+ List list;
+ PKIXParameters params;
+ CertPathValidator validator = CertPathValidator.getInstance(""PKIX"");
+
+ while (!found && i > 0) {
+ anchor = new TrustAnchor(trustedCerts[--i], null);
+ anchors = Collections.singleton(anchor);
+
+ list = Arrays.asList(new Certificate[] { client });
+ path = cf.generateCertPath(list);
+
+ params = new PKIXParameters(anchors);
+ params.setRevocationEnabled(false);
+
+ if (logger.isDebugEnabled()) {
+ logger.debug(String.format(""Test certificate chain : client=%s IssuerDN=%s"", client.getIssuerDN(),
+ trustedCerts[i].getSubjectDN()));
+ }
+
+ if (client.getIssuerDN().equals(trustedCerts[i].getSubjectDN())) { …[truncated]","You can not compare the issuerDN because anyone could create a certificate with that string.
+
+Every certificate has been digitally signed with the private key of the issuer, so you need to verify the signature of the client certificate with the public key of the existing certificates in your truststore. if there is a match, then your certificate is ""trusted"", but continues with the next one in the certification chain.
+
+Note: i did not check your code. You may want to take a look to the proposed links","To address the issue of X.509 certification path validation as described, here are important considerations and steps you can take to ensure proper validation:
+
+1. **Keystore Configuration**: You have set up a keystore containing trusted certificates. Ensure that this keystore correctly contains the CA certificates that are needed for trust verification in your application. If a received certificate isn't found in this keystore, it should be rejected, as you already plan to do.
+
+2. **Validation Algorithm**: The algorithm you described seems adequate. You proactively check the connection between the client certificate and its issuer by verifying that the `SubjectDN` of the parent certificate matches the `IssuerDN` of the current certificate. If no match is found in the keystore, the validation should return false.
+
+3. **Signature Verification**: As part of your validation process, ensure that you verify the signature of each certificate in the chain using the public key of the parent certificate. This is crucial to ensure that the certificates in the chain are indeed signed by their respective issuers. Your current approach, where you attempt to verify the certificate and track back through the chain to the root, is a valid method.
+
+4. **Revocation Checks**: It's noted that the revocation list (CRL) check is disabled. This can be risky, as it means you won't know if any certificate in your chain has been revoked. If possible, implement a mechanism to check revocation, which could prevent acceptance of certificates that are no longer valid.
+
+5. **Logging for Debugging**: Implement detailed logging during the validation process. This could prove helpful for diagnosing where and why validation fails. As suggested, adding more debug log statements can help uncover underlying issues quickly, such as certificate expiry or mismatches in the certificate chain.
+
+6. **Handling Intermediate Certificates**: Be aware that if an intermediate certificate is missing from the chain, clients could encounter issues with validation, as the required certificate authority (CA) might not be accessible. Ensure that the server provides the full certificate chain, including any intermediate certificates, to avoid trust issues.
+
+7. **Common Errors**: Understand common validation errors, such as invalid signatures, expired certificates, or certificates not matching expected domains. Clients usually check for these properties before establishing a connection.
+
+By following these best practices, you can enhance the robustness of your X.509 certificate validation logic. If issues persist, further investigation into specific exceptions thrown during validation may be required for a more tailored solution. Guidance on various aspects of certificate validation but do not cover certain implementation specifics or troubleshooting steps that might be unique to your application context."
+P1-805448,"Question title: How to refer to dataTable parent within the dataTable?
+Tags: java, jsf, jsf-2
+Question body: Consider a dummy case:
+
+<h:form id=""wrapperForm"">
+ <h:panelGroup id=""rowsContainer"">
+ <h:dataTable id=""rowsTable"" value=""#{bean.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me to update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+</h:form>
+
+On button click, the id=rowsContainer gets successfully updated as it should.
+
+However, if I add ui:repeat there, it does not work anymore:
+
+<h:form id=""wrapperForm"">
+ <ui:repeat id=""blocksRepeat"" var=""block"" value=""#{bean.blocks}"">
+ <h:panelGroup id=""rowsWrapper"">
+ <h:dataTable id=""rowsTable"" value=""#{block.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me 2 update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+ </ui:repeat>
+</h:form>
+
+Instead, this gets:
+
+<f:ajax> contains an unknown id ':wrapperForm:blocksRepeat:0:rowsWrapper' - cannot locate it in the context of the component j_idt363
+
+However, that component is really there with that ID, so the EL should be ok. Somehow the ui:repeat breaks the case. Is it possibly trying to evaluate the EL before the actual loop?
+
+How do you refer to the rowsWrapper element from within the dataTable?
+
+Note: I recently asked about odd dataTable naming within ui:repeat, which turned out to be a bug. This issue should not be related to that, however, as I am wrapping the dataTable within a panelGroup as suggested here.","There are actually two things going wrong:
+
+1) ui:repeat is broken
+
+As answered by BalusC in the comments of the question, the first issue occurs (once again) due to a bug in Mojarra. It seems ui:repeat is so broken even the wrapper container holding the h:dataTable does not help. For more details, see question ""Why doesn't h:dataTable inside ui:repeat get correct ID?"" and the comments of this question.
+
+As BalusC suggests, a workaround is to use h:dataTable instead of ui:repeat. It will provide unconvenient (<table>) HTML but works. This removes some odd issues when adding and removing rows to/from the inner iteration.
+
+Note: some issues regarding ui:repeat seem to be fixed in Mojarra 2.0.3 but not all.
+
+2) The references just fail
+
+Even with h:dataTable workaround, the reference to the inner h:dataTable from the button inside it fails. As there is no ui:repeat in use, this must be datatable's internal issue. I don't see any solution at the moment, so I filed a ticket for this behavior as well.","The issue you're encountering with using `ui:repeat` in conjunction with `h:dataTable` relates to how component IDs are generated and accessed in JSF. When you're using `ui:repeat`, it generates a new component hierarchy for each iteration, and as a result, the IDs of the components become dynamic based on the current iteration index.
+
+### Problem Breakdown
+
+In your second example where you added `ui:repeat`, the generated IDs have a prefix that includes the index (for example, `blocksRepeat:0:rowsWrapper`, `blocksRepeat:1:rowsWrapper`, etc.), making it necessary to refer to these IDs dynamically in the `f:ajax` render attribute.
+
+### Solution
+
+To resolve this, you can modify how you refer to the parent component's ID from within the `h:dataTable`. Instead of using `component.parent.parent.parent.clientId`, you can construct the ID in a more reliable way by referencing the `var` set in the `ui:repeat` directly.
+
+One approach is to use a more explicit method to build your client ID by referring to the dynamic component structure. Here’s how you can do it:
+
+```xml
+<h:form id=""wrapperForm"">
+ <ui:repeat id=""blocksRepeat"" var=""block"" value=""#{bean.blocks}"">
+ <h:panelGroup id=""rowsWrapper"">
+ <h:dataTable id=""rowsTable"" value=""#{block.rows}"" var=""row"">
+ <h:column>
+ <h:commandButton value=""Click me to update"">
+ <f:ajax render="":#{component.clientId.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+ </ui:repeat>
+</h:form>
+```
+
+### Key Changes Made
+
+1. **Client ID Reference**: Instead of trying to access `component.parent.parent.parent.clientId`, use `component.clientId.parent.parent.clientId`. This works because you navigate two levels up to the containing `panelGroup` that wraps your `h:dataTable`.
+
+2. **Dynamic Client ID**: The `component.clientId` will resolve based on the current context, and navigating up the component tree using `parent` will correctly point to the parent components regardless of their dynamic IDs due to the `ui:repeat`.
+
+### Additional Point
+
+In JSF, when you encounter component ID issues, you can also consider using `@form`, `@this`, or specific component IDs using `:clientId` notation as necessary, but be cautious that it matches the exact dynamic path created by JSF.
+
+This resolution ensures that the AJAX rendering references the correct wrapping component, enabling the expected updates to work properly."
+P1-946112,"Question title: How do you rollback/downgrade a docker container/image to a previous version?
+Tags: docker-compose
+Question body: I'm a total noob and the search engine results I get only tell me how to downgrade docker itself. I'm still learning what the basic terms like ""image"", ""container"", ""flags"", ""commands"", etc., reference. I searched for things like ""docker-compose downgrade image --install --upgrade"".
+
+I'm running this open source email program https://github.com/knadh/listmonk via docker. With difficulty, I patched together the general commands to set it up and use it via hosting on an ubuntu server and installing with docker.
+
+I ran into some bugs with a recent release and need to roll back to a previous version. The developer said he's not familiar with docker commands. Full discussion here.
+
+Here are the commands I've guessed at, but they're not correct.
+
+During my searches, I saw information suggesting that previous versions don't need to be ""reinstalled"", but they're ""present"" already, and all you have to do is change the value in the docker-compose.yml file? So for Step 4 I would skip sudo docker-compose run --rm app ./listmonk --install completely?
+
+If so, does it only work that way for versions I've upgraded from in the past (and thus are still ""installed"")? And if I wanted to run another one I'd have to use some other command(s)?
+
+For step 1, is sudo docker-compose down app the correct command instead of sudo docker-compose down? That way it only stops ""app"" and leaves nginx, db, and certbot running?
+
+sudo docker container ls gives me certbot, ubuntu_nginx_1, listmonk_app, listmonk_db, and I restart them with sudo docker-compose restart app db nginx certbot.
+
+Example/default docker-compose.yml https://github.com/knadh/listmonk/blob/master/docker-compose.yml
+
+I'm scared about screwing things up, so I don't want to experiment with commands that I don't know are correct.
+
+Also, I think the commands are not universal? For example, I found other possible options, including:
+
+--upgrade, -u, --recreate | Upgrade if service has changed
+--force-upgrade, --force-recreate | Upgrade regardless if service has changed
+--confirm-upgrade, -c | Confirm that the upgrade was success and delete old containers
+--rollback, -r | Rollback to the previous deployed version
+
+But I think they may not apply to the software (Listmonk) I'm using.","The important line in the docker-compose.yml file is
+
+image: listmonk/listmonk:latest
+
+The latest tag at the end of the line says what version of the image to use. Note that latest isn't special other than being a default value: if you have an image tagged latest locally, Docker will use it, and if not, it will find the thing on Docker Hub currently tagged as latest, but it won't update the image if you already have a latest image locally.
+
+If you look at the image's Docker Hub page you can find the list of image tags. If you need to revert to Listmonk 2.4.0, that's easy: change the image to
+
+image: listmonk/listmonk:2.4.0
+
+and then tell Compose to update (recreate) the containers
+
+docker-compose up -d
+
+This matches what's in your write-up. One-off docker-compose run commands will use the updated image: line as well. The write-up discusses some things like resetting the database content (which is what the listmonk --install step seems to do) that are a little outside the scope of Docker. Generically, I might suggest running the ""down"" migrations from the newer image before you downgrade, but that write-up doesn't suggest any particular migration system.","To roll back or downgrade a Docker container/image to a previous version, you can follow these steps that relate to Docker and docker-compose:
+
+1. **Modify the `docker-compose.yml` File**: Open your `docker-compose.yml` file for the application (in your case, Listmonk) and find the service definition for your app. You will need to change the image tag to the version you want to roll back to. For example, if the original definition looks like this:
+ ```yaml
+ services:
+ app:
+ image: your-image-name:current-version
+ ```
+ Change it to the desired previous version:
+ ```yaml
+ services:
+ app:
+ image: your-image-name:previous-version
+ ```
+
+2. **Stop Current Containers**: You can use the command to stop only the ""app"" service instead of stopping all services. You can run:
+ ```bash
+ sudo docker-compose down app
+ ```
+ This will stop the app service but leave other services (like nginx, db, and certbot) running ().
+
+3. **Deploy the Changes**: After modifying the image in the `docker-compose.yml`, you can start the updated services. You can run:
+ ```bash
+ sudo docker-compose up -d
+ ```
+ This command will recreate the container using the specified image version. If the image was already downloaded in the past, it doesn't need to be reinstalled, but Docker will ensure the correct version is used when starting the container ().
+
+4. **Check Running Containers**: If you want to see your running containers after the changes, you can use:
+ ```bash
+ sudo docker container ls
+ ```
+
+[catatan: informasi tidak tersedia] additional specific commands or options for rollback that may apply to the software you're using, Listmonk, so I recommend consulting the application's documentation or relevant community discussions for more tailored guidance."
+P1-423139,"Question title: Rijndael algorithm (How to create our own Key )
+Tags: c#, windows-mobile, compact-framework
+Question body: All the samples for Rijndael algorithm are defining the key from the Rijndael class itself, can't we provide the Key of our own. Any hint on this will help me a lot.
+
+The sample application we are creating is for windows mobile and it doesn't support PasswordDeriveBytes
+
+Thanks in advance
+Geetha
+
+Update on this topic:
+As per the code sample provided below, we have tried it and it seems to be working but there is a small hiccup in this. when we decrypt the data there is a 8 bit padding up on the right side of the value for the example, we are encrypting a Unique key for transaction and it looks like this :
+
+Before encryption: 
+MI03112009044625000000000000008024754008
+
+After Decryption:
+MI03112009044625000000000000008024754008揞⑁㋬㓠⥳空⠜資
+
+can anyone help on this right padding happening in the original value.
+
+thanks
+Geetha","You can try something like this, based on the RijndaelManaged Class MSDN article that I also recommend you to read.
+
+var plainText = ""This will be encrypted."";
+var aesAlg = new RijndaelManaged();
+aesAlg.Key = new byte[32] { 118, 123, 23, 17, 161, 152, 35, 68, 126, 213, 16, 115, 68, 217, 58, 108, 56, 218, 5, 78, 28, 128, 113, 208, 61, 56, 10, 87, 187, 162, 233, 38 };
+aesAlg.IV = new byte[16] { 33, 241, 14, 16, 103, 18, 14, 248, 4, 54, 18, 5, 60, 76, 16, 191};
+ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
+
+msEncrypt = new MemoryStream();
+using (CryptoStream csEncrypt = new CryptoStream(msEncrypt, encryptor, CryptoStreamMode.Write)) {
+ using (StreamWriter swEncrypt = new StreamWriter(csEncrypt)) {
+ swEncrypt.Write(plainText);
+ }
+}
+
+return msEncrypt.ToArray();","To use the Rijndael algorithm in C# (especially under the constraints of the .NET Compact Framework for Windows Mobile), you can indeed provide your own key. Here’s how to do this properly, along with steps to fix the padding issue you're encountering.
+
+### Creating Your Own Key
+
+Here’s a basic example that shows how to create an instance of the Rijndael class with a custom key:
+
+```csharp
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+public class CryptographyHelper
+{
+ private static byte[] key = Encoding.UTF8.GetBytes(""YourCustomKey123""); // 16, 24, or 32 bytes for AES
+ private static byte[] iv = Encoding.UTF8.GetBytes(""YourIV1234567890""); // 16 bytes for AES
+
+ public static byte[] Encrypt(string plainText)
+ {
+ using (var rijndael = new RijndaelManaged())
+ {
+ rijndael.Key = key;
+ rijndael.IV = iv;
+
+ using (var ms = new MemoryStream())
+ {
+ using (var encryptor = rijndael.CreateEncryptor(rijndael.Key, rijndael.IV))
+ {
+ using (var cs = new CryptoStream(ms, encryptor, CryptoStreamMode.Write))
+ {
+ using (var sw = new StreamWriter(cs))
+ {
+ sw.Write(plainText);
+ }
+ }
+ }
+ return ms.ToArray();
+ }
+ }
+ }
+
+ public static string Decrypt(byte[] cipherText)
+ {
+ using (var rijndael = new RijndaelManaged())
+ {
+ rijndael.Key = key;
+ rijndael.IV = iv;
+
+ using (var ms = new MemoryStream(cipherText))
+ {
+ using (var decryptor = rijndael.CreateDecryptor(rijndael.Key, rijndael.IV))
+ {
+ using (var cs = new CryptoStream(ms, decryptor, CryptoStreamMode.Read))
+ {
+ using (var sr = new StreamReader(cs))
+ {
+ return sr.ReadToEnd();
+ }
+ }
+ }
+ }
+ }
+ }
+}
+```
+
+### Addressing the Padding Issue
+
+The issue you're facing with extra characters in the decrypted output is likely due to incorrect handling of the string-to-byte conversion or padding. Here are a few steps to fix that:
+
+1. **Ensure the Key and IV Lengths are Correct:** The key length should be 16, 24, or 32 bytes for AES, and the IV should be 16 bytes. Make sure your ""YourCustomKey123"" and ""YourIV1234567890"" strings are of the correct length.
+
+2. **Encoding:** Ensure the same encoding and decoding is used when handling strings. Use a specific encoding scheme like UTF-8 consistently for both encryption and decryption.
+
+3. **Remove Padding After Decryption:** You can trim the output after decryption if it contains unwanted characters. However, it's better to correctly handle the padding using the algorithm's specifications:
+
+```csharp
+string decryptedText = Decrypt(cipherText);
+decryptedText = decryptedText.TrimEnd('\0'); // Adjust this based on the padding used
+```
+
+4. **Consider Using `PKCS7` Padding:** Make sure you specify proper padding when dealing with the `RijndaelManaged` instance. By default, `RijndaelManaged` uses `PKCS7` padding which should generally work fine unless overridden elsewhere.
+
+Here’s how you could adjust the code to handle exceptions:
+
+```csharp
+rijndael.Padding = PaddingMode.PKCS7; // Set padding
+```
+
+5. **Test with Known Values:** Use known good test vectors for Rijndael to verify your encryption and decryption is working correctly, ensuring there are no issues with padding.
+
+### Conclusion
+
+By providing a custom key and IV as shown above and ensuring you handle the padding correctly, you should be able to encrypt and decrypt your values without any trailing junk characters appearing in the decrypted result. Make sure to also properly manage your key and IV, keeping security best practices in mind."
+P1-858414,"Question title: SQL DB Design for product builder
+Tags: sql, database-design
+Question body: We're adding functionality to allow product building.
+
+For example, user can configure different attributes which can either be a plain value (height, color etc) or an existing product (there can be a choice of knobs for a piece of furniture).
+
+I'm now constructing the DB design, and I'm looking for suggestions. What I came up with is the following. 
+
+Products - existing products table Ex: ProductA
+
+ParentProducts - idParentProduct Ex: ProductB
+
+ParentProduct_Attributes - idParentProduct, idAttribute, Type (Product/Value) Ex: Height, Knob
+
+ParentProduct_Attribute_Values - idAttribute, idValue, Value Ex: 10""
+
+ParentProduct_Attribute_ChildProducts - idAttribute, idChildProduct, Type (Reg. Product / Child Product) Ex: ChildProductA, ProductA
+
+ChildProducts - idChildProduct
+
+This just seems like a lot of steps to get the actual attribute value. 
+
+For example, I have a piece of furniture, ProductB. ProductB has height and Knob. The choices for height are 10"", 12"" (values), and the choices for knobs are ChildProductA, ProductA (Products) - each coming from different tables. ChildProductA is a childproduct, while ProductA is a regular product, so again, two separate tables.
+
+Any input on this? Different ideas?
+
+Hope I was clear.
+
+Thank you.","I would suggest the following structure:
+
+Products - idProduct, type (Regular / Parent / Child)
+Product_Attributes - idAttribute, idProduct
+Product_Attributes_Values - idValue, idAttribute, value, idProduct
+
+This way you are left with only 3 tables. The Product_Attributes_Values table has the fields value and idProduct which are both NULL-able. If value is set, then it is a simple value. If idProduct is set, then it's a product and it should be a foreign key for Products.
+
+The type differentiation between Regular, Parent and Child products is made through the type field in Products. If needed, you can make additional checks and/or validation in your application, outside the database.","The design you're proposing for the product builder seems to involve several tables and relationships, which can become complex, but it's essential to consider how to optimize this structure for both readability and ease of querying.
+
+1. **Entity-Attribute-Value (EAV) Model Concerns**: the EAV model, which you might be leaning towards by splitting attributes and their values across multiple tables, can lead to several challenges such as difficulty in enforcing data integrity, confusion regarding attributes, and handling consistency in your reports and front-end applications. 
+
+2. **Common Database Design Errors**: It's important to ensure that each attribute is represented as a proper column in your design where applicable, instead of using a format where names and values are stored across various tables. This aligns with the best practices for relational database design. 
+
+3. **Simplifying Relationships**: You mentioned creating multiple tables that may cause unnecessary complexity in retrieving attribute values. It could be beneficial to consider a design that reduces the number of tables while still supporting dynamic associations. For instance, using a **ParentProduct** table that ties directly to a simplified **Attributes** table (with columns for attribute types and options), instead of multiple tables for values and child products, might streamline the process while preserving relational integrity. 
+
+4. **Handling Attributes and Products**: When defining your **ParentProduct_Attributes** table, it might help to ensure that every attribute's type (whether it references a product or is a direct value) is clearly defined in a single attribute structure. This minimizes the complexity of pulling child product attributes and ensures consistency.
+
+5. **Recommended Tables**: In a simplified structure, maintaining two key tables—one for **Products** and another for **ProductAttributes** (which includes potential child products under configurable attributes)—may allow for better organization. Each attribute can then hold references to either a plain value or linked Product IDs, reducing the need for multiple tables.
+
+In summary, while your current design is heading in the right direction by trying to separate attributes and choices, consider consolidating some of these tables to avoid complexity, focusing on relational integrity and clarity of the data structure. Significant considerations about common pitfalls and optimization techniques that can help streamline your database design."
+P1-122827,"Question title: Doc2vec and word2vec with negative sampling
+Tags: python, nlp, word2vec, gensim, doc2vec
+Question body: My current doc2vec code is as follows.
+
+# Train doc2vec model
+model = doc2vec.Doc2Vec(docs, size = 100, window = 300, min_count = 1, workers = 4, iter = 20)
+
+I also have a word2vec code as below.
+
+ # Train word2vec model
+model = word2vec.Word2Vec(sentences, size=300, sample = 1e-3, sg=1, iter = 20)
+
+I am interested in using both DM and DBOW in doc2vec AND both Skip-gram and CBOW in word2vec.
+
+In Gensim I found the below mentioned sentence:
+""Produce word vectors with deep learning via word2vec’s “skip-gram and CBOW models”, using either hierarchical softmax or negative sampling""
+
+Thus, I am confused either to use hierarchical softmax or negative sampling. Please let me know what are the differences in these two methods.
+
+Also, I am interested in knowing what are the parameters that need to be changed to use hierarchical softmax AND/OR negative sampling with respect to dm, DBOW, Skip-gram and CBOW?
+
+P.s. my application is a recommendation system :)","Skip-gram or CBOW are different ways to choose the input contexts for the neural-network. Skip-gram picks one nearby word, then supplies it as input to try to predict a target word; CBOW averages together a bunch of nearby words, then supplies that average as input to try to predict a target word.
+
+DBOW is most similar to skip-gram, in that a single paragraph-vector for a whole text is used to predict individual target words, regardless of distance and without any averaging. It can mix well with simultaneous skip-gram training, where in addition to using the single paragraph-vector, individual nearby word-vectors are also used. The gensim option dbow_words=1 will add skip-gram training to a DBOW dm=0 training.
+
+DM is most similar to CBOW: the paragraph-vector is averaged together with a number of surrounding words to try to predict a target word. 
+
+So in Word2Vec, you must choose between skip-gram (sg=1) and CBOW (sg=0) – they can't be mixed. In Doc2Vec, you must choose between DBOW (dm=0) and DM (dm=1) - they can't be mixed. But you can, when doing Doc2Vec DBOW, also add skip-gram word-training (with dbow_words=1). 
+
+The choice between hierarchical-softmax and negative-sampling is separate and independent of the above choices. It determines how target-word predictions are read from the neural-network. 
+
+With negative-sampling, every possible prediction is assigned a single output-node of the network. In order to improve what prediction a particular input context creates, it checks the output-nodes for the 'correct' word (of the current training example excerpt of the corpus), and for N other 'wrong' words (that don't match the current training example). It then nudges the network's internal weights and the input-vectors to make the 'correct' word output node activation a little stronger, and the N 'wrong' word output node activations a little weaker. (This is called a 'sparse' approach, because it avoids having to calculate every output node, which is very expensive in large vocabularies, instead just calculation N+1 nodes and ignoring the rest.)
+
+You could set negative-sampling with 2 negative-examples with the parameter negative=2 (in Word2Vec or Doc2Vec, with any kind of input-context mode). The default mode, if no negative specified, is negative=5, following the default in the original Google word2vec.c code. 
+
+With hierarchical-softmax, instead of every preictable word having its own output node, some pattern of multiple output-node activations is interpreted to mean specific words. Which nodes should be closer to 1.0 or 0.0 in order to represent a word is matter of the word's encoding, which is calculated so that common words have short encodings (involving just a few nodes), while rare words will have longer encodings (involving more nodes). Again, this serves to save calculation time: to check if an input-context is driving just the right set of nodes to the right values to predict the 'correct' word (for the current training-example), just a few nodes need to be checked, and nudged, instead of the whole set. 
+
+You enable hierarchical-softmax in gensim with the argument hs=1. By default, it is not used. 
+
+You should generally disable negative-sampling, by supplying negative=0, if enabling hierarchical-softmax – typically one or the other will perform better for a given amount of CPU-time/RAM. 
+
+(However, following the architecture of the original Google word2vec.c code, it is possible but not recommended to have them both active at once, for example negative=5, hs=1. This will result in a larger, slower model, which might appear to perform better since you're giving it more RAM/time to train, but it's likely that giving equivalent RAM/time to just one or the other would be better.)
+
+Hierarchical-softmax tends to get slower with larger vocabularies (because the average number of nodes involved in each training-example grows); negative-sampling does not (because it's always N+1 nodes). Projects with larger corpuses tend …[truncated]","To address your questions regarding the usage of Doc2Vec and Word2Vec with negative sampling and hierarchical softmax, let's break it down step by step.
+
+1. **Using Doc2Vec and the required parameters**:
+ - In your Doc2Vec code snippet, you can specify the `dm` parameter for choosing between Distributed Memory (DM) and Distributed Bag of Words (DBOW). Use `dm=1` for DM and `dm=0` for DBOW.
+ - Regarding the word vectors, you mentioned the desire to explore both DM and DBOW. The Gensim library allows you to specify these by setting the `dm` parameter as needed.
+
+2. **Negative Sampling vs. Hierarchical Softmax**:
+ - Both hierarchical softmax and negative sampling are used to improve the efficiency of the training process and they can be crucial in managing the computational complexity when dealing with a large vocabulary.
+ - **Negative Sampling** is often more efficient for frequent words and is recommended for smaller dimensional vectors. On the other hand, **Hierarchical Softmax** may yield better performance for infrequent words but is generally slower.
+ - The choice between hierarchical softmax and negative sampling mainly depends on your specific dataset and the frequency distribution of the words in it. If you have a lot of infrequent words, hierarchical softmax might be useful; otherwise, negative sampling is often preferred for its speed.
+
+3. **Parameters for configuring Word2Vec**:
+ - In your Word2Vec code, the `sg` parameter is already set which indicates the Skip-gram approach (set `sg=1`) or Continuous Bag of Words (CBOW) when `sg=0`. This aligns with your interest in using both models.
+ - To enable hierarchical softmax, you should set the `hs` parameter to `1` and for negative sampling, set the `negative` parameter to a positive integer (the number of negative samples). 
+
+Here's how you can adjust your code:
+
+For Doc2Vec:
+```python
+# Train doc2vec model
+Model = doc2vec.Doc2Vec(docs, size=100, window=300, min_count=1, workers=4, iter=20, dm=1, negative=5) # For DM with negative sampling
+# or
+Model = doc2vec.Doc2Vec(docs, size=100, window=300, min_count=1, workers=4, iter=20, dm=0, dbow_words=1, negative=5) # For DBOW with negative sampling
+```
+
+For Word2Vec:
+```python
+# Train word2vec model
+Model = word2vec.Word2Vec(sentences, size=300, sample=1e-3, sg=1, hs=0, negative=5, iter=20) # For Skip-gram with negative sampling
+# or
+Model = word2vec.Word2Vec(sentences, size=300, sample=1e-3, sg=0, hs=1, iter=20) # For CBOW with hierarchical softmax
+```
+
+In summary, adjust your parameters using `dm`, `dbow_words`, `hs`, and `negative` to meet your needs for both algorithms in both Doc2Vec and Word2Vec. 
+
+[catatan: informasi tidak tersedia] detailed parameterizations or explicit differences between hierarchical softmax and negative sampling. If you have further questions about specific implementations, feel free to ask!"
+P1-515182,"Question title: Left space in Toolbar with SearchView android studio
+Tags: java, android, android-toolbar, searchview
+Question body: I'm trying to add a simple SearchView to the toolbar in my app. Everything it's working fine expect for the layout.
+
+There is this ""space"" between the NavigationDrawer icon and the SearchView.
+If I set a title the space is filled with that string, otherwise is empty.
+
+Empty string:
+
+With a string in title: 
+
+How do I remove that annoying empty space?
+
+Edit:
+
+I'm using as base code the NavigationDrawer example from Android Studio
+
+main.xml
+
+ <menu xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ tools:context="".MainActivity""
+ >
+
+ <item
+ android:id=""@+id/action_search""
+ android:icon=""@android:drawable/ic_menu_search""
+ android:title=""Search""
+ app:actionViewClass=""android.support.v7.widget.SearchView""
+ app:showAsAction=""always"" />
+
+ </menu>
+
+app_bar_main.xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.design.widget.CoordinatorLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:fitsSystemWindows=""true""
+ tools:context=""ga.musicforyou.musicforyou.MainActivity"">
+
+ <android.support.design.widget.AppBarLayout
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ >
+
+ <android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ app:contentInsetEnd=""0dp""
+ app:contentInsetStart=""0dp""
+ android:layout_width=""match_parent""
+ android:layout_height=""?attr/actionBarSize""
+ android:background=""?attr/colorPrimary""
+ />
+
+ </android.support.design.widget.AppBarLayout>
+
+</android.support.design.widget.CoordinatorLayout>
+
+activity_main.xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.v4.widget.DrawerLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/drawer_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:fitsSystemWindows=""true""
+ tools:openDrawer=""start"">
+
+ <include
+ layout=""@layout/app_bar_main""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+ <android.support.design.widget.NavigationView
+ android:id=""@+id/nav_view""
+ app:theme=""@style/ThemeOverlay.AppCompat.Dark""
+ android:layout_width=""wrap_content""
+ android:layout_height=""match_parent""
+ android:layout_gravity=""start""
+ android:fitsSystemWindows=""true""
+ app:itemTextColor=""#FFF""
+ app:itemIconTint=""#FFF""
+
+ app:menu=""@menu/activity_main_drawer"" />
+
+</android.support.v4.widget.DrawerLayout>","Toolbar extends from FrameLayout and you can put views inside it. Like this:
+
+<android.support.v7.widget.Toolbar xmlns:android=""http://schemas.android.com/apk/res/android""
+android:id=""@+id/toolbar""
+android:orientation=""horizontal""
+android:layout_width=""match_parent""
+android:layout_height=""wrap_content""
+android:background=""@color/primary_color"">
+
+<SearchView
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+
+</android.support.v7.widget.Toolbar>
+
+Edit: You put it inside the layout as a menu. It always will be on the right side of the toolbar, because it is a menu. If you want to have a more direct control over views inside a toolbar, just put it there as I did show you.","To address the empty space issue in your Toolbar with the SearchView, you can consider a couple of adjustments:
+
+1. **Modify the Toolbar Layout**: Ensure that your `<Toolbar>` layout has the necessary content inset attributes set to zero to minimize any extra spacing. You can apply the following attributes to your Toolbar:
+
+ ```xml
+ app:contentInsetStart=""0dp""
+ app:contentInsetEnd=""0dp""
+ ```
+
+ This will help reduce any implicit padding that might be causing the empty space.
+
+2. **Adjust SearchView Width**: If your `SearchView` is set to a width that does not fill the available space, consider changing it to `match_parent` or ensure the layout configuration allows it to expand properly. Here's an example of how to implement this:
+
+ ```xml
+ <android.support.v7.widget.SearchView
+ android:layout_width=""match_parent""
+ android:layout_height=""?attr/actionBarSize""
+ app:layout_toRightOf=""@+id/imageviewl"" />
+ ```
+
+ Setting `android:layout_width` to `match_parent` allows the SearchView to occupy the space between the icons and reduce the empty space.
+
+3. **Removal of Extra Margins**: If your SearchView has any additional margins or layout parameters that might be pushing it away from the left, ensure these are adjusted or removed. This can typically be managed by reviewing the layout specification in your toolbar XML.
+
+4. **Using `ifRoom|collapseActionView`**: If you apply the search action in the menu XML, ensure you include the `ifRoom|collapseActionView` flag in your `showAsAction` parameter. This helps manage how space is utilized in relation to the SearchView in the Toolbar:
+
+ ```xml
+ <item
+ android:id=""@+id/action_search""
+ android:title=""search""
+ app:actionViewClass=""android.support.v7.widget.SearchView""
+ android:icon=""@drawable/ic_search""
+ app:showAsAction=""ifRoom|collapseActionView""/>
+ ```
+
+ This approach further optimizes the placement and available space for the SearchView.
+
+By implementing these adjustments, you should be able to eliminate the empty space on the left of your SearchView in the Toolbar."
+P1-366817,"Question title: Send is not defined (suggest command)
+Tags: javascript, bots, discord.js, send, defined
+Question body: TypeError: Cannot read property 'send' of undefined What did i do wrong? I dont see where i should define it. Probably just a dumb thing i forgot. I would appreciate all improvements/suggestions.
+
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute( client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion)
+ message.channel.awaitMessages(filter, {max: 1,})
+ .then(async(collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."")
+ } 
+ else { client.channels.get(""702825446248808519"").send(collected.first().content)
+ message.channel.send(Your suggestion has been sent)
+ }
+ })
+ },
+ catch (err) {
+ console.log(err)
+ }
+};","message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion) 
+
+This won't work , with this code you are trying to send a var that doesn't exist, i guess you are trying to send a text so it should look like this :
+
+message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+
+It's the same here :
+
+message.channel.send(Your suggestion has been sent)
+
+Becomes :
+
+message.channel.send('Your suggestion has been sent')
+
+Also if you are using discord.js v12 change client.channels.get to client.channels.cache.get
+
+I hope this helps","The issue you're experiencing, ""TypeError: Cannot read property 'send' of undefined,"" seems to stem from the way you're trying to use `client.channels.get(...)`. In the latest versions of discord.js, the channel cache is not directly accessible through `client.channels`. Instead, you should access the channel cache from a specific guild as demonstrated in the examples.
+
+To fix the issue, you can change how you access the channel. The correct way is to use:
+
+```javascript
+Const channel = message.guild.channels.cache.get(""702825446248808519"");
+```
+
+This will get the channel by its ID from the guild's channel cache. If you do not find the channel, it would also be wise to check whether it exists and handle the situation accordingly.
+
+Additionally, make sure to properly format your message for sending using `message.channel.send(...)` as well. Here’s how you could structure the relevant part of your code:
+
+```javascript
+Execute(client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+ message.channel.awaitMessages(filter, { max: 1, })
+.then(async (collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."");
+ } else {
+ const channel = message.guild.channels.cache.get(""702825446248808519"");
+ if (channel) {
+ channel.send(collected.first().content);
+ message.channel.send('Your suggestion has been sent');
+ } else {
+ message.channel.send(""Suggestion channel not found."");
+ }
+ }
+ })
+.catch(err => {
+ console.log(err);
+ });
+}
+```
+
+This structure keeps a check for the existence of the channel before trying to send a message, which should resolve the ""send is not defined"" issue. Make sure you replace `""702825446248808519""` with the correct channel ID if it's different.
+
+This advice aligns with the solution provided in regarding accessing channels correctly, and also matches the implementation seen in."
+P1-956113,"Question title: What's the suggested way of importing modules within a django project
+Tags: python, django
+Question body: This has always bothered me, and I've never really come up with my own preferred way of doing this.
+
+When importing something from one of your own applications in a django project, do you import with:
+
+from myproject.mymodule.model import SomeModel
+from myproject.anotherone.model import AnotherModel
+
+or, do you do:
+
+from mymodule.model imoprt SomeModel
+from anotherone.model import AnotherModel
+
+Of course, either will work as long as you set your PYTHONPATH correctly when deploying. Even a combination of the two within a given project will work.
+
+My issue with the second form is when you have a utils.py or the like sitting in the your project.
+
+# This feels wrong
+import utils
+
+But, that could just be me.
+
+Which one is better and why?","I would recommend using the second alternative:
+
+from mymodule.model import SomeModel
+from anotherone.model import AnotherModel
+
+In Django, it's recommended to write reusable applications, that you may deploy in multiple projects. Specifying the name of the project would hinder this possibility. It would even complicate the case where you simply change the name of the top project folder!
+
+This is the tradition that most django applications use (e.g. pinax, django contrib, etc).
+
+For more details, you should listen to DjangoCon 2008: Reusable Apps.","[catatan: informasi tidak tersedia] the issue of which import style is better when working within a Django project. However, they do provide some relevant insights about import practices.
+
+It is mentioned that ""import modules at the top of the file are totally fine and it's a recommended way to do so"". This implies that keeping all imports at the top is in line with best practices. 
+
+Ultimately, while both styles you mentioned will work, the first style (using the full path with your project structure: `from myproject.mymodule.model import SomeModel`) is generally more explicit and may be preferred for clarity about where the imported modules are coming from. The second style (using relative imports) may lead to confusion, especially if there are naming conflicts or if the project structure changes. 
+
+However, the context does not specifically compare the two styles in detail. Thus, the information provided does not fully cover the nuances of your question about which import style is objectively better."
+P1-103161,"Question title: why the timestamp comparison in 'if' statement not working as per the logic applied in my python program?
+Tags: python, automation, python-3.6
+Question body: On my prod server, I will be executing a python prog through a cron tab that'll monitor a cloud location and if there is any new file available, it will be pulled and install on the server from where the python prog is running. However, there are possibilities that the cloud repo might not get the new file for days. So, in that case, the last updated file would remain the latest file for the python program until a new file comes. So, one way is to keep comparing the timestamp of a file with some flag in the code, i.e. if the timestamp of a Debian file doesn't change then the python program compares the timestamp of a file with the flag and then exit/pass, or else execute the business logic. Below is the code snippet that I am trying to work with:
+
+import os 
+import subprocess 
+import glob 
+
+src_path = glob.iglob('path_to/*.deb')
+trgt_path = '<Path>' 
+
+try:
+ for i in src_path:
+ ltst_file = max(i, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ flag = 0
+ while True:
+ if flag == time_stamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = time_stamp
+ break
+except (ValueError, Exception, FileNotFoundError) as foo:
+ print(""Program couldn't bring the file from ab20"", foo)
+
+1) First time program will always go to the ""else"" block because the value of the flag and the time_stamp would be different.However, it should go to ""if"" block the 2nd time if the source location doesn't get updated with any new file. But it never goes to the ""if"" block in my case. 
+
+2)To further troubleshoot I ran the prog without 'break'. This time it again went to the 'else' block and updated the target location with the same file that came to the source location couple of days back, but for a change, it went to the ""if"" block after doing it and remains there forever. So, ideally, it fulfills the partial requirement but not completely as it should directly go to the 'if' block and exit/pass instead of going to 'else' block to copy the file to the target location in the first place as the file is same days old. I have used try and except block to catch any error, 
+
+3) With the 'break' statement in the program, the code just gives below message.
+
+Program couldn't bring the file from ab20 [Errno 2] No such file or directory: 'g'
+Process finished with exit code 0
+
+I am not sure what is the logic I am missing on, please suggest.
+
+Error:
+
+Traceback (most recent call last):
+ File ""x20.py"", line 7, in <module>
+ ltst_file = max(src_path, key=os.path.getmtime)
+ValueError: max() arg is an empty sequence
+
+Adding empty list error:
+
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+
+I am able to cd to the cloud location through CLI,and can confirm that there are 5 debian files.
+
+Couple of concerns:
+
+1) Our plan is to execute the code through cron job. So, if my understanding right, then each time cron job executes, the value of ""latest_timestamp_processed"" will always default to None. So, in case the cloud location is not updated even for couple of hours, then the code will always consider the already available file as latest file, and it would continue working on the same file again and again. Please correct me if I am wrong. Is there anyway, we can address this issue by modifing the existing code somehow? or if you have some alternate suggestion do let me know.
+
+2) I am planning to execute the code in the background and generate logs through python logging module. I have modified the code to use the logging module, as logs are required. So, yes executing the code continuously in the background will generate huge logs, which I can definitely run a cron to delete them at certain interval. This part I just wanted to let you know.
+
+Otherwise, your code is working as desired.","I cannot comment so far - if I understand correctly, you need a script that
+
+runs endless 
+
+looks periodically for the newest files in the given source path
+
+if a new file exists that is younger than the last file you've copied,
+then copy that file once, afterwards wait again for newer files
+
+Correct? Here is a suggestion how to solve it. Instead of your copy I've just used a
+print, it was easier to test. Insert what you need.
+
+import os
+import time
+import glob
+
+latest_timestamp_processed = None # no one yet
+
+while True:
+
+ source_files = list(glob.iglob('*.deb'))
+
+ if len(source_files) > 0: # only do sth. if there are files
+
+ latest_file = max(source_files, key=os.path.getmtime)
+ latest_timestamp = os.path.getmtime(latest_file)
+
+ if (latest_timestamp_processed is None) or (latest_timestamp>latest_timestamp_processed):
+
+ try:
+ print(""Processing latest file '{}'.."".format(latest_file))
+ # subprocess.Popen(['cp', '-r', latest_file, target_path])
+ latest_timestamp_processed = latest_timestamp
+ except Exception as exc:
+ print(""Errors processing latest file '{}': {}"".format(latest_file, exc))
+ else:
+ print(""No newer files found."")
+ else:
+ print(""No files found at all."")
+
+ time.sleep(1) # wait a second (maybe specify more)
+
+I've inserted the time.sleep(1) in order to preserve CPU power.
+
+In order to test the script, you could run it in one terminal, then open a second terminal and create new (empty) files using
+
+touch test.deb
+
+or if you want to use a specific date in order to simulate too old files
+
+touch test.deb -d ""2019-01-03""
+
+Good luck.","The issues you're experiencing with the timestamp comparisons in your Python program can be attributed to a few potential problems based on the logic in your code. Here are some suggestions to address these concerns:
+
+1. **Incorrectly Using `max()`**: The error message you encountered, `ValueError: max() arg is an empty sequence`, indicates that `src_path` may be empty when passed to the `max()` function. Before you call `max()`, you should ensure that your glob search for files is successful and that there are files available. You might also want to handle the situation where no files are found to avoid this error. For instance:
+
+ ```python
+ src_path_list = list(src_path)
+ if not src_path_list:
+ print(""No files found at all."")
+ continue # or handle as required
+ ltst_file = max(src_path_list, key=os.path.getmtime)
+ ```
+
+2. **Comparison Logic**: The issue with the comparison logic lies in how you are updating the `flag` variable. When you perform the file copy, you are setting `flag` to the `time_stamp`. However, `time_stamp` needs to be updated in each iteration of your loop to reflect any changes if new files are later found. You should retrieve the `time_stamp` again after each loop iteration instead of relying on it being static.
+
+ ```python
+ while True:
+ latest_timestamp = os.path.getmtime(ltst_file)
+ if flag == latest_timestamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = latest_timestamp
+ break
+ ```
+
+3. **Flag Initialization**: As for your concerns about the `flag` being set to 0, this will reset every time your cron job runs. You might want to store the `flag` value in an external file or a state store that persists between executions. This way, each run of the cron job can remember the last processed timestamp and continue monitoring from there without resetting. [catatan: informasi tidak tersedia] specific suggestions regarding managing state between executions.
+
+4. **Logging and Background Execution**: Since you're planning to execute this as a cron job in the background, make sure to implement logging effectively since it will help diagnose issues. Using logging but do not provide specific configurations or implementations for logging setups.
+
+The suggestions above aim to enhance your logic, address the immediate errors, and optimize the way you handle file timestamps. [catatan: informasi tidak tersedia] details around managing state persistence across executions of the cron job or specific logging implementations."

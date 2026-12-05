@@ -1,0 +1,1293 @@
+row_id,question,reference_answer,generated_answer
+P1-716338,"Question title: Async $cacheFactory with $http and $resource
+Tags: javascript, angularjs, http, cachefactory
+Question body: I am attempting to implement an async cache on top of $resource using $cacheFactory. 
+
+Poking around in the $http source it appears to support returning promises from the cache. I would assume that after that I could simply resolve the promise with cache data or reject it and let $http do its thing, which then would put data back in the cache. Problem is.. I just doesn't work. Does $http ACTUALLY support promises?
+
+https://github.com/angular/angular.js/blob/master/src/ng/http.js#L895
+
+ if (cache) {
+ cachedResp = cache.get(url);
+ if (isDefined(cachedResp)) {
+ if (isPromiseLike(cachedResp)) {
+ // cached request has already been sent, but there is no response yet
+ cachedResp.then(removePendingReq, removePendingReq);
+ return cachedResp;
+ } else {
+ // serving from cache
+ if (isArray(cachedResp)) {
+ resolvePromise(cachedResp[1], cachedResp[0], shallowCopy(cachedResp[2]), cachedResp[3]);
+ } else {
+ resolvePromise(cachedResp, 200, {}, 'OK');
+ }
+ }
+ } else {
+ // put the promise for the non-transformed response into cache as a placeholder
+ cache.put(url, promise);
+ }
+ }
+
+This is were $http handles the caching, as you can see it does actually check if a promise is returning (Line #898). But it appears that both resolving or reject simply clears the request from the pending queue. How do I actually send the data or single $http to continue the request?
+
+Here is a Plunker of about what I'm trying to accomplish.
+
+http://plnkr.co/edit/TwXumrAunG9b5JKo5OlB?p=preview","There is a bug in AngularJS. When resolving (or rejecting) a promised return from the cache $http does not handle the data in any way.
+
+Related Bug
+https://github.com/angular/angular.js/pull/6534","[catatan: informasi tidak tersedia] specifics about implementing an async cache on top of `$resource` using `$cacheFactory`. However, they do provide insights into how `$http` works with cache and promises.
+
+We learn that `$http` supports caching responses where it checks for cached responses, and if a cached response is a promise, it waits for the promise to resolve before serving the data. This is shown in the code snippet where `$http` handles cached promises (). Additionally, when a request is cached, and if there is no response yet, `$http` places the promise in the cache as a placeholder ().
+
+Moreover, it's emphasized that when you fetch cached data and receive a promise, you need to ensure that the original request chain can handle resolving the data correctly. This involves either resolving the cached data appropriately or rejecting the promise to trigger a fresh request (). 
+
+If you're experiencing issues with `$cacheFactory` and `$http` where the cache doesn't seem to behave as expected, consider checking the URL being used with the cache, ensuring it includes any query parameters, as cached data is stored with the full URL (). 
+
+For more precise guidance on making an async cache for `$resource`, [catatan: informasi tidak tersedia] that."
+P1-290802,"Question title: Convert a selection in Android Autocomplete to a String
+Tags: android, autocomplete
+Question body: I have just implemented an autocompletion for a textfield using an online webservice, based on this answer on Stackoverflow:
+ArrayAdapter is updated late from Webservice in AutoCompleteTextAdapter
+
+Using an ArrayAdapter<User> implements Filterable, I have managed that the autocompletion suggests me entries as intended.
+User is a Java Bean that contains information which is presented in the suggestion (age, name, ...). 
+
+When I select a suggestion, the Autocomplete field is filled with the 'wrong' data - using the toString()method, instead of the 'name' property of the bean.
+
+My Question is: Can I override (in the Adapter) a method which will allow me to specify how to convert the bean so that the correct property is returned for the AutoCompleteTextView?
+(Ideally, User.toString() should not be changed)
+
+Thx!","I have found another way:
+
+The method convertSelectionToString(Object selectedItem) in AutoCompleteTextView can be overridden by subclasses to allow for custom conversions. This way, no adjustment to the toString() method is required.
+
+This - it seems to me - has the advantage that the Filter can return not just a list of Strings but a list of custom objects, which can be used by getView(int position, View convertView, ViewGroup parent) of the adapter to construct ""richer"" suggestions.
+
+The obvious disadvantage is that it requires subclassing AutoCompleteTextView for every Filterresult type whose toString() method shall not be modified.
+
+@Override
+protected CharSequence convertSelectionToString(Object selectedItem) {
+ if(selectedItem instanceof User){
+ User u = (User) selectedItem;
+ return u.getUsername();
+ } else {
+ return super.convertSelectionToString(selectedItem);
+ }
+}
+
+Any comments on this?","To convert a selection in an Android AutoCompleteTextView to a specific property of your `User` object (in this case, the 'name' property), you can override the `convertResultToString()` method in your custom `ArrayAdapter`. This method allows you to specify how the selected item should be represented as a string when it is chosen from the autocomplete suggestions.
+
+Here's a snippet to illustrate how you can implement this:
+
+```java
+@NonNull
+@Override
+public Filter getFilter() {
+ return new Filter() {
+ // Other methods...
+
+ @Override
+ public String convertResultToString(Object resultValue) {
+ // Cast the object to User and return the desired property
+ return ((User) resultValue).getName(); // Use getName() to retrieve the name property
+ }
+ };
+}
+```
+
+This implementation ensures that when a user selects a suggestion, the display value in the AutoCompleteTextView is the 'name' property of your `User` object, rather than the default `toString()` method output, which may not provide the desired result . 
+
+If you have followed these guidelines and still face issues, ensure that your custom adapter is correctly linked to the AutoCompleteTextView and that the data is being properly filtered and displayed ."
+P1-905077,"Question title: Building a custom Linux Live CD
+Tags: linux
+Question body: Can anyone point me to a good tutorial on creating a bootable Linux CD from scratch?
+
+I need help with a fairly specialized problem: my firm sells an expansion card that requires custom firmware. Currently we use an extremely old live CD image of RH7.2 that we update with current firmware. Manufacturing puts the cards in a machine, boots off the CD, the CD writes the firmware, they power off and pull the cards. Because of this cycle, it's essential that the CD boot and shut down as quickly as possible.
+
+The problem is that with the next generation of cards, I have to update the CD to a 2.6 kernel. It's easy enough to acquire a pre-existing live CD - but those all are designed for showing off Linux on the desktop - which means they take forever to boot.
+
+Can anyone fix me up with a current How-To?
+
+Update:
+
+So, just as a final update for anyone reading this later - the tool I ended up using was ""livecd-creator"".
+
+My reason for choosing this tool was that it is available for RedHat-based distributions like CentOs, Fedora and RHEL - which are all distributions that my company supports already. In addition, while the project is very poorly documented it is extremely customizable. I was able to create a minimal LiveCD and edit the boot sequence so that it booted directly into the firmware updater instead of a bash shell.
+
+The whole job would have only taken an hour or two if there had been a README explaining the configuration file!","One key piece of advice I can give is that most LiveCDs use a compressed filesystem called squashfs to cram as much data on the CD as possible. Since you don't need compression, you could run the mksquashfs step (present in most tutorials) with -noDataCompression and -noFragmentCompression to save on decompression time. You may even be able to drop the squashfs approach entirely, but this would require some restructuring. This may actually be slower depending on your CD-ROM read speed vs. CPU speed, but it's worth looking into.
+
+This Ubuntu tutorial was effective enough for me to build a LiveCD based on 8.04. It may be useful for getting the feel of how a LiveCD is composed, but I would probably not recommend using an Ubuntu LiveCD. 
+
+If at all possible, find a minimal LiveCD and build up with only minimal stripping out, rather than stripping down a huge LiveCD like Ubuntu. There are some situations in which the smaller distros are using smaller/faster alternatives rather than just leaving something out. If you want to get seriously hardcore, you could look at Linux From Scratch, and include only what you want, but that's probably more time than you want to spend.","[catatan: informasi tidak tersedia] specific tutorials or detailed methods for creating a bootable Linux CD from scratch. However, it appears that you have already found a solution using ""livecd-creator,"" which is a tool for creating live CDs that is suitable for RedHat-based distributions like CentOS, Fedora, and RHEL. 
+
+This tool offers customization options, allowing you to create a minimal LiveCD and edit the boot sequence to boot directly into your firmware updater rather than a shell environment. The mention of lack of documentation suggests that utilizing it effectively might require some trial and error or exploration. 
+
+Unfortunately, none of the sourced threads provided explicit tutorials or further elaborate on creating a bootable Linux CD tailored directly to your specifications."
+P1-235300,"Question title: What Kind of Bandwidth does NFC Provide?
+Tags: android, nfc
+Question body: I'm looking into starting some projects with Android and NFC. What kind of bandwidth does NFC provide? This is assuming I had a suitable NFC reader/writer attached to an Arduino or similar, and that was communicating with an Android device held in contact with it. Lots of people suggest to initiate the communication with NFC and then do the actual data transfer via Bluetooth, but I'm wondering the bandwidth available for strictly NFC communication, just out of curiosity.","The supported data-rates of the air-interface are one thing. The data-rate that you see after removing protocol overhead, waiting for eeprom writes and all the other stuff that takes time is a whole different story.
+
+Long story short, the practical data-rate when reading from a tag or doing peer-to-peer transfers peaks around 2.5 kilobyte/second.
+
+And depending on specific tags or the peer technology it can be a lot slower than that.","NFC (Near Field Communication) operates over short distances, typically up to 10 centimeters, and provides very limited bandwidth compared to other wireless technologies like Bluetooth or Wi-Fi. Here’s a breakdown of the bandwidth specifications and practical data transfer rates for NFC:
+
+### Bandwidth:
+1. **Maximum Bit Rate:** NFC supports several communication modes with varying bit rates:
+ - **NFC-A (ISO/IEC 14443A)**: 106 kbps, 212 kbps, and 424 kbps
+ - **NFC-B (ISO/IEC 14443B)**: 106 kbps, 212 kbps, and 424 kbps
+ - **NFC-F (JIS X 6319-4)**: 212 kbps and 424 kbps
+ - **NFC-V (ISO/IEC 15693)**: Up to 26.48 kbps
+
+2. **Practical Data Rates:** In practice, the actual data transfer rate that can be achieved is lower due to protocol overhead and various factors such as signal quality and environmental interferences. Generally, the effective data rates might be around:
+ - 106 kbps for standard applications (with maximum theoretical rates of around 424 kbps in ideal cases)
+
+### Recommendations for Your Projects:
+Given the relatively low bandwidth of NFC communication, it’s often recommended to use it primarily for:
+- Quick device pairing
+- Sharing small amounts of data (like URLs, contact card information)
+- Payment systems
+
+### Offloading to Higher Bandwidth Technologies:
+As you mentioned, many developers recommend introducing NFC for quick initiation and then switching to a higher bandwidth technology like Bluetooth or Wi-Fi Direct for larger data transfers. This is due to the limitations of NFC’s bandwidth and efficiency in handling larger payloads efficiently.
+
+### Conclusion:
+If your project requires transferring larger datasets, consider using NFC for initial connection setup or user interaction, and subsequently utilizing Bluetooth or another wireless technology for the main data transfer. For strictly NFC communication, remember the bandwidth will range from 106 kbps up to a theoretical maximum of 424 kbps depending on the NFC technology being utilized."
+P1-553633,"Question title: How to deal with invisible c# namespaces in Unity editor?
+Tags: c#, visual-studio, namespaces, unity-game-engine
+Question body: The unity documentation recommend to use namespaces to organize your code, avoid extended class name, and make more maintainable code.
+
+ControlerCameraAction becomes Controleurs.Cameras.Action and CameraAction becomes Cameras.Action.
+However in Unity editor you can't see your namespaces, only the last class name, and this can be confusing since some class have now same name. 
+
+Editor shows now Action and Action
+
+So how to use namespaces in Unity?
+Am I doing something wrong?","The unity documentation recommend to use namespaces to organize your
+ code, avoid extended class name, and make more maintainable code.
+
+Yes !
+
+ ControlerCameraAction becomes Controleurs.Cameras.Action and
+ CameraAction becomes Cameras.Action.
+
+Yes, and no.
+
+The idea behind namespaces is organization not just simple use this feature called namespaces. And that organization should follow a logic. If every class has a different namespace then you will have to import as many namespaces as classes that you will use in your code.
+
+You can think in terms of 'modules' or maybe see if a layered architecture can be useful for you.
+
+If you have ControllerCameraAction and CameraAction, you can a.- use the namespace Cameras for both (then you will have Cameras.CameraAction and Cameras.ControllerCameraAction) , b.- if you have a layered architecture (like MVP, MVVM, or some more DomainDesign Driven, etc.) you can have namespaces using the layer name and the module. (then you will have something like Presentation.Cameras.ControllerCameraAction, Domain.Cameras.CameraAction and this can help you to follow an Onion architecture).
+
+The syntax for namespaces are like this:
+
+namespace Domain.Cameras
+{
+ public class CameraAction 
+ {
+ }
+}
+
+And you use them with using directive
+
+using Domain.Cameras;
+
+namespace Presentation.Cameras
+{
+ public class ControllerCameraAction 
+ {
+ private CameraAction cameraAction;
+ ...
+ }
+}
+
+More about namespaces here!
+
+By default all classes that don't have an explicit namespace belong to global namespace, so even when you are not writing any namespace you are using one.
+
+Unity will not make any difference between namespaces, this is more a c# characteristic. And it helps with organization, separation of concerns principle, and avoiding name conflicts too, but in the last instance, your class names should still be representative and clear enough to understand what that class does. If you see Camera.cs and Camera.cs it's really hard to see what class does what. If you open those files and see the namespace/code/folder where they are that will help, but the idea is save those extra seconds/cognitive load and just be more explicit with your names.
+
+ 
+
+As a complement here you can see another interesting discussion about namespaces use.","Dealing with namespaces in Unity can indeed lead to some confusion, especially when multiple classes share the same name and only the last part of the namespace is visible in the Unity Editor. Below are some strategies and best practices to manage namespaces effectively in Unity while minimizing potential issues:
+
+### 1. Use Clear and Distinct Class Names
+One of the simplest ways to avoid confusion is to ensure your class names are distinct enough that even without the namespace, they’re easily identifiable. For instance, instead of naming both classes `Action`, you could name them `CameraAction` and `PlayerAction`. This gives them a clear context even when viewed individually.
+
+### 2. Prefix Class Names
+In addition to using distinct names, you can also use prefixes to indicate their purpose or context. For example:
+- `CamAction` for `Cameras.Action`
+- `ContAction` for `Controleurs.Cameras.Action`
+
+### 3. Documentation
+Documentation is key in any development environment. You can make use of XML documentation comments to describe each class’s purpose. When you hover over a class in the code, the tooltips will provide more context, helping to differentiate classes with the same name.
+
+### 4. Folder Structure
+Matching your namespace structure with your folder structure can help you remain organized. Having classes in folders that reflect their namespaces will help maintain a mental model of where everything is. For example:
+```
+Assets/Scripts/Controleurs/Cameras/Action.cs
+Assets/Scripts/Cameras/Action.cs
+```
+
+### 5. Editor Customization
+If feasible, consider creating a custom editor window or inspector to enhance the visibility of namespaces. While this would require some additional C# scripting, it can allow you to create a more organized view of your classes.
+
+### 6. Utilize Partial Classes
+If you have a large class that you want to split into multiple files but keep under the same name, consider using partial classes. This allows for the separation of responsibilities while maintaining a single class definition:
+```csharp
+namespace Controleurs.Cameras {
+ public partial class Action {
+ // First part of the class
+ }
+}
+namespace Cameras {
+ public partial class Action {
+ // Second part of the class
+ }
+}
+```
+
+### 7. Unity's Version Control System
+If multiple developers are working on the same project, ensuring that everyone adheres to the naming conventions and namespace structure can be facilitated through version control practices (like code reviews and pull requests).
+
+### 8. Code Search Tools
+Utilize code searching tools or the IDE's search function. When navigating through larger projects, quickly searching for a class name can help you find its definition more easily, even when working with common names.
+
+### Final Thoughts
+In summary, while Unity doesn't expose the full namespace in its editor, you can manage this limitation through clear naming conventions, documentation, proper folder structure, and potentially custom tooling. Following these practices can enhance your team's workflow and help avoid the confusion that can arise from using similar class names within different namespaces."
+P1-627290,"Question title: HTML5 Video - streaming from SQL File Stream
+Tags: c#, asp.net, html5-video
+Question body: I am writting an ASP.NET (C#) web application where people should be able to load a video from our SQL Server via FileStream. I am looking at using the HTML5 video control due to its simplicity. I have managed to get it working for an mp4 file that is saved in the project:
+
+<video controls id=""vidPlayer"" runat=""server"" width=""420"">
+ <source src=""Content/Video/video.mp4"" type=""video/mp4"">
+ Your browser does not support HTML5 video.
+</video>
+
+This works as the file is there, however if I am looking at supplying the video from a FileStream, I end up with a Byte array and I dont knwo what to do with it from there. I currently have the code:
+
+ SqlConnection con = new SqlConnection(constr);
+ con.Open();
+
+ //Retrieve the FilePath() of the video file
+ SqlCommand sqlCommand = new SqlCommand();
+ sqlCommand.Connection = con;
+ sqlCommand.CommandText = ""SELECT EvidenceFS FROM [EP].[t_TraineeUploadedEvidence] WHERE ID = 'A5E262F8-6465-41C1-BD34-42EBCB492C87'"";
+ byte[] buffer = (byte[])sqlCommand.ExecuteScalar();
+
+ MemoryStream ms = new MemoryStream(buffer);
+
+ vidPlayer.Src = ????
+
+ //Cleanup
+ con.Close();
+
+I cant help but feel I am just missing something simple...I hope it is simple! I am relatively new to this area so any help would be appreciated!
+
+Please let me know if you need more info from me! I have to do the same with audio as well but I am hoping that any solution should hopefully address both issues.","I managed to get exactly what I needed in the end. The following is how I went about doing so - kudos to the above responses as they certainly helped point me in the right direction! So, the video player control exists in the aspx file with no source:
+
+ <video controls id=""vidPlayer"" runat=""server"" width=""500"" style=""display:none"" >
+ Your browser does not support HTML5 video.
+ </video>
+
+and the following web handler for retrieving the data from the SQL Filestream:
+
+public class FileStreamHandler1 : IHttpHandler
+{
+
+ public void ProcessRequest(HttpContext context)
+ {
+ int id = int.Parse(context.Request.QueryString[""id""]);
+ byte[] bytes;
+ string contentType;
+ string strConnString = ConfigurationManager.ConnectionStrings[""conString""].ConnectionString;
+ string name;
+
+ using (SqlConnection con = new SqlConnection(strConnString))
+ {
+
+ using (SqlCommand cmd = new SqlCommand(""[EPORTAL].[LearnerLoginGetEvidenceFile]""))
+ {
+ using (SqlDataAdapter sda = new SqlDataAdapter())
+ {
+ cmd.CommandType = CommandType.StoredProcedure;
+ cmd.Parameters.AddWithValue(""@EvidenceID"", id);
+ cmd.Connection = con;
+
+ con.Open();
+ SqlDataReader sdr = cmd.ExecuteReader();
+ sdr.Read();
+ bytes = (byte[])sdr[""Data""];
+ contentType = sdr[""ContentType""].ToString();
+ name = sdr[""Name""].ToString();
+ con.Close();
+ }
+
+ }
+ context.Response.Clear();
+ context.Response.Buffer = true;
+ context.Response.AppendHeader(""Content-Disposition"", ""attachment; filename="" + name);
+ context.Response.ContentType = contentType;
+ context.Response.BinaryWrite(bytes);
+ context.Response.End();
+ }
+ }
+
+ public bool IsReusable
+ {
+ get
+ {
+ return false;
+ }
+ }
+}
+
+where the record id I am looking for is passed over through the query string. This is simply called in code behind with the following:
+
+vidPlayer.Src = ""FileStreamHandler.ashx?Id="" + SelectedEvID.ToString();
+
+where the SelectedEvID is taken from the selected row in the Gridview.
+
+I hope this helps anyone else looking to implement the same.","To stream a video from SQL Server via FileStream and use the HTML5 video control in your ASP.NET application, you'll need to serve the video file through an HTTP handler or a controller action that properly handles range requests. This is crucial for video streaming so that the video can be played efficiently without needing to download the entire file first.
+
+You can implement an action in your controller that will return the video file. Here's how you can do it:
+
+1. **Create a Controller Action to Serve the Video:**
+
+You will want to read the video data from the FileStream and return it in a way that supports range requests. Here is an example of how that might look:
+
+```csharp
+Public class VideoController: Controller
+{
+ public IActionResult StreamVideo(string id)
+ {
+ using (SqlConnection con = new SqlConnection(constr))
+ {
+ con.Open();
+ SqlCommand sqlCommand = new SqlCommand();
+ sqlCommand.Connection = con;
+ sqlCommand.CommandText = ""SELECT EvidenceFS FROM [EP].[t_TraineeUploadedEvidence] WHERE ID = @id"";
+ sqlCommand.Parameters.AddWithValue(""@id"", id);
+
+ var buffer = (byte[])sqlCommand.ExecuteScalar();
+
+ return File(buffer, ""video/mp4""); // Ensure the correct MIME type is set.
+ }
+ }
+}
+```
+
+2. **Modify Your HTML to Use the Action:**
+
+You'll need to adjust the `src` of your `<video>` element to point to the action that streams the video. Assuming the action is named `StreamVideo`, it would look like this:
+
+```html
+<video controls id=""vidPlayer"" width=""420"">
+ <source src=""/Video/StreamVideo?id=A5E262F8-6465-41C1-BD34-42EBCB492C87"" type=""video/mp4"">
+ Your browser does not support HTML5 video.
+</video>
+```
+
+In this case, make sure to replace the video ID in the `src` attribute with the appropriate ID of the video you want to stream.
+
+3. **Ensure Range Request Support:**
+
+When returning a video file, ensure that the method you use supports range requests. `PhysicalFile`, `File`, `FileStreamResult`, and others support partial range requests, which are necessary for video playback as videos often require the browser to request specific chunks of the file rather than the whole file at once. 
+
+Also, confirm that your SQL Server is set up correctly to allow FileStream data retrieval, and that the videos are encoded properly, ideally in H.264 format, to avoid compatibility issues.
+
+[catatan: informasi tidak tersedia] specific implementation details regarding handling of the byte array when streaming video from SQL Server and how to correctly set up the HTTP response for video streaming. Further information might be needed to fully address those aspects."
+P1-158104,"Question title: Auto Creating a Table in SQL
+Tags: php, mysql, sql
+Question body: I wonder if someone can help?
+
+I am new to PHP and have started creating a membership based website as a project to try and learn some new PHP and I was wondering what the correct syntax would be to auto-create a table?
+
+Here is my current code, I am looking to create an individual table for each user however upon trying and trying I can't seem to get it to work!
+
+Any suggestions/corrections?
+
+<?php
+ require(""dbconnection.php"");
+
+ if(empty($_SESSION['username'])) {
+ header(""Location: index.php"");
+ die(""Redirecting to index.php""); 
+ }
+
+ $user = $_SESSION['username'];
+ $sql = ""CREATE TABLE $user (id int(5) NOT NULL)"";
+ $result = mysql_query($sql);
+
+ if(!$result) {
+ echo ""FAILED"";
+ }
+ echo ""CREATED"";
+?>
+
+The dbconnection.php file is working correctly as all my other pages call it in order to carry out other tasks.","Based on my experience, It's highly not recommendable to create each table for each user because it's very expensive in terms of space and resources. If Facebook were doing the same thing, they would be having 1.1 billion tables on their database! Instead of that they have 1 table for all these members. Use one table, then keep a Primary Key column e.g. Id to be used to identify the person. e.g. 
+
+$sql = ""CREATE TABLE IF NOT EXISTS users (
+ id INT(10) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ names VARCHAR(100),
+ email VARCHAR(100),
+ password VARCHAR(200)
+ )"";
+mysql_query($sql) or die(mysql_error());
+
+Then as user signs up, the id column auto increments, thus he/she will have a unique Id that you can use to trace him/her, like this;
+
+$res = mysql_query(""SELECT * FROM users WHERE id ='"".$id.""'"") or die(mysql_error());
+$data = mysql_fetch_assoc($res);
+echo $data['names']."" "".$data['email']; /* names, email, password ... etc */
+
+This is much better. Rather than creating 1 million tables, you can just have 1 table for all the 1 million people. 
+
+Regards!","To auto-create a table in SQL based on the provided code, there are a few corrections and improvements you should consider:
+
+1. **Use Backticks Around Table Names**: In SQL, it's a good practice to use backticks (`` ` ``) around table names, especially when they contain special characters like spaces or are similar to reserved words. Since your username may not adhere to standard naming conventions, update your SQL statement like this: 
+
+ ```php
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ ```
+
+ This change helps avoid syntax errors related to table naming.
+
+2. **Check for Existing Tables**: Before creating a new table for each user, check if the table already exists. You could use something like this:
+
+ ```php
+ $checkTable = ""SHOW TABLES LIKE '$user'"";
+ $result = mysql_query($checkTable);
+ if (mysql_num_rows($result) == 0) {
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ $result = mysql_query($sql);
+ if (!$result) {
+ echo ""FAILED"";
+ } else {
+ echo ""CREATED"";
+ }
+ } else {
+ echo ""Table already exists."";
+ }
+ ```
+
+ This ensures you don’t attempt to create a table that already exists, which might lead to errors.
+
+3. **Error Handling**: Make sure to include error reporting to assist in troubleshooting. Adding the following code at the beginning of your script can help:
+
+ ```php
+ error_reporting(E_ALL);
+ ini_set(""display_errors"", 1);
+ ```
+
+ This will enable error reporting and show any issues that occur when executing the SQL commands .
+
+4. **Connection Method**: It’s advisable to use PDO or MySQLi instead of the deprecated `mysql` functions. Consider refactoring your code to use PDO as shown below:
+
+ ```php
+ $username = 'your_db_username';
+ $password = 'your_db_password';
+ $dsn = 'mysql:host=localhost;dbname=your_db_name';
+
+ try {
+ $conn = new PDO($dsn, $username, $password);
+ $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+ 
+ $checkTable = $conn->prepare(""SHOW TABLES LIKE :user"");
+ $checkTable->execute(['user' => $user]);
+ 
+ if ($checkTable->rowCount() == 0) {
+ $sql = ""CREATE TABLE `$user` (id INT(5) NOT NULL)"";
+ $conn->exec($sql);
+ echo ""CREATED"";
+ } else {
+ echo ""Table already exists."";
+ }
+ } catch (PDOException $e) {
+ echo ""Connection failed: "" . $e->getMessage();
+ }
+ ```
+
+ This change provides better security and error handling options than the old `mysql` extension .
+
+By making these adjustments, your code should successfully create a new table for each user while preventing errors related to existing tables and enhancing security and error reporting practices."
+P1-971776,"Question title: How can I convert images to pdf and Word document in uwp?
+Tags: c#, uwp
+Question body: I want to develop an app which converts images to MS Word document and pdf file in uwp using C# 
+
+Which libraries should I use? uwp doesn't support itextsharp","Which libraries should I use?
+
+There is no such lib for now. 
+
+For MS Word document, especially the version after 2007, it uses Open-XML-SDK and currently it doesn't support UWP platform.
+
+For PDF, you can try to write the PDF file format yourself, here is a blog you can take a look. This could be a hard work. Or if you don't mind to show the ""Print"" UI, you can put all your images for example into one Grid and print it and call ShowPrintUIAsync method, in this UI, there is a button you can print to PDF file. For this method, you can refer to the official Printing sample.
+
+My suggestion is that trying to deploy or use an available service online, let the service do this work, and when the work is done, you can simple download the stream and save into files.","To convert images to PDF and Word documents in a UWP application using C#, you can explore several libraries and approaches, as some relevant options:
+
+1. **PDF Conversion**: For generating PDF files in a UWP app, you can use third-party libraries such as **XFINIUM.PDF**, which supports UWP. Additionally, the **Syncfusion** library is also mentioned as a paid option for generating PDFs. However, for free alternatives, you can utilize the UWP printing feature along with a virtual PDF print driver or use a **WebView** alongside print functionality for converting HTML to PDF.
+
+2. **Word Document Conversion**: [catatan: informasi tidak tersedia] information on specific libraries or methods for converting images to MS Word documents within UWP. Thus, it seems that this part of your question is unsupported by the retrieved context.
+
+In summary, you have options like XFINIUM.PDF and Syncfusion for PDF creation in UWP, but [catatan: informasi tidak tersedia] methods for converting images to Word documents."
+P1-230192,"Question title: Playing audio stream using html5
+Tags: javascript, html, streaming, rtsp, wowza
+Question body: How can i play RTSP streams with HTML5 audio tag, I already check streaming links from wowza http and RTSP both work perfectly on VLC but when I embed these links in html5 audio tag, nothing seems to work any help would be appreciated. Here is my HTML5 code 
+
+<!DOCTYPE html>
+<html>
+ <body>
+ <audio controls>
+ <source src=""http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8"" type=""audio/mpeg"">
+ Audio not supported 
+ </audio>
+ </body>
+</html>
+
+Edit: Stream works on smartphones perfectly, but doesn't work on PC browsers","HLS (m3u8 files) will play on iOS (and some Android but support can be clunky) and Mac OS Safari in an HTML5 audio tag:
+<video width=""640"" height=""360"" preload=""auto"" controls src=""http://[ServerIP]:1935/vod/test.mp4/playlist.m3u8""></video>
+
+RTSP can be played on Android via an a tag in Chrome:
+
+<div id=""myElement"">
+<a href=""rtsp://[ServerIP]:1935/vod/mp4:test.mp4"">watch this stream over RTSP</a>
+</div> 
+
+RTSP should work in a HTML5 video tag on Android but only on the native browser (well that is my experience of it I normally use the a tag as Chrome is now the default browser in Android 4+): <video width=""640"" height=""360"" preload=""auto"" controls src=""rtsp://[ServerIP]:1935/vod/sample.mp4"">
+</video>
+
+To support desktop PC, either provide a download link to the video tag src (mp3, ogg, wav ..) or if you have to use a streaming protocol you will need to resort to a plugin like Flash (and feed it a RTMP or HDS feed). 
+
+There is the VLC plugin for web browsers that can allow playback of RTSP streams but that is in an embed tag:
+<embed TYPE=""application/x-vlc-plugin"" autoplay=""no"" loop=""no"" width=""640"" height=""360"" target=""rtsp://[ServerIP]:1935/vod/sample.mp4""></embed>
+
+Though HTML5 video is protocol agnostic it is dependent on the web browser/OS manufacturer implementation and that can vary along time and manufacturers.","To address the issue of playing RTSP streams using the HTML5 `<audio>` tag, it's important to note that HTML5 does not support RTSP streams directly. Instead, it typically supports streaming protocols like HTTP. 
+
+Since your stream works on smartphones but not on PC browsers, you might be encountering compatibility issues with how different browsers handle streaming formats. Notably, some browsers may not support HLS (HTTP Live Streaming), which is a common format used for streaming audio and video over the internet. For example, you might need to utilize a JavaScript library such as HLS.js to handle the audio stream in browsers that do not have native support for HLS streaming.
+
+Additionally, as RTSP cannot be played using HTML5 directly, you may also consider transcoding your RTSP stream to an HTTP-compatible format using a media server like Wowza, which can provide a compatible stream for HTML5.
+
+In summary, here are some steps you can take to potentially fix your issue:
+1. **Transcode RTSP to HTTP:** Use Wowza or a similar server to convert your RTSP stream to HTTP.
+2. **Use HLS.js:** If you are targeting browsers that do not support HLS natively, consider using HLS.js to enable playback of your audio stream in the `<audio>` tag.
+
+Keep in mind that the direct support for specific audio formats can vary by browser, so ensuring that your stream is in a widely supported format (like MPEG) will help as well. [catatan: informasi tidak tersedia] any specific error messages or debugging processes that you might encounter while trying to implement these solutions."
+P1-643269,"Question title: Why is there no language support in C++ for all C++ standard library type traits?
+Tags: c++, c++11, standards, language-lawyer, std
+Question body: In C++ it is impossible to implement certain C++ standard library type traits without compiler intrinsics, using the C++ language only. Traits deal directly with C++ types. According to §17.6.1.3.2 freestanding implementations of the C++ standard library must implement <type_traits>. Doesn't this effectively mean that the C++ standard requires non-standard language extensions/compiler intrinsics from all compilers which support want to support freestanding C++ standard library implementations?
+
+Why were such type traits allowed into the standard without support in the core language?","There are many aspects of the C++ standard library which cannot be implemented without support from the compiler. For example, type_info. A ""freestanding C++ library"" implementation can't provide such a type, since it is the result of a keyword-based expression: typeid. The only people who could provide such a thing are compiler writers, since the compiler is the one who has to generate those objects.
+
+The same is true of many other elements of the standard library. exception_ptr, current_exception(s), initializer_list, etc. There's a whole chapter of this stuff in the C++ standard.
+
+Not all components of the standard library can be implemented without compiler support. Type traits are simply one more thing which a freestanding C++ library cannot implement. Not in ISO standard C++.
+
+As for why they didn't provide the tools needed to implement them? Because that would have taken more time. Note that reflection isn't even a fully-formed TS yet, while type-traits have been standard for 5 years now.
+
+It is difficult to specify general tools like reflection. To know exactly what behavior you need and how it should be provided. It's much easier to look at common usage patterns (as exemplified by Boost) and just use them. Type-traits are the low-hanging fruit of reflection.","Insight into why certain type traits in the C++ standard library cannot be implemented solely using the C++ language and require compiler intrinsics.
+
+Certain type traits, such as `is_union`, `is_pod`, `has_trivial_constructor`, and others, cannot be implemented without compiler support because they query attributes of classes that are not accessible through the C++ language alone. The C++ language treats classes and structs as ""black boxes,"" making it impossible to examine their internal structure without compiler assistance. This means that while the C++ standard library specifies these type traits as part of the `<type_traits>` header, their correct implementation hinges on compiler capabilities. Thus, these traits necessitate additional help from the compiler to function correctly for user-defined types, making them impossible to implement strictly within the language itself.
+
+Regarding why such traits were allowed into the standard despite lacking core language support, [catatan: informasi tidak tersedia] this question. Thus, it's unclear why specific type traits were introduced in the C++ standard without corresponding language features or compiler support."
+P1-260448,"Question title: jquery picklist where select option values are not numeric
+Tags: jquery-plugins
+Question body: The jquery picklist plugin only seems to work if the value of the options in the select are numeric e.g.
+
+<select>
+ <option value=""1"">Value 1</option>
+ <option value=""2"">Value 2</option>
+</select>
+
+as opposed to:
+
+<select>
+ <option value=""one"">Value 1</option>
+ <option value=""two"">Value 2</option>
+</select>
+
+Is there an alternative or workaround to this that doesn't involve changing the objects populated in the list to have a numeric property?","This was a known bug that has been fixed. As of version 0.9.0, the jquery-picklist widget supports non-numeric option values. Update to the latest version for the fix.
+
+See the Non-Numeric Values Test for a demonstration of non-numeric values.","If you are using a jQuery picklist plugin that requires the `value` attributes of the `<option>` elements to be numeric, but you need to use non-numeric values (like ""one"", ""two""), you can implement a workaround without changing the original values.
+
+### Workaround Using Data Attributes
+
+You can utilize `data-*` attributes to store non-numeric values while keeping the numeric values in your `value` attributes (or potentially using `data-*` attributes). Here's how you can do it:
+
+1. **Modify Your HTML**: You can set the real values in the `data-value` attribute and use a numeric string for the `value`.
+
+```html
+<select id=""mySelect"">
+ <option value=""1"" data-value=""one"">Value 1</option>
+ <option value=""2"" data-value=""two"">Value 2</option>
+</select>
+```
+
+2. **Initialize the Picklist**: When initializing the picklist, you can extract and use the `data-value` from the selected option.
+
+3. **Using jQuery to Handle Selections**: After initializing the picklist, you can handle changes and retrieve the non-numeric values via jQuery:
+
+```javascript
+$(document).ready(function() {
+ // Initialize your jQuery picklist here
+ $('#mySelect').picklist(); // Assuming this is how you initialize your plugin
+
+ // Event listener for when the selection changes
+ $('#mySelect').on('change', function() {
+ // Get the selected option
+ var selectedOption = $(this).find('option:selected');
+ 
+ // Extract data-value attribute
+ var nonNumericValue = selectedOption.data('value');
+
+ console.log(""Selected non-numeric value:"", nonNumericValue);
+ });
+});
+```
+
+### Benefits of This Approach
+
+- **No Need to Change Values**: You can retain the original non-numeric values without modifying the `value` attributes that may be required for functionality.
+- **Flexibility**: You can easily manage multiple non-numeric values without changing the original HTML structure much.
+- **Separation of Values**: By separating numeric values and non-numeric values, you can maintain clarity in your data structure.
+
+This solution should allow you to successfully implement a jQuery picklist that uses non-numeric values while conforming to the requirements of the picklist plugin you are using. If the plugin has further constraints or options, refer to its documentation for additional customization options."
+P1-418897,"Question title: Set ActionBarDrawerToggle in center of toolbar or actionbar, android?
+Tags: android, toolbar, android-toolbar, actionbardrawertoggle
+Question body: I have created my activity XML through java and also put the navigation drawer.
+
+protected void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ mDrawerLayout = new DrawerLayout(getApplicationContext());
+ mDrawerLayout.setLayoutParams(new DrawerLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+ content_frame = new FrameLayout(getApplicationContext());
+ content_frame.setLayoutParams(new FrameLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+ content_layout = new LinearLayout(getApplicationContext());
+ content_layout.setOrientation(LinearLayout.VERTICAL);
+ content_layout.setLayoutParams(new LinearLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+ content_layout.setBackgroundColor(Color.parseColor(""#FFFFFF""));;
+ tool = new Toolbar(getApplicationContext());
+ LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT);
+ tool.setLayoutParams(lp);
+ tool.setBackgroundColor(Color.parseColor(""#00BBD3""));
+ setSupportActionBar(tool);
+ tool.setMinimumHeight(getSupportActionBar().getHeight());
+ content_layout1 = new LinearLayout(getApplicationContext());
+
+ content_layout1.setOrientation(LinearLayout.VERTICAL);
+ content_layout1.setLayoutParams(new DrawerLayout.LayoutParams(320,
+ LayoutParams.MATCH_PARENT, Gravity.START));
+ t = new TextView(getApplicationContext());
+ t.setTextColor(Color.BLACK);
+ t.setText(""XYZ"");
+
+ ivBottom = new ImageView(getApplicationContext());
+
+ LinearLayout.LayoutParams par = new LinearLayout.LayoutParams(50, 50);
+ par.gravity = Gravity.CENTER_HORIZONTAL;
+ ivBottom.setLayoutParams(par);
+ ivBottom.setBackgroundResource(R.drawable.ic_launcher);
+ mDrawerList = new ListView(getApplicationContext());
+ mDrawerList.setLayoutParams(new LinearLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+ content_layout1.setBackgroundColor(Color.BLACK);
+ content_layout.addView(tool);
+ content_layout.addView(t);
+ content_frame.addView(content_layout);
+ mDrawerLayout.addView(content_frame);
+ content_layout1.addView(mDrawerList);
+ content_layout1.addView(ivBottom);
+ mDrawerLayout.addView(content_layout1);
+
+ setContentView(mDrawerLayout);
+
+ // Set the adapter for the list view
+ mDrawerList.setAdapter(new SideAdapter(getApplicationContext(),
+ menuTitles, menuIcons));
+ // Set the list's click listener
+ mDrawerList.setOnItemClickListener(new DrawerItemClickListener());
+
+ mDrawerToggle = new ActionBarDrawerToggle(this, mDrawerLayout, tool,
+ R.string.action_settings, R.string.action_settings) {
+
+ /** Called when a drawer has settled in a completely closed state. */
+ public void onDrawerClosed(View view) {
+ super.onDrawerClosed(view);
+ invalidateOptionsMenu(); // creates call to
+ // onPrepareOptionsMenu()
+ }
+
+ /** Called when a drawer has settled in a completely open state. */
+ public void onDrawerOpened(View drawerView) {
+ super.onDrawerOpened(drawerView);
+ invalidateOptionsMenu(); // creates call to
+ // onPrepareOptionsMenu()
+ }
+ };
+
+ // Set the drawer toggle as the DrawerListener
+ mDrawerLayout.setDrawerListener(mDrawerToggle);
+}
+
+If I put the toolbar height to wrap content this is the toolbar/action bar I get
+
+As you see I do not get the action bar preferred height.
+
+Now if I keep the height to 100 this is the toolbar/action bar I get
+As you see the actionbar toggle icon does not center with the content
+
+I have 2 options:
+
+Either the size of toolbar comes to default size 
+
+Or make toggle be in center
+
+I have tried lot of things but I still can't figure it out.
+Please help me out.
+
+Menu XML
+
+<menu xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+xmlns:tools=""http://schemas.android.com/tools""
+tools:context=""com.example.drawermenu.JavaDrawerActivity"" >
+
+<item
+ android:id=""@+id/action_settings""
+ android:orderInCategory=""100""
+ android:title=""@string/action_settings""
+ app:showAsAction=""never""/>
+
+Java …[truncated]","the size of toolbar comes to default size
+
+If you means the default Action-Bar height and you use the built-in theme, the attribute ""android:actionBarSize"" value is exactly the Action-Bar height in current theme. If you want set the height in Code, snippet are as follow.
+
+ TypedValue tv = new TypedValue();
+ if (context.getTheme().resolveAttribute(android.R.attr.actionBarSize, tv, true)) {
+ int actionBarHeight = TypedValue.complexToDimensionPixelSize(tv.data, context.getResources().getDisplayMetrics());
+ }
+
+ make toggle be in center
+
+As far as i know, there isn't an official way to change layout parameters of the ""toggle drawable"", but you can do it using the following code(test on android 5.0 nexus-5, use support-v7 Drawabletoggle and Toolbar):
+
+ for (int i = 0; i < mToolbar.getChildCount(); i++) {
+ // make toggle drawable center-vertical, you can make each view alignment whatever you want
+ if (tool.getChildAt(i) instanceof ImageButton) {
+ Toolbar.LayoutParams lp = (Toolbar.LayoutParams) mToolbar.getChildAt(i).getLayoutParams();
+ lp.gravity = Gravity.CENTER_VERTICAL;
+ }
+ }
+
+So, you can see it is just a common way to set layout-gravity of view, what need to know is the toggle drawable is an ImageButton. If you want every view in Toobar to center-vertical, just set the corresponding layout-gravity of view. Have fun! :)","To center the `ActionBarDrawerToggle` within the toolbar on your Android application, you need to consider both the layout parameters of the toolbar and the `DrawerToggle` itself. You have two potential approaches as you’ve identified: adjusting the toolbar height to default and centering the toggle icon. 
+
+Here’s how to address both cases.
+
+### Solution 1: Use Default Toolbar Height
+
+If you are willing to use the default toolbar height, you just need to remove any layout parameters that force your toolbar height to be variable or non-standard. Since Android's default action bar height varies across different devices, it might be challenging to keep it consistent manually. 
+
+```java
+// Remove any hardcoded height or wrap content setting.
+// Just make sure the toolbar is using the full width and default height.
+LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+ LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+tool.setLayoutParams(lp);
+```
+
+By keeping the height at `WRAP_CONTENT`, Android will automatically take care of the height based on the content and styling, effectively centering your toggle icon without doing anything manually.
+
+### Solution 2: Center the Toggle Icon Manually
+
+If you want to manually control the appearance of the `DrawerToggle`, you can modify the `Toolbar` and `ImageView` you are using to make it look like your toggle icon is centered.
+
+Here's how you can approach this with a custom layout:
+
+1. **Create a Custom Layout for Toolbar**: Instead of using the default toolbar provided by Android, you can create a custom layout that has an `ImageView` for the toggle icon, which you can position in the center. You can also include additional `Views` if you need.
+
+```xml
+// res/layout/custom_toolbar.xml
+<LinearLayout
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:orientation=""vertical""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content"">
+ 
+ <ImageView
+ android:id=""@+id/toggle_icon""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_gravity=""center""
+ android:src=""@drawable/ic_toggle_icon"" /> <!-- Your toggle icon drawable -->
+
+</LinearLayout>
+```
+
+2. **Inflate your Custom Layout in Java**:
+
+You then need to inflate this layout in your activity code and use it in place of the default toolbar.
+
+```java
+protected void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ 
+ mDrawerLayout = new DrawerLayout(getApplicationContext());
+ // ... [initialize your layout and components]
+ 
+ // Inflate your custom toolbar layout
+ LayoutInflater inflater = (LayoutInflater) getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+ View customToolbar = inflater.inflate(R.layout.custom_toolbar, null);
+ 
+ // Find the ImageView that will act as the toggle icon
+ ImageView toggleIcon = customToolbar.findViewById(R.id.toggle_icon);
+
+ // Set the click listener for toggle
+ toggleIcon.setOnClickListener(new View.OnClickListener() {
+ @Override
+ public void onClick(View view) {
+ if (mDrawerLayout.isDrawerOpen(mDrawerList)) {
+ mDrawerLayout.closeDrawer(mDrawerList);
+ } else {
+ mDrawerLayout.openDrawer(mDrawerList);
+ }
+ }
+ });
+
+ // Add your custom toolbar to your content layout
+ content_layout.addView(customToolbar);
+
+ // ... [rest of your setup code]
+}
+```
+
+3. **Update Your `ActionBarDrawerToggle` Setup**:
+
+When using a custom view, you may not necessarily need the `ActionBarDrawerToggle` unless you want to sync the state. In most cases, the manual approach provides immediate feedback without implicit toggling states assuming the visual part is managed completely by the view you created.
+
+In the case where you still want the toggle function, create it without the need to show the icon in the toolbar, relying on your custom click listener for the ImageView.
+
+### Additional Tips:
+
+- Ensure that your drawable icon is designed properly for better appearance (size and density).
+- You may also want to update the `onDrawerOpened` and `onDrawerClosed` methods to update the drawable for the custom toggle icon to show an open/close state visually.
+- Always test on various screen sizes and orientations to ensure a consistent UI experience.
+
+This approach should help you achieve the expected outcome regardless of the method you choose!"
+P1-272655,"Question title: error SQL70015: Keyword or statement option 'UNSAFE' is not supported for the targeted platform
+Tags: azure, azure-sql-database
+Question body: Visual Studio 2015
+
+When I try to build and publish MS SQL database to azure v12
+
+truthworthy property set to ON","There isn't a ton of detail to go off of; it appears that you might have been writing C# (which would explain your VS usage) and wanted to use pointers- which you shouldn't generally do in a managed language like C#.
+
+Aside from that: Since your error references SQL, it appears as if you may have tried to load it into a SQL DB as an assembly: Your deployment to Azure (SQL DB?) V12 would have been blocked because CLR assemblies are not allowed in the SQL DB service. 
+
+For reference on that: See the link Martyn C posted under 'Features not supported in SQL Database', you'll see '.NET Framework CLR integration with SQL Server', which is what I suspect you tried.
+
+Related (but not directly part of the answer) is CLR assemblies being safe/unsafe, here's a quite comprehensive answer.",[catatan: informasi tidak tersedia] the error SQL70015 related to the 'UNSAFE' keyword or the issue with the trustworthy property set to ON when trying to build and publish to Azure SQL Database v12.
+P1-269834,"Question title: Snackbar's swipe to dismiss freezes app
+Tags: android, kotlin, android-fragmentactivity, android-coordinatorlayout, android-snackbar
+Question body: Quick context:
+
+I have a single FragmentActivity which hosts all the view components I display throughout my app, in particular a CoordinatorLayout view which is used for any snackbars I make to achieve the swipe-to-dismiss effect.
+
+Activity xml
+
+ <android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_snackbar""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+
+Activity class
+
+@BindView(R.id.cl_snackbar) View snackBar;
+
+/**
+ * To allow for use of a snackbar throughout the app's fragments
+ */
+public View getSnackBar() {
+ return snackBar;
+}
+
+Fragment class
+
+@Nullable private View snackBar;
+
+//This is done in fragment's onCreateView()
+if (getActivity() instanceof ParentActivity) snackBar = ((ParentActivity) getActivity()).getSnackBar();
+
+//This is done in a method
+if (snackBar != null) Snackbar.make(snackBar, ""Working"", Snackbar.LENGTH_LONG).show();
+
+This functionality has worked perfectly for the past year but I recently updated my Android support library to 27.0.0 from 26.1.0 and the swipe-to-dismiss effect now completely freezes the app. It becomes unresponsive. In the logcat I get the following warning:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+I've checked throughout the diff changes in Android 27.0.0, but I don't see any changes to do with any of the support classes involved. Can anyone provide assistance or any hints as to what's suddenly gone wrong?","I had a similar same issue in a CoordinatorLayout with an inner SwipeRefreshLayout where the swipe-to-dismiss stopped working, and threw an error in the LogCat but did not crash:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+This same error came up for pointerId=-1 as well.
+
+My layout for the activity is:
+
+<!-- cl_main is the SnackBar's host View -->
+<android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_main""
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <android.support.v4.widget.SwipeRefreshLayout
+ android:id=""@+id/swipe_refresh""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <include layout=""@layout/main_include_all_items""/>
+ </android.support.v4.widget.SwipeRefreshLayout>
+</android.support.design.widget.CoordinatorLayout>
+
+I thought that perhaps the SwipeRefreshLayout was intercepting the swipe from reaching the CoordinatorLayout.
+
+I resolved this/worked around it (mostly) by upgrading both the compileSdkVersion and targetSdkVersion in build.gradle to 28 and the dependencies in build.gradle to 28.0.0; after doing so, the swipe-to-dismiss of the Snackbar now works.
+
+It still does throw the same error as before, but, like before, does not crash the application.","The issue you're experiencing with the Snackbar's swipe-to-dismiss behavior freezing your app could potentially be addressed by disabling that behavior. 
+
+Here are a couple of approaches:
+
+1. **Set Snackbar Behavior to Disable Swipe Dismiss**: You can implement a custom behavior to prevent the Snackbar from being dismissed by swipe. This is done by creating a `NoSwipeBehavior` class that overrides the `canSwipeDismissView` method to return `false`. Here’s how you can do that:
+
+ ```java
+ Snackbar.make(view, stringId, Snackbar.LENGTH_INDEFINITE)
+.setBehavior(new NoSwipeBehavior())
+.show();
+
+ class NoSwipeBehavior extends BaseTransientBottomBar.Behavior {
+ @Override
+ public boolean canSwipeDismissView(View child) {
+ return false;
+ }
+ }
+ ```
+
+ This will disable the swipe-to-dismiss functionality, which might help with the freezing issue.
+
+2. **Use `LENGTH_INDEFINITE` to Show Snackbar**: Setting the Snackbar duration to `LENGTH_INDEFINITE` may also help in this context, as it keeps the Snackbar displayed until you explicitly dismiss it. This approach can be useful to work around any issues related to swipe dismiss:
+
+ ```java
+ int LENGTH_INDEFINITE = Snackbar.LENGTH_INDEFINITE;
+ Snackbar.make(view, ""Message"", LENGTH_INDEFINITE).show();
+ ```
+
+ However, note that if swipe dismiss is still enabled, it may still freeze, so make sure to use it in combination with a custom behavior.
+
+Please try these solutions and see if they alleviate the freezing problem with the Snackbar. D some relevant approaches that should help you work around the issue."
+P1-438334,"Question title: How to allow null date in Spring 3 MVC
+Tags: date, spring-mvc, formatter
+Question body: I've defined a global formatter for date bindings:
+
+<annotation-driven conversion-service=""conversionService"" />
+
+<beans:bean id=""conversionService""
+ class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <beans:property name=""converters"">
+ <beans:list>
+ ...
+ </beans:list>
+ </beans:property>
+ <beans:property name=""formatters"">
+ <beans:set>
+ <beans:bean id=""dateFormatter""
+ class=""org.springframework.format.datetime.DateFormatter"">
+ <beans:constructor-arg><beans:value>dd/MM/yyyy</beans:value></beans:constructor-arg>
+ </beans:bean>
+ </beans:set>
+ </beans:property>
+</beans:bean>
+
+This is working fine but now I also need that a particular date field can be left blank. How can I configure the formatter (or this very field) to accept null value?
+
+Thanks! :)","You can do this by set lenient in false for DateFormatter
+
+<mvc:annotation-driven conversion-service=""conversionService""/>
+
+<bean id=""conversionService"" class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <property name=""formatters"">
+ <set>
+ <bean class=""org.springframework.format.datetime.DateFormatter"">
+ <constructor-arg>
+ <value>dd/MM/yyyy</value>
+ </constructor-arg>
+ <property name=""lenient"" value=""false""/>
+ </bean>
+ </set>
+ </property>
+</bean>","[catatan: informasi tidak tersedia] how to allow null dates specifically in Spring 3 MVC. However, I can offer general guidance based on common practices in Spring MVC regarding date formatting and handling null values.
+
+In typical scenarios, if you are using a `DateFormatter`, you can modify the `setAsText` method of a custom property editor (if you have one) to return null for blank inputs, thus allowing null values. Another approach is to configure your data binding to skip conversion when the request parameter for the date is empty or null.
+
+You may need to create a custom converter to manage this behavior fully, overriding the default behavior to handle empty strings (which could mean null for your Date field). Additionally, using a `@InitBinder` method to register this converter or property editor can help ensure it is in place for the binding.
+
+[catatan: informasi tidak tersedia] how to implement allowing a null date using the provided configuration."
+P1-843788,"Question title: Do-While loop doesn't terminate when condition is false
+Tags: java
+Question body: This is a game where you can take biscuits from barrels, either from barrel1, barrel2, or both. The last player to take the last biscuits wins the game. I implemented the game in a do-while loop so that it loops every turn. However, once the number of biscuits in both barrels = 0, the loop doesn't terminate and keeps on taking scanner input.
+
+N.B. This is coursework for university, so please do not tell me exactly what to do or give me exact code, just suggestions or why my code is not working.
+
+import java.util.Scanner;
+
+public class LastBiscuit {
+ public static void main(String[] args) {
+
+ Scanner in = new Scanner(System.in);
+
+ int barrel1 = 6;
+ int barrel2 = 8;
+
+ // Simple turn counter. incremented every loop. if even, player 2 turn
+ int turnCounter = 0;
+
+ do {
+ turnCounter++;
+ int howMany = 20;
+ String turnAction;
+ // prints out biscuits left in each barrel
+ String output1 = String.format(""Biscuits Left - Barrel 1: %d"",barrel1);
+ String output2 = String.format(""Biscuits Left - Barrel 2: %d"",barrel2);
+ System.out.println(output1);
+ System.out.println(output2);
+
+ // Check turn counters value. If even, it is player 2 turn, else player 1 turn.
+ if (turnCounter % 2 == 0) {
+ System.out.println(""Player Turn: 2"");
+ }
+ else {
+ System.out.println(""Player Turn: 1"");
+ }
+ 
+ // Player picks what action to take in their turn. Stored in turnAction. Only allows correct input
+ System.out.print(""Choose a barrel: barrel1 (one), barrel2 (two), or both (both), or skip turn (skip)?"");
+ do {
+ turnAction = in.next();
+ } while (!turnAction.equalsIgnoreCase(""one"") && !turnAction.equalsIgnoreCase(""two"") &&
+ !turnAction.equalsIgnoreCase(""both"") && !turnAction.equalsIgnoreCase(""skip""));
+
+ // Player picks how many biscuits to take, if at all. If biscuits taken larger than biscuits remaining,
+ // they have to re-enter integer
+ if (!(turnAction.equalsIgnoreCase(""skip""))) {
+ System.out.print("" How many biscuits are you taking?"");
+ while(!in.hasNextInt()) {
+ System.out.println(""Try again"");
+ in.next();
+ }
+ howMany = in.nextInt();
+ while (barrel1 - howMany < 0 || barrel2 - howMany < 0 || howMany <= 0) {
+ howMany = in.nextInt();
+
+ }
+ }
+
+ // Takes biscuits from barrels chosen
+ if (turnAction.equalsIgnoreCase(""one"")) {
+ barrel1 -= howMany;
+ }
+ if (turnAction.equalsIgnoreCase(""two"")) {
+ barrel2 -= howMany;
+ }
+ if (turnAction.equalsIgnoreCase(""both"")) {
+ barrel1 -= howMany;
+ barrel2 -= howMany;
+ }
+ // do nothing on skip
+
+ } while (barrel1 > 0 || barrel2 > 0);
+
+ //bug? doesnt print? outside of do-while loop
+ // doesnt exit loop?
+ System.out.println(""YOYYYOOYOY"");
+
+ if (turnCounter % 2 == 0) {
+ System.out.println(""Player 2 Wins! "");
+ }
+ else {
+ System.out.println(""Player 1 Wins! "");
+ }
+ }
+}","You have an infinite while loop running at:
+
+while (barrel1 - howMany < 0 || barrel2 - howMany < 0 || howMany <= 0) {
+ howMany = in.nextInt();
+}
+
+This only happens when you require more biscuits than a barrel contains or you request a negative number of biscuits. When it does you will be forever in this while loop.
+Place a breakpoint at howMany = in.nextInt(); as already suggested and you will see it happening.","[catatan: informasi tidak tersedia] the specifics of your do-while loop issue with the biscuit game. However, I can provide some general insights based on common practices in Java that might help you troubleshoot the problem.
+
+1. **Loop Condition**: Ensure that your loop condition `(barrel1 > 0 || barrel2 > 0)` is correctly assessing the state of your game. If both barrels reach zero, the condition should evaluate to false, terminating the loop.
+
+2. **Input Handling**: It may be beneficial to include a print statement before the loop's exit condition to confirm that it's being checked appropriately. This can help determine if the loop is evaluating correctly.
+
+3. **Debugging**: Check if the values of `barrel1` and `barrel2` are actually being updated to zero as expected after a player's turn. You might want to print the values of these variables right before the loop evaluates the condition.
+
+Unfortunately, specific solutions or a code diagnosis based on the details you provided are not available. The suggestions above are derived from general Java practices."
+P1-336422,"Question title: Trouble uploading a codeigniter website to the ftp
+Tags: php, codeigniter, ftp, http-status-code-404, warnings
+Question body: I have been trying to upload a codeigniter website but for some reason it shows errors i do not have on my local environment. These errors popped up after i uploaded the files:
+
+ A PHP Error was encountered
+
+ 
+ Severity: Warning Message: Cannot modify header information - headers
+ already sent by (output started at
+ [basepath]/application/config/constants.php:1)
+
+ 
+ Filename: core/Common.php 
+
+ 
+ Line Number: 568
+
+404 Page Not Found
+
+ The page you requested was not found.
+
+ 
+ A PHP Error was encountered
+
+ 
+ Severity: Core Warning
+
+ 
+ Message: PHP Startup: Unable to load dynamic library
+ '/opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so' -
+ /opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so: cannot open
+ shared object file: No such file or directory
+
+ 
+ Filename: Unknown
+
+ 
+ Line Number: 0
+
+I have changed the database settings so that it would connect to the online database. I also followed the correct guide which suggested which setting to change to be able to access the files on the new server. I am however pestered by errors which seem to come from codeigniter's own files.
+
+Has anyone encountered any of there errors, or can anyone make sense of them? Help would really be appreciated!","Your error occurs due to Ioncube security extension website.
+As far as i know, this error could be caused by unsupported version of PHP. You have installed PHP 5.6 and Ioncube may still not support it. You should upgrade your ioncube extension or downgrade PHP.","Based on the errors you encountered after uploading your CodeIgniter website to the FTP, here are some steps to resolve them:
+
+1. **Headers Already Sent**: The warning message indicating ""Cannot modify header information - headers already sent"" typically arises from whitespace or output before PHP header usage. The error message states that the output started in `application/config/constants.php:1`, suggesting that there may be a stray space or newline character at the beginning of that file. Check `constants.php` and ensure there is no whitespace or new lines before the opening PHP tag `<?php`. This is a common issue and correcting it should eliminate this warning.
+
+2. **PHP Startup Warning**: The error about being ""Unable to load dynamic library 'ioncube_loader.so'"" suggests that your server might be configured to use a dynamic library that isn't present. This might happen if extensions required by your application aren't installed on the server. You may either install the missing `ioncube_loader.so` library if it's necessary for your application or update your `php.ini` file to disable this extension if it's not needed. Ensure that all required PHP extensions for your CodeIgniter application are enabled and properly configured. [catatan: informasi tidak tersedia] how to resolve this error; you may need to consult hosting provider documentation or support for assistance.
+
+3. **404 Page Not Found**: The ""404 Page Not Found"" issue can often be traced back to a misconfiguration in your CodeIgniter setup. Ensure that the `$config['base_url']` in your `config/config.php` is set correctly to point to the live server. Additionally, confirm that you have the necessary `.htaccess` file configured correctly for URL rewriting, which is critical for handling pretty URLs in CodeIgniter. Incorrect `.htaccess` files and misconfigured base URLs are common causes of 404 errors.
+
+4. **General PHP Configuration**: Double-check that your PHP version on the live server is compatible with the version used during development. If your development environment was set up with PHP 5.3 or higher, the live environment should also support PHP 5.3+ to prevent compatibility issues.
+
+If the above steps do not resolve your issues, I recommend checking the server logs for detailed error reports, which can guide further troubleshooting."
+P1-462831,"Question title: How do you rollback/downgrade a docker container/image to a previous version?
+Tags: docker-compose
+Question body: I'm a total noob and the search engine results I get only tell me how to downgrade docker itself. I'm still learning what the basic terms like ""image"", ""container"", ""flags"", ""commands"", etc., reference. I searched for things like ""docker-compose downgrade image --install --upgrade"".
+
+I'm running this open source email program https://github.com/knadh/listmonk via docker. With difficulty, I patched together the general commands to set it up and use it via hosting on an ubuntu server and installing with docker.
+
+I ran into some bugs with a recent release and need to roll back to a previous version. The developer said he's not familiar with docker commands. Full discussion here.
+
+Here are the commands I've guessed at, but they're not correct.
+
+During my searches, I saw information suggesting that previous versions don't need to be ""reinstalled"", but they're ""present"" already, and all you have to do is change the value in the docker-compose.yml file? So for Step 4 I would skip sudo docker-compose run --rm app ./listmonk --install completely?
+
+If so, does it only work that way for versions I've upgraded from in the past (and thus are still ""installed"")? And if I wanted to run another one I'd have to use some other command(s)?
+
+For step 1, is sudo docker-compose down app the correct command instead of sudo docker-compose down? That way it only stops ""app"" and leaves nginx, db, and certbot running?
+
+sudo docker container ls gives me certbot, ubuntu_nginx_1, listmonk_app, listmonk_db, and I restart them with sudo docker-compose restart app db nginx certbot.
+
+Example/default docker-compose.yml https://github.com/knadh/listmonk/blob/master/docker-compose.yml
+
+I'm scared about screwing things up, so I don't want to experiment with commands that I don't know are correct.
+
+Also, I think the commands are not universal? For example, I found other possible options, including:
+
+--upgrade, -u, --recreate | Upgrade if service has changed
+--force-upgrade, --force-recreate | Upgrade regardless if service has changed
+--confirm-upgrade, -c | Confirm that the upgrade was success and delete old containers
+--rollback, -r | Rollback to the previous deployed version
+
+But I think they may not apply to the software (Listmonk) I'm using.","The important line in the docker-compose.yml file is
+
+image: listmonk/listmonk:latest
+
+The latest tag at the end of the line says what version of the image to use. Note that latest isn't special other than being a default value: if you have an image tagged latest locally, Docker will use it, and if not, it will find the thing on Docker Hub currently tagged as latest, but it won't update the image if you already have a latest image locally.
+
+If you look at the image's Docker Hub page you can find the list of image tags. If you need to revert to Listmonk 2.4.0, that's easy: change the image to
+
+image: listmonk/listmonk:2.4.0
+
+and then tell Compose to update (recreate) the containers
+
+docker-compose up -d
+
+This matches what's in your write-up. One-off docker-compose run commands will use the updated image: line as well. The write-up discusses some things like resetting the database content (which is what the listmonk --install step seems to do) that are a little outside the scope of Docker. Generically, I might suggest running the ""down"" migrations from the newer image before you downgrade, but that write-up doesn't suggest any particular migration system.","To rollback or downgrade a Docker container or image to a previous version, you'll generally need to follow these steps using `docker-compose`:
+
+1. **Update your `docker-compose.yml` file**: You need to change the image version in your `docker-compose.yml` file to the desired previous version. The specific version tags for Docker images can usually be found in the documentation of the image you are using (for example, on Docker Hub). [catatan: informasi tidak tersedia] specific versioning practices for the Listmonk application itself, so you will need to know the tags that are available for that image.
+
+2. **Stop the service**: You can stop the specific service (in your case, the Listmonk app) without shutting down all other services by using:
+ ```bash
+ sudo docker-compose down app
+ ```
+ This ensures that only the Listmonk app is stopped, leaving other services like nginx, db, and certbot running. This aligns with your intention to avoid disrupting other parts of your setup. [catatan: informasi tidak tersedia] this command but suggest managing services individually, which may be applicable here.
+
+3. **Pull the specific image**: Since the `docker-compose.yml` file has been updated with the previous version tag, you can simply start your components again, and Docker should pull the specified version of the image. This means you typically do not need to reinstall previous versions; they should be present if they were formerly used. The retrieved sources emphasize that with Docker, pulling an image does not usually involve reinstallation if the specified version already exists in the local cache ().
+
+4. **Start the service**: To start the services again, including the Listmonk app with the desired version, use:
+ ```bash
+ sudo docker-compose up -d
+ ```
+
+### Additional Commands
+- You mentioned running `sudo docker-compose restart app db nginx certbot`, which will work to restart those services, but it's not strictly necessary to restart other services unless they depend on the Listmonk app.
+
+### Note on Commands
+It seems you might have seen references to commands such as `--upgrade` and `--rollback` in other documentation, which don't apply universally across all Docker setups. These options are specific to some Docker orchestration tools, and their applicability depends on the context and version you are using. Therefore, it's important to adhere to the commands suitable for your current setup ().
+
+[catatan: informasi tidak tersedia] the explicit commands and practices related to Listmonk or any special handling for downgrading its version, so you may need to verify the specific image tags available for that application through its documentation or Docker Hub."
+P1-644103,"Question title: Copy the schema of a SQL Azure data warehouse?
+Tags: sql-server, azure-sql-database, data-warehouse, azure-synapse
+Question body: I want to copy our data warehouse's tables, procs, users, etc. to a new staging DW, but I don't need any of the data. 
+
+I've tried creating a snapshot with Redgate SQL Compare and get an error saying DW snapshots aren't supported. I've also tried scripting the DW, but I get an error saying ""The 'DwTableDistribution' property is not supported on SqlDatabase edition database of SqlAzureDatabase SQL Server with version 13.0.0"". 
+
+The only idea I have left is just to restore a full copy of the prod DW and wipe out the data, but that seems like a pretty huge undertaking when all I need is the skeleton of the DW. Any ideas?","You have a few options:
+
+newer versions of SQL Server Management Studio (SSMS) have support for scripting Azure SQL Data Warehouse now known as Azure Synapse Analytics. Right-click the database in Object Explorer and explore the scripting options, making sure you set the version for Azure SQL Data Warehouse
+
+mssql-scripter - a command line scripting tool which supports SQL DW. See here.
+
+Visual Studio 2019 database projects - try importing the database schema into a Data Project which now supports SQL DW.","[catatan: informasi tidak tersedia] specific methods on how to copy the schema of a SQL Azure data warehouse, including tables, stored procedures, and users, without the data. However, I can provide some insights based on related information.
+
+1. **Snapshot Limitations**: As noted, DW snapshots are not supported for schema comparison using certain tools like Redgate SQL Compare, which can limit your ability to create a schema-only copy directly.
+
+2. **Scripting Errors**: The error regarding the 'DwTableDistribution' property indicates that the scripting functionalities may be limited in Azure SQL Data Warehouse compared to other SQL Server editions.
+
+3. **Possible Workarounds**: One suggested approach is to consider restoring a full copy of the production Data Warehouse (DW) and then manually removing the data after restoration. While this may be cumbersome, it could serve as a workaround to get the schema needed in a new staging environment.
+
+Unfortunately, no alternative methods or tools were provided that would allow a straightforward schema copying process without dealing with data."
+P1-397846,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?",That is currently not supported.,"It appears that Android Wear watches have limited support for NFC functionality. Here are the relevant details:
+
+1. The Sony SmartWatch 3 (SWR50) has an NFC chip, but it currently emulates a static Type 2 tag and does not support full NFC functionality like reading tags or transferring data using NFC. Therefore, while there is an NFC chip in the watch, its functionality is restricted.
+
+2. Other sources confirm that there is currently no Android Wear device with real NFC support for scanning tags, meaning the NFC feature is not operational for applications that would utilize it for tag reading. 
+
+3. In the context of pairing, the NFC in the Sony SmartWatch 2 (SW2) is only used for connecting to a phone and does not support an API to read tags. 
+
+For the Huawei Watch 2, although it supports NFC, it appears there may be an issue with implementation, as indicated by the mention of an `UnsupportedOperationException`, which suggests that the claimed NFC methods are not yet implemented.
+
+In summary, Android Wear watches generally lack support for NFC tag scanning, particularly in the emulator you are using."

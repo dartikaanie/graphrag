@@ -1,0 +1,1317 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-655543,"Question title: Which syntax to use for better performance and resource utilisation
+Tags: java, android, performance, coding-style
+Question body: After reading several articles on how to fine-tuning my code, I found out that the way we are declaring objects and variables could drasticatly impact the performance of our application. This is more and more important as time constraint is now an integral part of some aspects of the Android platform (e.g. result must be provided within 5 sec for some operations).
+
+Now, I found the following code in one of my fragment class (perfectly functional):
+
+Activity myA = getActivity();
+if(myA instanceof MainActivity) {
+((MainActivity) myA).doNext();
+}
+
+Knowing that objects creation/destruction and ressources allocation are some of the factors contributing to drain-out the device’s batteries, I had in mind to rewrite my code to:
+
+if(getActivity() instanceof MainActivity) {
+((MainActivity ) getActivity()).doNext();
+}
+
+From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? I’m asking because I see pros and cons to both approach and I’m unable to find the appropriate way to evaluate the performance and I’m also not clear on which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+Thanks for your contribution in advance.","Q: Android/java - best practice for breaking up one large class full of calculations
+A: <p>I recommend using a MVVM architecture pattern.  You are doing a bunch of calculations on the main thread.  This is kotlin.  Something like:</p>
+<pre><code>class LightPulseViewModel: ViewModel() {
+
+    fun calculateBreathsDuration(duration: Int, startBreathsPerMinute: Int, goalBreathsPerMinute: Int): Int {
+      var value = 0
+      //do your work
+      return value
+    }
+
+    fun calculateAnimationTime(): Long {
+      var value = 0L
+      //do your work
+      return value
+    }
+
+
+}
+</code></pre>
+<p>Then in LightPulse:</p>
+<pre><code>public class LightPulse extends Activity {
+public LightPulse(){
+
+}
+
+LightPulseViewModel viewModel;
+
+@Override
+public void onCreate(Bundle savedInstanceState){
+    super.onCreate(savedInstanceState);
+
+    setContentView(R.layout.light_pulse);
+    viewModel = ViewModelProvider(this).get(LightPulseViewModel::class.java);
+
+    ///whereever you need to do calculations
+    Integer breathsduration = viewModel.calculateBreathsDuration(Integer.valueOf(intent.getStringExtra(&quot;duration&quot;).substring(0,2))*60000, 60000/intent.getIntExtra(&quot;startBPM&quot;, 0), 60000/intent.getIntExtra(&quot;goalBPM&quot;, 0))
+
+    //do the same for animation duration calculations here.  
+
+ }
+}
+</code></pre>
+<p>for more info on MVVM patterns:  <a href=""https://www.journaldev.com/20292/android-mvvm-design-pattern"" rel=""nofollow noreferrer"">https://www.journaldev.com/20292/android-mvvm-design-pattern</a></p>
+","Q: When to call activity context OR application context?
+A: <p><code>getApplicationContext()</code> is almost always wrong. <a href=""https://stackoverflow.com/questions/5228160/what-exactly-does-using-the-application-context-mean/5228494#5228494"">Ms. Hackborn</a> (among others) have been very explicit that you <em>only</em> use <code>getApplicationContext()</code> when you know <em>why</em> you are using <code>getApplicationContext()</code> and only when you <em>need</em> to use <code>getApplicationContext()</code>.</p>
+
+<p>To be blunt, ""some programmers"" use <code>getApplicationContext()</code> (or <code>getBaseContext()</code>, to a lesser extent) because their Java experience is limited. They implement an inner class (e.g., an <code>OnClickListener</code> for a <code>Button</code> in an <code>Activity</code>) and need a <code>Context</code>. Rather than using <code>MyActivity.this</code> to get at the outer class' <code>this</code>, they use <code>getApplicationContext()</code> or <code>getBaseContext()</code> to get a <code>Context</code> object.</p>
+
+<p>You <em>only</em> use <code>getApplicationContext()</code> when you <em>know</em> you need a <code>Context</code> for something that may live longer than any other likely <code>Context</code> you have at your disposal. Scenarios include:</p>
+
+<ul>
+<li><p>Use <code>getApplicationContext()</code> if you need something tied to a <code>Context</code> that itself will have global scope. I use <code>getApplicationContext()</code>, for example, in <code>","Q: When to call activity context OR application context?
+A: <p>I was wondering why not to use Application Context for every operation which it supports. In the end it lowers chance of memory leak and missing null check for getContext() or getActivity() (when using injected application context or acquired through static method from Application). Statements, like the one by <a href=""https://stackoverflow.com/questions/5228160/what-exactly-does-using-the-application-context-mean/5228494#5228494"">Ms. Hackborn</a> to use Application Context only if needed, don't seem convincing for me without an explanation why. But it seems that I have found an unswear why:</p>
+
+<blockquote>
+  <p>have found that there are issues on some Android version / device combinations that do not follow these rules. For instance, if I have a BroadcastReceiver that is passed a Context and I convert that Context to an Application Context and then try to call registerReceiver() on the Application Context there are many instances where this works fine, but also many instances where I get a crash because of a ReceiverCallNotAllowedException. These crashes occur on a wide range of Android versions from API 15 up to 22.
+  <a href=""https://possiblemobile.com/2013/06/context/#comment-2443283153"" rel=""nofollow noreferrer"">https://possiblemobile.com/2013/06/context/#comment-2443283153</a></p>
+</blockquote>
+
+<p><strong>Because it's not guaranteed that all operations described as supported by Application Context in the table below will work on all Android devices!</strong>
+<a href=""https://i.sstatic.net/1o5MI.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/1o5MI.png"" alt=""enter image description here""></a></p>
+","Q: Android: Passing same variable between 3 activities?
+A: <p>It really depends on your use case, but I'd generally recommend against static implementations (to include singletons, see <a href=""https://stackoverflow.com/questions/137975/what-is-so-bad-about-singletons"">What is so bad about singletons?</a>). They become hard to test adequately over time and can (in short) lead to many other problems depending on implementation.</p>
+
+<p>If it is a relatively simple object where state change is rare, only done in one Activity at a time, and/or irrelevant, implementing a <code>Parcelable</code> and passing that to each <code>Activity</code> via an <code>Intent</code> is probably best.</p>
+
+<p>If this is a complex object or an object that can change dynamically, the preferable solution would be to use a dependency injection platform (such as Koin if you're using  Kotlin) to instantiate the data and provide it as a dependency. Koin is pretty straight forward, a very basic implementation from the Koin website (and missing just a few lines to be complete):</p>
+
+<pre><code>// Injected by constructor
+class MyViewModel(val repo : MyRepository) : ViewModel()
+
+// declared ViewModel using the viewModel keyword
+val myModule : Module = module {
+  viewModel { MyViewModel(get()) } 
+  single { MyRepository() }
+}
+
+// Just get it
+class MyActivity() : AppCompatActivity() {
+
+  // lazy inject MyViewModel
+  val vm : MyViewModel by viewModel()
+}
+</code></pre>
+
+<p>In this case, your object would be something like <code>MyRepository()</code> in the example. You'd just have to add the <code>startKoin([list of modules])</code> from there. If you wanted <code>MyRepository()</code> in your <code>Activity</code> you'd include it like","Q: Two activities sharing common functionality
+A: <p>I wouldn't recommend inheritance, creating a single class common code is really good for reusability however, take on count that each class extending from your base class will be allocating duplicated memory for things with the same purpose, google do not recommend it unless really necessary and the advantages you are getting out of it are really clear, you should take a look at the <a href=""http://en.wikipedia.org/wiki/Singleton_pattern"" rel=""nofollow"">Singleton</a> design patterns, this seems like a good example of when to implement it, basically you will have 1 single instance that does the job among different components without having to allocate new objects every time, just reusing the one already created.</p>
+
+<p>Hope it helps!</p>
+
+<p>Regards!</p>
+"
+P3-222708,"Question title: Discord.py suggestion command that dm's user id/ bot devs
+Tags: python, discord.py
+Question body: So I wanted to make a suggestion command that send's a direct message to the bot owner like
+?suggestion Add 8ball command
+and the bot would react to that message and dm the bot owner that suggestion","Q: How to program a discord.py bot to dm me when a command is used by another person?
+A: <pre><code>@client.command()
+async def suggest(ctx, message = None):
+       if message == None:
+           await ctx.send(&quot;Provide a suggestion&quot;)
+       else:
+          await ctx.{your_id}.send(&quot;message&quot;)
+</code></pre>
+<p>Please don't mind the indent</p>
+","Q: Making !suggest command for my discord server, and need it to dm me, the owner. Is it possible to dm a specific person?
+A: <p>You can use <a href=""https://discordpy.readthedocs.io/en/latest/api.html#discord.Client.get_user"" rel=""nofollow noreferrer""><code>client.get_user</code></a> to get your own <code>User</code> object, which has a <code>send</code> method that will send a DM to you over Discord.</p>
+
+<pre><code>from discord.ext import commands
+
+
+client = commands.Bot(command_prefix='!')
+
+
+@client.command()
+async def suggest(ctx, suggestion):
+    dm_user = client.get_user(1234567890) # Your Discord ID here
+    await dm_user.send(""{} suggested this: '{}'"".format(ctx.author.mention, suggestion))
+
+client.run('token')
+</code></pre>
+","Q: Is there a way to receive suggestions by other users to me so in discord.py
+A: <p>Assuming you are the owner of the bot. you can get your id with <code>bot.owner_id</code>.</p>
+<pre class=""lang-py prettyprint-override""><code>async def suggest(self, ctx, *, suggestion):
+     #make embed here
+     owner = self.bot.get_user(self.bot.owner_id)
+     await owner.send(embed=embed)
+</code></pre>
+<p>if <code>get_user</code> doesn't work</p>
+<pre class=""lang-py prettyprint-override""><code>async def suggest(self, ctx, *, suggestion):
+     #make embed here
+     owner = await self.bot.fetch_user(self.bot.owner_id)
+     await owner.send(embed=embed)
+</code></pre>
+<p>If you are not the owner of the bot, just hardcode your id in the get_user</p>
+<h2>References:</h2>
+<ul>
+<li><a href=""https://discordpy.readthedocs.io/en/latest/ext/commands/api.html?highlight=bot%20owner#discord.ext.commands.Bot.owner_id"" rel=""nofollow noreferrer"">bot.owner_id</a></li>
+<li><a href=""https://discordpy.readthedocs.io/en/latest/ext/commands/api.html?highlight=get_user#discord.ext.commands.Bot.get_user"" rel=""nofollow noreferrer"">get_user</a></li>
+</ul>
+","Q: How to program a discord.py bot to dm me when a command is used by another person?
+A: <p>Your code is from the old discord version. It has been changed in the discord.py rewrite. I also recommend you to use <a href=""https://discordpy.readthedocs.io/en/latest/ext/commands/api.html"" rel=""nofollow noreferrer""><code>discord.ext.commands</code></a> instead of using <code>on_message</code> to read commands manually.
+As for the dm, simply use</p>
+<pre><code>your_id = 123456789012345678
+me = client.get_user(your_id)
+await me.send(&quot;Hello&quot;)
+</code></pre>
+<p>Note that it requires members intents enabled. Use <code>await fetch_user(your_id)</code> if you don't have it enabled. Also, note that there might be also rate-limiting consequences if multiple users use commands simultaneously.</p>
+<blockquote>
+<p><strong>Docs:</strong></p>
+</blockquote>
+<ul>
+<li><a href=""https://discordpy.readthedocs.io/en/latest/api.html#discord.Client.get_user"" rel=""nofollow noreferrer""><code>get_user</code></a></li>
+<li><a href=""https://discordpy.readthedocs.io/en/latest/api.html#discord.Client.fetch_user"" rel=""nofollow noreferrer""><code>fetch_user</code></a></li>
+<li><a href=""https://discordpy.readthedocs.io/en/latest/api.html#discord.User.send"" rel=""nofollow noreferrer""><code>User.send</code></a></li>
+</ul>
+","Q: How to program a discord.py bot to dm me when a command is used by another person?
+A: <p>You can dm a user by doing this:</p>
+<pre class=""lang-py prettyprint-override""><code>user = client.get_user(your_id_here)
+await user.send('work!')
+</code></pre>
+<p>FAQ : <a href=""https://discordpy.readthedocs.io/en/stable/faq.html#how-do-i-send-a-dm"" rel=""nofollow noreferrer"">https://discordpy.readthedocs.io/en/stable/faq.html#how-do-i-send-a-dm</a></p>
+<p>if you want the full code here it is:</p>
+<pre class=""lang-py prettyprint-override""><code>@client.command()
+async def suggest(ctx, *, suggest_text):
+       user_suggestor = ctx.author
+       user = client.get_user(user_id) # replace the user_id to your user id
+       if suggest_text == None:
+           await ctx.send(&quot;Enter your suggestion! example : !suggest {your suggest here}&quot;)
+       else:
+           await user.send(f&quot;{user_suggestor.name} sent an suggestion! \nSuggestion : {suggest_text}&quot;) # the \n thing is to space
+</code></pre>
+<p>thank me later :D</p>
+"
+P3-690395,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Tags: java, angularjs, spring, spring-mvc, spring-security
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.","Q: How to do Ajax login with Spring Security on Grails and AngularJS
+A: <p>So here is the problem. The Spring Security plugin only accepts <code>POST</code> request with data as query string and when we pass some data in POST request via Angular's <code>$http</code> call, it sends data in request payload body which breaks login and you are getting the message that no user found.</p>
+
+<p>So the first approach is to pass your <code>username</code> and <code>password</code> as <code>params</code> using <code>$http</code>:</p>
+
+<pre><code>$http({
+    method: 'POST',
+    url: '/j_spring_security_check',
+    params: {j_username: credentials.username, j_password: credentials.password, ajax: true}
+})
+</code></pre>
+
+<p>The above approach will work fine, but the problem is that the username and password will be sent in the query string so anyone can easily read in the browser console since it is not protected. Also, since that will be passed as query string parameter the password will get logged at various levels like Tomcat's localhost log or Nginx log.</p>
+
+<p>To fix this problem change your code as following:</p>
+
+<pre><code>var data = 'j_username=' + credentials.username + '&amp;j_password=' + credentials.password;
+
+$http({
+    method: 'POST',
+    url: '@/j_spring_security_check',
+    data: data,
+    headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+    }
+})
+</code></pre>
+
+<p>So what we are doing here is sending the credentials as post data and programmatically changing the <code>Content-Type</code> so that Angular can send it as post data instead of as JSON.</p>
+
+<p><em>Note</em>: An additional suggestion: A Grails <code>request","Q: Spring Security 4 : Request method 'POST' not supported
+A: <p>Reason you get 405 is, you are trying to submit your form with http post method and defined the end point with http get method.</p>
+<p>You need to change your request mapping to method as <code>POST</code> like:</p>
+<pre><code>@RequestMapping(value = &quot;/admin/login&quot;, method = RequestMethod.POST)
+</code></pre>
+<p>OR you could do vice versa (which is <strong>not</strong> recommend by security reasons) in your form like:</p>
+<pre><code> &lt;form class=&quot;m-t&quot; role=&quot;form&quot; th:action=&quot;@{/admin/login}&quot; method=&quot;GET&quot; autocomplete=&quot;off&quot;&gt;
+</code></pre>
+","Q: Getting Error as org.springframework.web.servlet.PageNotFound handleHttpRequestMethodNotSupported
+A: <p>I ran into a similar issue while integrating an angular app with Spring. Thought of sharing the fix as an answer here to help future readers.</p>
+
+<p>As per the <a href=""https://stackoverflow.com/a/43096324/4036921"">post here</a>, I had enabled Basic Authentication in Spring Security and trying to issue a login request from the angular app.</p>
+
+<pre><code>http.post(this.loginUrl, {}, options);
+</code></pre>
+
+<p>Since Basic Authentication doesn't accept POST method, got below error,</p>
+
+<pre><code>Aug 30, 2017 5:47:30 PM org.springframework.web.servlet.PageNotFound handleHttpRequestMethodNotSupported
+WARNING: Request method 'POST' not supported
+</code></pre>
+
+<p>To fix this issue, I just changed the service call in the angular app as below and it worked.</p>
+
+<pre><code>http.request(this.loginUrl, options);
+</code></pre>
+","Q: Spring-security shows 'Bad Credentials' even before submitting the form
+A: <pre><code>&lt;intercept-url pattern=""/member**"" access=""hasRole('ROLE_MEMBER')"" /&gt;
+
+
+&lt;user name=""user@yahoo.com"" password=""secret"" authorities=""ROLE_USER""/&gt;
+</code></pre>
+
+<p>Above configs have two different Role names <strong>ROLE_MEMBER</strong> and <strong>ROLE_USER</strong></p>
+
+<p><strong>UPDATE</strong></p>
+
+<p>Since <code>Authentication method not supported: GET</code>, can you try allowing <code>GET</code>. </p>
+
+<pre><code>&lt;bean id=""authenticationFilter"" 
+      class=""org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter""
+      p:postOnly=""false"" /&gt;
+</code></pre>
+
+<p>And the following change is also required in <code>web.xml</code></p>
+
+<pre><code>&lt;filter-mapping&gt; 
+    &lt;filter-name&gt;springSecurityFilterChain&lt;/filter-name&gt;
+    &lt;url-pattern&gt;/*&lt;/url-pattern&gt;
+    &lt;dispatcher&gt;REQUEST&lt;/dispatcher&gt;
+    &lt;dispatcher&gt;FORWARD&lt;/dispatcher&gt;
+&lt;/filter-mapping&gt;
+</code></pre>
+
+<p>Hope this helps</p>
+","Q: spring-security:HTTP Status 405 - Request method 'POST' not supported
+A: <p>Form is POST-ed to <code>/login</code> </p>
+
+<pre><code>  action=""${contextPath}/login""
+</code></pre>
+
+<p>but <code>login</code> is annotated to support only GET</p>
+
+<pre><code>  @RequestMapping(value = ""/login"", method = RequestMethod.GET)
+  public String loginPage(Model model ) {
+   return ""loginPage"";
+  }
+</code></pre>
+
+<p>maybe you should post to <code>/signUp</code></p>
+"
+P3-596419,"Question title: spell checker reccommendation
+Tags: c#, .net, winforms, spell-checking
+Question body: have been going through here and google looking for a spellcheck solution. I see there are LOTS of items, but most of them are a year or more old...so I'm bringing the subject up for a fresh perspective. The project is a vs2010 c# winforms with currently 18 windows and growing. So definately want something easy to implement. We currently have the program being used by clients, so I would want the upgrade from their perspective to be seemless.
+
+We currently don't require our clients to have MS Word, and we prefer to not require it. So, trying to stay away from this one.
+
+NetSpell was looking like the solution, but once I started looking at the project, it appears to be completely abandoned.
+
+The NHunspell was another possibility, but on their website the latest news was from Oct 2010.
+
+I see that the WPF has the spellchecker class, and while some say it's ok to integrate with the winforms, others (such as Jon Skeet whom I find very knowledgable) say don't do it. Has this changed, because most post I see like this are over a year old...
+
+Is there something else out there, free, that most likely won't be abandoned a week after I start using it?
+
+Thanks,
+Dave K.","Q: spell checking richtextbox in winforms project
+A: <p>To achieve spell checking, you can try Nuget Package <code>NHunspell</code>.</p>
+<p>First, you need to add &quot;NHunspell&quot; from &quot;NuGet&quot; and import it. The specific operation is as follows:</p>
+<p>Right click the Reference and select &quot;Manage NuGet Packages...&quot;, then type &quot;NHunspell &quot; in the search bar and install it:</p>
+<p><a href=""https://i.sstatic.net/L4xKL.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/L4xKL.png"" alt=""enter image description here"" /></a></p>
+<p>Second step, you need to create a folder to store &quot;.aff&quot; and &quot;.dic&quot; like this.</p>
+<p><a href=""https://i.sstatic.net/zqdbm.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/zqdbm.png"" alt=""enter image description here"" /></a></p>
+<p>Download the &quot;zip&quot; containing the corresponding file, you can access <a href=""http://download.services.openoffice.org/contrib/dictionaries/"" rel=""nofollow noreferrer"">this site</a>.</p>
+<p>Here is a demo you can refer to.</p>
+<pre><code>Private Sub btCheck_Click(sender As Object, e As EventArgs) Handles btCheck.Click
+    Dim affFile As String = AppDomain.CurrentDomain.BaseDirectory &amp; &quot;../../Dictionaries/en_us.aff&quot;
+    Dim dicFile As String = AppDomain.CurrentDomain.BaseDirectory &amp; &quot;../../Dictionaries/en_us.dic&quot;
+    lbSuggestion.Items.Clear()
+    lbmorph.Items.Clear()
+    lbStem.Items.Clear","Q: Implementing a .Net web forms spell checker
+A: <p>I did implement NetSpell to spell check city names. Nothing existed, so I developed a web service in C# that was called from the client which took the string, passed it through NetSpell (with custom dictionaries) and then returned if the city/state combination was good and if not, what suggestions NetSpell gave. </p>
+
+<p>Some AJAX magic displayed a dropdown with the suggestions the web service returned. The whole thing had to be custom though. If you need to spell check things without calling an external web service, I think this is your best bet.</p>
+","Q: Implementing a .Net web forms spell checker
+A: <p>Ok here is what I found out.</p>
+
+<p>TinyMCE has two commands that it uses to perform a spellcheck.
+These commands are sent in json format and have the same syntax.</p>
+
+<p>In my usage I have to use a specific phonetic spellcheck routine. So I parse the json request call my spellcheck and then generate a json response.</p>
+
+<p><strong>POST</strong><br>
+id - string id, generated by tinyMCE<br>
+method - either the string ""checkWords"" or ""getSuggestions""<br>
+params - an object array, for checkWords it is (&lt;string&gt;, &lt;stringarray&gt;) for getSuggestions it is (&lt;string&gt;, &lt;string&gt;)</p>
+
+<p><strong>Expected Response</strong><br>
+result - a string array<br>
+id - the same id from the post<br>
+error - An error message I'm assuming, I always just return null.</p>
+
+<p><strong>Example usage</strong></p>
+
+<pre><code>Post  
+{""id"":""c0"",""method"":""checkWords"",""params"":[""en"",[""This"",""is"",""a"",""sentancce"",""woth"",""speeling"",""missteaks""]]}
+
+Expected Response
+{""result"":[""sentancce"",""woth"",""speeling"",""missteaks""],""id"":""c0"",""error"":null}
+
+Post
+{""id"":""c0"",""method"":""getSuggestions"",""params"":[""en"",""sentancce""]}
+
+Expected Response
+{""result"":[""sentence"",""sentenced"",""sentences"",""sentience""],""id"":""c0"",""error"":null}
+</code></pre>
+","Q: How to Spell Check without using third party library in .Net
+A: <p>There is the win32 <a href=""https://learn.microsoft.com/en-us/windows/win32/api/spellcheck/nf-spellcheck-ispellchecker-check"" rel=""nofollow noreferrer"">Spellcheck API</a>.</p>
+<pre><code>HRESULT Check(
+  [in]          LPCWSTR            text,
+  [out, retval] IEnumSpellingError **value
+);
+</code></pre>
+<p>As far as I know there is no first party wrapper around this in .net, but a quick google suggest there are at least one <a href=""https://github.com/bbowyersmyth/SpellCheck"" rel=""nofollow noreferrer"">third party wrapper</a>.</p>
+<p>So you might need to decide if you want to use a library or write your own wrapper.</p>
+","Q: WPF .NET 4.0 as-you-type spell check control?
+A: <p>AvalonEdit ( <a href=""http://www.codeproject.com/KB/edit/AvalonEdit.aspx"" rel=""nofollow"">http://www.codeproject.com/KB/edit/AvalonEdit.aspx</a> ) was written from the ground up in WPF for SharpDevelop. Oh the wonders of a quick Google.</p>
+
+<p>And if you're fine with one language at a time (but toggable), you can use the default WPF functionality ( <a href=""http://joshsmithonwpf.wordpress.com/2007/02/17/spellchecking-and-suggested-spellings-in-a-textbox/"" rel=""nofollow"">http://joshsmithonwpf.wordpress.com/2007/02/17/spellchecking-and-suggested-spellings-in-a-textbox/</a> )</p>
+"
+P3-188449,"Question title: How do i prevent the duplicate id from the imported table in MariaDB?
+Tags: database, codeigniter, duplicates, mariadb, auto-increment
+Question body: (Before that, i apologize for my bad English)
+I have study cases like this:
+
+I am currently having a trouble with my Web Application. I made a Web application for a certain company. I made the app using CodeIgniter 3. 
+
+I built the database using Maria DB. For the id in each table, i am using Auto-increment id for my application database for each table. I usually deploy the web app to the cloud server (sometimes the company have their own dedicated server, but sometimes haven't ). One day, there is a company that they don't want to deploy the app that i have made before to the cloud ( for the security purposes they said ). 
+
+This company wanted to deploy the app to the employee's PC personally in the office, while the pc for each employee not connected to each other ( i.e stand alone pc/personal computer/employee's Laptop ). They said, for every 5 months, they would collect all of the data from employee's personal computer to company's data center, and of course the data center are no connected to the internet. I told them that's not the good way to store their data. ( because the data will be duplicate when i am trying to merge all of the data into one, since my column id for every table are in auto-increment id, and it's a primary key). Unfortunately, The company still want to kept the app that way, and i don't know how to solved this.
+
+They have at least 10 employees that would used this web app. According that, I have to deploy the app to the 10 PC personally.
+
+Additional info : Each employee have their own unique id which they got from the company, and i made the auto_increment id for each employee, just like the table below:
+
+id | employee_id | employee_name |
+1 | 156901010 | emp1
+2 | 156901039 | emp2
+3 | 156901019 | emp3
+4 | 156901015 | emp4
+5 | 156901009 | emp5
+6 | 156901038 | emp6
+
+The problem is whenever they fill the form from that application, some of the table are not stored the employee's id but the new id that come from increment id. 
+
+For example electronic_parts table. They have the attribute like below: 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+
+if the emp1 fill the form from the web app , the table's content would like below.
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | switch | 1 |
+
+and if the emp2 fill the form from the web app , the table's content would like below. 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | duct tape | 10 |
+
+When i tried to merge the contents of the table into the data center it would falling apart because the duplicate id.
+
+It's getting worst when i think about my foreign key in other tables.. like for example the customer_order table.
+
+The table for customer_order column looks like below (just a sample, not the actual table, but similar).
+
+|id | customer_name | electronic_parts_id | cashier(a.k.a employee_id, the increment id one, not the id that employee got from a company as i described above ) |
+| 1 | Henry | 1 | 10 |
+| 2 | Julie | 2 | 9 |
+
+Does anyone know how to solved this problem ? or can someone suggest/recommend me some good way to solved this ?
+
+NOTE: Each Employees have their own database for their app, so the database is not centralized, it's a stand-alone database, that means, i have to installed the database to the employee's pc one by one","Q: Is it fine to have foreign key as primary key?
+A: <p>Foreign keys are almost always ""Allow Duplicates,"" which would make them unsuitable as Primary Keys.</p>
+
+<p>Instead, find a field that uniquely identifies each record in the table, or add a new field (either an auto-incrementing integer or a GUID) to act as the primary key.</p>
+
+<p>The only exception to this are tables with a <a href=""https://en.wikipedia.org/wiki/One-to-one_(data_model)"" rel=""noreferrer""><strong><em>one-to-one</em></strong></a> relationship, where the <em>foreign</em> key and <em>primary</em> key of the linked table are one and the same.</p>
+","Q: Auto-increment vs composite key
+A: <blockquote>
+  <p>how can I assure that a combination between User_ID and Admin_ID (both FK's) can only exist once (is unique) on insert? </p>
+</blockquote>
+
+<p>Create a composite key.</p>
+
+<blockquote>
+  <p>It could be done in the programming of the front end (check for existing record by select)</p>
+</blockquote>
+
+<p>It couldn't, unless you are the only client accessing the table.<sup>1</sup></p>
+
+<p>In a real, concurrent environment, you can never know if another transaction inserted the same value (as you are trying to insert) <em>after</em> your SELECT but <em>before</em> your INSERT.</p>
+
+<p>And even if you were the only one accessing the database, you'd need an index for efficient execution of SELECT anyway. So why not let the DBMS utilize this index for a key?</p>
+
+<blockquote>
+  <p>I would logically add the FK's to the primary key, but then I'm back to the composite key and this is what I was generally advised rather not to use.</p>
+</blockquote>
+
+<p>Wrong advice. If a column or a combination of columns has to be unique, you <strong>have</strong> to create a key.<sup>2</sup> You cannot skip creating a key that enforces the correctness of your data just because you have another (surrogate) key.</p>
+
+<p>Surrogates cannot generally <strong>replace</strong> natural keys, they can only be added.<sup>3</sup> So the question becomes: is the additional overhead of the surrogate worth it? <a href=""https://stackoverflow.com/questions/11637914/create-userid-even-though-usernames-unique/11639189#11639189"">Sometimes</a> it is, sometimes","Q: Change primary key in Laravel migration with SQLite
+A: <p>So, I finally came up with a solution that is generic enough to be reusable. Would be great to be included into Laravel, but a package is probably more likely.</p>
+<pre class=""lang-php prettyprint-override""><code>use Doctrine\DBAL\Schema\Table;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+class ExtendedSQLiteAlterTableMigration extends Migration
+{
+    public function extendedAlterTable(string $tableName, callable $callback)
+    {
+        /** @var \Doctrine\DBAL\Schema\AbstractSchemaManager */
+        $schemaManager = DB::connection()-&gt;getDoctrineSchemaManager();
+        /** @var \Doctrine\DBAL\Schema\Table */
+        $table = $this-&gt;getTempTable($schemaManager, $tableName);
+        call_user_func($callback, $table);
+        $tempName = $table-&gt;getName();
+        //$schemaManager-&gt;renameTable($tableName, $tempName);
+        $schemaManager-&gt;createTable($table);
+        $schemaManager-&gt;dropTable($tableName);
+        $schemaManager-&gt;renameTable($tempName, $tableName);
+    }
+
+    private function getTempTable($schemaManager, string $name)
+    {        
+        $columns     = $schemaManager-&gt;listTableColumns($name);
+        $foreignKeys = [];
+
+        //if ($this-&gt;_platform-&gt;supportsForeignKeyConstraints()) {
+            $foreignKeys = $schemaManager-&gt;listTableForeignKeys($name);
+        //}
+
+        $indexes = $schemaManager-&gt;listTableIndexes($name);
+
+        return new Table(&quot;temp_$name&quot;, $columns, $indexes, [], $foreignKeys);
+    }
+}
+</code></pre>
+<pre class=""lang-php prettyprint-override""><code>use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+class AddAuto","Q: Avoiding failed inserts to avoid spurious autoincrement
+A: <p>I don't think you can prevent the counter from being incremented, for the reasons given in the answers the question to which you've linked.</p>
+
+<p>You have three options:</p>
+
+<ol>
+<li><p>Live with skipped identifiers; do you really expect to use up 64-bits?</p></li>
+<li><p>Check for existence of the existing record prior to attempting the <code>INSERT</code>:</p>
+
+<pre><code>DELIMITER ;;
+
+IF NOT EXISTS (SELECT * FROM `table` WHERE username = 'foo') THEN
+  INSERT INTO `table` (username) VALUES ('foo');
+END IF;;
+
+DELIMITER ;
+</code></pre>
+
+<p>Or, better yet, use the <code>FROM dual WHERE NOT EXISTS ...</code> form suggested by @ypercube.</p></li>
+<li><p>Reset the counter after each insert.  If performing the <code>INSERT</code> operation within a stored procedure, you could do this using a handler for duplicate key errors:</p>
+
+<pre><code>DELIMITER ;;
+
+CREATE PROCEDURE TEST(IN uname CHAR(16) CHARSET latin1) BEGIN
+  DECLARE CONTINUE HANDLER FOR SQLSTATE '23000' BEGIN
+    -- WARNING: THIS IS NOT SAFE FOR CONCURRENT CONNECTIONS
+    SET @qry = CONCAT(
+      'ALTER TABLE `table` AUTO_INCREMENT = ',
+      (SELECT MAX(id) FROM `table`)
+    );
+    PREPARE stmt FROM @qry;
+    EXECUTE stmt;
+    DEALLOCATE PREPARE stmt;
+    SET @qry = NULL;
+  END;
+  INSERT INTO `table` (username) VALUES (uname);
+END;;
+DELIMITER ;
+</code></pre>
+
+<p>Bearing in mind the (valid) concerns @ypercube raised in his comments beneath regarding this strategy, you might instead use:</p>
+
+<pre","Q: AppMaker Record save failed: 'id' field value is required, but found 'null'. (auto increment)
+A: <p>App Maker supports auto-increment for primary key field only.
+Other fields required to have non-null value on record creation if they're marked as required.</p>
+
+<p>If NO_AUTO_VALUE_ON_ZERO is turned off (default) for the DB please try to default value to ""0"" for the field (in field's advanced settings).</p>
+"
+P3-989155,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Tags: scala, apache-spark
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:307)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:306)
+ at scala.collection.immutable.List.foreach(List.scala:392)
+ at org.apache.spark.util.ClosureCleaner$.org$apache$spark$util$ClosureCleaner$$clean(ClosureCleaner.scala:306)
+ at org.apache.spark.util.ClosureCleaner$.clean(ClosureCleaner.scala:162)
+ at org.apache.spark.SparkContext.clean(SparkContext.scala:2326)
+ at org.apache.spark.SparkContext.runJob(SparkContext.scala:2100)
+ at org.apache.spark.rdd.RDD$$anonfun$take$1.apply(RDD.scala:1364)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+ at org.apache.spark.rdd.RDD.withScope(RDD.scala:363)
+ at org.apache.spark.rdd.RDD.take(RDD.scala:1337)
+ ... 49 elided</code>
+
+Since the RDD is created properly and some actions work, I would have expected …[truncated]","Q: Spark Error - Unsupported class file major version
+A: <p><strong>Edit</strong> Spark 3.0 supports Java 11, so you'll need to upgrade</p>
+<blockquote>
+<p>Spark runs on Java 8/11, Scala 2.12, Python 2.7+/3.4+ and R 3.1+. Java 8 prior to version 8u92 support is deprecated as of Spark 3.0.0</p>
+</blockquote>
+<hr />
+<hr />
+<p><strong>Original answer</strong></p>
+<p>Until Spark supports Java 11, or higher (which would be hopefully be mentioned at <a href=""https://spark.apache.org/docs/latest/"" rel=""noreferrer"">the latest documentation</a> when it is), you have to add in a flag to set your Java version to Java 8.</p>
+<p>As of Spark 2.4.x</p>
+<blockquote>
+<p>Spark runs on <strong>Java 8</strong>, Python 2.7+/3.4+ and R 3.1+. For the Scala API, Spark 2.4.4 uses Scala 2.12. You will need to use a compatible Scala version (2.12.x)</p>
+</blockquote>
+<p>On Mac/Unix, see <a href=""https://github.com/halcyon/asdf-java"" rel=""noreferrer"">asdf-java</a> for installing different Javas</p>
+<p>On a Mac, I am able to do this in my <code>.bashrc</code>,</p>
+<pre><code>export JAVA_HOME=$(/usr/libexec/java_home -v 1.8)
+</code></pre>
+<p>On Windows, checkout Chocolately, but seriously just use WSL2 or Docker to run Spark.</p>
+<hr />
+<p>You can also set this in <code","Q: Getting ""Unsupported major.minor version 52.0"" exception while using Spark Web Application framework
+A: <p>You are using Java files, compiled with Java 8 (version 52.0) and a JRE which does not support it (so Java &lt; version 8)</p>
+","Q: Dataframe.rdd.count throws No applicable constructor/method found for actual parameters when using case class with List
+A: <p>Looks like a bug :)
+You did nothing wrong. Looks like <code>List</code> somewhere converted to <code>Seq</code> and code generator can't find required constructor.
+Your code works with spark 2.2.0 though, so it got fixed.</p>
+
+<p>If you want to use spark 2.1.0 you can try to change your implementation to</p>
+
+<pre><code>import org.apache.spark.sql.{Dataset, SparkSession}
+
+case class Simple(str: String)
+
+case class WithSeq(list: Seq[String])
+
+object RddCountFailOnCaseClassWithList {
+
+  def main(args: Array[String]): Unit = {
+    val spark = SparkSession.builder.appName(""WhyLikeThis"").master(""local[2]"").enableHiveSupport.getOrCreate
+    import spark.implicits._
+    val df1: Dataset[Simple] = {
+      spark.sqlContext.createDataFrame[Simple](List(Simple(""1""))).as[Simple]
+    }
+    df1.show()
+    println(df1.rdd.count())
+
+    val df2: Dataset[WithSeq] = spark.sqlContext.createDataFrame[WithSeq](List(WithSeq(List(""1"")))).as[WithSeq]
+    df2.show()
+    //hooray, it works! :)
+    println(df2.rdd.count())
+  }
+}
+</code></pre>
+","Q: JRE 1.7 and Spark version 2.6.0. having exception java.lang.UnsupportedClassVersionError: spark/Route : Unsupported major.minor version 52.0
+A: <p>you are using JRE 1.7 with spark version 2.6.0, you need to use Java 8 
+you can find below the version of the JRE the class file is compatible with this:</p>
+
+<pre><code>Java SE 9 = 53,
+Java SE 8 = 52,
+Java SE 7 = 51,
+Java SE 6.0 = 50,
+Java SE 5.0 = 49,
+</code></pre>
+
+<p>for more you can refer below stackoverflow link Question By : ERJAN and Answer by : Many java Experts.</p>
+
+<p><a href=""https://stackoverflow.com/questions/10382929/how-to-fix-java-lang-unsupportedclassversionerror-unsupported-major-minor-versi"">How to fix java.lang.UnsupportedClassVersionError: Unsupported major.minor version</a></p>
+","Q: How to fix java.lang.UnsupportedClassVersionError: Unsupported major.minor version
+A: <p><code>java.lang.UnsupportedClassVersionError</code> happens because of a higher JDK during compile time and lower JDK during runtime.</p>
+"
+P3-397849,"Question title: how is boost::property_map implemented in boost and how to change it
+Tags: c++, algorithm, boost, graph, boost-graph
+Question body: I was wondering how the property maps are implemented in a boost Graph. For example, 
+
+I have vertex and edge properties defined like this:
+
+ //vertex property:-->
+ struct NodeInfo { int a , b , c; }; //actual bundled property
+
+ struct NodeInfoPropertyTag { // tag and kind (as in boost documentation)
+ typedef boost::vertex_property_tag kind;
+ static std::size_t const num;
+ };
+
+ std::size_t const NodeInfoPropertyTag::num = (std::size_t) &NodeInfoPropertyTag::num;
+
+ //typedef the Vertex Property
+ typedef boost::property <NodeInfoPropertyTag, NodeInfo> NodeProperty;
+
+ //Similar fashion for Edge Property --> some property for each edge of graph.
+ typedef boost::property <EdgeInfoPropertyTag, EdgeInfo> EdgeProperty;
+
+My graph is typedef'd as below:
+
+ typedef boost::adjacency_list <vecS, vecS, undirectedS, NodeProperty, EdgeProperty, no_property, listS> Graph_t;
+
+Now, while initializing the graph G using above typedef, I can assign properties to vertices and edges with the properties 
+
+for eg:
+
+ Graph_t G;
+ typedef graph_traits<Graph_t>::vertex_descriptor vd_t;
+ // edge_descriptor ed_t;
+
+ NodeInfo ninfo1, ninfo2; //put some values in ninfo 
+ vd_t v = add_vertex (ninfo1, G) //add a vertex in G with property ninfo1 
+ vd_t u = add_vertex (ninfo2, G) //add a vertex in G with property ninfo2
+
+ EdgeInfo einfo; //initialize edgeinfo for edge property
+ add_edge (u, v, einfo, G ) edge (u, v) with property einfo is added in G
+
+To access node property of any vertex I can use the any of the 2 methods as follows:
+
+ //method 1: direct method: using Tags
+
+ // for a vertex ""v"" --> get()
+ NodInfo info = boost::get (NodeInfoPropertyTag(), G, v) //get v's property
+
+ //modify info 
+
+ //put the modified property
+ put (NodeInfoPropertyTag(), G, v, info) // (put in G, key = v, value = info )
+
+ //method 2 : using property maps.
+
+ //Edge Map and Node Map 
+ typedef typename boost::property_map <Graph_t, EdgeInfoPropertyTag>::type EdgeMap;
+ typedef typename boost::property_map <Graph_t, NodeInfoPropertyTag>::type NodeMap;
+
+ //edge e --> get
+ EdgeInfo einfo = boost::get (EdgeMap, e)
+
+ //modify einfo
+
+ //put 
+ put (EdgeMap, e, einfo) //put in the EdgeMap key = e, value = einfo
+
+Now, both the operations are essentially same: i.e. using
+
+ //former is translated to the latter --> 
+ get(NodeInfoPropertyTag(), G, ""key"") is equivalent to get (NodeMap, ""key"")
+
+My question is:
+
+how are these properties are stored in the Graph object. 
+
+Is it stored in a map such as std::map<> ? or some list ? or some efficient map-like data structure. 
+
+If so, how can I modify the underlying data structure to std::unordered_map or even 
+concurrent_hashmap or boost::vector_property_map ? 
+
+Note: 
+I am not sure I could use vector_prop_map (here) but I would really like to use it so that
+the vertex id becomes the vector index and more efficient --> it could cause problem in edges though
+
+My graph would contain a million vertices and many many edges, in this way searching in 
+the std::map<> would still be log(n) as such but I want the portability to change the 
+underlying data structure so that I can use unordered_map / concurrent_hashmap 
+
+I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm 
+and so would desire concurrent access the to the property map which is going to be 
+modified by threads. 
+
+Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.","Q: Time complexity/performance of edge and vertex properties in Boost Graph
+A: <blockquote>
+<p>is it guaranteed that access to the name of a vertex and weight of an edge are efficient and fast under random access like so:</p>
+</blockquote>
+<p>Yes. The properties are actually stored <em>inline</em> with the vertex/edge <em>node</em>. A descriptor is effectively a type erased pointer to that node. <code>name_map[*vi]</code> ends up inlining to something like <code>get&lt;N&gt;(*static_cast&lt;storage_node*&gt;(vi))</code> if you imagine the property storage as a kind of tuple with a <code>get&lt;&gt;</code> accessor¹.</p>
+<blockquote>
+<p>Part of my confusion comes from general std::map characteristic that it too does not support random access</p>
+</blockquote>
+<p>Property maps are not like std::map; They may be consecutive, they may be node-based, ordered, unordered, or even calculated. In fact Boost <a href=""https://www.boost.org/doc/libs/1_78_0/libs/property_map/doc/property_map.html"" rel=""nofollow noreferrer"">Property Map</a> maybe closer to the concept of a Lense in some functional programming languages. It is a set of functions that can be used to model (mutable) projections for a given key type.</p>
+<p>See also:</p>
+<ul>
+<li><a href=""https://stackoverflow.com/questions/27863061/map-set-get-requests-into-c-class-structure-changes/27863767#27863767"">map set/get requests into C++ class/structure changes</a></li>
+<li>examples like <a href=""https://stackoverflow.com/questions/26979585/is-it-possible-to-have-several-edge-weight-property-maps-for-one-graph/26982767#","Q: Collection of template-heterogeneous types
+A: <p>I would advise you to create a <a href=""http://www.boost.org/doc/libs/1_47_0/libs/tuple/doc/tuple_users_guide.html"" rel=""nofollow"">boost::tuple</a> with property maps and factors.</p>
+
+<p>Given that in your context, you have (propertymap_i, weight_i) for each i, create an aggregation class which uses this tuple (as a template parameter for the aggregation class) to compute the needed value, when asked.</p>
+
+<p>You may either use operator[] or the get() function provided by property maps. </p>
+
+<p>I probably can be clearer if needed, but it'll have to wait a bit.</p>
+
+<p><strong>EDIT : Is this close to what you need ?</strong></p>
+
+<pre><code>#include &lt;boost/graph/adjacency_list.hpp&gt;
+#include &lt;iostream&gt;
+#include &lt;boost/shared_ptr.hpp&gt;
+
+namespace property_aggregator
+{
+  template&lt;typename Tuple, typename T&gt;
+  struct helper
+  {
+      double operator()(Tuple const&amp; tuple, T t)
+      {
+          return boost::get&lt;0&gt;(tuple)*get(boost::get&lt;1&gt;(tuple), t) +
+              helper&lt;typename Tuple::tail_type::tail_type, T&gt;()(tuple.get_tail().get_tail(), t);
+      }
+  };
+
+  template&lt;typename T&gt;
+  struct helper&lt;boost::tuples::null_type, T&gt;
+  {
+      double operator()(boost::tuples::null_type const&amp; tuple, T t)
+      {
+          return 0.;
+      }
+  };
+
+  template&lt;typename T&gt;
+  class BasePropertyAggregator
+  {
+  public:
+    virtual double compute( T t ) = 0;
+  };
+
+  template &lt;typename","Q: Use a Graph Library/Node Network Library or Write My Own?
+A: <p>I can perhaps provide a little guidance on the BGL.</p>
+
+<p>The library is very flexible.  The cost of this is that the syntax can be very baroque, in order to accommodate all the possibilities.  However, it is sufficiently flexible that simple things can be done simply.</p>
+
+<p>Unfortunately the boost documentation goes at things full tilt, providing a description only of the full complexity, without a hint of how simple things can be.</p>
+
+<p>(  ""Any sufficiently advanced technology is indistinguishable from magic"" - Arthur C. Clarke.  What he should have said is ""Any advanced technology, sufficiently badly documented, is indistinguishable from magic )</p>
+
+<p>Consider:</p>
+
+<pre><code>typedef property_map&lt;Graph, vertex_index_t&gt;::type IndexMap;
+IndexMap index = get(vertex_index, g);
+typedef graph_traits&lt;Graph&gt;::vertex_iterator vertex_iter;
+std::pair&lt;vertex_iter, vertex_iter&gt; vp;
+for (vp = vertices(g); vp.first != vp.second; ++vp.first) {
+   std::cout &lt;&lt; index[*vp.first] &lt;&lt;  "" "";
+}
+</code></pre>
+
+<p>This is how the ""quick tour"" suggests we print out a list of the graph vertices.  However, a little study shows that a vertex is no more than an integer index, and the code can be greatly simplified to</p>
+
+<pre><code>for (int v = *vertices(g).first; v != *vertices(g).second; ++v)
+    std::cout &lt;&lt; v &lt;&lt; "" "";
+</code></pre>
+
+<p>Perhaps there are some magical things that cannot be achieved with this simplified code, but for every day use it reasonable to drastically prune the syntax that encrust","Q: Using boost graph library with a custom class for vertices
+A: <ol>
+<li><p>without changing your declarations, this is a bit painful, but possible:</p>
+
+<pre><code>{
+    boost::dynamic_properties dp;
+    boost::property_map&lt;graph_t, boost::vertex_my_custom_class_t&gt;::type custom = get(boost::vertex_my_custom_class, graph);
+    dp.property(""node_id"", boost::make_transform_value_property_map(std::mem_fn(&amp;my_custom_class::get_int), custom));
+    dp.property(""label"", boost::make_transform_value_property_map(std::mem_fn(&amp;my_custom_class::get_my_string), custom));
+    boost::write_graphviz_dp(std::cout, graph, dp);
+}
+</code></pre>
+
+<p>Printing: <strong><kbd><a href=""http://coliru.stacked-crooked.com/a/d95ba55ee4fedc83"" rel=""noreferrer"">Live On Coliru</a></kbd></strong></p>
+
+<pre><code>digraph G {
+123 [label=Lorem];
+456 [label=ipsum];
+123 [label=Lorem];
+123-&gt;456 ;
+123-&gt;123 ;
+}
+</code></pre></li>
+<li><p>You will want to take care of this externally. Why not have an intrusive set of nodes and verify the contraints that way. Changing the Vertex Container Selector as you say has no effect (it just ends up storing the vertex descriptors in ascending order, while they stay unique as they were before).</p>
+
+<p>A side effect is changing from contiguously allocated vertex storage to node-based (pro: iterator/reference stability, con: allocation overhead, reduced locality of reference, non-implicit vertex_index). The latter is the culprit: many things in BGL require a vertex index and if one is not implied (by using <code>vecS</code> e","Q: Ouput (for GraphViz) Boost Graph vertices with their property, using as bundled property a class with private variables
+A: <p>The include for <code>transform_value_property_map</code> indicates to me that you have been close to a solution. Here it is:</p>
+
+<pre><code>boost::dynamic_properties dp;
+</code></pre>
+
+<p>First, let's state that you want de intrinsic vertex index for the graphviz node ids:</p>
+
+<pre><code>dp.property(""node_id"", get(boost::vertex_index, g));
+</code></pre>
+
+<p>Now we want to do stuff with the bundle, so let's grab the property-map for the whole bundle:</p>
+
+<pre><code>auto vbundle = get(boost::vertex_bundle, g);
+</code></pre>
+
+<p>But we can't use it directly. We need to transform it:</p>
+
+<pre><code>dp.property(""label"", 
+        boost::make_transform_value_property_map([](VertexClass const&amp; vd) {
+            return vd.get_id();
+            }, vbundle));
+</code></pre>
+
+<blockquote>
+  <p>Note! I've made <code>get_id() const</code> constant to make this compile</p>
+</blockquote>
+
+<p>Now write:</p>
+
+<pre><code>boost::write_graphviz_dp(std::cout, g, dp);
+</code></pre>
+
+<p>Result:</p>
+
+<p><strong><kbd><a href=""http://coliru.stacked-crooked.com/a/6448048036733aef"" rel=""noreferrer"">Live On Coliru</a></kbd></strong></p>
+
+<pre><code>digraph G {
+0 [label=3];
+1 [label=5];
+2 [label=6];
+0-&gt;1 ;
+1-&gt;2 ;
+}
+</code></pre>
+
+<h2>Alternative #1"
+P3-146270,"Question title: Custom Tab in the Field Service Schedule Board
+Tags: javascript, dynamics-crm-online
+Question body: I found this blog: http://www.powerobjects.com/2016/08/01/advanced-customizations-for-the-custom-tab-in-the-field-service-schedule-board/#collapse2
+
+In it the author describes using configuration to create a new tab in the Field Services Schedule Board by pointing it to a CRM web resource.
+
+The blog includes the following javascript:
+
+function updateBooking() 
+{
+ var entityRecordGuid = ""10B8A40B-D499-E611-80E6-A45D36FC5A4C"";
+
+ // GUID is hardcoded to make the sample code easier to understand. 
+ // We can extend this customization to be able to extract the selected booking IDs
+ // from the SChedule Board's DOM, but that is out of scope for now 
+
+ var bookableResourceBooking = new XrmServiceToolkit.Soap.BusinessEntity(""bookableresourcebooking"", entityRecordGuid);
+
+ bookableResourceBooking.attributes[""cus_urgency""] = document.getElementById('UrgencyInput').value;
+ bookableResourceBooking.attributes[""cus_notes""] = document.getElementById('NoteInput').value;
+
+ var updateResponse = XrmServiceToolkit.Soap.Update(bookableResourceBooking);
+
+ if (updateResponse == """") { // clear fields if synced to crm
+ document.getElementById('UrgencyInput').value = """";
+ document.getElementById('NoteInput').value = """";
+ } else {
+ alert('Data didn't sync to CRM');
+ }
+}
+
+The problem that I've got is that I'm not sure how to get the entityRecordGuid value dynamically. 
+
+There doesn't seem to be a way of configuring the web resource to
+have the selected Item as part of the querystring
+
+There seem to be undocumented JavaScript libraries for Field
+Services; however, I can't access them from the web resource IFrame
+and of course, they're undocumented.
+
+Has anyone else tried to do this? I'm using CRM Online","Q: Register tabStateChange event via javascript in CRM 2011
+A: <p>Although this is an old question, this is now fully supported in UCI.  The syntax can be found here: <a href=""https://learn.microsoft.com/en-us/power-apps/developer/model-driven-apps/clientapi/reference/formcontext-ui-tabs"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/power-apps/developer/model-driven-apps/clientapi/reference/formcontext-ui-tabs</a></p>
+<p>Here's a snippet that should do the trick.  This is supported.</p>
+<pre><code>formContext.ui.tabs.get(&quot;tabname&quot;).addTabStateChange(function() { alert(&quot;test&quot;) } );
+</code></pre>
+<p>A quick note - this registers the function when the tab state changes, so this anonymous function may get registered multiple times if the tab is changing state multiple times.</p>
+","Q: NetSuite hide form tabs based on role
+A: <p>We (the TNO team) looked into this for you. Confirmed with NetSuite, there is no direct API that could hide a customb tab. What could be done though, is to hide all the fields that are present to the tab you would like to hide. Through it, the tab will not be displayed.</p>
+
+<p>Under nlobjfield, you can use the setDisplayType() and set the type to hidden.</p>
+
+<p>For reference, you may check the following link in SuiteAnswers:</p>
+
+<ul>
+<li><a href=""https://netsuite.custhelp.com/app/answers/detail/a_id/10263/kw/nlobjField#N917407985-10"" rel=""nofollow"">https://netsuite.custhelp.com/app/answers/detail/a_id/10263/kw/nlobjField#N917407985-10</a></li>
+</ul>
+
+<p>Hope this helps! Let us know if you need any other help. As said before, we are <em>The New Office (TNO)</em>, a NetSuite consultancy and reseller that helps companies adopt NS and other cloud applications. We are working on our new site ([thenewoffice.com), but our former site is here [http://vconstruct.com/]. We also have a product site for data migration tools, <a href=""http://www.muvdata.com/"" rel=""nofollow"">http://www.muvdata.com/</a></p>
+
+<p>Good luck!</p>
+","Q: HTML text area tab support
+A: <p>The other answer is nice, but it ends tabs at the end.
+I looked up how to add the tab at the cursor location, and added that to the solution.</p>
+
+<p>You can find the working code here: <a href=""http://jsfiddle.net/felixc/o2ptfd5z/9/"" rel=""nofollow noreferrer"">http://jsfiddle.net/felixc/o2ptfd5z/9/</a></p>
+
+<p>Code inline as a safeguard:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>  function insertAtCursor(myField, myValue) {
+   //IE support
+   if (document.selection) {
+    myField.focus();
+    sel = document.selection.createRange();
+    sel.text = myValue;
+   }
+   //MOZILLA and others
+   else if (myField.selectionStart || myField.selectionStart == '0') {
+    var startPos = myField.selectionStart;
+    var endPos = myField.selectionEnd;
+    myField.value = myField.value.substring(0, startPos)
+     + myValue
+     + myField.value.substring(endPos, myField.value.length);
+    myField.selectionStart = startPos + myValue.length;
+    myField.selectionEnd = startPos + myValue.length;
+   } else {
+    myField.value += myValue;
+   }
+  } 
+
+  function addTabSupport(elementID, tabString) {
+   // Get textarea element
+   var myInput = document.getElementById(elementID);
+
+   // At keydown: Add tab character at cursor location
+   function keyHandler(e) {
+    var TABKEY = 9;
+    if(e.keyCode == TABKEY) {
+     insertAtCursor","Q: Implementing a tab/task bar purely in JS/html/css
+A: <p>Something like <a href=""http://www.hongkiat.com/blog/50-nice-clean-css-tab-based-navigation-scripts/"" rel=""nofollow"">50+ Nice Clean CSS Tab-Based Navigation Scripts</a> or if you wanted back and froth support you could use a <a href=""http://nontroppo.org/test/tab1.html"" rel=""nofollow"">modified version of this</a>.</p>
+","Q: Changing Tabs with AspxPageControl
+A: <p><strong>Refer these:</strong><br />
+<a href=""https://www.devexpress.com/Support/Center/Question/Details/Q362613"" rel=""nofollow noreferrer"">ASPxPageControl - how to add a new page using Client-Side Scripts</a><br />
+<a href=""https://www.devexpress.com/Support/Center/Question/Details/Q566532"" rel=""nofollow noreferrer"">ASPxPageControl - How to add tab on client side</a><br />
+<a href=""https://www.devexpress.com/Support/Center/Question/Details/Q219611"" rel=""nofollow noreferrer"">AspxPageControl add tabpage dynamically</a></p>
+<p>You can try adding a tab page using the javascript(client side methods) and after that you can set the active tab. Try using the the client side <a href=""http://documentation.devexpress.com/#AspNet/DevExpressWebASPxTabControlScriptsASPxClientTabControlBase_SetActiveTabtopic"" rel=""nofollow noreferrer"">ASPxClientTabControlBase.SetActiveTab</a> method</p>
+<p><a href=""https://www.devexpress.com/Support/Center/Question/Details/Q238716"" rel=""nofollow noreferrer"">ASPxPageControl how to ActiveTabChanged event after client side event to get data first</a>
+<a href=""https://www.devexpress.com/Support/Center/Question/Details/Q303322"" rel=""nofollow noreferrer"">ASPxPageControl clientside event ActiveTabChanged</a>
+<a href=""https://www.devexpress.com/Support/Center/Question/Details/Q401828"" rel=""nofollow noreferrer"">ASPxPageControl - How to set an active tab on the client-side</a></p>
+<p>Hope these help you to implement the functionality as you want to do.</p>
+"
+P3-684265,"Question title: How to use immutable objects to replace observer pattern
+Tags: javascript, immutability, observer-pattern
+Question body: I was happy when O.o was announced but turns out it's not in the woodwork anymore. One of the advised replacement libraries explains it on its github page as such:
+
+ Web development evolved in the direction of functional programming and immutable objects, so that's where we all should look at.
+
+Although I've been hearing about immutable data structures recently I still don't know how I'm supposed to use them to replace the functionality of the observer pattern.","Q: Observe a variable value, when it chaged take some actions
+A: <p>It seems like <a href=""http://wiki.ecmascript.org/doku.php?id=harmony%3aobserve"" rel=""nofollow""><code>Object.observe</code></a> would be pretty much exactly what you need; unfortunately it is currently proposed as a ""post ECMAScript 6"" spec, so it will be a while until it is widely available in browsers. There are shim implementations though (e.g. <a href=""https://github.com/jdarling/Object.observe"" rel=""nofollow"">here</a> or <a href=""https://github.com/KapIT/observe-shim"" rel=""nofollow"">here</a>), which could give you the same functionality in current browsers. </p>
+
+<p>An alternative approach would be wrapping the object in question in a <a href=""http://wiki.ecmascript.org/doku.php?id=harmony%3adirect_proxies"" rel=""nofollow"">direct proxy</a>, but those are part of ES6, and also not widely adopted by browsers yet. </p>
+","Q: Using OO Observer pattern without updating object from which change originated
+A: <p>As discussed in <a href=""http://www.oracle.com/technetwork/articles/javase/mvc-136693.html"" rel=""nofollow noreferrer""><em>Java SE Application Design With MVC</em></a>, this is one of several <a href=""http://www.oracle.com/technetwork/articles/javase/mvc-136693.html#5"" rel=""nofollow noreferrer""><em>Issues With Application Design</em></a>. The suggested approach relies on a <code>PropertyChangeListener</code>, illustrated <a href=""https://stackoverflow.com/a/11832979/230513"">here</a>. The <code>PropertyChangeEvent</code> includes both old &amp; new values for reference.</p>
+","Q: Using change watchers to observe native properties under Object.observe()
+A: <p>It looks like this is an old post for Polymer 1 and probably is no longer a useful question.</p>
+
+<p>The Object.observe() proposal <a href=""https://esdiscuss.org/topic/an-update-on-object-observe"" rel=""nofollow noreferrer"">has been withdrawn</a> and is <a href=""http://caniuse.com/#feat=object-observe"" rel=""nofollow noreferrer"">not supported by any browsers</a>.</p>
+
+<p>Polymer now uses <a href=""https://www.polymer-project.org/1.0/docs/devguide/properties"" rel=""nofollow noreferrer"">declared properties</a> which supports <a href=""https://www.polymer-project.org/1.0/docs/devguide/observers"" rel=""nofollow noreferrer"">observers</a>. </p>
+","Q: How are people implementing immutable data structures in JavaScript when the language doesn't offer any obvious way of implementing immutability?
+A: <p>You are right, Javascript (unlike <a href=""https://mmhaskell.com/blog/2017/1/9/immutability-is-awesome"" rel=""noreferrer"">Haskell</a> &amp; co.) <strong>does not</strong> provide first-class support for Immutable Data Structures (<a href=""https://en.wikipedia.org/wiki/Final_(Java)"" rel=""noreferrer"">In Java you'd have the keyword <code>final</code></a>). This <strong>does not</strong> mean that you cannot write your code, or reason about your programs, in an <em>Immutable</em> fashion.</p>
+<p>As others mentioned, you still have some native javascript APIs that help you with immutability(ish), but as you realized already, none of them really solve the problem (<code>Object.freeze</code> only works shallowly, <code>const</code> prevents you from reassigning a variable, but not from mutating it, etc.).</p>
+<hr />
+<h4>So, how can you do Immutable JS?</h4>
+<p>I'd like to apologise in advance, as this answer could result primarily opinion based and be inevitably flawed by my own experience and way of thinking. So, please, pick the following with a pinch of salt as it just is my two cents on this topic.</p>
+<p>I'd say that immutability is primarily a state of the mind, on top of which you can then build all the language APIs that support (or make easier to work with) it.</p>
+<p>The reason why I say that &quot;it's primarily a state of the mind&quot; is because you can (kind of) compensate the lack of first-class language constructs with third party libraries (and there are some","Q: Which browsers support Object.observe?
+A: <p>Disclaimer: I'm the author of <a href=""https://www.npmjs.com/package/object-observer"" rel=""nofollow noreferrer"">object-observer</a> library.</p>
+
+<p>basarat's answer is definitelly the right one - nowadays no browser supports it.</p>
+
+<p>Most of the polyfills performing 'dirty-checks' - not the best way to achieve observance IMHO.</p>
+
+<p>Better way is to pick up one of the several libraries providing the same functionality utilizing native Proxy capabilities, <a href=""https://www.npmjs.com/package/object-observer"" rel=""nofollow noreferrer"">object-observer</a> being just one of them.</p>
+"
+P3-692043,"Question title: Find the document and insert value into array in MongoDB using Node.JS Mongoose
+Tags: javascript, node.js, mongodb, express, mongoose
+Question body: I have a mongodb collection called 'favorite' The schema for that collection is as follows:
+
+ var favoritesSchema = new Schema({
+
+ postedBy: {
+ type: mongoose.Schema.Types.ObjectId,
+ ref: 'User'
+ },
+ dishes:[
+ {
+ type: mongoose.Schema.Types.ObjectId,
+ ref: 'Dish'
+ }
+ ]
+ },
+
+ {timestamps:true}
+ );
+
+ var favoritesModel = mongoose.model('Favorite',favoritesSchema);
+
+Now what I need is to find the exact document having a specific postedBy and need to insert value to the array field dishes. My code is as given below
+
+ Favorites.find({ postedBy : req.decoded._doc._id },function(err,favorite){
+ favorite.dishes.push(req.body._id);
+ favorite.save(function(err,favorite)
+ {
+ if(err) throw err;
+ console.log('favorite updated');
+ res.json(favorite);
+ });
+ }
+ });
+
+However this is failing with TypeError: Cannot read property 'push' of undefined.
+Please help.","Q: Mongoose populate - Node.JS creating multiple objects
+A: <p>Your post method is fine for the first time you want to add a favorite dish. The next time you add a dish for the same user you should call</p>
+
+<pre><code>Favorites.findOne({postedBy: req.decoded._doc._id}, function (err, favorite) {
+  favorite.dishes.push(req.body);
+  favorite.save(function (err, favorite) {
+        if (err) throw err;
+        res.json(favorite);
+    });
+})
+</code></pre>
+","Q: Mongoose delete array element in document and save
+A: <p>Since favorites is an array, you just need to splice it off and save the document.</p>
+
+<pre><code>var mongoose = require('mongoose'),
+    Schema = mongoose.Schema;
+
+var favorite = new Schema({
+    cn: String,
+    favorites: Array
+});
+
+module.exports = mongoose.model('Favorite', favorite);
+
+exports.deleteFavorite = function (req, res, next) {
+    if (req.params.callback !== null) {
+        res.contentType = 'application/javascript';
+    }
+    // Changed to findOne instead of find to get a single document with the favorites.
+    Favorite.findOne({cn: req.params.name}, function (error, doc) {
+        if (error) {
+            res.send(null, 500);
+        } else if (doc) {
+            var records = {'records': doc};
+            // find the delete uid in the favorites array
+            var idx = doc.favorites ? doc.favorites.indexOf(req.params.deleteUid) : -1;
+            // is it valid?
+            if (idx !== -1) {
+                // remove it from the array.
+                doc.favorites.splice(idx, 1);
+                // save the doc
+                doc.save(function(error) {
+                    if (error) {
+                        console.log(error);
+                        res.send(null, 500);
+                    } else {
+                        // send the records
+                        res.send(records);
+                    }
+                });
+                // stop here, otherwise 404
+                return;
+            }
+        }
+        // send 404 not found
+        res.send(null, 404);
+    });
+};
+</code></pre>
+","Q: How do I populate a newly created mongoose Document?
+A: <p>You can use the populate method after Model.find methods.</p>
+
+<p>Created favorite will have _id value, so you can find the favorite by _id, and then populate user and dishes like this:</p>
+
+<pre class=""lang-js prettyprint-override""><code>Favorite.findById(favorite._id)
+          .populate(""user"")
+          .populate(""dishes"")
+</code></pre>
+
+<p>All code:</p>
+
+<pre class=""lang-js prettyprint-override""><code>  Favorite.create({ user: req.user._id, dishes: req.params.dishId })
+    .then(
+      favorite =&gt; {
+        console.log(""Favorite marked"", favorite);
+        const result = Favorite.findById(favorite._id)
+          .populate(""user"")
+          .populate(""dishes"");
+
+        res.statusCode = 200;
+        res.setHeader(""Content-Type"", ""application/json"");
+        res.json(result);
+      },
+      err =&gt; next(err)
+    )
+    .catch(err =&gt; next(err));
+</code></pre>
+","Q: pushing an object to an array in mongoDB
+A: <p>You can define your model for an array of objects, either this way:</p>
+
+<pre><code>favoriteRecipes: [{
+    _id: ObjectId,
+    name: String
+}]
+</code></pre>
+
+<p>or</p>
+
+<pre><code>favoriteRecipes: { type : Array , ""default"" : [] }
+</code></pre>
+
+<p>but, The problem seems to be here:</p>
+
+<pre><code> userModel.User.find(
+   {_id: req.user._id}, 
+   { $push : {favoriteRecipes: {name: req.body.alias, _id: req.body._id}}},
+   function(err){
+            if(err){
+                res.send(err);
+            }else{
+                res.send(""success!"");
+            }
+ });
+</code></pre>
+
+<p>You are using <code>find</code> you need to change it to <code>update</code>:</p>
+
+<pre><code> userModel.User.update(
+     {_id: req.user._id}, 
+     { $push : { favoriteRecipes: {name: req.body.alias, _id: req.body._id}}},
+     function(err){
+            if(err){
+                res.send(err);
+            }else{
+                res.send(""success!"");
+            }
+ });
+</code></pre>
+","Q: How do I partially update an array inside and object in MongoDB so the new value is added to the array
+A: <p>You're going to want to query the database to find the previously saved object, append to the array, mark as modified, then save. It will look something like this:</p>
+
+<pre><code>var bodyParser = require('body-parser');
+var express = require('express');
+var mongoose = require('mongoose');
+
+var Favorites = require('../models/favorites');
+var Verify = require('./verify');
+
+var favoritesRouter = express.Router();
+
+favoritesRouter.use(bodyParser.json());
+favoritesRouter.route('/')
+.post(Verify.verifyOrdinaryUser, function(req,res,next){
+    req.body.postedBy = req.decoded._doc._id;
+    console.log('nana ' + req.body.postedBy);
+    Favorites.findById(someID, function(err, fav){
+        if(err) throw err;
+
+        fav.dishes.push(req.body);
+        fav.markModified('dishes')
+        fav.save(function(err,fa){
+            if(err) throw err;
+            res.json(fa);
+        })
+    });
+});
+</code></pre>
+
+<p>You'll need to figure out how you're getting the ID in there. You could use a dynamic endpoint:</p>
+
+<pre><code>favoritesRouter.use(bodyParser.json());
+favoritesRouter.route('/:id')
+.post(Verify.verifyOrdinaryUser, function(req,res,next){
+    var someID = req.params.id
+})
+</code></pre>
+
+<p>Or you could do a search for who posted it (<code>.find({postedBy: req.decoded._doc._id},...</code> instead of <code>.findById(someID,...</code>), or something else</p>
+"

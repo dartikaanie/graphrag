@@ -1,0 +1,1250 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-617178,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Tags: java, angularjs, spring, spring-mvc, spring-security
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.","Q: How to do Ajax login with Spring Security on Grails and AngularJS
+A: <p>So here is the problem. The Spring Security plugin only accepts <code>POST</code> request with data as query string and when we pass some data in POST request via Angular's <code>$http</code> call, it sends data in request payload body which breaks login and you are getting the message that no user found.</p>
+
+<p>So the first approach is to pass your <code>username</code> and <code>password</code> as <code>params</code> using <code>$http</code>:</p>
+
+<pre><code>$http({
+    method: 'POST',
+    url: '/j_spring_security_check',
+    params: {j_username: credentials.username, j_password: credentials.password, ajax: true}
+})
+</code></pre>
+
+<p>The above approach will work fine, but the problem is that the username and password will be sent in the query string so anyone can easily read in the browser console since it is not protected. Also, since that will be passed as query string parameter the password will get logged at various levels like Tomcat's localhost log or Nginx log.</p>
+
+<p>To fix this problem change your code as following:</p>
+
+<pre><code>var data = 'j_username=' + credentials.username + '&amp;j_password=' + credentials.password;
+
+$http({
+    method: 'POST',
+    url: '@/j_spring_security_check',
+    data: data,
+    headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+    }
+})
+</code></pre>
+
+<p>So what we are doing here is sending the credentials as post data and programmatically changing the <code>Content-Type</code> so that Angular can send it as post data instead of as JSON.</p>
+
+<p><em>Note</em>: An additional suggestion: A Grails <code>request","Q: Custom LoginController in Spring Security and post with Angular
+A: <p>Spring Security's Form Login requires CSRF, <a href=""https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/form.html"" rel=""nofollow noreferrer"">mentioned here in the documentation</a>.</p>
+<p>Make sure you use <code>CSRF</code> when dealing with form login and thus don't disable it in the dedicated <code>SecurityFilterChain</code>:</p>
+<pre class=""lang-java prettyprint-override""><code>@Bean
+public SecurityFilterChain securityFilterChainConfig(HttpSecurity http) throws Exception {
+
+    http
+
+        // .csrf().disable() // &lt;-- DON'T DISABLE !!!
+
+        .cors(corsConfigurationSource -&gt;
+            corsConfigurationSource.configurationSource(corsConfigurationSource()))
+
+        .authorizeRequests(request -&gt;
+            request
+                .requestMatchers(&quot;/users/all&quot;).permitAll()
+                .requestMatchers(&quot;/beers/propose&quot;).hasRole(&quot;USER&quot;)
+                .requestMatchers(&quot;/beer-updates/**&quot;).permitAll()
+                .requestMatchers(&quot;/topic/beer-updates/**&quot;).permitAll()
+                .requestMatchers(&quot;/beers/**&quot;).permitAll()
+                .requestMatchers(&quot;/register&quot;).permitAll()
+                .requestMatchers(&quot;/login&quot;).permitAll()
+                .anyRequest().authenticated())
+
+        .formLogin(login -&gt; {
+            login.loginProcessingUrl(&quot;/login&quot;);
+            login.successForwardUrl(&quot;/beers/all&quot;);
+            login.failureUrl(&quot;/login&quot;);
+        });
+
+     return http.build();
+}
+</code></pre>
+<p>Another approach would be to go with REST API and JWT.</p>
+","Q: Form not posting data to Spring Controller
+A: <p>In your ajax call you are sending ""data"" and in your controller you are expecting username and password how is it possible? @PathVariable is used when you are sending something from the  URI. You are making a POST request so there is no way possible to get data from the URI. USE @ModelAttribute(""userForm"") User user( This is your POJO object corresponding to your form with username and password)</p>
+
+<p>I'd recommend you to take a look at some examples</p>
+
+<p>Why Does your URL mapping states ""rest"" when you are not even using a rest controller?</p>
+","Q: POST w/ Params returns 400 Error
+A: <p>Using your last example as a baseline, you need to: 1) drop <code>params</code> and 2) urlencode the data (here with jQuery <code>$.param()</code>):</p>
+
+<pre><code>return {
+    authUser: function(username, password) {
+        return $http.post('login',  $.param({
+            user: username,
+            pass: password
+        }), {
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            }
+        }).then(function(response) {
+            return response.data;
+        }, function(errResponse) {
+           console.error('Error @ authUser');
+           return $q.reject(errResponse);
+        })
+    }
+}
+</code></pre>
+
+<p>It is all explained <a href=""https://stackoverflow.com/questions/11442632/how-can-i-post-data-as-form-data-instead-of-a-request-payload"">here</a>.</p>
+","Q: Angular 5 + SpringBoot / Security + Postgresql
+A: <p>Authentication on a production-ready single page app such as with Angular will be a little bit more complex than in your Thymeleaf counterpart. There are many ways to achieve this, but none of them will be as straightforward or without drawbacks out of the box. Have a look at <a href=""https://stackoverflow.com/questions/319530/restful-authentication"">this post</a> to see some alternatives. </p>
+
+<p>If you really need to get some code down, for the start you could take a look at how you might use HTTP basic auth for this (see <a href=""https://spring.io/guides/tutorials/spring-security-and-angular-js/"" rel=""nofollow noreferrer"">this blog post</a>) and JWT as it's extreme opposite (see <a href=""http://www.devglan.com/spring-security/angular-jwt-authentication"" rel=""nofollow noreferrer"">this blog post</a>). It should be a start to get your head around authentication on a single page app and you can successively educate yourself to go further from there. </p>
+
+<p>Because you primarily seem to be focused on experimenting with Angular and Spring Boot, rather than with authentication mechanisms, I recommend you  going with HTTP basic auth.</p>
+"
+P3-265675,"Question title: Why is Int32 sort much slower than Integer sort in this SBV/Z3 code?
+Tags: haskell, z3, sbv
+Question body: In an effort to learn Z3 I tried solving one of my favorite Advent of Code problems (a particularly difficult one, 2018 day 23, part 2) using the Haskell bindings sbv. Spoilers in code ahead...
+
+module Lib
+ ( solve
+ ) where
+
+import Data.SBV
+
+puzzle :: [((SInteger, SInteger, SInteger), SInteger)]
+puzzle = (\((x, y, z), r) -> ((literal x, literal y, literal z), literal r)) <$> [
+ ((60118729,58965711,8716524), 71245377),
+ {- 999 more values that are large like the first one... -}
+]
+
+manhattan (a1, a2, a3) (b1, b2, b3) =
+ abs (a1 - b1) + abs (a2 - b2) + abs (a3 - b3)
+
+countInRange pos =
+ foldr (\(nb, r) -> (+) $ oneIf (manhattan nb pos .<= r)) (0 :: SInteger) puzzle
+
+answer = optimize Lexicographic $ do
+ x <- sInteger ""x""
+ y <- sInteger ""y""
+ z <- sInteger ""z""
+ maximize ""in-range"" $ countInRange (x, y, z)
+ minimize ""distance-from-origin"" $ abs x + abs y + abs z
+
+solve =
+ answer >>= print
+
+Now, this question is not really a sbv question, nor a Haskell question and there's nothing really wrong with the above code (it solves 1000-value-puzzle lists, with huge X,Y and Z coordinates in little over a minute on my machine which is good enough for me). This question is about (0 :: SInteger) found in countInRange.
+
+If I change (0 :: SInteger) to (0 :: SInt32) it causes the solution to take a very very long time (I kicked it off when I started typing this question and that was 16 minutes ago and counting).
+
+So, what gives? Why is SInt32 so much slower in this case? Is it because I'm mixing domains (using SInteger elsewhere)? I would have thought that the unbounded SInteger representation would be slower than the bounded Int32.
+
+Note that the symbolic type in question is only used for counting matching values from puzzle (thus it will always be <= 1000, i.e. the length of puzzle).
+
+UPDATE
+I killed the Int32 solution after 40 minutes of running.","Q: How to make my Haskell program faster? Comparison with C
+A: <p>It looks like you did a fair amount of tweaking already; I'm curious what the performance is like without explicit strictness annotations (<code>BangPatterns</code>) and the various compiler pragmas (<code>UNPACK</code>, <code>INLINE</code>)...  Also, a dumb question: what optimization flags are you using?</p>
+
+<p>Anyway, two suggestions which may be completely awful:</p>
+
+<ol>
+<li>Use unboxed primitive types where you can (e.g. replace <code>Data.Word.Word64</code> with <code>GHC.Word.Word64#</code>, make sure <code>word128Shift</code> is using <code>Int#</code>, etc.) to avoid heap allocation.  This is, of course, non-portable.</li>
+<li>Try <code>Data.Sequence</code> instead of <code>[]</code></li>
+</ol>
+
+<p>At any rate, rather than looking at the Core output, try looking at the intermediate C files (<code>*.hc</code>) instead.  It can be hard to wade through, but sometimes makes it obvious where the compiler wasn't quite as sharp as you'd hoped.</p>
+","Q: Why does sorting 32-bit numbers using JavaScript so much faster than sorting 33-bit numbers?
+A: <p>V8 developer here. In short: this is why V8 uses ""Smis"" (small integers) internally when it can.</p>
+
+<p>In JavaScript, any value can generally be anything, so engines typically represent values in some format that stores type information along with the value itself. This includes numbers; so a number on the heap is an object with two fields: a type descriptor, and the actual number value, which is an IEEE-754 64-bit double value per JavaScript spec. Since small-ish, integer-valued numbers are particularly common, V8 uses a special trick to encode them more efficiently: they're not stored as an object on the heap at all, instead the value is directly encoded into the ""pointer"", and one of the pointer's bits is used to tag it as a so-called Smi. In all current versions of Chrome, V8 uses 32-bit heap pointers, which leaves 31 bits for the payload of a Smi. Since arrays of numbers are also fairly common, storing a type descriptor for each element is fairly wasteful; instead V8 has double arrays, where the array itself remembers the fact (only once!) that all its elements are doubles; those elements can then be stored directly in the array.</p>
+
+<p>So in the 30-bit version of your code, the array's backing store is an array full of Smis, and calling the comparator function can pass two of those directly. That function, in turn, can quickly Smi-check and untag the values to perform the subtraction.</p>
+
+<p>In the 34-bit version, the array's backing store stores doubles. Every time the comparator needs to be called, two raw doubles are read from the array, are boxed as ""heap numbers"" in order to be used as parameters for the function call, and the comparator function has to","Q: Performance issue in Scala code - O(n log n) faster than O(n)
+A: <p><code>Vector</code>s are <a href=""http://www.lihaoyi.com/post/BenchmarkingScalaCollections.html#vectors-are-ok"" rel=""nofollow noreferrer"">significantly slower than <code>Array</code>s overall</a>. In particular</p>
+
+<blockquote>
+  <p><code>Vector</code> item-by-item construction is 5-15x slower than <code>List</code> or <code>mutable.Buffer</code> construction, and even 40x slower than pre-allocating an <code>Array</code> in the cases where that's possible.</p>
+</blockquote>
+
+<p>With <code>map</code> and <code>sorted</code> length of array is known, so they can be preallocated.</p>
+
+<p>As that page mentions, <code>Vector#:+</code> is really logarithmic, so you end up with <code>O(n log n)</code> in both cases. Even if you didn't, <code>O(n log n)</code> vs <code>O(n)</code> technically only says something about how performance changes when input grows indefinitely. It's mostly aligned with what's faster for small inputs as well, but only mostly.</p>
+
+<blockquote>
+  <p>I'd also like some suggestion about what is the idiomatic scala-way of writing the second solution?</p>
+</blockquote>
+
+<p>One way is to construct a <code>List</code> in the reverse order, and then reverse it at the end. Or use an <code>ArrayBuffer</code>: even though it's mutable, you can effectively ignore that because you don't keep a reference to the older state anywhere.</p>
+","Q: Efficient bit-fiddling in a LFSR implementation
+A: <p><strong>Up Front Matters</strong></p>
+
+<p>For starters, I'm using GHC 8.0.1 on an Intel I5 ~2.5GHz, linux x86-64.</p>
+
+<p><strong>First Draft: Oh No! The slows!</strong></p>
+
+<p>Your starting code with parameter 25 runs:</p>
+
+<pre><code>% ghc -O2 orig.hs &amp;&amp; time ./orig 25
+[1 of 1] Compiling Main             ( orig.hs, orig.o )
+Linking orig ...
+OK
+./orig 25  7.25s user 0.50s system 99% cpu 7.748 total
+</code></pre>
+
+<p>So the time to beat is 77ms - two orders of magnitude better than this Haskell code.  Lets dive in.</p>
+
+<p><strong>Issue 1: Shifty Code</strong></p>
+
+<p>I found a couple of oddities with the code.  First was the use of <code>shift</code> in high performance code.  Shift supports both left and right shift and to do so it requires a branch.  Lets kill that with more readable powers of two and such (<code>shift 1 x</code> ~> <code>2^x</code> and <code>shift x 1</code> ~> <code>2*x</code>):</p>
+
+<pre><code>% ghc -O2 noShift.hs &amp;&amp; time ./noShift 25
+[1 of 1] Compiling Main             ( noShift.hs, noShift.o )
+Linking noShift ...
+OK
+./noShift 25  0.64s user 0.00s system 99% cpu 0.637 total
+</code></pre>
+
+<p",
+P3-655186,"Question title: cannot build with compatibility above 20
+Tags: cuda, compatibility
+Question body: I am using vs2010, cuda6.5. When I specify 
+
+compute_20,sm_20
+
+in project Properties -> CUDA C/C++ ->Device, the code builds with no problem.
+However, when I designate two more compatibility like following:
+
+compute_20,sm_20
+compute_35,sm_35
+compute_52,sm_52
+
+The build fails, and gives following error message:
+
+1>C:\Program Files (x86)\MSBuild\Microsoft.Cpp\v4.0\BuildCustomizations\CUDA 6.5.targets(593,9): error MSB3721: The command """"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\bin\nvcc.exe"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" --use-local-env --cl-version 2010 -ccbin ""C:\Program Files (x86)\Microsoft Visual Studio 10.0\VC\bin\x86_amd64"" -IC:\FAWKESBASE\Release\INC -IC:\FAWKESBASE\Release\INC -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" --keep-dir x64\Release -maxrregcount=0 --machine 64 --compile -cudart static -D_WINDLL -D_MBCS -Xcompiler ""/EHsc /W3 /nologo /O2 /Zi /MD "" -o x64\Release\FilterSino.cu.obj ""D:\SW_ImageChan_64Slice\RecCWinLibAxial64\FilterSino.cu"""" exited with code 1.
+1>
+
+I tried 35 and 52, both failed. It seems as long as the compatibility is higher than 20, it fails. Anyone has a pointer? Thanks a lot.
+
+UPDATE:
+
+Looks like it says:
+
+nvcc fatal : Unsupported gpu architecture 'compute_52'
+
+So can I support 52 at this time? Is this a vs2010 problem or a cuda6.5 problem? I have a card that is compatible with 52, that is why I added this option in my build.","Q: nvcc fatal : Unsupported gpu architecture 'compute_20' while cuda9.0 is installed
+A: <p>Modification of the file gromacs-5.1.2/cmake/gmxManageNvccConfig.cmake can solve your problem (lines 184 to 227):</p>
+
+<pre><code># First add flags that trigger SASS (binary) code generation for physical arch
+if(CUDA_VERSION VERSION_LESS ""9.00"") # &lt; 9.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_20,code=sm_20"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""4.2"") # &gt;= 4.2
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_30,code=sm_30"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""5.0"") # &gt;= 5.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_35,code=sm_35"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""6.5"") # &gt;= 6.5
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_37,code=sm_37"")
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_50,code=sm_50"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""7.0"") # &gt;= 7.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_52,code=sm_52"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""8.0"") # &gt;= 8.0
+","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>I tested Visual Studio 2022 community(ver:17.10) with CUDA toolkit(ver:12.2).
+and had a same error.</p>
+<p>after I rollback the Visual Studio version to 17.9.2, solved it.</p>
+<p>I think the latest MSVC version 14.40 is not supporting old version of CUDA.</p>
+","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>I observed the same problem after upgrading to VS 17.10 with my CUDA being quite behind on 11.8. There seems to be two official solutions for now:</p>
+<ol>
+<li><a href=""https://devblogs.microsoft.com/visualstudio/introducing-visual-studio-rollback/"" rel=""nofollow noreferrer"">Downgrade your VS</a> back to 17.9 to get the old host compiler version back (194X)</li>
+<li>Upgrade to <a href=""https://developer.nvidia.com/cuda-12-5-0-download-archive"" rel=""nofollow noreferrer"">CUDA 12.5</a> since this seems to be the first to support the new compiler version (195X) shipping with 17.10 <code>#if _MSC_VER &lt; 1910 || _MSC_VER &gt;= 1950</code>. Note that this might require a driver upgrade to <a href=""https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html"" rel=""nofollow noreferrer"">&gt;=528.33</a> on any executing machine.</li>
+</ol>
+<p>For me, passing the flag <code>-allow-unsupported-compiler</code> to <code>nvcc</code> did not work. I tried it in a <code>CMake</code> project and passed it both from the command line during configure step as well as part of the <code>CMAKE_CUDA_FLAGS</code>. <code>CMake</code> already fails during the configure step.</p>
+","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>There are version requirements on both sides. For background info, see <a href=""https://devblogs.microsoft.com/cppblog/msvc-toolset-minor-version-number-14-40-in-vs-2022-v17-10/"" rel=""noreferrer"">MSVC Toolset Minor Version Number 14.40 in VS 2022 v17.10</a>, aka &quot;we ran out of digits&quot;.</p>
+<ul>
+<li>CUDA 12.4 was the first version to recognize and support MSVC 19.40 (aka VS 2022 17.10).
+<ul>
+<li>Note: It was definitely CUDA 12.4, not CUDA 12.5, that started allowing this.</li>
+<li>CUDA 12.3 and older versions rejected MSVC 19.40. The <code>nvcc</code> compiler option <code>--allow-unsupported-compiler</code> can be used as an escape hatch.</li>
+</ul>
+</li>
+<li>MSVC 19.40 requires CUDA 12.4 or newer. Older versions will be rejected with error STL1002: &quot;Unexpected compiler version, expected CUDA 12.4 or newer.&quot;
+<ul>
+<li>There's an escape hatch: Define <code>_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH</code> project-wide.</li>
+<li>This requirement was increased by <a href=""https://github.com/microsoft/STL/pull/4475"" rel=""noreferrer"">microsoft/STL#4475</a>.</li>
+</ul>
+</li>
+</ul>
+<p>Note that when you activate these escape hatches, you're using a configuration that hasn't been tested by CUDA and MSVC, but things will probably work (as long as your CUDA version isn't <em>","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>Go to Configuration <em><strong>Properties &gt; CUDA C/C++ &gt; Command Line</strong></em> by right clicking on the solution in vs.
+Find the <em><strong>Additional Options</strong></em> field.
+Copy and paste the following line there:</p>
+<pre><code>-allow-unsupported-compiler -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+</code></pre>
+<p>worked for me!</p>
+"
+P3-363443,"Question title: Descriptor in nodeJS google-protobuf
+Tags: javascript, node.js, typescript, grpc
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","Q: Decoding ""one-of"" protobuf messages
+A: <p>You shouldn't probably not roll your own mechanism. For dynamic messages there is <a href=""https://pkg.go.dev/google.golang.org/protobuf/types/known/anypb#pkg-overview"" rel=""nofollow noreferrer"">google/protobuf/any.proto</a> which could be used like:</p>
+<pre class=""lang-golang prettyprint-override""><code>import (
+    &quot;google.golang.org/protobuf/proto&quot;
+    &quot;google.golang.org/protobuf/types/known/anypb&quot;
+)
+
+func Encode(msg proto.Message) ([]byte, error) {
+    anyMsg, err := anypb.New(msg)
+    if err != nil {
+        return nil, err
+    }
+
+    return proto.Marshal(anyMsg)
+}
+
+func Decode(buf []byte) (proto.Message, error) {
+    var anyMsg anypb.Any
+    if err := proto.Unmarshal(buf, &amp;anyMsg); err != nil {
+        return nil, err
+    }
+
+    return anyMsg.UnmarshalNew()
+}
+</code></pre>
+<p>The returned value you could be used with a <code>switch</code>:</p>
+<pre class=""lang-golang prettyprint-override""><code>    msg, err := Decode(buf)
+    if err != nil {
+        // ...
+    }
+
+    switch msg := msg.(type) {
+    case *myproto.FirstMessage:
+        // Here msg is of type *myproto.FirstMessage
+        // ...
+    }
+</code></pre>
+<p>which also answers your second question.</p>
+<p>As an alternative, when you just need to consider a couple of messages, define a containing message with a <a href=""https://protobuf.dev/programming-guides/proto3/#oneof"" rel=""nofollow noreferrer"">OneOf</a>:</p>
+<pre class=""lang-none prettyprint-override""><code>message ContainerMessage","Q: Type 'string' is not assignable to type 'Message' in NEXT.JS (typescript)
+A: <p>Thats because your <code>Data</code> interface requires an object with <code>message</code> as key and <code>Message</code> interface as value. Instead you are trying to send a string <code>newMessage</code>.</p>
+<p>So you can do 3 things:</p>
+<ol>
+<li>I see you have a <code>newMessage</code> object, so instead of sending the string <code>&quot;newMessage&quot;</code>, send the <code>newMessage</code> object, like so:</li>
+</ol>
+<pre><code>res.status(200).json({ message: newMessage });
+</code></pre>
+<ol start=""2"">
+<li>set the type of <code>Data</code> as</li>
+</ol>
+<pre><code>type Data=Message
+</code></pre>
+<p>This way you can send the message as</p>
+<pre><code>res.status(200).json({ message: &quot;newMessage&quot; });
+</code></pre>
+<ol start=""3"">
+<li>send the message in a nested key value pair</li>
+</ol>
+<pre><code>res.status(200).json({ message: {message: &quot;newMessage&quot; });
+</code></pre>
+<p>I would recommend the first one or the second one.</p>
+<p>Also, typescript might complain that other fields from the <code>Message</code> interface are missing if you choose to send just a string. I would recommend that you make them optional.</p>
+","Q: How to serialize Typescript type information?
+A: <h2>Restoring <code>t.Type</code> instance from the object serialization</h2>
+<p>The approach I've used in the past for something similar is to reflect on the tag names to walk arbitrary type information.</p>
+<pre class=""lang-js prettyprint-override""><code>import { absurd, pipe } from &quot;fp-ts/lib/function&quot;;
+import * as E from &quot;fp-ts/lib/Either&quot;;
+import * as R from &quot;fp-ts/lib/ReadonlyRecord&quot;;
+import * as t from &quot;io-ts&quot;;
+
+const InterfaceMetaCodec = t.type({
+  _tag: t.literal(&quot;InterfaceType&quot;),
+  props: t.UnknownRecord
+});
+
+const ArrayMetaCodec = t.type({
+  _tag: t.literal(&quot;ArrayType&quot;),
+  type: t.unknown
+});
+
+const UnionMetaCodec = t.type({
+  _tag: t.literal(&quot;UnionType&quot;),
+  types: t.UnknownArray
+});
+
+const IntersectionMetaCodec = t.type({
+  _tag: t.literal(&quot;IntersectionType&quot;),
+  types: t.UnknownArray
+});
+
+const makeSimpleMetaCodec = &lt;T extends string&gt;(tag: T) =&gt;
+  t.type({
+    _tag: t.literal(tag)
+  });
+
+const NullMetaCodec = makeSimpleMetaCodec(&quot;NullType&quot;);
+const UndefinedMetaCodec = makeSimpleMetaCodec(&quot;UndefinedType&quot;);
+const VoidMetaCodec = makeSimpleMetaCodec(&quot;VoidType&quot;);
+const BooleanMetaCodec = makeSimpleMetaCodec(&quot;BooleanType&quot;);
+const NumberMetaCodec = makeSimpleMetaCodec(&quot;NumberType&quot;);
+const StringMetaCodec = makeSimpleMetaCodec(&quot;StringType&quot;);
+const AnyMetaCodec = makeSimpleMetaCodec(&quot;","Q: Typed events with TypeScript and EventEmitter
+A: <p>Typescript does support extracting types of members, just the syntax is a bit unusual - it's called <a href=""https://www.typescriptlang.org/docs/handbook/advanced-types.html#index-types"" rel=""nofollow noreferrer"">indexed access type operator</a></p>
+
+<pre><code>interface TypedMsg&lt;Name, T&gt; {
+  messageType: Name;
+  message: T;
+}
+
+type TypedMsgFoo = TypedMsg&lt;'FOO', string&gt;;
+type TypedMsgBar = TypedMsg&lt;'BAR', number&gt;;
+type EitherFooOrBar = TypedMsgFoo | TypedMsgBar;
+
+interface EventHandler&lt;T extends TypedMsg&lt;{}, {}&gt;&gt; {
+  on: (messageType: T['messageType'], handler: (m: T['message']) =&gt; void) =&gt; void;
+}
+
+class FooBarHandler implements EventHandler&lt;EitherFooOrBar&gt; {
+    on(
+        messageType: EitherFooOrBar['messageType'], 
+        handler: (m: EitherFooOrBar['message']) =&gt; void
+    ) {
+
+    }
+}
+</code></pre>
+
+<p>However it will soon become pretty tedious to type all these declarations with types explicitly spelled out - you will want do devise something that will allow typescript to infer types for you, for example something like  this question: <a href=""https://stackoverflow.com/questions/42913985/typescript-type-inference-narrowing-challenge"">TypeScript type inference/narrowing challenge</a></p>
+","Q: Convert protobuf serialized messages to JSON without precompiling Go code
+A: <p>This question is kind of interesting. I have done some works on protobuf plugs. As far as i can tell, additional cli is needed because we don't want to &quot;reinvent the wheel&quot;.</p>
+<p>Step one, we need protoc to translate &quot;.proto&quot; file to some format so we can get &quot;protoreflect.MessageDescriptor&quot; easily.</p>
+<p>This plug is to get raw bytes which protoc sends to other plugs as input.</p>
+<pre class=""lang-golang prettyprint-override""><code>package main
+
+import (
+    &quot;fmt&quot;
+    &quot;io/ioutil&quot;
+    &quot;os&quot;
+)
+
+func main() {
+    if len(os.Args) == 2 &amp;&amp; os.Args[1] == &quot;--version&quot; {
+        // fmt.Fprintf(os.Stderr, &quot;%v %v\n&quot;, filepath.Base(os.Args[0]), version.String())
+        os.Exit(0)
+    }
+
+    in, err := ioutil.ReadAll(os.Stdin)
+    if err != nil {
+        fmt.Printf(&quot;error: %v&quot;, err)
+        return
+    }
+    ioutil.WriteFile(&quot;./out.pb&quot;, in, 0755)
+}
+</code></pre>
+<p>build and rename it as <code>protoc-gen-raw</code>, then generate <code>protoc --raw_out=./pb ./server.proto</code>, you will get <code>out.pb</code>. Forget your &quot;.proto&quot; file from now on, and put this &quot;out.pb&quot; where you intend to put &quot;.proto&quot;. And what we get is official support with this .pb file.</p>
+<p>Step 2: Deserialize a protobuf serialized message into JSON"
+P3-415985,"Question title: Building a custom Linux Live CD
+Tags: linux
+Question body: Can anyone point me to a good tutorial on creating a bootable Linux CD from scratch?
+
+I need help with a fairly specialized problem: my firm sells an expansion card that requires custom firmware. Currently we use an extremely old live CD image of RH7.2 that we update with current firmware. Manufacturing puts the cards in a machine, boots off the CD, the CD writes the firmware, they power off and pull the cards. Because of this cycle, it's essential that the CD boot and shut down as quickly as possible.
+
+The problem is that with the next generation of cards, I have to update the CD to a 2.6 kernel. It's easy enough to acquire a pre-existing live CD - but those all are designed for showing off Linux on the desktop - which means they take forever to boot.
+
+Can anyone fix me up with a current How-To?
+
+Update:
+
+So, just as a final update for anyone reading this later - the tool I ended up using was ""livecd-creator"".
+
+My reason for choosing this tool was that it is available for RedHat-based distributions like CentOs, Fedora and RHEL - which are all distributions that my company supports already. In addition, while the project is very poorly documented it is extremely customizable. I was able to create a minimal LiveCD and edit the boot sequence so that it booted directly into the firmware updater instead of a bash shell.
+
+The whole job would have only taken an hour or two if there had been a README explaining the configuration file!","Q: Custom Linux Build on NanoPi Neo Board
+A: <p>I'm pretty sure the problem is that the linux doesn't activate a console on uart.</p>
+
+<p>Take a look at kernel log:</p>
+
+<p><code>[    0.000000] Kernel command line: console=ttyS0,115200 console=tty0 root=/dev/mmcblk0p2 rootfstype=ext4 rootwait init=/sbin/init</code></p>
+
+<p>As noted in <a href=""http://www.tldp.org/HOWTO/Remote-Serial-Console-HOWTO/configure-kernel.html"" rel=""nofollow noreferrer"">http://www.tldp.org/HOWTO/Remote-Serial-Console-HOWTO/configure-kernel.html</a>:</p>
+
+<blockquote>
+  <p>When multiple consoles are listed output is sent to all consoles and input is taken from the last listed console. The last console is the one Linux uses as the /dev/console device.</p>
+</blockquote>
+
+<p>So try making <code>console=ttyS0,115200</code> being the last (or the only) <code>console</code> option by tuning <code>bootargs</code> u-boot environment variable.</p>
+
+<p>To check this suggestion, just ""Hit any key to stop autoboot"", then use <code>printenv</code> to inspect default <code>bootargs</code> content, run <code>setenv bootargs ... ... ...</code> and finally, run <code>bootd</code>. However, be sure to inspect <code>bootcmd</code> and what does it call, because one of those things may invoke <code>setenv bootargs</code> during <code>bootcmd</code> execution and overwrite your manual option.</p>
+
+<p>P.S. <code>init=/sbin/init</code","Q: How can I trigger the boot process of a bootable CD after normal boot?
+A: <p>Theoretically, you can use <a href=""http://www.ctyme.com/intr/rb-0720.htm"" rel=""nofollow"">Int13h/AH=4Ch</a> to start a CD-ROM boot from code running under the BIOS.  However, I seem to remember reading that most BIOS implementations don't actually implement this part of the <a href=""http://download.intel.com/support/motherboards/desktop/sb/specscdrom.pdf"" rel=""nofollow"">El Torito</a> standard.  (That was a long time ago, so perhaps you won't have this problem on a modern BIOS, although I wouldn't count on it.)</p>
+
+<p>It is important to note that (in my experience) this is unlikely to work once you've booted an operating system.  DOS doesn't change the CPU mode (provided you don't install any extended memory drivers) but it does change the system context in other ways - for example, IIRC, it hooks several of the BIOS interrupts.  As a result once DOS is running you can't overwrite it (in order to boot another OS from a CD) without things falling over.</p>
+
+<p>So, in order to make this work (a) you have to run your code in the bare BIOS, with no operating system present; and (b) you need a BIOS that implements the boot function properly.  The first part is just a matter of getting the hang of bare assembly and the <a href=""http://www.ctyme.com/intr/cat-003.htm"" rel=""nofollow"">BIOS functions</a>, but the second part is pretty much out of your control.</p>
+","Q: Installing third-party OS over vendor Android
+A: <p>Well first of all this is not the right place to ask. However you are talking about custom roms. CyanogenMod is one of the biggest distributions for Android roms. However you can see it like this:</p>
+
+<p>Your factory phone and the software on it is stable; but gets slowly or totally not upgraded. The factories build exactly the same OS as CyanogenMod does: Android. However everything from Android is open source so you can change everything you want.</p>
+
+<p>That's why we <strong>BUILD</strong> custom roms: it can run on any android device and we can change it to our needs. However you want to <strong>USE</strong> a rom instead of <strong>BUILDING</strong> one. That's why you need to install (also known as flash) a custom rom using a custom recovery. I also suggest you to flash a Gapps package after flashing the rom. That will be usefull if you still want to use Google Play Store and all those stuff.</p>
+
+<p>However be carefull! If you are playing with your phone, there is always a risk of bricking it. You are playing with software which is not very smart to do without the proper knowledge. I suggest you to find more info on XDA-Developers. I think this forum is more for programming questions.</p>
+
+<p>Happy flashing!</p>
+","Q: How to develop a GUI program that runs before Windows boots?
+A: <p>Acronis actually boots into a Linux environment that runs from memory.  The GUI is provided by some version of XWindows using most likely a frame buffer device.  The UI toolkit they use was Fox Toolkit last time I checked.</p>
+
+<p>When you exit it, it warm boots the machine to boot back into Windows.  So it's just another boot option, not a pre-boot option.  You could do the same, but creating a live Linux system isn't exactly easy.  You could also look at WinPE as someone suggested above, but there is a lot of licensing that comes with that.</p>
+","Q: Android Boot-Up BroadCast Not invoking
+A: <p>see i am posting you eample that will help you</p>
+
+<p>For some applications, you will need to have your service up and running when the device is started, without user intervention. Such applications mainly include monitors (telephony, bluetooth, messages, other events).
+At least this feature is currently allowed by the exaggeratedly restrictive Android permissions policy.</p>
+
+<p><strong>Step 1:</strong> First you'll need to create a simple service, defined in Monitor.java:</p>
+
+<pre><code>public class Monitor extends Service {
+
+private static final    String              LOG_TAG = ""::Monitor"";
+
+@Override
+public void onCreate() {
+    super.onCreate();
+    Log.e(LOG_TAG, ""Service created."");
+}
+
+@Override
+public void onStart(Intent intent, int startId) {
+    super.onStart(intent, startId);
+    Log.e(LOG_TAG, ""Service started."");
+}
+@Override
+public void onDestroy() {
+       super.onDestroy();
+       Log.e(LOG_TAG, ""Service destroyed."");
+}
+
+@Override
+public IBinder onBind(Intent intent) {
+    Log.e(LOG_TAG, ""Service bind."");
+    return null;
+}
+</code></pre>
+
+<p>}</p>
+
+<p><strong>Step 2:</strong> Next we need to create a Broadcast receiver class, StartAtBootServiceReceiver.java:</p>
+
+<pre><code>  public class StartAtBootServiceReceiver extends BroadcastReceiver
+    {
+  private static final  String  LOG_TAG=StartAtBootServiceReceiver"";
+  @Override
+  public void onReceive(Context context, Intent intent)
+  {
+        Log.e(LOG_TAG, ""onReceive:"");
+     if (intent.getAction().equals(Intent.ACTION_BOOT_COMPLETED)) {
+        Intent i = new Intent();
+        i.setAction(""test.package.Monitor"");
+        context.startService(i);
+    }
+}
+</code></pre>
+
+<p>}</p>
+
+<p><strong>Step 3:</strong> Finally, your AndroidManifest.xml"
+P3-706685,"Question title: Node Js Not Being able to Create Object
+Tags: node.js
+Question body: I'm trying to create an object with node js, but for some reason it's not accepting/remembering the code I'm using:
+
+ users-mbp:~ user$ node
+> var author = { firstName: Alex, lastName: Snail, ""age: 28"", favoritefood: ['lasagna', 'pizza']};
+... author
+... author.lastName
+... c
+> author.lastName
+ReferenceError: author is not defined
+> var author = { firstName: 'Alex', lastName: 'Snail', age: '28', favoriteFood { 'lasagna', 'pizza'}
+... author
+... 
+> author
+ReferenceError: author is not defined
+> author.lastName
+ReferenceError: author is not defined","Q: saving document in mongo using node
+A: <pre><code>var mongoose= require('mongoose');
+mongoose.connect(""****"");
+
+var db = mongoose.connection;
+db.on(‘error’, console.error.bind(console, 'connection error:'));
+
+var personSchema = new mongoose.Schema({
+name : String,
+age : Number,
+favoriteFoods :[String]
+});
+
+var Person = mongoose.model(‘Person’, personSchema);
+
+var createAndSavePerson = function(done) {
+var mr = new Person({
+name: 'Mrdude',
+age: 22,
+favoriteFoods: ['Ice Creame', 'Grills']})
+
+mr.save(function(err,data) {
+if(err)
+  {
+    done(err);
+  }
+else
+{
+    done(null, data);
+}
+});
+
+};
+</code></pre>
+
+<p>this is working fine now i made a mistake in call back function so the properties was not accessible. i was returning ""mr"" which was not right.</p>
+","Q: when creating an object inside of an object and then adding to the nested object the console only returns ""object"" instead of the value added to it
+A: <p>You may use JSON.stringify:</p>
+
+<blockquote>
+  <p><a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"" rel=""nofollow"">JSON.stringify(value[, replacer[, space]])</a>: converts a value to JSON notation representing it</p>
+</blockquote>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var bob = {name: ""Bob Smith"", age: 30};
+bob.location = 'new florida';
+bob.favoriteFood = {};
+bob.favoriteFood.american = 'pizza';
+bob.favoriteFood.european = 'not pizza';
+
+console.log(JSON.stringify(bob));</code></pre>
+</div>
+</div>
+</p>
+","Q: Mongoose populate - Node.JS creating multiple objects
+A: <p>Your post method is fine for the first time you want to add a favorite dish. The next time you add a dish for the same user you should call</p>
+
+<pre><code>Favorites.findOne({postedBy: req.decoded._doc._id}, function (err, favorite) {
+  favorite.dishes.push(req.body);
+  favorite.save(function (err, favorite) {
+        if (err) throw err;
+        res.json(favorite);
+    });
+})
+</code></pre>
+","Q: saving document in mongo using node
+A: <p>You've placed wrong position of callback function.</p>
+
+<p>Your <code>done</code> is callback function which is passed to <code>createAndSavePerson</code>, so it should be call when <code>save</code> is completed.</p>
+
+<pre><code>var mongoose= require('mongoose');
+mongoose.connect(""****"");
+
+var db = mongoose.connection;
+db.on(‘error’, console.error.bind(console, 'connection error:'));
+
+var personSchema = new mongoose.Schema({
+    name : String,
+    age : Number,
+    favoriteFoods :[String]
+});
+
+var Person = mongoose.model(‘Person’, personSchema);
+
+var createAndSavePerson = function(done) {
+ var mr = new Person({
+    name: 'Mrdude',
+    age: 22,
+    favoriteFoods: ['Ice Creame', 'Grills']})
+
+  mr.save(function(err, mr) {
+    return done(err, mr);
+  });
+
+  // Wrong position
+  // done(null, mr); 
+};
+
+
+// Call function when you need
+createAndSave((err, data) =&gt; {
+  if (err) console.log(err);
+  else console.log(data);
+})
+</code></pre>
+","Q: MongoDb relations not connected with other
+A: <p>Please check below code. I created subschema of <code>favorites</code> &amp; <code>recipes</code>, get user details using <code>userId</code> and push <code>favorites</code> object into <code>favorites</code> field   </p>
+
+<pre><code>const mongoose = require('mongoose');
+const Schema = mongoose.Schema;
+
+userSchema = new Schema({
+  name: String,
+  userId: {type: String, required: true},
+  favorites: [favoritesSchema],
+});
+
+favoritesSchema = new Schema({
+  name: String,
+  id: {type: Schema.Types.ObjectId},
+  recipes: [recipeSchema],
+  startOfRecipe: {type: Date},
+
+});
+
+recipeSchema = new Schema({
+  name: {type: String, unique: true},
+});
+
+
+const User = mongoose.model('User', userSchema);
+
+addFav(fav, userId) {
+    return Schema.User.update({_id:userId}, {$set:{$push:{favorites:fav}}})
+}
+</code></pre>
+"
+P3-821520,"Question title: Correct way to query Firebase and filter FDataSnapshot
+Tags: ios, objective-c, macos, firebase
+Question body: In my application a user makes a project, each project has title and posted_by. When a user logs into my application I want to display the titles of the projects they made. Whats the proper way to query this using the Firebase iOS SDK? 
+
+I am currently trying to get to https://rocketshiptest.firebaseio.com/projects/$PROJID and grab each project. This is code that I using to do this: 
+
+Firebase *ref = [[Firebase alloc] initWithUrl: @""https://rocketshiptest.firebaseio.com/projects""];
+[[ref queryOrderedByValue] observeEventType:FEventTypeChildAdded withBlock:^(FDataSnapshot *snapshot) {
+ NSString *projPath = [NSString stringWithFormat:@""https://rocketshiptest.firebaseio.com/projects/%@"", snapshot.key];
+ Firebase *refProj =[[Firebase alloc] initWithUrl:projPath];
+ [[refProj queryOrderedByValue] observeEventType:FEventTypeChildAdded withBlock:^(FDataSnapshot *snapshotProj) {
+ NSDictionary *arr = snapshotProj.value;
+ //What should I do to filter the NSDictionary? 
+ }];
+}];
+
+But after I grab this data I am unsure what to do. Should I make an NSDictionary and store all of the projects and then use NSPredicate to filter the projects that my current user made? Or is there support in the Firebase SDK to only grab the projects that my current user made?","Q: Implementing search functionality in firebase (discussion and suggestions)
+A: <p>We use the same technique in one of our projects for the same reason as you mentioned. In the <code>firestore</code> database you can use the <a href=""https://firebase.google.com/docs/firestore/query-data/queries#array_membership"" rel=""nofollow noreferrer"">array-contains</a> query parameter to get the data a expected. I would recommend to add delay after typing in the search field so you don't read the data for every key stroke. Maybe also only search after 3 letters entered. That depends on your usecase. I would also use just lower or upper case and parse the searching string to it (if it fits in your use case).</p>
+<p>As you mentioned it's only for basic search and for smaller text values but in our case it works fine and as expected.</p>
+<p><a href=""https://i.sstatic.net/F4hLv.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/F4hLv.png"" alt=""enter image description here"" /></a></p>
+","Q: Firestore iOS OR query (whereField(""X"", in: [""Y"", ""Z""])
+A: <p>The <code>whereField(_:in:)</code> query operator was introduced in version 6.12 of the Firebase iOS SDK. For this type of information, always check the <a href=""https://firebase.google.com/support/release-notes/ios#version_6120_-_november_5_2019"" rel=""nofollow noreferrer"">release notes</a>.</p>
+","Q: Firebase - Filter by a column
+A: <p>I have some suggestions that may help here:</p>
+<ul>
+<li>Check out the <a href=""https://www.firebase.com/docs/web/api/query/"" rel=""nofollow noreferrer"">Firebase Query documentation</a>. Specifically,
+<ul>
+<li><a href=""https://www.firebase.com/docs/web/api/query/orderbychild.html"" rel=""nofollow noreferrer""><code>.orderByChild()</code></a></li>
+<li><a href=""https://www.firebase.com/docs/web/api/query/equalto.html"" rel=""nofollow noreferrer""><code>.equalTo()</code></a></li>
+</ul>
+</li>
+<li>You can use queries in conjunction with <a href=""https://www.firebase.com/docs/web/libraries/angular/api.html#angularfire-firebasearray-ref"" rel=""nofollow noreferrer""><code>.$ref()</code></a> to get the desired record.</li>
+</ul>
+<h2>Example</h2>
+<ul>
+<li>Check out this working <a href=""https://codepen.io/sbolel/pen/abmXZQe"" rel=""nofollow noreferrer"">CodePen demo</a>.
+<ul>
+<li>I replicated your data in one of my public Firebase instances.</li>
+<li>The query that you're looking for is <code>seriesCollectionRef.orderByChild('name').equalTo(seriesName)</code></li>
+<li>If you enter '<code>Avatar: The Last Airbender</code>' in the input and click &quot;Find&quot;, you'll get the matching series object.</li>
+</ul>
+</li>
+<li>In my example, I extended the <code>$firebaseArray</code> service to include a method for finding a specific series by name.
+<ul>
+<li>See the documentation for <a href=""https://www.firebase.com/docs/web/libraries/angular/api.html#angularfire-extending-the-services"" rel=""nofollow noreferrer"">extending AngularFire","Q: Certain queries regarding Firebase App indexing
+A: <p>My recommendation is to go to this site:</p>
+
+<p><a href=""https://firebase.google.com/docs/app-indexing/android/app"" rel=""nofollow noreferrer"">https://firebase.google.com/docs/app-indexing/android/app</a></p>
+
+<p>As for your Q's</p>
+
+<ul>
+<li><ol>
+<li>Sorry, don't know :) Not a lawyer!</li>
+</ol></li>
+<li><ol start=""2"">
+<li>Yes, on Android, when using the App Indexing SDK, you can submit app content to the search engine.</li>
+</ol></li>
+<li><ol start=""3"">
+<li>Read through: <a href=""https://firebase.google.com/docs/app-indexing/android/app"" rel=""nofollow noreferrer"">https://firebase.google.com/docs/app-indexing/android/app</a></li>
+</ol></li>
+<li><ol start=""4"">
+<li>Deep Linking is used to map web content (with a URL) to app content (within an activity, with parameters) so if you are having Google crawl your site, but want to link that to your app, you need to define how they are related...and that's Deep Linking</li>
+</ol></li>
+</ul>
+","Q: Ordering and filtering denormalized data with Firebase
+A: <p>I would do something like that : </p>
+
+<pre><code> ""As"": {
+  ""a1"": {
+    ...
+  },
+  ...
+},
+""Bs"": {
+  ""a1"" : {
+      ""b1"": {
+        ""status"": ""OPEN"",
+        ""createdAt"": 1464249410579,
+      },
+  },
+},
+</code></pre>
+
+<p>Where <code>a1</code> is the key of you <code>A</code></p>
+
+<p>This way you can query easily all the <code>bs</code> that belongs to a <code>a</code></p>
+
+<p>This is what I advised <a href=""https://stackoverflow.com/questions/37345365/best-practice-data-design-in-firebase/37346670#37346670"">here</a></p>
+"
+P3-272537,"Question title: Should I be using IEquatable to ease testing of factories?
+Tags: c#, unit-testing, factory-pattern, iequatable
+Question body: I often work with classes that represent entities produced from a factory. 
+To enable easy testing of my factories easily I usually implement IEquatable<T>, whilst also overriding GetHashCode and Equals (as suggested by the MSDN).
+
+For example; take the following entity class which is simplified for example purposes. Typically my classes have a bunch more properties. Occasionally there is a also collection, which in the Equals method I check using SequenceEqual.
+
+public class Product : IEquatable<Product>
+{
+ public string Name
+ {
+ get;
+ private set;
+ }
+
+ public Product(string name)
+ {
+ Name = name;
+ }
+
+ public override bool Equals(object obj)
+ {
+ if (obj == null)
+ {
+ return false;
+ }
+
+ Product product = obj as Product;
+
+ if (product == null)
+ {
+ return false;
+ }
+ else
+ {
+ return Equals(product);
+ }
+ }
+
+ public bool Equals(Product other)
+ {
+ return Name == other.Name;
+ }
+
+ public override int GetHashCode()
+ {
+ return Name.GetHashCode();
+ }
+}
+
+This means I can then do simple unit tests like so (assuming the constructor is tested elsewhere).
+
+[TestMethod]
+public void TestFactory()
+{
+ Product expected = new Product(""James"");
+
+ Product actual = ProductFactory.BuildJames();
+
+ Assert.AreEqual(expected, actual);
+}
+
+However this raises a number of questions.
+
+GetHashCode isn't actually used but I've spent time implementing it.
+
+I rarely actually want to use Equals in my actual application beyond testing. 
+
+I spend more time writing more tests to ensure the Equals actually works correctly.
+
+I now have another three methods to maintain, e.g. add a property to the class, update methods.
+
+But, this does give me a very neat TestMethod.
+
+Is this an appropriate use of IEquatable, or should I take another approach?","Q: Should I implement non-generic GetHashCode and Equals if my class implements IEqualityComparer<T>?
+A: <p>It depends.  <code>IEqualityComparer&lt;T&gt;</code> is used to compare two instances of a type <code>T</code> - and typically implemented by a separate comparer class.  Normally you wouldn't not implement this in the class type <code>T</code>.  It's meant to provide an <em>alternative</em> comparison for use with types that support his.</p>
+
+<p>If you're implementing this within the class itself, you'd typically implement <a href=""http://msdn.microsoft.com/en-us/library/ms131187.aspx"" rel=""nofollow""><code>IEquatable&lt;T&gt;</code></a>.</p>
+
+<p>That being said, it's often useful to override <code>Object.Equals</code>, which is typically very simple as you can use the <code>IEquatable&lt;T&gt;.Equals</code> method to implement <code>Object.Equals</code>.  This makes it ""inexpensive"" to implement.  As <code>Object.Equals</code> may be used, it will provide a consistent meaning to equality, so it's generally a good idea to implement.</p>
+
+<p>If your object is going to be used as a key in a hash, such as a <code>Dictionary&lt;T,U&gt;</code> or a <code>HashSet&lt;T&gt;</code>, then you should override <code>GetHashCode</code>.  If there's even a chance that it may be used in this manner, overriding this method is beneficial.  Typically, I find that it's useful to override <code>GetHashCode</code> any time I implement equality, just in case I will use the type as a key later.</p>
+","Q: What is ""Best Practice"" For Comparing Two Instances of a Reference Type?
+A: <p>That article just recommends against overriding the equality operator (for reference types), not against overriding Equals.  You should override Equals within your object (reference or value) if equality checks will mean something more than reference checks.  If you want an interface, you can also implement <a href=""http://msdn.microsoft.com/en-us/library/ms131187.aspx"" rel=""nofollow noreferrer"">IEquatable</a> (used by generic collections).  If you do implement IEquatable, however, you should also override equals, as the IEquatable remarks section states:</p>
+
+<blockquote>
+  <p>If you implement IEquatable&lt;T>, you should also override the base class implementations of Object.Equals(Object) and GetHashCode so that their behavior is consistent with that of the IEquatable&lt;T>.Equals method. If you do override Object.Equals(Object), your overridden implementation is also called in calls to the static Equals(System.Object, System.Object) method on your class. This ensures that all invocations of the Equals method return consistent results. </p>
+</blockquote>
+
+<p>In regards to whether you should implement Equals and/or the equality operator:</p>
+
+<p>From <a href=""http://msdn.microsoft.com/en-us/library/336aedhh(VS.80).aspx"" rel=""nofollow noreferrer"">Implementing the Equals Method</a></p>
+
+<blockquote>
+  <p>Most reference types should not overload the equality operator, even if they override Equals.</p>
+</blockquote>
+
+<p>From <a href=""http://msdn.microsoft.com/en-us/library/7h9bszxx(VS.80).aspx"" rel=""nofollow noreferrer"">Guidelines for Implementing Equals and the Equality Operator (==)</a></p>
+
+<blockquote>
+  <p>Override the Equals method whenever you implement the equality operator","Q: What is ""Best Practice"" For Comparing Two Instances of a Reference Type?
+A: <p>Below I have summed up what you need to do when implementing IEquatable and provided the justification from the various MSDN documentation pages.</p>
+
+<hr>
+
+<h2>Summary</h2>
+
+<ul>
+<li>When testing for value equality is desired (such as when using objects in collections) you should implement the IEquatable interface, override Object.Equals, and GetHashCode for your class.</li>
+<li>When testing for reference equality is desired you should use operator==,operator!= and <a href=""http://msdn.microsoft.com/en-us/library/system.object.referenceequals.aspx"" rel=""nofollow noreferrer"">Object.ReferenceEquals</a>.</li>
+<li>You should only override operator== and operator!= for <a href=""http://msdn.microsoft.com/en-us/library/system.valuetype.aspx"" rel=""nofollow noreferrer"">ValueTypes</a> and immutable reference types.</li>
+</ul>
+
+<hr>
+
+<h2>Justification</h2>
+
+<p><strong><a href=""http://msdn.microsoft.com/en-us/library/ms131187.aspx"" rel=""nofollow noreferrer"">IEquatable</a></strong></p>
+
+<blockquote>
+  <p>The System.IEquatable interface is used to compare two instances of an object for equality. The objects are compared based on the logic implemented in the class. The comparison results in a boolean value indicating if the objects are different. This is in contrast to the System.IComparable interface, which return an integer indicating how the object values are different.</p>
+  
+  <p>The IEquatable interface declares two methods that must be overridden. The Equals method contains the implementation to perform the actual comparison and return true if the object values are equal, or false if they are not.  The GetHashCode method should return a unique hash value that may be used to uniquely identify identical objects that contain different values. The type of hashing algorithm used","Q: What's the recommended best practice for using IEqualityComparer<T>?
+A: <p>This is what <a href=""http://msdn.microsoft.com/en-us/library/system.collections.iequalitycomparer.aspx"" rel=""nofollow noreferrer"">MSDN</a> has to say about IEqualityComparer (non-generic):</p>
+<blockquote>
+<p>This interface allows the implementation of customized equality comparison for collections. That is, you can create your own definition of equality, and specify that this definition be used with a collection type that accepts the <code>IEqualityComparer</code> interface. In the .NET Framework, constructors of the <code>Hashtable</code>, <code>NameValueCollection</code>, and <code>OrderedDictionary</code> collection types accept this interface.</p>
+<p>This interface supports only equality comparisons. Customization of comparisons for sorting and ordering is provided by the <code>IComparer</code> interface.</p>
+</blockquote>
+<p>It looks like the generic version of this interface performs the same function but is used for <code>Dictionary&lt;(Of &lt;(TKey, TValue&gt;)&gt;)</code> collections.</p>
+<p>As far as best practices around using this interface for your own purposes.  I would say that the best practice would be to use it when you are deriving or implementing a class that has similar functionality to the above mentioned .NET framework collections and where you want to add the same capability to your own collections.  This will ensure that you are consistent with how the .NET framework uses the interface.</p>
+<p>In other words support the use of this interface if you are developing a custom collection and you want to allow your consumers to control equality which is used in a number of LINQ and collection related methods (eg. Sort).</p>
+","Q: Custom System.Collections.Generic.Contains For Testing Custom Object
+A: <p>I'm very unclear how the <code>Contains(...)</code> related to the <code>List ({0, ""Burger""}, {1, ""Pizza""}, {2, ""burger""})</code> stuff. Can you clarify? In general, you might want to look at providing a custom <code>Equals()</code>/<code>GetHashCode()</code>, or <code>IEquatable&lt;T&gt;</code>, or an <code>IEqualityComparer&lt;T&gt;</code>. Alternatively, LINQ has lots of ways to make this simple - do you have access to LINQ?</p>
+"
+P3-886590,"Question title: How much slower is drawing to a transparent canvas and checking if point is transparent than checking if point is in a complex polygon?
+Tags: javascript, html, canvas
+Question body: This is more of a generic question to be honest, just wondering if anyone has done any sort of research on the subject.
+
+Basically I am adding event support to a small game engine I am creating for my own personal use. I would like pixel perfect hover over 2d object event support and am just thinking of the best way of doing it. Realistically it would be faster for me personally just to invoke a draw of my objects onto a transparent canvas and checking if the mouse x y is over a transparent pixel or not since I dont have to make a set of points defining the outside of an object. This would also allow me to have holes in my object and it would still correctly know if I hovered over or not.
+
+What I am wondering is using methods shown here: How can I determine whether a 2D Point is within a Polygon?
+
+How much slower would my method be to the methods shown there? 
+
+Im currently still learning so its not easy for me to implement all of this and just test it myself since it would probably take me ages to get to work correctly and test the speeds.
+
+Side note: I would still have a basic bounding box to save it from redrawing and testing every single time.","Q: Detecting mouse collision with closed Bezier curved shapes in Canvas
+A: <p>You can do ray-casting but you could also use the built-in function on the context:</p>
+
+<pre><code>var flag = ctx.isPointInPath(x, y);
+</code></pre>
+
+<p>What you need to do is simply to rebuild each path you want to test (no need to stroke or fill them) and do this test.</p>
+
+<p>There is also:</p>
+
+<pre><code>var flag = ctx.isPointInStroke(x, y);
+</code></pre>
+
+<p>if you also want to consider the stroke itself in case it has a width > 1. This function is not supported on IE as of yet though.</p>
+
+<p>For example:</p>
+
+<pre><code>/// build some polygon/shape/...
+ctx.beginPath();;
+ctx.moveTo(x1, y1);
+ctx.lineTo(x2, y2);
+ctx.lineTo(x3, y3);
+ctx.closePath();
+
+/// no need to fill/stroke it, just test the path:
+var flag = ctx.isPointInPath(x, y);
+</code></pre>
+
+<p>You need to do this for each unique shape but the performance is quite ok unless you are having zillion shapes in which case you can consider quad-trees and the like.</p>
+
+<p>To detect which shape you clicked you can store the shapes as objects instead of using unique color (depends on the actual scenario though) so when you iterate through your object array you will know which object you're currently checking, and if true hit then abort the iteration.</p>
+","Q: Mouse capturing when it's over line (Graphic.DrawLine())
+A: <p>Since your line can be at angles other than 0 and 90 degrees, I see 2 options.</p>
+
+<p>The first is to use a <a href=""https://en.wikipedia.org/wiki/Line_drawing_algorithm"" rel=""nofollow"">Line Drawing Algorithm</a> to compute the points of the line and check the position of the mouse vs those generated coords.  This match may be slightly ""fuzzy"" if the line algorithm you choose differs from the one .NET uses to draw the line.</p>
+
+<p>The second one is to use a <a href=""https://msdn.microsoft.com/en-us/library/system.drawing.drawing2d.graphicspath(v=vs.110).aspx"" rel=""nofollow"">GraphicsPath</a> containing your <a href=""https://msdn.microsoft.com/en-us/library/041txkd5(v=vs.110).aspx"" rel=""nofollow"">line</a> and call the <a href=""https://msdn.microsoft.com/en-us/library/d20k495d(v=vs.110).aspx"" rel=""nofollow"">.IsVisible(point)</a> method on it, which will return <code>true</code> if the path contains the point.</p>
+
+<p>I'd recommend option 2, as it is probably easier to implement, and will allow you to use a ""virtual path"" that is thicker than the actual line, making it a little easier for your users to interact with it.</p>
+","Q: Is there a way to easily determine that a shape drawn in canvas has been clicked on?
+A: <p>I've done something like this for mobile device canvas drawing and then shape matching.</p>
+
+<p>My procedure was.</p>
+
+<p>Declare a 2D array based on the number of canvas height and width in pixels.</p>
+
+<p>Fill the Array with 0</p>
+
+<p>For the mousemove event (Desktop browser) track the position. You will get a X,Y Value.
+in your 2D array put 1 in row and column (X and Y value).</p>
+
+<p>After drawing you will get a 2D binary image Array.</p>
+
+<p>Now the fun part:</p>
+
+<p>Try Image momentam or any other suitable method from this link. <a href=""http://www.imageprocessingplace.com/downloads_V3/root_downloads/tutorials/Tutorial--Algorithms%20for%202-D%20Object%20Recognition.pdf"" rel=""nofollow"">http://www.imageprocessingplace.com/downloads_V3/root_downloads/tutorials/Tutorial--Algorithms%20for%202-D%20Object%20Recognition.pdf</a></p>
+
+<p>If you save some 2D drawn shapes array and match with the current drawn image, you will be able to find a nearest match. Try to find a suitable threshold if user drawn a completely different shape.</p>
+
+<p>I hope that will help.</p>
+","Q: Simple graphics in C# with default System.Drawing
+A: <p>Tiles are simply logical chunks with which to organize your UI. You do not need to necessarily have tiles in the form of Panels to use the ""tile"" idea. Switching tiles can simply mean that your character has reached the right edge of tile A and you will therefore draw tile B and place the character on the left edge of that tile. So your memory structure should be a 2D array of logical tile objects that contain information about what to draw but not necessarily Panels, though that is an option, i don't recommend it.</p>
+
+<p>Layers: You don't really need to worry about layers. All you have to do is draw in the correct sequence: Environment first, followed by objects and then characters. .Net and probably all frameworks paint back to front, which means that things drawn first may be entirely or partially obscured by objects drawn later. The ""layering"" happens automatically. If you just draw your objects within their own bounds then you do not need to worry about transparency. E.g. a 20x20 pixel character is drawn within a 20x20 pixel bound.</p>
+
+<p>This is all assuming raw e.Graphics.Draw* and e.Graphics.Fill* calls in the Paint event handler of course. As with anything in software, there are 101 ways...</p>
+","Q: How to measure User Interaction time of UI, menu made by Javascript?
+A: <p>Here is my answer:</p>
+
+<blockquote>
+  <p><strong>""Javascript is single threaded"".</strong></p>
+</blockquote>
+
+<p><em>So,what does this means:</em></p>
+
+<blockquote>
+  <p>Javascript runs code sequentially.It is not possible to run two
+  different pieces of Javascript code at the same time because it does
+  not support multithreading.</p>
+</blockquote>
+
+<p>Execution of javascript code is line by line.So execution of multiple lines at same time is not possible(it will be very small though)</p>
+
+<p>A simple solution:</p>
+
+<pre><code>check_my_time_first() ;//these will be functions returning the epoch time
+check_my_time_after();
+</code></pre>
+
+<p>You just need <em>console.log,flag variables and epoch time</em>.</p>
+
+<p>Firstly,the difference will be ultra small.</p>
+
+<pre><code>var milliseconds_before = (new Date).getTime();//use this code when user clicks
+
+var milliseconds_after = (new Date).getTime();//use this when result appears.
+</code></pre>
+
+<p>Make use of flag variables to know when some execution has been completed.</p>
+
+<p>Another example:</p>
+
+<pre><code>var execution_over=false;
+function doSomething(){
+console.log(""start_time""+milliseconds_before)
+//some code to be executed;
+
+execution_over=true
+
+if(execution_over==true){
+console.log(""time=""+milliseconds_after)
+   }
+}
+</code></pre>
+
+<p>Difference:</p>
+
+<pre><code> var diff=milliseconds_before - milliseconds_after;
+</code></pre>
+
+<p>Place this code smartly and you will see the difference in time.</p>
+
+<p>The important thing is to understand the fundamentals.I hope my answer helped.</p>
+"
+P3-994837,"Question title: Best approach for sharing data layer and model layer between winforms and web app
+Tags: winforms, web-applications, models, sharing
+Question body: I am currently developing an ERP solution for a company. The requirements are as below :
+
+They need one winforms based application which will take care of modules like HR, BSC, Inventory etc.
+
+A web based solution that needs all employees to get access to their personal data, apply for leave etc. This needs to be an internet based solution which can be accessed from anywhere.
+
+In future they also want a document management system which will be web based.
+
+Right now we are already through with some modules in winforms application as that was the urgent requirement. For winforms we have taken a horizontal approach for layered architecture. i.e. each module is one project with its own datalayer and businesslayer within project. Now I need to start working on the web solution. I am just wondering which approach will be best approach to share the datalayer and model layer between the winforms app and web app. Also the web app needs to have proper security in place as it will be sensitive data. I have thought about 2 approaches which may not cover all possibilities available.
+
+The approaches I can think of are as below :
+
+a. make a web service which will take care of datalayer and models. host it on the server and access it through winforms app and web app. For this I will need to change the coding that I have already done. But it is acceptable as it will require minimum efforts as its a layer architecture. here the only doubt I have is, for winforms app it will unnecessarily go through the web service layer and make it slower.
+
+b. Convert the datalayer and models into dlls. Access these dlls in winforms and web app.
+
+Also regarding the web app which will be the better approach :
+
+a. Should I go for MVC3 based web app.
+
+b. OR asp.net and WCF?
+
+The situation is that I am working on this project along with a colleague and we are the team of just 2. So we are the ones taking decisions about everything.
+
+I have fairly good experience in winforms but comparatively less experience in web based technologies. I will really appreciate your opinions on this.","Q: WPF or ASP.NET for creating a simple multiple access application?
+A: <p>The choice of ASP.Net or WPF is entirely down to you. I would recommend that you look at the UseCase Scenarios. In this instance, you are looking at five people needing to use it, so would you then need to create an installer for it to be easily installed on a users machine or would you pass round a USB stick? </p>
+
+<p>Or, would you have it on a web browser and then its only one location and all they need is a URL and then you need to consider authentication. </p>
+
+<p>So, the answer is based on the best scenario that fits your requirements. </p>
+
+<p>Another thing to consider is write it so it doesnt really care what platform its on by using multiple tiers such as having your Business Application Logic, Data Access Layer and then you can have your presentation layers in WPF and ASP.Net</p>
+
+<p>The world as they say is your oyster. </p>
+
+<p>In terms of which database to use, I would use one that held in a central location accessible on the LAN easily so go for something like SQL Express which is FREE and probably much easier to get to grips with. </p>
+","Q: Web application / program design architecture
+A: <p>The architecture depends on what kind of project you need to create, complexity of project and business logic, scalability, maintainability, any way you should implement your project in the way that you can easily change your code and the tiers and classes should be much more
+decoupled you should use ASP.NET MVC for application layer, and I suggest to use IoC-contaners for dependency injection, you can start with 3 layer architecture with
+Repositories data access layer, Services classes business logic layer, ASP.NET MVC application layer
+and another thing you should use ORM like Nhibernate or Entity Framework
+If you have a complex domain you should look at the DDD</p>
+","Q: Whats a recommended solution structure for a somewhat large website in asp.net
+A: <p>I would suggest following a Domain Driven Design (DDD) and one suggested way of laying this out would be creating the following projects:</p>
+
+<p><code>Company.Project.Web</code> &lt;-- Your MVC Application, though you can still use WebForms
+<code>Company.Project.Domain</code>  &lt;-- Data Transfer Objects (DTO's), ViewModels, Business Logic, Events
+<code>Company.Project.Data</code>    &lt;-- Repository Interfaces</p>
+
+<p><code>Company.Project.Data.EF</code>  &lt;-- EntityFramework Specific Implementation of Repositories
+<code>Company.Project.Model</code>   &lt;-- Your EF CodeFirst Classes</p>
+
+<p><code>Company.Common</code>          &lt;-- A common project of utilities and/or extensions</p>
+
+<p>I would suggest you take a look at Project Silk <a href=""http://silk.codeplex.com/"" rel=""noreferrer"">http://silk.codeplex.com/</a> from the patterns and practices team.  Great reference implementation of DDD, Repository, and MVC as well as mixing in HTML 5 and jQuery (vNext).</p>
+","Q: Pulling out business logic from the data access layer
+A: <p>I am not a big fan of nTire architecture and have some good reasons for it.</p>
+
+<p>Main objective for such an architecture are</p>
+
+<ul>
+<li>Ability to work with different underlying database separation of</li>
+<li>context - i.e. application design and business logic Uniformity and</li>
+<li>confirmation of best patterns and practices.</li>
+</ul>
+
+<p>However, while doing so, you also make some sacrifices such as give up provider specific optimizations etc.</p>
+
+<p>My advise is, you can go with two layer architecture,i.e. Data access and business logic layer and GUI or presentation layer. It will still allow you to have a common code for different platforms and at the same time will save you from spaghetti code.</p>
+","Q: Is there a recommended, suggested, or conventional structure for .NET and/or ASP.NET projects?
+A: <p>If you are working with the web forms technology and want the ability to create a desktop application with the same code base I would suggest using the Model View Presenter pattern to break out the UI from the business coding.  In addition to this approach, I would recommend creating a service layer that handles the logic beyond the Presenter class (including Data Access / Business Logic).</p>
+
+<p>I found that creating a class library to hold this UI agnostic code makes it very easy to reuse this code.  This architecture also lends itself to a simple web service transition if you take that route because your service inputs/outputs should be the same in your class library as they would be in a web service (WCF or ASMX)</p>
+
+<p>I would suggest <a href=""http://msdn.microsoft.com/en-us/magazine/cc188690.aspx"" rel=""nofollow noreferrer"">this</a> excellent article from MSDN by the great JP Boodhoo.  I follow this same structure and the big benefit is that my UI does not drive my line of business apps.  They are also much more maintainable and reusable.  I can have a web forms app use the same class library that my WPF app uses.</p>
+"

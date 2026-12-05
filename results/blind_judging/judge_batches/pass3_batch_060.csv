@@ -1,0 +1,1188 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-510917,"Question title: Are Service Workers supported in an Outlook OnSend AddIn?
+Tags: outlook, office-js, service-worker, office-addins, outlook-web-addins
+Question body: I'm writing an Outlook OnSend addin (new style web addin, not old style COM), and would like to use a Service Worker to provide functionality when the user is offline. I've written an addin, and when I hit the addin's html page in Edge, I can see the service worker being installed and caching the addin files successfully.
+
+However, when I run the addin in Outlook Desktop, it appears that the service worker is not being installed. I'm testing this by running Fiddler, and I can see that the adding files are being requested on each run, rather than coming from the cache that the service worker should be creating.
+
+My addin HTML references a main.js (see below), which attempts to register the service worker. To provide some tracing/troubleshooting ability, I make an ajax call to a service. What this tells me is that:
+
+The check for service worker support returns true
+
+The call to navigator.serviceWorker.register never returns (successfully or otherwise)
+
+Using Fiddler, I never see a request for the referenced ""sw.js"" file. I do see an edge process (microsoftedgesh) attempt to open an https connection to my server, but this doesn't request any files. All other traffic in fiddler is from the web view host component
+
+Are service workers supported for outlook addins? I'm running Outlook version 2004 (12730.20270 click to run) and Windows 1909, so I'd expect Outlook to be using Edge rather than IE 11, and therefore to have service worker support.
+
+For reference, my main.js looks like this:
+
+if ('serviceWorker' in navigator) {
+ sendMessage('1');
+ try {
+ navigator.serviceWorker.register('sw.js').then(function(registration) {
+ sendMessage('2'); // Never sent
+ }).catch(function(error) {
+ sendMessage('3'); // Never sent
+ });
+ }
+ catch(err) {
+ sendMessage(err.message);
+ }
+}
+else {
+ sendMessage('4');
+}
+
+function sendMessage(message) {
+ $.ajax({
+ url: ""../api/schedule"",
+ type: ""POST"",
+ crossDomain: true,
+ //contentType: ""jsonp"",
+ contentType: 'application/json; charset=utf-8',
+ data: message
+ });
+}","Q: How does the browser work with service workers and application caching together?
+A: <p>If there's an existing Application Cache associated with a web page client at the time that a service worker activates, that association is dropped, and the service worker will be the only thing consulted moving forward.</p>
+
+<p>That behavior is documented in the <a href=""https://w3c.github.io/ServiceWorker/#activation-algorithm"" rel=""nofollow noreferrer"">service worker specification</a>, so it should be consistent across all browsers that support service workers:</p>
+
+<blockquote>
+  <p>For each service worker client client whose creation URL matches
+  registration’s scope url:</p>
+  
+  <p>If client is a window client, unassociate client’s responsible
+  document from its application cache, if it has one.</p>
+  
+  <p>Else if client is
+  a shared worker client, unassociate client’s global object from its
+  application cache, if it has one.</p>
+  
+  <p>Note: Resources will now use the
+  service worker registration instead of the existing application cache.</p>
+</blockquote>
+","Q: Fallback to manifest file if support for serviceworkers is not supported
+A: <p>According to an <a href=""https://stackoverflow.com/a/36727965/3591628"">answer by @Daniel Herr</a>:</p>
+
+<blockquote>
+  <p>You could choose to use Service Workers and AppCache on the same web app. What happens in such a case is that browsers that don’t support Service Workers will use AppCache, and those that do will ignore the AppCache and let the Service Worker take over.</p>
+  
+  <p>Sources: <a href=""https://www.w3.org/TR/service-workers/#activation-algorithm"" rel=""noreferrer"">https://www.w3.org/TR/service-workers/#activation-algorithm</a>, <a href=""https://crbug.com/410665"" rel=""noreferrer"">https://crbug.com/410665</a></p>
+</blockquote>
+
+<p>Thanks for your answer!</p>
+","Q: Registering service worker from background javascript in Firefox Add-On fails
+A: <p>This use case is simply not supported as part of add-ons at this point, and definitely buggy in terms of reporting availability at runtime. See <a href=""https://bugzilla.mozilla.org/show_bug.cgi?id=1344561"" rel=""nofollow noreferrer"">this existent bug</a> for details.</p>
+","Q: Implementing Service Workers with an appcache fallback for unsupported browsers
+A: <p>The check which technology the browser is supporting is easly done:</p>
+
+<pre><code>if(navigator.serviceWorker){
+    initServiceWorker()
+}else if(window.applicationCache){
+    initApplicationCache();
+}else{
+    console.log('no caching possible');
+}
+</code></pre>
+
+<p>Dynamic loading a service worker should not be a problem since it is done in javascript anyway.</p>
+
+<p>Dynamic loading applicationCache's mainfest seems not to be possible, but you can try an iframe hack, see:
+<a href=""https://stackoverflow.com/questions/4548342/dynamically-trigger-html5-cache-manifest-file"">Dynamically Trigger HTML5 Cache Manifest file?</a></p>
+","Q: How do I use ServiceWorker without a separate JS file?
+A: <p>I would strongly recommend not trying to find a way around the requirement that the service worker implementation code live in a standalone file. There's a very important of the service worker lifecycle, <a href=""https://slightlyoff.github.io/ServiceWorker/spec/service_worker/#update-algorithm"" rel=""noreferrer"">updates</a>, that relies on your browser being able to fetch your registered service worker JavaScript resource periodically and do a byte-for-byte comparison to see if anything has changed.</p>
+
+<p>If something has changed in your service worker code, then the new code will be considered the <code>installing</code> service worker, and the old service worker code will eventually be considered the <code>redundant</code> service worker as soon as all pages that have the old code registered and unloaded/closed.</p>
+
+<p>While a bit difficult to wrap your head around at first, understanding and making use of the different service worker lifecycle states/events are important if you're concerned about cache management. If it weren't for this update logic, once you registered a service worker for a given scope once, it would never give up control, and you'd be stuck if you had a bug in your code/needed to add new functionality.</p>
+"
+P3-664407,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>I finally got my hands on one of those smart watches. This is what I found so far.</p>
+
+<ol>
+<li><p>Scanning the SWR50 as a tag:</p>
+
+<p>The SWR50 is identified as an NFC Forum Type 2 Tag manufactured by Broadcom. The 7-byte-UID of the watch that I tested is <code>2e020d00000000</code>. Both, the fact that I could not find any dedicated Type 2 tags from Broadcom and the many zeros in the UID, make me think that this might be a tag emulated using some NFC controller.</p>
+
+<p>The tag has 122 blocks (times 4 bytes makes 488 bytes in total) containing the following data:</p>
+
+<pre>
+ 0: 2e 02 0d 0c     1: 00 00 00 00
+ 2: 00 00 ff ff     3: e1 11 3c 0f
+ 4: 00 00 00 01     5: 03 78 30 35
+ 6: 03 31 d4 0f     7: 1f 61 6e 64
+ 8: 72 6f 69 64     9: 2e 63 6f 6d
+10: 3a 70 6b 67    11: 63 6f 6d 2e
+12: 67 6f 6f 67    13: 6c 65 2e 61
+14: 6e 64 72 6f    15: 69 64 2e 77
+16: 65 61 72 61","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>There is a fully functional chip in the SmartWatch 3. It is today acting according to the spec linked by CM787 (<a href=""http://www-support-downloads.sonymobile.com/swr50/whitepaper_EN_swr50_smartwatch3_2.pdf"" rel=""nofollow"">here's a new one</a> as the old one seems dead).</p>
+
+<p>When Android Wear officially expands on the support for NFC, the SmartWatch 3 will be able to follow.</p>
+","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>The smartwatch supports NFC, based on the specs here <a href=""http://www.smartwatchspecifications.com/Device/smartwatch-3-swr50/"" rel=""nofollow"">http://www.smartwatchspecifications.com/Device/smartwatch-3-swr50/</a>, yet there is no NFC API available as of now, hopefully there will be one, I'm also looking for this functionality, planning to develop apps with this feature</p>
+","Q: Access NFC tag from a clock app in Android wear
+A: <p>Besides the fact that NFC discovery intents (for reading NFC tags) are activity intents and, consequently, do not trigger services or broadcast receivers, there currently is no Android Wear device with real NFC support. Even the NFC support in the Sony Smartwatch 3 is limited to the watch emulating a static Type 2 tag (though the hardware itself would be capable of performing the full NFC functionality, see <a href=""https://stackoverflow.com/q/26769864/2425802"">Is there an NFC API for the Smartwatch 3 (SWR50)</a>).</p>
+","Q: Huawei Watch 2 NFC FEATURE not available?. Android Wear 2.0
+A: <p>Based on this <a href=""http://www.channelpostmea.com/2017/07/03/review-huawei-watch-2/"" rel=""nofollow noreferrer"">documentation</a>, NFC feature is supported in Huawei Watch 2 and it also features Android Wear 2.0.</p>
+
+<p>However, the error <a href=""https://docs.oracle.com/javase/7/docs/api/java/lang/UnsupportedOperationException.html"" rel=""nofollow noreferrer""><code>java.lang.UnsupportedOperationException</code></a> means that the method isn't implemented yet by the framework authors, so you might contact the support team for clarifications. See this <a href=""https://stackoverflow.com/a/17312302/5832311"">link</a>.</p>
+"
+P3-404666,"Question title: Using rememberSaveable with mutableStateListOf
+Tags: android, android-jetpack-compose
+Question body: I'm trying to add a mutable list of parcelable objects to my composable. I also want to be able to add objects to and remove objects from it.
+
+Currently I'm using something like this:
+
+val names = remember { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+Now I want this list to survive configuration change, therefore it's perhaps a good idea to use rememberSaveable. Perhaps something like this:
+
+val names = rememberSaveable { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+But this does not work, it throws the following exception:
+
+androidx.compose.runtime.snapshots.SnapshotStateList cannot be saved
+using the current SaveableStateRegistry. The default implementation
+only supports types which can be stored inside the Bundle. Please
+consider implementing a custom Saver for this class and pass it to
+rememberSaveable().
+
+This means, that SnapshotStateList (the result of mutableStateListOf) is not saveable.
+
+So far I can think of few ways how to work around this:
+
+Actually implementing a saver for SnapshotStateList.
+
+Using something like val namesState = rememberSaveable { mutableStateOf(listOf<String>()) }.
+This does indeed work flawlessly, however updating the list requires setting the value, which is both slow and inconvenient (e.g. namesState.value = namesState.value + ""Joe"" for just adding a single element).
+
+Both these ways seem too complicated for a seemingly small task. I wonder what is the best way to do what I want. Thanks.","Q: Best practice in Compose to render lots of data using mutable states
+A: <p><em>This answer specifically addresses the edit to your question and is intended as an addendum to <a href=""https://stackoverflow.com/a/79713265/6216216"">BenjyTec's answer that still applies in general</a>.</em></p>
+<p>You want to only have a <a href=""https://developer.android.com/topic/architecture/data-layer#source-of-truth"" rel=""nofollow noreferrer""><em>Single</em> Source of Truth</a> for each datum used in your app. If the User object is stored in a database, then the SSoT is usually that database. Whenever you want to change anything you must <em>only</em> modify the SSoT - in this case the database.</p>
+<p>When you architect your UI to only display what's in the database (the SSoT), then you'll have a clean way to change things while also always having a consistent state throughout your app. In a <a href=""https://developer.android.com/topic/architecture/recommendations#layered-architecture"" rel=""nofollow noreferrer"">layered app</a> you only want to pass state up from the data sources into the UI, while passing events (like the request to change a User) from the UI down to the data sources. This paradigm is called <a href=""https://developer.android.com/develop/ui/compose/architecture#udf"" rel=""nofollow noreferrer"">Unidirectional data flow (UDF)</a>.</p>
+<p>This may sound complicated at first, but Kotlin provides a great tool to handle that easily: <a href=""https://kotlinlang.org/docs/flow.html#flows"" rel=""nofollow noreferrer"">Flows</a>.</p>
+<p>You can set up your database to not only return the result of a query <em>once</","Q: Avoiding Compose Recompositions When UI Data Class Variables Change
+A: <p>First thing to do decrease count of recompositions is to use Scopes. It doesn't matter if you use one MutableState or your inputs are stable if all of the variables are read in same Composable.</p>
+<p><a href=""https://stackoverflow.com/questions/70257459/jetpack-compose-scoped-smart-recomposition"">Jetpack Compose Scoped/Smart Recomposition</a></p>
+<p>And do not pass <code>State/MutableState</code> itself to these functions, pass data classes or primitives and use <a href=""https://developer.android.com/jetpack/compose/state-hoisting"" rel=""nofollow noreferrer"">state hoisting</a> here to not pass ViewModel deep down.</p>
+<p>Then instead of keeping data in one place turn your state into holder that contains other MutableState or other values such UiState as in <a href=""https://github.com/android/compose-samples/blob/00fe2156693d381c44efeb202718f3ecb8bdfc61/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/search/Search.kt#L153"" rel=""nofollow noreferrer"">JetSnack</a> or other Google samples, or standard remember functions like <a href=""https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt;l=94?q=rememberScrollState&amp;ss=androidx%2Fplatform%2Fframeworks%2Fsupport"" rel=""nofollow noreferrer"">ScrollState</a> or other rememberXState functions, since you have a ViewModel you don't need a remember function for this UiState.</p>
+<pre><code>@Stable
+ class UiState(
+   ","Q: Getting kotlin.TypeCastException when trying to use parcelable on an ArrayList variable which contains null fields
+A: <p><code>readList</code> expects a non-null argument list to which it will add elements, so you need to initialize it before calling <code>readList</code>: </p>
+
+<pre><code>favoritePlaces = mutableListOf&lt;String?&gt;()
+`in`.readList(favoritePlaces as List&lt;*&gt;, String::class.java.classLoader)
+</code></pre>
+
+<p>Or better, </p>
+
+<pre><code>favoritePlaces = `in`.createStringArrayList()
+</code></pre>
+
+<p>But in Kotlin there's basically no reason to do this manually; use <a href=""https://kotlinlang.org/docs/tutorials/android-plugin.html#parcelable-implementations-generator"" rel=""nofollow noreferrer""><code>@Parcelize</code></a> instead if possible (you'll need to move properties to the primary constructor instead of class body).</p>
+","Q: Android Parcelable casting error
+A: <blockquote>
+  <p>Key <code>UserAddress</code> expected <code>Parcelable</code> but value was a <code>java.lang.String</code>.</p>
+</blockquote>
+
+<p>That indicates that the Bundle contains a <code>String</code></p>
+
+<p>The reason is that somewhere you call </p>
+
+<pre><code>saveInto.putString(""UserAddress"", ""something"");
+</code></pre>
+
+<p>and that overrides the other value that you try to save into the Bundle.</p>
+
+<p>I would recommend using more specific keys, and declaring them in a separated config file, so you can see in one glance who uses them.</p>
+",
+P3-537915,"Question title: Convert a selection in Android Autocomplete to a String
+Tags: android, autocomplete
+Question body: I have just implemented an autocompletion for a textfield using an online webservice, based on this answer on Stackoverflow:
+ArrayAdapter is updated late from Webservice in AutoCompleteTextAdapter
+
+Using an ArrayAdapter<User> implements Filterable, I have managed that the autocompletion suggests me entries as intended.
+User is a Java Bean that contains information which is presented in the suggestion (age, name, ...). 
+
+When I select a suggestion, the Autocomplete field is filled with the 'wrong' data - using the toString()method, instead of the 'name' property of the bean.
+
+My Question is: Can I override (in the Adapter) a method which will allow me to specify how to convert the bean so that the correct property is returned for the AutoCompleteTextView?
+(Ideally, User.toString() should not be changed)
+
+Thx!","Q: Android AutocompleteTextview suggestion displays from 2 fields
+A: <p>Write a custom Adapter and use custom filtering in that adapter.
+In the below code, <code>SearchSuggestion</code> is my model. You can change the model and modify the search condition in <code>performFiltering()</code> method. Hope this helps!</p>
+
+<pre><code>public class SearchSuggestionAdapter extends ArrayAdapter&lt;SearchSuggestion&gt; implements Filterable {
+
+    private Context mContext;
+    private List&lt;SearchSuggestion&gt; mSuggestionList;
+    private List&lt;SearchSuggestion&gt; mFilteredSuggestionList;
+
+    public SearchSuggestionAdapter(Context context, List&lt;SearchSuggestion&gt; suggestionList) {
+        super(context, -1);
+        mContext = context;
+        mSuggestionList = suggestionList;
+        mFilteredSuggestionList = mSuggestionList;
+    }
+
+    @Override
+    public View getView(int position, View convertView, ViewGroup parent) {
+        ViewHolder viewHolder;
+        if (convertView == null) {
+        LayoutInflater inflater = (LayoutInflater) mContext.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+        convertView = inflater.inflate(R.layout.suggestion_item, null);
+        viewHolder = new ViewHolder();
+        viewHolder.mSuggestionTextView = (TextView) convertView.findViewById(R.id.suggestion_text);
+        viewHolder.mSuggestionImage = (ImageView) convertView.findViewById(R.id.suggestion_image);
+        convertView.setTag(viewHolder);
+        } else {
+        viewHolder = (ViewHolder) convertView.getTag();
+        }
+        SearchSuggestion searchSuggestion = mFilteredSuggestionList.get(position);
+        viewHolder.mSuggestionTextView.setText(searchSuggestion.getName());
+        viewHolder.mSuggestionImage.setImageResource(searchSuggestion.isTag() ? R.drawable.suggestion_tag_icon : R.drawable.suggestion_project_icon);
+        return convertView;
+    }
+
+    public static class ViewHolder {
+        private ImageView mSuggestionImage;
+        private TextView mSuggestionTextView;
+   ","Q: AutoCompleteTextView Custom ArrayAdapter showing whole ArrayList instead of separate strings
+A: <p>It looks like the response that you are seeing is ""[search_term, [result1, result2...]]"", so when you are parsing you are getting an array of length two: ""[search_term, everything_else]"". The following parses the ""everything_else"" which is what interests you. I recommend that you just use this as a starting point since you may need to do some additional error checking:</p>
+
+<pre><code>    JSONArray terms = new JSONArray(builder.toString());
+    terms = new JSONArray(terms.get(1).toString());
+</code></pre>
+","Q: Custom ArrayAdapter AutoCompleteTextView not triggering
+A: <p>For auto suggestions to work, in autocomplete textview, we have to over-ride <code>getFilter()</code>, where we set the filter functionality, the default adapter can only filter strings, and you are using an object <code>Customer</code> </p>
+
+<p>So you need to do the following in you :</p>
+
+<pre><code>@NonNull
+@Override
+public Filter getFilter() {
+
+    return new Filter() {
+        final Object object = new Object();
+
+        @Override
+        public String convertResultToString(Object resultValue) {
+         return resultValue.toString();
+
+        }
+
+        @Override
+        protected FilterResults performFiltering(CharSequence constraint) {
+
+
+
+
+            FilterResults filterResults = new FilterResults();
+            List&lt;Customer&gt; customers = new ArrayList&lt;&gt;();
+
+            if (constraint != null) {
+
+                for (Customer customer : customerList) {
+                    if (department instanceof SearchableStrings) {
+                        if (customer.getname().toLowerCase().contains(constraint.toString().toLowerCase())) {
+                            customers.add(customer);
+
+                        }
+
+                    } 
+                    if (customers.size() &gt; 1) {
+                        filterResults.values = customers;
+                        filterResults.count =      customers.size();
+                    } else {
+                        filterResults.values = null;
+                        filterResults.count = 0;
+
+
+                }
+
+
+
+            }
+            //notifyDataSetChanged();
+            return filterResults;
+        }
+
+        @Override
+        protected void publishResults(CharSequence constraint, FilterResults results) {
+
+            // mObjects.clear();
+            if (results != null &amp;&amp; results.count &gt; 0) {
+               clear();
+                // avoids unchecked cast warning when using customerList.addAll((ArrayList&lt;Customer&gt;) results.values);
+                for (Object object : (List&lt;?&gt;) results.values) {
+                    add(object);
+
+
+                }
+                notifyDataSetChanged();
+            }
+        }
+
+
+    };
+</code></","Q: Android AutoCompleteTextView, how to choose what it displays in the drop down?
+A: <blockquote>
+  <p>I want to somehow change AutoCompleteTextView to blindly suggest
+  everything it has in it's ArrayAdapter</p>
+</blockquote>
+
+<p>I guess you want to just use the <code>AutoCompleteTextview</code>'s look and behavior without actually filtering the items. Now I'm not sure if I remember correctly the auto complete process but I think you could just extend <code>AutoCompleteTextView</code> and override the <a href=""http://developer.android.com/reference/android/widget/AutoCompleteTextView.html#performFiltering%28java.lang.CharSequence,%20int%29"" rel=""nofollow""><code>performFiltering()</code></a> method to do nothing(in there the widget calls the <code>filter()</code> method on the adapter to limit the items in it). Then use that custom widget in your app instead of the default one.</p>
+
+<p>If that doesn't work, make a custom adapter and create your own <code>Filter</code>(which you'll be returning in the <code>getFilter()</code> method of the adapter) which simply ignores the filtering.</p>
+
+<p>But I find what you're trying to do a bit strange.</p>
+","Q: Populating a String[] Array with data from Parse.com (Android)
+A: <p>One of the  (not accepted) answers to this question: <a href=""https://stackoverflow.com/questions/8093023/dynamically-updating-an-autocompletetextview-adapter"">Dynamically updating an AutoCompleteTextView adapter</a> shows how to use a filter in the adapter to update the suggestions dynamically.  You would have to implement the ""autocomplete()"" method and in your case return results from Parse.</p>
+
+<p><strong>EDIT</strong>: By dynamically populate, Op was asking to run a query before display of the list, not in response to user typing in the list.</p>
+
+<pre><code>ParseQuery&lt;ParseUser&gt; userQuery = ParseUser.getQuery();
+    userQuery.findInBackground(new FindCallback&lt;ParseUser&gt;() {
+        public void done(List&lt;ParseUser&gt; parseUsers, ParseException e) {
+            if (e == null) {
+                Log.d(""score"", ""Retrieved "" + parseUsers.size());
+                ParseUser[] data = parseUsers.toArray(new ParseUser[parseUsers.size()]);
+                String[] strings = new String[data.length];
+                for (int i=0; i&lt;data.length; i++) {
+                    strings[i] = data[i].getString(ParseConstants.KEY_USER_REAL_NAME);
+                }
+                ArrayAdapter&lt;String&gt; adapter = new ArrayAdapter&lt;String&gt;(this, android.R.layout.simple_dropdown_item_1line, strings);
+                AutoCompleteTextView textView = (AutoCompleteTextView)
+                        findViewById(R.id.searchUserTextField);
+                if(parseUsers.size() &lt; 40) textView.setThreshold(1);
+                else textView.setThreshold(2);
+                textView.setAdapter(adapter);
+            } else {
+                Log.d(""score"", ""Error: "" + e.getMessage());
+            }
+        }
+    });
+</code></pre>
+"
+P3-999690,"Question title: Need solution to remove duplicate code in C#
+Tags: c#, winforms
+Question body: I'm using this right now to clear a tic tac toe table on Microsoft Windows Forms
+
+ button1.Enabled = true;
+ button2.Enabled = true;
+ button3.Enabled = true;
+ button4.Enabled = true;
+ button5.Enabled = true;
+ button6.Enabled = true;
+ button7.Enabled = true;
+ button8.Enabled = true;
+ button9.Enabled = true;
+ button1.Text = """";
+ button2.Text = """";
+ button3.Text = """";
+ button4.Text = """";
+ button5.Text = """";
+ button6.Text = """";
+ button7.Text = """";
+ button8.Text = """";
+ button9.Text = """";
+
+but it's too long so I wanted to use a for loop like this
+
+for (int i = 1; i < 10; i++)
+{
+ button[i].Enable = true;
+ button[i].Text = """";
+}
+
+but it doesn't work so could anyone suggest a solution?","Q: C# use loop to check button clicks in Windows Form
+A: <p>Rather than work with distinct variables, I suggest you create arrays of your buttons and check variables and then use those arrays.</p>
+
+<p>Start with this:</p>
+
+<pre><code>private Button[] P1Buttons;
+private bool[] P1ButtonsClicked;
+</code></pre>
+
+<p>Now, in <code>Form_Load</code> have this code:</p>
+
+<pre><code>P1Buttons = new []
+{
+    P1R2, P1R3, P1R4, P1R5, P1R6, P1R7,
+    P1R8, P1R9, P1R10, P1R11, P1R12, 
+};
+
+P1ButtonsClicked = P1Buttons.Select(b =&gt; false).ToArray();
+
+Array.ForEach(P1Buttons, b =&gt; b.Click += P1Button_Click);
+</code></pre>
+
+<p>You're attaching all of the <code>Click</code> events to this method:</p>
+
+<pre><code>private void P1Button_Click(object sender, EventArgs e)
+{
+    var index = Array.IndexOf(P1Buttons, sender);
+    if (P1ButtonsClicked[index] == false)
+    {
+        P1Buttons[index].Text = ""X"";
+        P1ButtonsClicked[index] = true;
+    }
+    else
+    {
+        P1Buttons[index].Text = ""2"";
+        P1ButtonsClicked[index] = false;
+    }
+}
+</code></pre>
+
+<p>You just need to now rewrite that code to handle all of the cases from <code>index == 0</code> (button <code>P1R2</code>) to <code>index == 10</code> (button <code>P1R12</code>).</p>
+
+<p>I'd suggest that you do change your thinking on how","Q: Concatenation in a VB.net loop
+A: <p>I recommend an array of buttons, my friend :)</p>
+
+<p>It's been a while since I've done VB, but something like:</p>
+
+<pre><code>Dim buttons(10)
+buttons(1) = Me.Button1
+' Add other buttons here
+
+For x As Integer = 1 to 10
+  buttons(x).top = 0
+Next
+</code></pre>
+
+<p>Better yet, if you are creating your buttons dynamically, just store the array of buttons instead of each button as a member of the form object.</p>
+","Q: trying to find an alternative to foreach
+A: <p><strong>Solution</strong></p>
+
+<p>You want to iterate the child controls of <code>parent</code>, so use this:</p>
+
+<pre><code>foreach (Control c in parent.Controls)
+{
+    //Do Stuff
+}
+</code></pre>
+
+<hr>
+
+<p><strong>Recommendation</strong></p>
+
+<p>I would also recommend checking if the Control is a <code>TextBox</code> too...</p>
+
+<pre><code>TextBox tb = c as TextBox;
+if(tb != null)//Will be null if c is not a TextBox
+{
+    tb.Text = String.Empty;
+}
+</code></pre>
+
+<p>OR</p>
+
+<pre><code>if(c is TextBox)//Check if c is TextBox before using it
+{
+    TextBox tb = c as TextBox;
+    tb.Text = String.Empty;
+}
+</code></pre>
+
+<p>(see comments for a good discussion and links about the differences between both approaches)</p>
+","Q: c# How do i set a button Id and delete it later on?
+A: <p>I've changed your code a bit in order to simplify the code. Hope you find it useful.</p>
+
+<pre><code>        string[] tags = new string[] { ""A"", ""B"", ""C"" };
+
+        foreach (string request in tags)
+        {
+            Label userName = new Label();
+            userName.Name = request;
+            Button accept = new Button();
+            accept.Name = request;
+
+            Button reject = new Button();
+            reject.Name = request;
+
+            userName.Text = request;
+            accept.Text = ""Accept"";
+            reject.Text = ""Reject"";
+            friendRequestPanel.Controls.Add(userName);
+            friendRequestPanel.Controls.Add(accept);
+            friendRequestPanel.Controls.Add(reject);
+        }
+
+        // Just remove the ""B""s
+        friendRequestPanel.Controls.RemoveByKey(""B"");
+</code></pre>
+
+<p>Obviously, this is not the best approach for what you want to do. But solves your problem.</p>
+","Q: Replace '\n' in multiple textbox at once
+A: <p>Your Form is a Control, which has a property <a href=""https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.control.controls?view=netcore-3.1"" rel=""nofollow noreferrer"">Controls</a> This property &quot;Gets the collection of controls contained within the control&quot;.</p>
+<p>You can use <a href=""https://learn.microsoft.com/en-us/dotnet/api/system.linq.enumerable.oftype?view=netcore-3.1"" rel=""nofollow noreferrer"">Enumerable.OfType</a> to filter this so you get only the TextBoxes.</p>
+<blockquote>
+<p>Is there any ways to replace the line in these textbox in one time?</p>
+</blockquote>
+<p>You'll need a foreach to replace the text:</p>
+<pre><code>var textBoxesToUpdate = this.Controls.OfType&lt;TextBox&gt;();
+foreach (TextBox textBox in textBoxesToUpdate)
+{
+    string proposedText = textBox.Text.Replace(&quot;\n&quot;, &quot;&lt;br/&gt;&quot;);
+    textBox.Text = proposedText;
+} 
+</code></pre>
+<p>I also see this in your question</p>
+<pre><code>string textBody = &quot;&lt;tr bgcolor = '#C39BD3'&gt;&lt;td&gt;Name&lt;/td&gt;&lt;td&gt;&quot; + text1 + &quot;&lt;/td&gt;&lt;/tr&gt;&quot;
+                + &quot;&lt;tr bgcolor = '#C39BD3'&gt;&lt;td&gt;Age&lt;/td&gt;&lt;td&gt;&quot;  + text2 + &quot;&lt;/td&gt;&lt;/tr&gt;&quot;
+                + ...
+</code></pre>
+<p>I don't know what you want with this."
+P3-357581,"Question title: Why is there no language support in C++ for all C++ standard library type traits?
+Tags: c++, c++11, standards, language-lawyer, std
+Question body: In C++ it is impossible to implement certain C++ standard library type traits without compiler intrinsics, using the C++ language only. Traits deal directly with C++ types. According to §17.6.1.3.2 freestanding implementations of the C++ standard library must implement <type_traits>. Doesn't this effectively mean that the C++ standard requires non-standard language extensions/compiler intrinsics from all compilers which support want to support freestanding C++ standard library implementations?
+
+Why were such type traits allowed into the standard without support in the core language?","Q: Which <type_traits> cannot be implemented without compiler hooks?
+A: <p>Per lastest <a href=""http://www.boost.org/doc/libs/1_55_0/libs/type_traits/doc/html/boost_typetraits/intrinsics.html"">boost documentation</a> which is also a bit old but I think it's valid still</p>
+
+<h2>Support for Compiler Intrinsics</h2>
+
+<p>There are some traits that can not be implemented within the current C++ language: to make these traits ""just work"" with user defined types, some kind of additional help from the compiler is required. Currently (April 2008) Visual C++ 8 and 9, GNU GCC 4.3 and MWCW 9 provide at least some of the the necessary intrinsics, and other compilers will no doubt follow in due course.</p>
+
+<p>The Following traits classes always need compiler support to do the right thing for all types (but all have safe fallback positions if this support is unavailable):</p>
+
+<pre><code>is_union
+is_pod
+has_trivial_constructor
+has_trivial_copy
+has_trivial_move_constructor
+has_trivial_assign
+has_trivial_move_assign
+has_trivial_destructor
+has_nothrow_constructor
+has_nothrow_copy
+has_nothrow_assign
+has_virtual_destructor
+</code></pre>
+
+<p>The following traits classes can't be portably implemented in the C++ language, although in practice, the implementations do in fact do the right thing on all the compilers we know about:</p>
+
+<pre><code>is_empty
+is_polymorphic
+</code></pre>
+
+<p>The following traits classes are dependent on one or more of the above:</p>
+
+<pre><code>is_class 
+</code></pre>
+","Q: Is there ""magic"" in the STL?
+A: <p>C++0x is going to standardise some <em>de facto</em> ""magic"" type traits.</p>
+
+<p><a href=""http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2009/n2984.htm"" rel=""noreferrer"">http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2009/n2984.htm</a></p>
+
+<p>""Additional Type Traits for C++0x""</p>
+
+<p>This contains a few remarks such as ""XXXX is believed to require compiler support.""</p>
+
+<p>See also</p>
+
+<p><a href=""http://gcc.gnu.org/onlinedocs/gcc-4.3.2/gcc/Type-Traits.html#Type-Traits"" rel=""noreferrer"">http://gcc.gnu.org/onlinedocs/gcc-4.3.2/gcc/Type-Traits.html#Type-Traits</a></p>
+
+<p><a href=""http://msdn.microsoft.com/en-us/library/ms177194(v=vs.80).aspx"" rel=""noreferrer"">http://msdn.microsoft.com/en-us/library/ms177194(v=vs.80).aspx</a></p>
+","Q: Why wasn't yield added to C++0x?
+A: <p>I can't say why they didn't add something like this, but in the case of lambdas, they weren't <em>just</em> added to the language either.</p>
+
+<p>They started life as a library implementation in Boost, which proved that</p>
+
+<ul>
+<li>lambdas are widely useful: a lot of people will use them when they're available, and that</li>
+<li>a library implementation in C++03 suffers a number of shortcomings.</li>
+</ul>
+
+<p>Based on this, the committee decided to adopt <em>some kind</em> of lambdas in C++0x, and I believe they initially experimented with adding more general language features to allow a <em>better</em> library implementation than Boost has.</p>
+
+<p>And eventually, they made it a core language feature, because they had no other choice: because it wasn't possible to make a <em>good enough</em> library implementation.</p>
+
+<p>New core language features aren't simply added to the language because they seem like a good idea. The committee is <em>very</em> reluctant to add them, and the feature in question <em>really</em> needs to prove itself. It must be shown that the feature is:</p>
+
+<ul>
+<li>possible to implement in the compiler,</li>
+<li>going to solve a real need, and</li>
+<li>that a library implementation wouldn't be good enough.</li>
+</ul>
+
+<p>In the case if a <code>yield</code> keyword, we know that the first point can be solved. As you've shown, it is a fairly simple transformation that can be done mechanically.</p>
+
+<p>The second point is tricky. How much of a <em>need</em> for this is there? How widely used are the library implementations","Q: Support for Type Properties in g++
+A: <p>They're part of the standard library, so they're provided by libstdc++, not the compiler front-end, and there's support for most of  in libstdc++.</p>
+
+<p>The few that are missing were added late in the C++0x process by <a href=""http://open-std.org/jtc1/sc22/wg21/docs/papers/2010/n3142.html"" rel=""nofollow"">N3142</a> but libstdc++ still provides the older forms such as <code>has_trivial_default_constructor</code> instead of <code>is_trivially_default_constructible</code>.</p>
+
+<p>As for when, ""it depends"". See <a href=""http://gcc.gnu.org/ml/libstdc++/2012-08/msg00037.html"" rel=""nofollow"">http://gcc.gnu.org/ml/libstdc++/2012-08/msg00037.html</a> and the following replies.</p>
+","Q: Why is it important for C / C++ Code to be compilable on different compilers?
+A: <p>Several projects use GCC/G++ as a ""day-to-day"" compiler for normal use, but every so often will check to make sure their code follows the standards with the <a href=""http://www.comeaucomputing.com/"" rel=""nofollow noreferrer"">Comeau C/C++ compiler</a>. Their website looks like a nightmare, and the compiler isn't free, but it's known as possibly the most standards-compliant compiler around, and will warn you about things many compilers will silently accept or explicitly allow as a nonstandard extension (yes, I'm looking at you, Mr. I-don't-mind-and-actually-actively-support-your-efforts-to-do-pointer-arithmetic-on-void-pointers-GCC).</p>
+
+<p>Compiling every so often with a compiler as strict as Comeau (or, even better, compiling with as many compilers as you can get your hands on) will let you know of errors people might experience when trying to compile your code, things your compiler allows you to do that it shouldn't, and potentially things that other compilers don't allow you to do that you should. Writing ANSI C or C++ should be an important goal for code you intend to use on multiple platforms, and using the most standards-compliant compiler around is a good way to do that.</p>
+
+<p>(Disclaimer: I don't have Comeau, and don't plan on getting it, and can't get it because I'm on OS X. I do C, not C++, so I can actually know the whole language, and the average C compiler is much closer to the C standard than the average C++ compiler to the C++ standard, so it's less of an issue for me. Just wanted to put this in here because this started to look like an ad for Comeau. It should be seen more as an"
+P3-265819,"Question title: Left space in Toolbar with SearchView android studio
+Tags: java, android, android-toolbar, searchview
+Question body: I'm trying to add a simple SearchView to the toolbar in my app. Everything it's working fine expect for the layout.
+
+There is this ""space"" between the NavigationDrawer icon and the SearchView.
+If I set a title the space is filled with that string, otherwise is empty.
+
+Empty string:
+
+With a string in title: 
+
+How do I remove that annoying empty space?
+
+Edit:
+
+I'm using as base code the NavigationDrawer example from Android Studio
+
+main.xml
+
+ <menu xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ tools:context="".MainActivity""
+ >
+
+ <item
+ android:id=""@+id/action_search""
+ android:icon=""@android:drawable/ic_menu_search""
+ android:title=""Search""
+ app:actionViewClass=""android.support.v7.widget.SearchView""
+ app:showAsAction=""always"" />
+
+ </menu>
+
+app_bar_main.xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.design.widget.CoordinatorLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:fitsSystemWindows=""true""
+ tools:context=""ga.musicforyou.musicforyou.MainActivity"">
+
+ <android.support.design.widget.AppBarLayout
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ >
+
+ <android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ app:contentInsetEnd=""0dp""
+ app:contentInsetStart=""0dp""
+ android:layout_width=""match_parent""
+ android:layout_height=""?attr/actionBarSize""
+ android:background=""?attr/colorPrimary""
+ />
+
+ </android.support.design.widget.AppBarLayout>
+
+</android.support.design.widget.CoordinatorLayout>
+
+activity_main.xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.v4.widget.DrawerLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/drawer_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:fitsSystemWindows=""true""
+ tools:openDrawer=""start"">
+
+ <include
+ layout=""@layout/app_bar_main""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+ <android.support.design.widget.NavigationView
+ android:id=""@+id/nav_view""
+ app:theme=""@style/ThemeOverlay.AppCompat.Dark""
+ android:layout_width=""wrap_content""
+ android:layout_height=""match_parent""
+ android:layout_gravity=""start""
+ android:fitsSystemWindows=""true""
+ app:itemTextColor=""#FFF""
+ app:itemIconTint=""#FFF""
+
+ app:menu=""@menu/activity_main_drawer"" />
+
+</android.support.v4.widget.DrawerLayout>","Q: Correct implementation of SearchView in android toolbar
+A: <p>Regarding your posted code, this is the output: </p>
+
+<p><a href=""https://i.sstatic.net/pgFdB.jpg"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/pgFdB.jpg"" alt=""Toolbar with SearchView AppCompat by default""></a></p>
+
+<p>As you can see, there is two left margins: the widget's container and the magnify icon. This is why you have an empty space bigger than an another window with a title. And the menu items are pushed outside the toolbar which, I think, it's the default SearchView <code>ActionView</code> when it's not a <code>CollapseActionView</code> so it fills the parent.</p>
+
+<p>From the source of <code>SearchView</code> widget and its layout <a href=""https://chromium.googlesource.com/android_tools/+/master/sdk/extras/android/support/v7/appcompat/res/layout/abc_search_view.xml"" rel=""nofollow noreferrer"">abc_search_view.xml</a>, I tried to remove the extra margins and avoid pushing the other items outside the toolbar.<br>
+But after many manipulations, my guess is you have to use a custom widget and/or a custom layout. Or to play with <code>setIconifiedByDefault(true)</code> which removes the magnify icon and its extra margin and to use <code>setMaxWidth(MAX_SIZE)</code> where <code>MAX_SIZE</code> is calculated dynamically by <code>Integer.MAX_VALUE - (SIZE_OF_A_MENU_ITEM * NB_OF_MENU_ITEMS)</code>... But it requires a lot of work for nothing. So using a custom layout could be the solution.</p>
+
+<p>However, <strong>there is a possible way to keep the appcompat widget</strong>, some little workarounds. First, to avoid","Q: Android - How can I set an item in a Toolbar to fill all of the available space?
+A: <p>You can use the following to get rid of left margin in the tool bar</p>
+
+<pre><code>app:contentInsetLeft=""0dp""
+app:contentInsetStart=""0dp""
+</code></pre>
+
+<p>So finally your code can be like this-</p>
+
+<pre><code>&lt;android.support.v7.widget.Toolbar
+        app:contentInsetLeft=""0dp""
+        app:contentInsetStart=""0dp""
+        android:layout_width=""match_parent""
+        android:layout_height=""48dp""&gt;
+
+        &lt;TextView
+            android:id=""@+id/progress""
+            android:layout_width=""match_parent""
+            android:layout_height=""48dp""
+            android:background=""@color/background_floating_material_dark"" /&gt;
+    &lt;/android.support.v7.widget.Toolbar&gt;
+</code></pre>
+
+<p><strong>Edit</strong>
+You can do in the code also as-</p>
+
+<pre><code>toolbar.setContentInsetsAbsolute(0,0);
+</code></pre>
+
+<p>Even you can modify it in style too-</p>
+
+<pre><code>&lt;item name=""toolbarStyle""&gt;@style/Widget.Toolbar&lt;/item&gt;
+
+&lt;style name=""Widget.Toolbar"" parent=""@style/Widget.AppCompat.Toolbar""&gt;
+&lt;item name=""contentInsetStart""&gt;0dp&lt;/item&gt;
+&lt;/style&gt;
+</code></pre>
+","Q: How to add Search bar with edit text in toolbar
+A: <p>as my understanding I hope this code can help you... </p>
+
+<pre><code>&lt;android.support.v7.widget.Toolbar
+    android:id=""@+id/toolbar""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:elevation=""10dp""&gt;
+
+    &lt;LinearLayout
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:background=""@color/gray_500""
+        android:orientation=""vertical""
+        android:gravity=""center|right""&gt;
+
+        &lt;LinearLayout
+            android:layout_width=""match_parent""
+            android:layout_height=""0dp""
+            android:layout_weight=""1""
+            android:background=""@color/white""
+            android:orientation=""horizontal""
+            android:gravity=""center|right""&gt;
+            &lt;TextView
+                android:layout_width=""0dp""
+                android:layout_height=""60dp""
+                android:layout_weight=""8""
+                android:layout_margin=""5dp""
+                android:text=""snap deal""
+                android:gravity=""center"" &gt;
+            &lt;/TextView&gt;
+
+            &lt;TextView
+                android:layout_width=""0dp""
+                android:layout_height=""60dp""
+                android:layout_weight=""2""
+                android:layout_margin=""5dp""
+                android:ems=""10""
+                android:text=""Img""
+                android:gravity=""center"" &gt;
+            &lt;/TextView&gt;
+
+
+        &lt;/LinearLayout&gt;
+        &lt;LinearLayout
+            android:layout_width=""match_parent""
+            android:layout_height=""0dp""
+            android:layout_weight=""1""
+            android:background=""@color/white""
+            android:gravity=""center|right""&gt;
+
+            &lt;EditText
+                android:id=""@+","Q: Android : Minimize space in SearchView
+A: <p>I found a solution that worked for me, I added this line </p>
+
+<pre><code>_searchView.setMaxWidth(Integer.MAX_VALUE); 
+</code></pre>
+
+<p>in onCreateOptionsMenu after you inflate the menu layout. </p>
+
+<p>you can read more here [link][1]</p>
+
+<p>Also I removed the title from the actionbar by using </p>
+
+<pre><code>getSupportActionBar().setDisplayShowTitleEnabled(false);
+</code></pre>
+
+<p>(*) There is still a space between the arrow and the searchview but it much more smaller and I can live with that. </p>
+
+<p>(**) GuilhermeFGL, unfortunately the solutions you provided didn't worked for me, maybe it's because I'm running nougat. But thx for your help.   </p>
+","Q: How to make searchview fill the remaining space?
+A: <p>Try this
+
+</p>
+
+<pre><code>&lt;LinearLayout
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:paddingRight=""10dp""
+    android:orientation=""horizontal""&gt;
+
+    &lt;ImageView
+        android:layout_width=""40dp""
+        android:layout_height=""40dp""
+        android:src=""@mipmap/ic_launcher"" /&gt;
+
+    &lt;android.support.v7.widget.SearchView
+        android:layout_width=""match_parent""
+        android:layout_height=""wrap_content""
+        android:layout_marginLeft=""10dp""
+        android:layout_marginRight=""10dp""
+        android:layout_weight=""1"" /&gt;
+
+    &lt;ImageView
+        android:layout_width=""40dp""
+        android:layout_height=""40dp""
+        android:src=""@mipmap/ic_launcher"" /&gt;
+&lt;/LinearLayout&gt;
+</code></pre>
+
+<p></p>
+"
+P3-674537,"Question title: Symfony2 double nested dynamic form fields
+Tags: php, forms, symfony
+Question body: I have a Symfony2 Form with two layered dynamic fields. The first Layer is no problem implementing the documented way with form events: http://symfony.com/doc/current/cookbook/form/dynamic_form_modification.html#dynamic-generation-for-submitted-forms
+
+But then comes a third field, which depends on the second field, which is already a dynamic field.
+
+To demonstrate the problem, here is my stripped code:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // just a placeholder for the $builder->get('facility')->addEventListener to have something to bind to
+ // I'm aware, that this is just a symptom of my problem
+ ->add('facility', 'choice', array(
+ 'choices' => array(),
+ 'expanded' => true,
+ 'multiple' => false,
+ 'label' => 'Facility',
+ 'required' => false,
+ 'invalid_message' => 'Choose a Park first',
+ 'placeholder' => 'Please choose a Park first',
+ ))
+ // other fields
+ ;
+
+ $formModifierPark = function (FormInterface $form, Park $park = null) {
+ // overwrite the facility field with the desired entity type
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => null === $park ? array() : $park->getFacilities(),
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park ? 'Please choose a Park first' : 'Please choose',
+ ));
+ };
+
+ $formModifierFacility = function (FormInterface $form, Facility $facility = null) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => null === $facility ? array() : $facility->getFacilityStatuscodeType()->getFacilityStatuscodes(),
+ 'label' => 'Statuscode',
+ 'required' => null === $facility ? false : true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility ? 'Please choose a Facility first' : 'Please choose',
+ ));
+ };
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm(), $event->getData()->getPark());
+ }
+ );
+ $builder->get('park')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm(), $event->getData()->getFacility());
+ }
+ );
+ $builder->get('facility')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+ }
+
+ // more code
+}
+
+The problem is now:
+
+The event-listener set with $builder->get('facility')->addEventListener(FormEvents::POST_SUBMIT,… gets lost at the moment, the facility-field is overwritten by the other event-listener.
+
+I tried several workarounds, but it turns out, that form field options cannot be overridden and form later added fields don't accept new event listeners, once the builder is ready (i.e. when added inside an event listener).
+
+I really have to solve this. Am I missing something? Is Symfony2's Form engine not able to handle two layered dynamic form field dependencies?
+
+Any suggestions?","Q: How to use form events to dynamically modify fields when i choice a specific value
+A: <p>I'm afraid you can't do this with Form Events. I hope I don't say you bullsh*t but it seems the event types proposed by this feature are not designed for &quot;real-time&quot; modification of the form. As stated by the <a href=""https://symfony.com/doc/current/form/events.html"" rel=""nofollow noreferrer"">documentation</a>:</p>
+<ol>
+<li>Pre-populating the Form (FormEvents::PRE_SET_DATA and FormEvents::POST_SET_DATA)</li>
+<li>Submitting a Form (FormEvents::PRE_SUBMIT, FormEvents::SUBMIT and FormEvents::POST_SUBMIT)</li>
+</ol>
+<p>Nothing about dynamic detection of field values.</p>
+<p>My best suggestion here would be to do with another way.</p>
+","Q: How to map one class variable to two form fields in Symfony
+A: <p>I would go for multiple boolean properties. It is easier at form-level and at persistence-level.</p>
+
+<p>If you require to use that <code>$flags</code> property and you are using Doctrine, you can take use of the multiple boolean properties without mapping them. When submitting a form the fields are mapped directly to the entity properties except for those with <code>mapped = false</code>: <a href=""http://symfony.com/doc/current/reference/forms/types/form.html#mapped"" rel=""nofollow noreferrer"">http://symfony.com/doc/current/reference/forms/types/form.html#mapped</a></p>
+
+<p>Then implement an eventlistener for events <code>prePersist</code> and <code>preUpdate</code> that set the <code>flags</code> property before creating/updating the Task:</p>
+
+<ul>
+<li><a href=""http://symfony.com/doc/current/doctrine/lifecycle_callbacks.html"" rel=""nofollow noreferrer"">http://symfony.com/doc/current/doctrine/lifecycle_callbacks.html</a></li>
+<li><a href=""http://docs.doctrine-project.org/projects/doctrine-orm/en/latest/reference/events.html"" rel=""nofollow noreferrer"">http://docs.doctrine-project.org/projects/doctrine-orm/en/latest/reference/events.html</a></li>
+</ul>
+
+<p>For keeping consistency you can set the <code>$urgent</code> and <code>$complete</code> property values through <code>setFlags()</code>, since it will only be called either manually or when loading the entity.</p>
+","Q: Symfony2 dynamic form generation
+A: <p>The Symfony 2 user documentation suggests the use of form events to generate a dynamic form: <a href=""http://symfony.com/doc/current/cookbook/form/dynamic_form_generation.html"" rel=""nofollow"">http://symfony.com/doc/current/cookbook/form/dynamic_form_generation.html</a></p>
+","Q: Symfony 1.4: how to differentiate between two forms in the same module
+A: <p>First off, I would not teach the form about your partial names, because it should not be tied to your view layer. Instead, find a semantic name for the setting you are trying to achieve (maybe 'withExtraFields' or so, I'm just guessing).</p>
+
+<p>That being said, there are at least 3 ways to do what you're trying:</p>
+
+<p>You can either pass it as an option to the form:</p>
+
+<pre><code>$form = new JobForm($job, array('withExtraFields' =&gt; true));
+</code></pre>
+
+<p>and then act on it inside the form:</p>
+
+<pre><code>if($this-&gt;getOption('withExtraFields') //do something
+</code></pre>
+
+<p>Or you could unset things in the controller (probably not the best place):</p>
+
+<pre><code>//actions.class.php
+if($partialName == 'partialA') unset($form['field_a']);
+</code></pre>
+
+<p>Or, as suggested above, you can create 2 different forms (best if multiple fields or different validation rules apply):</p>
+
+<pre><code>//actions.class.php
+if($partialName == 'partialA') $form = SpecialJobForm();
+else $form = NotSoSpecialJobForm();
+</code></pre>
+
+<p>Hope this helps.
+Daniel</p>
+","Q: Problems with Symfony embedded forms
+A: <p>My suggestion is NOT to convert the submitted data via Event Listeners, but to use a Data Transformer, which you attach to a form field like so:</p>
+
+<pre class=""lang-php prettyprint-override""><code>$formBuilder-&gt;add(
+   $formBuilder
+   -&gt;create('FIELD_NAME', 'FIELD_TYPE', [
+      ... FIELD_OPTIONS ...
+   ])
+   -&gt;addModelTransformer(new SomeModelTransformer())
+)
+</code></pre>
+
+<p>And the ""SomeModelTransformer"" class should look like this:</p>
+
+<pre class=""lang-php prettyprint-override""><code>class SeatingToNumberTransformer implements DataTransformerInterface
+{
+
+    /**
+     * Transforms the object from the norm data to model data
+     * The norm data is the field value. Say you have an integer field, $normDataObject would be an int.
+     * In your case: you need to instantiate several new AuctionAttribute objects and persist them maybe
+     */
+    public function transform($normDataObject)
+    {
+        $transformedObject = $this-&gt;someTransformAction($normDataObject);
+        return $transformedObject;
+    }
+
+
+
+    /**
+     * Reverts the transform
+     * in your case: from AuctionAttribute to int 
+     */
+    public function reverseTransform($modelDataObject)
+    {
+        $transformedObject = $this-&gt;someOtherTransformAction($modelDataObject);
+        return $transformedObject;
+    }
+}
+</code></pre>
+
+<p>More info can be found <a href=""http://symfony.com/doc/current/cookbook/form/data_transformers.html"" rel=""nofollow"" title=""here"">here</a>
+<br>
+If you need more help, just let me know.</p>
+"
+P3-119709,"Question title: Does ie support first-child and last-child?
+Tags: internet-explorer, internet-explorer-8, internet-explorer-7, internet-explorer-9, internet-explorer-6
+Question body: Does any body know first-child and last-child support old IE like IE6 and IE7.
+
+I think when using jQuery it works, is that right ?
+
+is it problem with CSS only ?","Q: Browser support for CSS :first-child and :last-child
+A: <p><a href=""http://www.quirksmode.org/css/firstchild.html"" rel=""noreferrer""><code>:first-child</code> and <code>:last-child</code></a>, along with complimentary <a href=""http://www.quirksmode.org/css/selectors/"" rel=""noreferrer"">compatibility chart</a>.</p>
+
+<p><code>:first-child</code> is supported IE9 properly, and IE7 and IE8 sort of (see chart).</p>
+
+<p><code>:last-child</code> is supported by IE9+ only.</p>
+
+<p>Both of them are supported well by the good browsers.</p>
+","Q: Is css :last-child supported in all browsers?
+A: <p>In short it works in all the <em>latest releases</em> of the major browsers, but before IE9 it is not supported.</p>
+","Q: Is css :last-child supported in all browsers?
+A: <p>Short answer: No.</p>
+
+<p>Internet Explorer 7 and 8 are still two of the <a href=""http://www.w3counter.com/globalstats.php"" rel=""nofollow"">most used browsers</a>, and they don't support the <code>:last-child</code> pseudoclass.</p>
+","Q: IE and :first-of-type
+A: <pre><code>li:first-child:before {
+    content: '';
+}
+</code></pre>
+
+<p>The <code>:first-child</code> pseudo class is supported by IE7 and later.</p>
+
+<p>Note that IE7 supports <code>:first-child</code> (<a href=""http://www.quirksmode.org/css/contents.html#t17"" rel=""noreferrer"">with some caveats</a>), but not until IE9 did it support its friend <code>:last-child</code>.</p>
+
+<p>Also, to hide content added with <code>content</code> property, don't change the color to match the background color, as that is what I would call an <em>ugly hack</em>.</p>
+
+<p>Instead, set its <code>content</code> to an empty string, like in the example above.</p>
+","Q: css ie8 first-child & last-child
+A: <p>You have two issues here: Firstly the <code>:last-child</code> selector, and secondly the RGBA background colours.</p>
+
+<ol>
+<li><p>IE8 does not support <code>:last-child</code>. (It does support <code>:first-child</code> though)</p>
+
+<p>You can see the browser support for these (and all other CSS selectors) <a href=""http://quirksmode.org/css/selectors/"">at Quirksmode.org</a>.</p>
+
+<p>The quickest and easiest way to deal with this if you need IE8 support is simply to add classes to the relevant elements and style them that way instead. It's the old-school way of doing things, but then IE8 is something of an old-school browser.</p>
+
+<p>If you really need to use selectors like <code>:last-child</code>, and you really need to support IE8, there are Javascript solutions you could try:</p>
+
+<ul>
+<li><p><a href=""http://selectivizr.com/"">http://selectivizr.com/</a> -- this is a JS library that adds support for a bunch of CSS selectors to old IE versions. It requires you to also use another lib such as jQuery that it uses to do the hard work.</p></li>
+<li><p><a href=""https://code.google.com/p/ie7-js/"">https://code.google.com/p/ie7-js/</a> -- this is a JS library that tries to patch old IE versions to fix as many of the bugs and quirks as possible and back-fill as many missing features as possible. It's pretty wide-ranging in what it does. It does include most of the advanced CSS features.</p></li>
+</ul>
+
+<p>Either of these libraries should do the trick for you to add <code>:last-child</code> support,"
+P3-699326,"Question title: Should Rich Client Arch be used in Multi Tier Enterprise Systems
+Tags: architecture
+Question body: We have a fairly large enterprise, multi-tier, multi-layer solution built on .Net 3.5. The system is a Service Oriented Architecture (WCF Services) with an ASP.Net MVC User interface fronting it all.
+
+Some of the guys in the team are working on Tooling for the system, and are implementing these as WPF Rich Client Architectures that connect directly to the database (or other data sources).
+
+Somehow this just does not feel right to me for the following reasons:
+
+This would require that the SQL Server would need to be accessible by a number of machines (who are running the tools) directly. Isn't it best practise to only ever allow your application Tier to connect to the database tier? Pass-through authentication will be used anyway for auditability so the overhead of managing multiple login accounts is not an issue.
+
+Duplication (or at least distribution) of the business logic would have to occur. Instead of hosting the business logic on the server to be reused, it would have to reside on each of the client machines.
+
+Maintenance of multiple client installations: Now all these machines have to be updated separately every time a new version of the tool is released. Okay, you could still use something like one-click to keep it automatically updated.
+
+etc., etc.
+
+I suggested a Rich Internet Architecture for the tools so that we could make use of the extended functionality that the client machines can then supply (which the browser may not be able to do or would just be that much harder on the browser). At least in this scenario the main business logic would still be held in the services layer on the application servers, and there would be no need for any direct connections to the SQL Servers.
+
+I can understand using Rich Clients for applications like word or excel, but if you already have a complete multi-tier solution, surely it's not the best way to do it?!?
+
+I'd like to get a good discussion on the topic going since I don't think this is one of those things that can easily be answered by one line responses (I may be wrong ;-).
+
+What do you think? What have you guys experienced in the past? Where can I find resources to prove or disprove my points above?
+
+See also: Google Earth - Rich Client or Rich Internet Architecture?","Q: 3-Tiered Web Architecture: Are Layers on Separate Machines Beneficial?
+A: <p>I think it is quite odd to wrap communicate with the data layer via web services and I would not recommend that. </p>
+
+<ol>
+<li><p>There are established standards to access a database (I guess you mean a database if you talk about a data layer) which access also remote databases (e.g. JDBC, ODBC, ...). So there is no real need to use web services.</p></li>
+<li><p>If you use web services you get a ton of new problems, e.g. time outs, message integrity, message security, or reliable messaging which you have to deal with. This are all potential error sources.</p></li>
+<li><p>Webservices have a huge overhead both in terms of latency and message size. To get a fast overall solution the webservices have to be coarsely grained. E.g. a webservice has to be the front end for an entire process like enroll a student (to keep the number of message exchanges low), but not fine grained like save the student's data, then append a program of study to the student's data, then append a new bill for some fees to the student's data, etc. (these are all a individual message exchange, but this is also a common granularitywhen accessing a data layer).</p></li>
+</ol>
+
+<p>So I would really go for JDBC / ODBC communication with the data layer. Web services might really make more sense between the business layer and the presentation layer or third party applications (application integration).</p>
+","Q: What approach/design path should to take when building a totally new system?
+A: <p>My suggestion would be to go with n-tier/MVC approach just to keep things flexible..you never know in what way you might be required to extend the system later..should such a day come, you should not have to redesign your app</p>
+","Q: What approach/design path should to take when building a totally new system?
+A: <p>If all you're doing is writing a CRUD system against a database, you could set one up within a week using Dynamic Data (I'm suggesting this without knowing much of all of the details of the system).</p>
+
+<p>Use MVC for greater flexibility.</p>
+","Q: WPF App with WCF Data - EF, Linq2Sql or WCF Data Services - None Seem 'Easy'
+A: <p>This is a tad subjective, but i'll offer <strong>my opinion.</strong></p>
+
+<p>First of all, forget L2SQL - it's basically obsolete and doesn't have the full POCO support of EF4 (it can be done, but needs XML tinkering, or SQLMetal generation), which means serializaing your entities will be a left-to-right entity cloning nightmare.</p>
+
+<p>I would go with ADO.NET Entity Framework over WCF, Entity Framework 4.0 specifically. You will have a wealth of flexibility in your model (including the ability to apply OO principles such as inheritance).</p>
+
+<p>Use <strong>Self-Tracking-Entities</strong>. Yes, you have to decorate service contracts - this is by design, and there are many reasons for this.</p>
+
+<p>You could always use DTO's, as opposed to serializing the actual EF entities.</p>
+
+<p>OData is really good as well in it's flexibility and simplicity. But if your only consuming your model via a single client application, a specialized service layer (WCF) is a better approach IMO.</p>
+","Q: Possible architecture pitfalls
+A: <p>A few thoughts:</p>
+
+<p>If you're planning a port from WPF to Silverlight, I'd recommend following a Separated Presentation pattern like MVVM. Depending on the complexity of the UI, following the PRISM guidance and multi-targetting your development for both WPF and SL might save you some time in the long run. Or, you might consider forgoing WPF entirely and develop an out-of-browser SL app from the start -- the two XAML dialects and toolkits are getting ever closer. This might complicate your ""disconnected"" scenarios, however.</p>
+
+<p>Bear in mind that the design of your services (for low-chattiness and minimal data transfer) will be a factor in how successful the web-based version will be.</p>
+"

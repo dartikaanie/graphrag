@@ -1,0 +1,1206 @@
+row_id,question,generated_answer
+P2-408875,"Question title: SQL DB Design for product builder
+Question body: We're adding functionality to allow product building.
+
+For example, user can configure different attributes which can either be a plain value (height, color etc) or an existing product (there can be a choice of knobs for a piece of furniture).
+
+I'm now constructing the DB design, and I'm looking for suggestions. What I came up with is the following. 
+
+Products - existing products table Ex: ProductA
+
+ParentProducts - idParentProduct Ex: ProductB
+
+ParentProduct_Attributes - idParentProduct, idAttribute, Type (Product/Value) Ex: Height, Knob
+
+ParentProduct_Attribute_Values - idAttribute, idValue, Value Ex: 10""
+
+ParentProduct_Attribute_ChildProducts - idAttribute, idChildProduct, Type (Reg. Product / Child Product) Ex: ChildProductA, ProductA
+
+ChildProducts - idChildProduct
+
+This just seems like a lot of steps to get the actual attribute value. 
+
+For example, I have a piece of furniture, ProductB. ProductB has height and Knob. The choices for height are 10"", 12"" (values), and the choices for knobs are ChildProductA, ProductA (Products) - each coming from different tables. ChildProductA is a childproduct, while ProductA is a regular product, so again, two separate tables.
+
+Any input on this? Different ideas?
+
+Hope I was clear.
+
+Thank you.","Your design can definitely work, but it does seem a bit complicated. The key is to ensure that your database structure is both flexible and maintainable, while also minimizing redundancy. Here are some suggestions and alternative approaches to streamline your design:
+
+### Alternative Design Suggestions:
+
+1. **Unified Attribute Table Structure**:
+ Instead of separating `ParentProduct_Attributes` and `ParentProduct_Attribute_Values`, consider having a unified `Attributes` table that can store both configurable properties and products directly associated with an attribute.
+
+ ```sql
+ CREATE TABLE Attributes (
+ idAttribute INT PRIMARY KEY,
+ attributeName VARCHAR(255),
+ attributeType VARCHAR(50) -- Can be ""Product"" or ""Value""
+ );
+ ```
+
+2. **One Table for Product and Child Products**:
+ Merge `Products` and `ChildProducts` into a single `Products` table that has an additional field referencing the parent product. This simplifies the relationships:
+ 
+ ```sql
+ CREATE TABLE Products (
+ idProduct INT PRIMARY KEY,
+ productName VARCHAR(255),
+ parentProductId INT, -- NULL for top-level products
+ FOREIGN KEY (parentProductId) REFERENCES Products(idProduct)
+ );
+ ```
+
+3. **Product Attributes Mapping**:
+ Create a `ProductAttributes` table to link products to their attributes along with their respective values. This allows you to define attributes that can point either to values or further nested products.
+ 
+ ```sql
+ CREATE TABLE ProductAttributes (
+ idProduct INT,
+ idAttribute INT,
+ attributeValue VARCHAR(255), -- Store value or product ID as a string
+ FOREIGN KEY (idProduct) REFERENCES Products(idProduct),
+ FOREIGN KEY (idAttribute) REFERENCES Attributes(idAttribute)
+ );
+ ```
+
+4. **Attribute Choices**:
+ If attributes can have predefined choices (e.g., predefined colors or sizes), you can introduce another table for these choices.
+
+ ```sql
+ CREATE TABLE AttributeChoices (
+ idChoice INT PRIMARY KEY,
+ idAttribute INT,
+ choiceValue VARCHAR(255),
+ FOREIGN KEY (idAttribute) REFERENCES Attributes(idAttribute)
+ );
+ ```
+
+### Example Use Case:
+
+Let's walk through an example using the proposed design.
+
+1. A product, `ProductB`, can have attributes like ""Height"" and ""Knob"".
+2. You define these attributes in the `Attributes` table:
+ - Put ""Height"" and ""Knob"" into the `Attributes` table with their types.
+3. In the `Products` table, you insert `ProductB` and any other products or child products (e.g., `ProductA`, `ChildProductA`).
+4. For each product, insert records into the `ProductAttributes` table. 
+ - For `ProductB`, link it with attributes ""Height"" (with values in `AttributeChoices`) and ""Knob"" (linking to either a product directly or its defined child products).
+
+### Benefits of Streamlined Design:
+- **Less Complexity**: Consolidating products and child products into one table reduces the complexity of the design.
+- **Easier Queries**: Easier to query for attributes and associated values/choices since they're centrally managed.
+- **Maintainability**: Fewer joins and tables to manage lessen the potential for errors in data integrity and performance overhead.
+
+### Final Thoughts:
+It's important to ensure that the structure you choose aligns with your application's requirements. Test queries to verify performance at scale, and consider indexing key columns for faster search and retrieval."
+P2-869888,"Question title: Handle empty recycle viewr within fragments
+Question body: I am trying to make an application where using Recycle View and Volley to get data from server and also I used Navigation drawer and fragments,Everything working fine except When no data on recycle-view I want to show a notice like ""there is no data!""I searched over internet multiple times but haven't get a proper solution or I couldn't understand properly because I am totally beginner.
+
+bellow is my java files
+
+1.Adapter
+
+package com.eworld.myapplication;
+
+import android.content.Context;
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+
+import com.squareup.picasso.Picasso;
+
+import java.util.List;
+
+public class ExchangesAdapter extends RecyclerView.Adapter<ExchangesViewHolder> {
+
+ private List<ExchangesSetterGetter>exchangeList;
+ private Context context;
+
+ public ExchangesAdapter(List<ExchangesSetterGetter> exchangeList, Context context) {
+ this.exchangeList = exchangeList;
+ this.context = context;
+ }
+
+ @NonNull
+ @Override
+ public ExchangesViewHolder onCreateViewHolder(@NonNull ViewGroup viewGroup, int i) {
+ View view=LayoutInflater.from(viewGroup.getContext()).inflate(R.layout.cardlayout,viewGroup,false);
+ ExchangesViewHolder viewHolder=new ExchangesViewHolder(view);
+ return viewHolder;
+ }
+
+ @Override
+ public void onBindViewHolder(@NonNull ExchangesViewHolder exchangesViewHolder, int i) {
+ String status="""";
+
+ final ExchangesSetterGetter exchangesPosition=exchangeList.get(i);
+
+ if (exchangesPosition.getStatus().equals(""1"")) {
+ status = ""Awaiting Confirmation"";
+ } else if (exchangesPosition.getStatus().equals(""2"")) {
+ status = ""Awaiting Payment"";
+ } else if (exchangesPosition.getStatus().equals(""3"")) {
+ status = ""Processing"";
+ } else if (exchangesPosition.getStatus().equals(""4"")) {
+ status = ""proceed"";
+ } else if (exchangesPosition.getStatus().equals(""5"")) {
+ status = ""Timeout"";
+ } else if (exchangesPosition.getStatus().equals(""6"")) {
+ status = ""Denied"";
+ } else if (exchangesPosition.getStatus().equals(""7"")) {
+ status = ""Canceled"";
+ } else if (exchangesPosition.getStatus().equals(""8"")) {
+ status = ""Unknown"";
+ }
+ exchangesViewHolder.gatewayFrom.setText(exchangesPosition.getAmountFrom() + "" "" + exchangesPosition.getCurrencyFrom() + "" "" + exchangesPosition.getExchangeFrom());
+ exchangesViewHolder.gatewayTo.setText(exchangesPosition.getAmountTo() + "" "" + exchangesPosition.getCurrencyTo() + "" "" + exchangesPosition.getExchangeTo());
+ exchangesViewHolder.status.setText(status);
+
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgSend()).into(exchangesViewHolder.imgSendFrom);
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgReceived()).into(exchangesViewHolder.imgSendTo);
+
+ }
+
+ @Override
+ public int getItemCount() {
+ return exchangeList.size();
+ }
+}
+
+2.View Holder
+
+ package com.eworld.myapplication;
+
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView; …[truncated]","To handle empty RecyclerView scenarios within your fragment and display a message like ""there is no data!"", you'll need to modify your layout and update your code in the fragment. Here’s how you can do it:
+
+1. **Modify RecyclerView Layout**: Add a `TextView` for the empty view in your layout XML. This `TextView` will be shown when there are no items in the `RecyclerView`. Below is an example layout:
+
+ ```xml
+ <FrameLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <android.support.v7.widget.RecyclerView
+ android:id=""@+id/rview""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+ <TextView
+ android:id=""@+id/empty_view""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:gravity=""center""
+ android:visibility=""gone""
+ android:text=""There is no data!"" />
+ </FrameLayout>
+ ```
+
+2. **Update your Fragment Code**: In your `ExchangesFrag` class, after fetching the data and setting the adapter, you should check if the list is empty. If it is, you will display the `TextView`, otherwise, you can keep the `RecyclerView` visible.
+
+Here’s how to refactor the `loadData` method:
+
+```java
+Public void loadData() {
+ StringRequest stringRequest = new StringRequest(Request.Method.GET, URLs.url + uid, 
+ new Response.Listener<String>() {
+ @Override
+ public void onResponse(String response) {
+ try {
+ JSONObject jsonObject = new JSONObject(response);
+ JSONArray jsonArray = jsonObject.getJSONArray(""data"");
+ listItems.clear(); // Clear previous data
+ for (int i = 0; i < jsonArray.length(); i++) {
+ JSONObject receive = jsonArray.getJSONObject(i);
+ ExchangesSetterGetter exchangesSetterGetter = new ExchangesSetterGetter(
+ receive.getString(""exchangeFrom""),
+ receive.getString(""exchangeTo""),
+ receive.getString(""status""),
+ receive.getString(""imgSend""),
+ receive.getString(""imgReceive""),
+ receive.getString(""sendCurrency""),
+ receive.getString(""receiveCurrency""),
+ receive.getString(""amount_send""),
+ receive.getString(""amount_receive"")
+ );
+ listItems.add(exchangesSetterGetter);
+ }
+
+ adapter = new ExchangesAdapter(listItems, getContext());
+ recyclerView.setAdapter(adapter);
+
+ // Handle empty view
+ if (listItems.isEmpty()) {
+ recyclerView.setVisibility(View.GONE);
+ emptyView.setVisibility(View.VISIBLE); // Assume you have a TextView with id 'empty_view'
+ } else {
+ recyclerView.setVisibility(View.VISIBLE);
+ emptyView.setVisibility(View.GONE);
+ }
+
+ } catch (JSONException e) {
+ e.printStackTrace();
+ }
+ }
+ }, new Response.ErrorListener() {
+ @Override
+ public void onErrorResponse(VolleyError error) {
+ Toast.makeText(getContext(), ""Error on Volley"", Toast.LENGTH_LONG).show();
+ }
+ });
+ 
+ RequestQueue queue = Volley.newRequestQueue(getContext());
+ queue.add(stringRequest);
+}
+```
+
+### Key Steps:
+- **Display the empty view**: Set the visible state of your `TextView` when the item list is empty after loading the data ().
+- **Ensure you have the list empty check**: Check if `listItems` is empty to show/hide the `RecyclerView` and the empty view ().
+
+This change will allow your application to show a message when there is no data available, guiding your users better when navigating the app. [catatan: informasi tidak tersedia] additional troubleshooting or other detailed implementations outside of what's provided here."
+P2-559863,"Question title: Store do something after sync with autoSync enabled
+Question body: I'm trying to detect and remove those fields that after a sync are still on the store but are not added to the database (success: false). Then, return an error message to the user (with some error codes). However I can only see a ""beforesync"" event in store documentation.
+
+Are there any possibility to do such a thing? I'm trying with ""update"" events but they are called after syncing only if the sync is successfull (otherwise they are called only before sync).
+
+I can't really find an event that is fired after sync.
+Any solution for this?
+
+Notice that I'm using autoSync, that's why I can't hook to the callback, otherwise everything will be easier.
+
+Another important point I can see in the documentation is:
+
+Code:
+
+Ext.data.Model.EDIT
+Ext.data.Model.REJECT
+Ext.data.Model.COMMIT
+
+Why REJECT event is never fired? I thought that if success = false REJECT would be called, do I require something like a 404 to obtain that result?
+
+EDIT: No, I can't find a way to fire REJECT version of the update event. Any suggestion?","[catatan: informasi tidak tersedia] the specific issue of handling events after a sync operation with autoSync enabled in ExtJS. However, there are some concepts that might be helpful:
+
+1. You can listen for exceptions during the sync operation using the `exception` event of the store's proxy. If a sync fails, you might want to reject changes within this handler to clean up the store. This can be done by using the following code snippet:
+
+ ```javascript
+ store.getProxy().on({
+ exception: function(proxy, response, operation) {
+ store.rejectChanges();
+ }
+ });
+ ```
+
+ This approach is referenced in.
+
+2. Additionally, if you're looking to handle failed syncs directly after the operation, you might consider implementing a `failure` callback instead:
+
+ ```javascript
+ store.sync({
+ failure: function(){
+ store.rejectChanges();
+ }
+ });
+ ```
+
+ This is mentioned in.
+
+3. Despite your note about there being no event after sync, you can utilize the `exception` events as detailed in the above points and then notify the user accordingly based on those failures. 
+
+[catatan: informasi tidak tersedia] a specific event that is fired explicitly after a sync when using autoSync or answer why the REJECT event is not triggered with a failed sync. These gaps would require further investigation or potentially additional documentation to clarify behavior around the model event lifecycle in such scenarios."
+P2-441456,"Question title: Does TaskStackBuilder addParentStack work in Android 2.3
+Question body: I am using the TaskStackBuilder and I followed the steps in Notifications to open an a Regular Activity. I also implemented both android:parentActivityName and the <meta-data android:name=""android.support.PARENT_ACTIVITY..."" in the Manifest.
+
+However, when I press back (after opening the Activity) everything works fine in my Galaxy Nexus (4.2) but it doesn't in my HTC Nexus One (2.3.6). The HTC phone closes the Activity and goes back to the home screen meanwhile the Galaxy Nexus constructs all the way back to the app main screen.
+
+I can't find a lot of information about this.. is this supported in Android 2.3?
+
+Thanks.","[catatan: informasi tidak tersedia] whether TaskStackBuilder's addParentStack works in Android 2.3 specifically. However, it is mentioned that if you're using TaskStackBuilder on API levels less than 16, you should add the `<meta-data>` tag to your activity in the manifest to ensure proper navigation behavior. Here is the relevant code snippet for that:
+
+```xml
+<meta-data
+ android:name=""android.support.PARENT_ACTIVITY""
+ android:value="".MainActivity""/>
+```
+
+This advice is supported by. For issues specifically related to functionality on Android 2.3, [catatan: informasi tidak tersedia] any additional information."
+P2-522774,"Question title: What's wrong with this e-mail validator expression?
+Question body: A contact form on a website rejected an email address I've been using for years. I assumed it was because my TLD is .Email, so I put the real address in the body and put Wrong.Address@Nowhere.com in the field. Still claimed invalid. Made it all lower case. Still claimed invalid. Removed the period. Still rejected. Examined their source code, but it looks to me like it should have accepted everything I tried except the first (which has five characters in the TLD).
+
+
+
+<input id='Textbox-2'
+ data-sf-role=""text-field-input""
+ type=""email""
+ name=""TextFieldController_0""
+ placeholder=""Email""
+ value=""""
+ pattern=\A[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\z
+ class=""form-control"" />
+
+
+
+
+
+
+(I added the line breaks to save y'all from lots of horizontal scrolling). Why is the pattern failing? Could it be the failure to surround it with quote marks?","The pattern used for email validation appears to have several issues:
+
+1. **TLD Validation**: The regex pattern `\A[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\z` specifies that the top-level domain (TLD) should only consist of 2 to 4 alphabetic characters (as indicated by `{2,4}`) after the last period. This would reject valid email addresses with longer TLDs, such as `.email`, which has five characters. This is noted by the advice that simply using `^.+@.+\..+$` could be a better alternative since it is less restrictive and allows for more valid email formats, including those with longer TLDs like `.email` .
+
+2. **Regex Syntax**: The pattern may not be functioning as intended because it uses `\A` and `\z`, which are not standard in all implementations of regular expressions. Instead, using `^` and `$` to denote the start and end of the string may be more compatible across different environments .
+
+3. **General Advice**: The sources emphasize that relying heavily on regex for email validation is problematic. It's recommended to consult standards like RFC 2822, which outlines a more comprehensive and functional regex for email validation . 
+
+In summary, you may want to revise the regex to exclude overly restrictive TLD rules, ensure compatibility with common regex syntax by using `^` and `$`, and consider a simpler regex that accommodates valid email formats without being too constrictive."
+P2-984432,"Question title: Excel js addin and COM object
+Question body: MS introduced JavaScript API for Excel. Based on the doc it seems like it supports desktop version of Excel too. 
+
+For c# VSTO addin the way to communicate with Excel is through Marshaling (COM object). Chaos happens if too many COM objects are acquired without proper clean up. 
+
+So the question is, does the js addin has those pitfalls? More specifically does js API use COM at all? If it does, is there any difference between Windows and Mac version? I thin Mac does not have the concept of COM (correct me if im wrong)","[catatan: informasi tidak tersedia] a detailed explanation of how JavaScript API for Excel (Excel Office JS) interacts with COM objects or whether it has the same pitfalls associated with COM, such as the need for proper cleanup of COM objects. Additionally, there is no specific mention of any differences in behavior between the Windows and Mac versions of the Excel JavaScript API, nor is it confirmed whether the JavaScript API uses COM at all. 
+
+For general references, you might want to look into the documentation for Office Add-ins, as the current context does not provide specific information regarding these points."
+P2-514656,"Question title: Cannot deploy an AIR application to an iPod Touch
+Question body: I'm using Flash Builder 4.5 with Flex SDK 4.5.1, and when trying to deploy an app to a 2nd gen iPod Touch with latest available iOS I get an error saying the app is not valid, and according to some Adobe sites, only 1st generation iPods aren't supported. The application works fine in an iPhone.
+
+Should I change some setting, update to AIR SDK 3.1, or am I wrong thinking my app should work on this device despite Adobe's pages?","Deploying an AIR application for iOS devices can sometimes lead to compatibility issues, especially depending on the SDK version and the target iOS version. Here are steps to potentially resolve the problem you’re facing:
+
+### Steps to Troubleshoot and Fix the Deployment Issue:
+
+1. **Check Supported Devices**: 
+ - As mentioned, Adobe has certain limitations on which devices are supported for AIR applications. The 2nd generation iPod Touch is relatively old and might not be supported by later versions of AIR SDK. Confirm whether the target AIR SDK supports the 2nd gen iPod Touch explicitly.
+
+2. **Update AIR SDK**: 
+ - Updating to a newer AIR SDK version (like 3.1 or later) might rectify compatibility issues. Since you're using AIR SDK 4.5.1, there might be improvements and updates in 3.1 that could fix the packaging issue for older devices.
+
+3. **Check Application Descriptor**: 
+ - Ensure your application descriptor file (`app.xml`) is properly configured. Look for the following entries:
+ - The `iPhone` and `iPad` settings.
+ - Check the `minimumOSVersion` tag, which should be compatible with the iOS version on your iPod Touch.
+ - Ensure that the `iPhone` target is set to `true`.
+
+4. **Build Settings**: 
+ - In Flash Builder, double-check your build settings. Make sure that:
+ - The target platform is set to iOS.
+ - The correct certificate and provisioning profiles are used, as these are vital for deployment to any iOS device.
+
+5. **Testing on iOS Device**: 
+ - Ensure that you are provisioning and testing your application directly on the device. Sometimes the simulator behaves differently from a physical device.
+
+6. **Code Review**: 
+ - Look for any API usage in your code that may not be compatible with iOS versions supported by the 2nd gen iPod Touch. You might be using features in your application that are not supported on older devices.
+
+7. **Log Error Details**: 
+ - Check the logs produced during the deployment process. This may provide additional insights into what specifically is going wrong.
+
+8. **Check Adobe Documentation and Forums**: 
+ - Adobe's forums and documentation may have noted specific issues or additional configurations necessary for deploying to older devices. Check for any community posts or updates from Adobe regarding this issue.
+
+9. **Consider Downgrading**: 
+ - If the application works on the iPhone, you may want to try downgrading to a previous version of AIR SDK where 2nd gen devices were explicitly supported.
+
+10. **Alternative Options**: 
+ - If you continue to face challenges, consider testing the application on a newer device or upgrading the hardware. Given the age of the 2nd gen iPod Touch, it may be less viable in today’s development landscape.
+
+### Conclusion:
+While it’s tempting to try to make your application work on older devices, due to hardware limitations and software support life cycles, you may ultimately find that it’s more efficient to focus on more recent devices that have broader support for current technologies. Updating your AIR SDK, checking your application descriptor, and ensuring compatibility through proper testing are crucial steps."
+P2-182504,"Question title: Enable SSO for application on AWS by integrating with on-premise AD
+Question body: For a reporting application deployed on AWS it is required to enable SSO for the users to access it -
+
+The users are to access the application from their office PCs only within the company network.
+
+The application endpoints are protected by an API gateway to only allow access from internal company network.
+
+Once the user clicks on the URL for the reporting application, the app should authenticate the logged in user with the enterprise AD to ensure that the logged in user is a valid one and that they belong to the correct AD groups that are allowed access to the application. 
+
+If the authentication and authorization check is passed then the application should allow access to the user or else prompt up a login page to enter the credentials manually.
+
+Can you advise what would be the best approach to set this up ? We have ADFS deployed on our company infrastructure (not sure of the version) so was wondering if we could use that or instead rely on Windows Kerberos authentication to get tokens to allow the user access.
+What would be a better approach or more importantly what would be faster to setup. Completely new to SSO and ADFS in general so appreciate your responses.
+
+Thanks!
+Raunak","To enable Single Sign-On (SSO) for your AWS-deployed reporting application using on-premise Active Directory (AD) and ADFS, here is a recommended approach:
+
+1. **Use ADFS for Authentication**: Since you already have ADFS deployed, you can leverage it to authenticate users against your Active Directory. ADFS can serve as the identity provider, allowing your users to sign in with their AD credentials without needing to re-enter them. This matches the recommendation to use ADFS for SSO with Active Directory in AWS environments.
+
+2. **Configure SAML Federation**: You will need to configure SAML 2.0 federation between your ADFS and AWS. This setup will allow ADFS to authenticate users and provide SAML tokens to AWS upon successful login. Follow the procedure detailed in the article referenced for setting up federation using ADFS.
+
+3. **Map AD Groups to IAM Roles**: On the AWS side, you will create IAM roles that correspond to the AD groups. AWS uses group names prefixed with ""AWS-"" to assign privileges, so you'll need to manage your AD groups accordingly. Users checking for the correct group membership will allow access to the reporting application once authenticated.
+
+4. **Secure API Gateway Access**: Since your application endpoints are protected by an API gateway, ensure that your policies are configured to only allow access from users who have been validated through ADFS. This can be set up by requiring valid tokens from your identity provider for access to the API.
+
+5. **Handling Authentication Errors**: If a user's authentication through ADFS fails or if they are not in the correct AD groups, you can prompt them with a login page or an appropriate error message. Implementing this functionality will ensure that only authorized users gain access while providing a fallback for others.
+
+This approach should be effective and relatively quick to set up, especially with ADFS already in place. The integration will provide a seamless SSO experience for users accessing the reporting application within the company network. 
+
+Note that using Windows Kerberos authentication is also an option, but integrating ADFS with SAML may be more straightforward, especially since you are new to SSO and ADFS. [catatan: informasi tidak tersedia] additional detailed steps on integrating Kerberos directly into your AWS application."
+P2-910019,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","The issue you're encountering with `XmlReader` in your Unity3D project using Mono is related to the handling of illegal characters in XML according to the XML specification.
+
+1. **Character Legality in XML**: The XML 1.0 specification prohibits certain characters, including high and low Unicode surrogates, which are not valid characters. Specifically, XML 1.0 does not allow a range of control characters (which can include surrogate pairs). This means that even if you've set `CheckCharacters` to false, the presence of these illegal characters still results in an exception because the XML itself is invalid.
+
+2. **CheckCharacters Setting**: You attempted to set `CheckCharacters` to false, but the error message still indicates `checkCharacters = True`. This can sometimes occur due to how the `XmlReader` or the `XDocument` is implemented in Mono, which may not fully respect this setting in certain contexts, or there may be additional internal validation being performed that is overriding your setting. [catatan: informasi tidak tersedia] specifics about the behavior of `CheckCharacters` in the Mono implementation.
+
+3. **Recommended Solution**: Since your XML contains invalid characters for XML 1.0, you should consider normalizing the data before processing it with the `XmlReader`. This could involve removing or substituting the illegal characters or encoding binary data using Base64 encoding as a workaround for handling any non-XML compliant data representations. 
+
+In summary, the core of the problem is that the XML format you're working with has invalid characters according to XML 1.0 rules, and even though you set `CheckCharacters` to false, the reader may still enforce character validity checks due to how it is configured or implemented in your environment. You should look into preprocessing your XML data to ensure it complies with the XML 1.0 standard or switch to using Base64 encoding for invalid entries."
+P2-278223,"Question title: Match a string String against large list of regexps, performance, in Java
+Question body: I have following:
+
+private static List<Pattern> pats;
+
+This list contains around 90 patterns that is instantiated before iteration. The patterns are complex, like:
+
+System.out.println(""pat: "" + pats.get(0).toString());
+
+// pat: \bsingle1\b|\bsingle2\b|(?=.*\bcombo1\b)(?=.*\bcombo2\b)|\bsingle3\b|\bwild.*card\b ...
+
+Some of the patterns contains around 40-50 single words or combination of words, as the regex above shows. The words can contain wildcards.
+
+Now, I have a list of strings, sentences on around 30-60 characters each. I iterate through them and for every string in the list, I iterate them through the list of patterns and perform a pattern.match(""This is one of the strings in my list"").find() until I get a match, which I mark down and save somewhere else, then I break out of iteration through patterns and continue with the next string in the list.
+
+This is a categorization job, so several strings can match on the same pattern.
+
+My problem is that this of course takes a lot of execution time, I am looking for a more efficient way to solve this problem.
+
+Any suggestions?","To improve the performance of matching a string against a large list of regex patterns in Java, you can consider the following suggestions:
+
+1. **Avoid Re-compiling Patterns**: Ensure that the patterns are pre-compiled before iteration to avoid the overhead of compiling them repeatedly. You mentioned that you have already instantiated the patterns in a list, which is good. If you were to compile regex within the loop, it would slow down the performance significantly.
+
+2. **Use a Combined Regex**: Instead of iterating through individual patterns, you could combine them into a single regex pattern using the OR (`|`) operator. This approach can be more efficient as it reduces the number of calls to the regex matching operation. You can construct a single regex string that incorporates all your patterns and compile it once. Then you can call `matcher.find()` against this single pattern for each string, allowing for potentially faster evaluations.
+
+ Here’s a quick example of how you might create a combined regex:
+ ```java
+ String combinedRegex = pats.stream()
+.map(Pattern::toString)
+.collect(Collectors.joining(""|""));
+ Pattern combinedPattern = Pattern.compile(combinedRegex);
+ ```
+
+3. **Utilize Stream for Efficiency**: Use Java streams to process the list of strings more effectively. This can be faster to implement and may offer better performance than custom multi-threading solutions for simply iterating through data.
+
+4. **Reduce Calls to `find()`**: If certain conditions allow, check if the string can be accessed in a more efficient manner, such as by validating against simpler substrings before applying regex matching. This can reduce the actual number of regex evaluations.
+
+5. **Profile and Optimize**: If you encounter performance issues, consider profiling your application to identify bottlenecks. You may find that certain patterns are particularly costly and can be optimized more effectively than others.
+
+The above strategies may help drastically cut down on the execution time during your categorization job by minimizing the interplay of regex compilation and redundant checks. The suggestions on combining regex expressions are particularly relevant for your case involving multiple patterns matching into a single categorization exercise. [catatan: informasi tidak tersedia] further specific implementation details or provide exact code snippets tailored to your complete scenario."
+P2-715457,"Question title: How to flag if closed app started from push notification using MvvmCross with custom app start
+Question body: I'm developing a cellphone app for iOS and Android platforms using Xamarin and MvvmCross. I can receive push notifications while the app is in foreground and in background. 
+
+When the app is closed, I also receive the push notifications and when I click on them, the app starts but I know no way to distinguish if the app started because of user clicked on the app icon or because the push notification was clicked. I want to navigate to a concrete view model when the app was closed and is started by a push notification.
+
+I've found this article, which proposes a solution I didn't implement yet, that could solve the problem in platform dependant code (iOS):
+
+https://theconfuzedsourcecode.wordpress.com/2015/09/22/handling-push-notifications-in-xamarin-ios-when-app-is-closed/
+
+Also pointing this direction there's this answer in the xamarin forums:
+
+https://forums.xamarin.com/discussion/67698/ios-notifications-while-app-is-closed
+
+ If the user taps on the banner displayed, the >AppDelegate.FinishedLaunching method is called. The NSDictionary of >options passed in will contain >UIApplication.LaunchOptionsRemoteNotificationKey to let you know the >app was launched because of a push notification. You can check for this >and handle it accordingly for your app. i.e. Display an alert, navigate >to a page, etc.
+
+My question though is, how can I do that in the Core project shared by the different platforms? I've followed the steps shown at the end of this article in he MvvmCross documentation:
+
+https://www.mvvmcross.com/documentation/advanced/customizing-appstart
+
+So my code looks as follows:
+
+App.cs
+
+public class App : MvxApplication<object>
+{
+ public override void Initialize()
+ {
+ CreatableTypes().EndingWith(""Service"").AsInterfaces().RegisterAsLazySingleton();
+ Mvx.IoCProvider.LazyConstructAndRegisterSingleton<IAppStartSynchronizer, AppStartSynchronizer>();
+ Mvx.IoCProvider.RegisterSingleton(() => UserDialogs.Instance);
+
+ RegisterCustomAppStart<HaasSohnAppStart<AppSyncViewModel>>();
+ }
+
+ public override object Startup(object parameter)
+ {
+ //never reached
+ Console.WriteLine(""APP.CS STARTUP"");
+ return base.Startup(parameter); 
+ }
+}
+
+Custom AppStart
+
+public class HaasSohnAppStart<AppSyncViewModel> : MvxAppStart<AppSyncViewModel, object> where AppSyncViewModel : IMvxViewModel<object>
+{
+ public HaasSohnAppStart(IMvxApplication application, IMvxNavigationService navigationService) : base(application, navigationService){}
+
+ /// <summary>
+ /// Don't await the navigation to the first view model to be able to do async operations in the first <typeparamref name=""AppSyncViewModel""/>
+ /// see: https://nicksnettravels.builttoroam.com/post/2018/04/19/MvvmCross-Initialize-method-on-the-first-view-model.aspx
+ /// see: https://stackoverflow.com/questions/49865041/mvvmcross-app-wont-start-after-upgrading-to-version-6-0 
+ /// see: https://github.com/MvvmCross/MvvmCross/issues/2829
+ /// </summary>
+ /// <param name=""hint"">Hint.</param>
+ protected override Task NavigateToFirstView …[truncated]","To determine if your MvvmCross app started from a push notification when the app is closed, you'll need to leverage platform-specific code, as.
+
+1. **Implement Platform-Specific Handling**:
+ On the iOS side, you can handle push notifications in `AppDelegate.FinishedLaunching`. When your app is launched from a push notification, the `options` parameter will contain a key `UIApplication.LaunchOptionsRemoteNotificationKey`. This can be used to determine if the app started because a push notification was clicked. You can navigate accordingly based on this information within your app logic.
+
+ The answer indicates that you should check for this key: ""If the user taps on the banner displayed, the >AppDelegate.FinishedLaunching method is called. The NSDictionary of >options passed in will contain >UIApplication.LaunchOptionsRemoteNotificationKey to let you know the >app was launched because of a push notification"".
+
+2. **Pass Data to MvvmCross**:
+ you will need to pass this information to your MvvmCross initialization. While the hint parameter in your custom app startup class is always null, you can modify your `FinishedLaunching` method to pass the necessary data to MvvmCross.
+
+ For example:
+ ```csharp
+ if (options!= null && options.ContainsKey(UIApplication.LaunchOptionsRemoteNotificationKey))
+ {
+ Mvx.IoCProvider.RegisterSingleton(() => new { FromPushNotification = true });
+ }
+ ```
+
+3. **Modify Your MvvmCross AppStart**:
+ In your `HaasSohnAppStart` class, you would then check for that singleton and navigate similarly:
+ ```csharp
+ var fromNotification = Mvx.IoCProvider.Resolve<YourNotificationFlagType>();
+ if (fromNotification!= null && fromNotification.FromPushNotification)
+ {
+ NavigationService.Navigate<AppSyncViewModel, object>(new { parameter = ""YourParameter"" });
+ }
+ ```
+
+4. **Use the Parameter in Your View Model**:
+ In your `AppSyncViewModel`, you can use the `Prepare` method to set the flag based on this parameter. You can check whether the `parameter` has a value to decide if the app was started from a push notification.
+
+ ```csharp
+ public void Prepare(object parameter)
+ {
+ _comeFromPushNotification = parameter!= null;
+ }
+ ```
+
+By implementing these steps, you'll be able to differentiate between whether the app was launched from a push notification or from tapping the app icon directly. However, [catatan: informasi tidak tersedia] how to implement this in the MvvmCross Core project shared by different platforms, you will need to adapt the approach based on your specific architecture."
+P2-155528,"Question title: Move a local commit to un-master local branch
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","To split your local branch `fix-bug-online-offline-support` into two branches and move specific commits to `fix-bug-offline-support`, you can follow these steps:
+
+1. **Create the new branch**:
+ First, you need to create the `fix-bug-offline-support` branch from your current branch. You can do this using the following command:
+ ```
+ git checkout -b fix-bug-offline-support
+ ```
+
+2. **Cherry-pick the commits**:
+ Since you have the hash strings of the commits you want to move, you can use the `git cherry-pick` command to apply those commits to the new branch. For each commit hash, run:
+ ```
+ git cherry-pick <commit-hash>
+ ```
+ This command will take the specified commits from `fix-bug-online-offline-support` and apply them to `fix-bug-offline-support`. Make sure to do this while you are checked out on `fix-bug-offline-support`.
+
+3. **Return to the original branch and remove the commits**:
+ Once you have cherry-picked the desired commits to `fix-bug-offline-support`, switch back to your original branch:
+ ```
+ git checkout fix-bug-online-offline-support
+ ```
+ To remove the commits from this branch, you can use:
+ ```
+ git reset --hard HEAD~<number-of-commits>
+ ```
+ Be cautious with this command as it will delete the specified number of the most recent commits from your current branch.
+
+**Note**: If you have already pushed the commits or the branch to a remote repository, you might want to consider the impact on your team members when rewriting history. Removing commits can disrupt others if they have based their work on those commits. In such cases, it is often better to revert the changes instead of removing them completely from history.
+
+This approach allows you to effectively split your work into two branches with the specific commits placed where you want them."
+P2-975162,"Question title: SignalR Max Connections
+Question body: On a Azure WebApp Service, with selfhosted SignalR Hub (inside IIS) does someone know the maximum number of concurrent connections that the Hub can broadcast to without problems? Can someone suggest any trick to avoid disconnection of the clients?","There are limits on concurrent connected users in Azure Web Apps when using SignalR. Specifically, a typical Azure Web App can support a maximum of around 3,500 concurrent connections per instance, which can be restrictive for applications needing to support larger user bases. If you require significantly higher connection limits, you may need to consider alternatives such as Azure Web Roles.
+
+To handle connection issues and potentially avoid client disconnections, you can implement a connection counting mechanism within your SignalR hub. This is done by overriding the `OnConnected`, `OnReconnected`, and `OnDisconnected` methods to increase and decrease a connection count variable accordingly. This tracking can help you monitor active connections and adjust resource usage or configurations as needed.
+
+If you are looking for scaling capabilities, Azure SignalR Service supports autoscale features starting from the premium pricing tier. You can set up rules to scale up when connection usage exceeds a certain threshold and to scale down when underutilized. However, it's important to note that Azure SignalR service doesn't provide out-of-the-box auto-scaling capabilities. You would need to implement a custom solution using tools like Azure Logic Apps to achieve automatic scaling based on the current number of connections.
+
+In summary, you need to carefully manage connections and may need to consider alternative hosting like Azure Web Roles or utilize the Azure SignalR Service with autoscaling capability for better management of high numbers of concurrent connections."
+P2-731367,"Question title: Using Object.keys(), map(), ...Array(), reduce() and concat() in a single const
+Question body: I'm learning React.js on Udemy. We wrote a long stateless component which used Object.keys(), map(), ...Array, reduce() and concat() in a single const.
+
+I know every method we used in this stateless component. But when I used them all in a single component I lost a track. 
+
+Like why did we put [] on reduce() method as second parameter or what does (_, i) is for on map()method?
+
+Can you explain this code step by step?
+
+const burger = (props) => {
+
+ let transformedIngredients = Object.keys( props.ingredients )
+ .map( igKey => {
+
+ return [...Array( props.ingredients[igKey] )].map( (_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ }) 
+ .reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);","Sure! Let's break down the code you provided step by step. This code is meant to create a transformed array of React components based on the ingredients of a burger.
+
+### Understanding the Code Step by Step
+
+1. **Function Declaration**:
+ ```javascript
+ const burger = (props) => {
+ ```
+ This declares a functional React component named `burger`, which takes `props` as an argument. The `props` will contain the ingredients for the burger.
+
+2. **Object.keys()**:
+ ```javascript
+ Object.keys(props.ingredients)
+ ```
+ Here, `Object.keys()` is used to get an array of the keys from the `ingredients` object in `props`. Each key corresponds to a type of ingredient (e.g., ""salad"", ""bacon"", ""cheese"").
+
+3. **map()**:
+ ```javascript
+ .map(igKey => {
+ ```
+ The `map()` function here is iterating over each ingredient key (`igKey`) obtained from `Object.keys()`. For each key, we want to create a corresponding number of `<BurgerIngredient>` components based on the number of that ingredient.
+
+4. **Creating an Array with ...Array()**:
+ ```javascript
+ [...Array(props.ingredients[igKey])]
+ ```
+ The expression `Array(props.ingredients[igKey])` creates an array with a length equal to the number of ingredients for that `igKey`. However, this creates an array with empty slots. The spread operator `[...]` is used to create a new array by spreading those empty slots. This allows us to use the next `map()` method on it.
+
+5. **Nested map()**:
+ ```javascript
+ .map((_, i) => {
+ ```
+ We have a nested `map()` here. The `_` is a conventional name to indicate that the first argument (the element) is not used in this case. The second parameter, `i`, is the index of the current iteration. We are using the index to generate a unique key for each `<BurgerIngredient>`.
+
+ Inside this nested `map()`, we return a `<BurgerIngredient>` component for each item in the newly created array, like this:
+ ```javascript
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ ```
+ The `key` prop is created by concatenating `igKey` with the index `i` to ensure that each component has a unique key.
+
+6. **reduce()**:
+ ```javascript
+ .reduce((arr, el) => {
+ ```
+ After mapping over the ingredient keys and producing an array of arrays (where each inner array contains `<BurgerIngredient>` components for a specific ingredient type), we need to flatten this array structure into a single array. This is where `reduce()` comes in. Here’s how it works:
+
+ - `arr` is the accumulator (the array we are building).
+ - `el` is the current value being processed (in this case, the array of `<BurgerIngredient>` components for a specific ingredient).
+
+ The `reduce()` method concatenates each `el` (the inner arrays) into `arr` using `concat()`:
+ ```javascript
+ return arr.concat(el);
+ ```
+
+7. **Initial Value**:
+ ```javascript
+ }, [])
+ ```
+ The second parameter `[]` in the `reduce()` method is the initial value for the accumulator `arr`. We start with an empty array, which is where we will store our final array of components.
+
+### Final Result
+After this process, `transformedIngredients` will contain a flattened array of `<BurgerIngredient>` components, each representing the correct number of ingredients specified in `props.ingredients`.
+
+### Summary
+In summary, the code effectively uses `Object.keys()` to get ingredient types, two layers of `map()` to create multiple instances of `<BurgerIngredient>` for each type, and `reduce()` to flatten those into a single array. Each ingredient component is given a unique key to help React identify which items have changed, are added, or are removed.
+
+I hope this breakdown clarifies how the code works! If you have any further questions about specific parts, feel free to ask."
+P2-413828,"Question title: Why is `isDepthDataDeliverySupported` returning false on an iPad Pro using `builtInDualWideCamera`?
+Question body: I am trying to use the AVCamFilter Apple sample project discussed in this WWDC session to get depth data using the dual camera. The project has built-in features to get depth data from the dual camera.
+
+When the sample project was written builtInDualWideCamera didn't exist yet, and the project only tries to get builtInDualCamera and builtInWideAngleCamera. When I run the project on my iPad Pro it doesn't show any of the depth-related UI because the device doesn't have a builtInDualCamera device. So I added builtInDualWideCamera in to the videoDeviceDiscoverySession, and it seems to get that device properly, but isDepthDataDeliverySupported is returning false still.
+
+Is there some reason why isDepthDataDeliverySupported is false even though I seem to be using a dual camera device?
+
+I know the device has a builtInLiDARDepthCamera but I wanted to try out the dual camera depth data to see how it performs for shorter distances. I wouldn't have expected the dual camera depth data delivery to be made unavailable on the device just because the LiDAR sensor is already available.
+
+Using iPadOS 17.5.1, iPad Pro 11-inch 4th generation.
+
+The depth feature of this sample app works fine on an iPhone 15 I tested. Also tried on an iPhone 15 Pro and it worked even though that device also has a LiDAR sensor, so the issue is presumably not related to the fact that the iPad Pro has a LiDAR sensor.","[catatan: informasi tidak tersedia] the specific reasons why `isDepthDataDeliverySupported` is returning false on your iPad Pro using `builtInDualWideCamera`. Setting up depth data delivery and the requirements for enabling it, but it does not address the scenario or specific behavior for `isDepthDataDeliverySupported` returning false in the context of the dual camera or built-in features of the iPad Pro. 
+
+However, here are some relevant points about enabling depth data delivery:
+
+1. Depth data delivery is only supported when the photo output is added to a session, and the input to the session is properly configured to deliver depth data. For instance, you need to set the session preset to `.photo`, add the photo output, and enable depth data delivery on the photo output after ensuring it's supported.
+
+2. You should ensure that the active depth format is set correctly for the depth-capable capture device. This involves checking available formats and selecting one that works with the active color format.
+
+Given d, exploring your session configuration and setup with `AVCapturePhotoOutput` may help resolve this issue. But specifics on the behavior of `isDepthDataDeliverySupported` for `builtInDualWideCamera` are not covered."
+P2-920348,"Question title: MyISAM vs InnoDB for BI / batch query performance (ie, _NOT_ OLTP)
+Question body: Sure, for a transactional database InnoDB is a slam dunk. MyISAM doesn't support transactions or row-level locking.
+
+But what if I want to do big nasty batch queries that touch hundreds of millions of rows?
+
+Are there areas where MyISAM has relative advantage over InnoDB??
+
+eg, one (minor) one that I know of ... ""select count(*) from my_table;"" MyISAM knows the answer to this instantly whereas InnoDB may take a minute or more to make up its mind.
+
+--- Dave","[catatan: informasi tidak tersedia] the performance of MyISAM versus InnoDB for business intelligence (BI) or batch query scenarios concerning handling hundreds of millions of rows. However, it does indicate some general advantages and characteristics of each storage engine.
+
+1. **MyISAM Performance on Simple Queries**: MyISAM is known to have advantages with certain types of queries, such as `SELECT COUNT(*)`, which it can process instantly due to its unique mechanism for handling table statistics. In contrast, InnoDB may take significantly longer for the same query because it requires more overhead to gather the necessary data.
+
+2. **Use Case Recommendations**: MyISAM may perform better in scenarios that involve simpler read-heavy operations and where the complexities of maintaining relationships or transactions are not required. This is highlighted in discussions about using MyISAM for applications that do not depend on data integrity, mostly engage in select operations, or deal with static content.
+
+3. **Batch Processing**: [catatan: informasi tidak tersedia] explicit performance comparisons for large batch processing or BI uses specifically, MyISAM might be considered in scenarios that don't require real-time transaction integrity and involve heavy read operations or aggregations. But care should be taken with larger datasets, as table-level locking might lead to performance bottlenecks in multi-user environments.
+
+Overall, while MyISAM may offer advantages in some read-heavy scenarios, its limitations in terms of locking and data integrity should be carefully considered in batch processing scenarios, especially for applications involving large datasets and multi-user access. [catatan: informasi tidak tersedia] specific strategies or fixes for optimizing batch query performance with MyISAM or InnoDB in BI scenarios."
+P2-887254,"Question title: How to build 'migrations' or similar functionalities for modules in FuelPHP
+Question body: FulePHP is a HMVC framework that allows 'modules' to have their own MVC structure. The framework also provides a handy tool called 'migration', that resolves database & code version conflicts (during development) in an elegant way. 
+
+However, the migration tool is app-wise. Management of package DB Schemae & Fixtures is not supported. 
+
+I came up with these alternative solutions :
+
+Build and test each modules with it's dependency as a FuelPHP project, so that 'migrations' can be used exclusively. Requires a whole lot of configurations, with a strict and environment (dev/production) branch policy.
+
+Scan and link files in 'APPPATH/modules/[mod_name]/migrations' to 'migrations' after updating or installing a modules. 
+
+The legacy way: Maintain sql files for DB schema & fixture by hand, loaded if tables were not found at runtime. 
+
+Combining solution 1 and 2 seems reasonable, but would take a great amount of work. Is there some elegant way to do so, or to port migration support to modules?
+
+Thanks in advance.
+
+** edited, 'modules' should be where I'm looking for, not 'packages'
+
+In short, I'd like to have my module directory look like:
+
+classes
+
+controller
+
+model
+
+view
+
+config
+
+migrations
+
+lang
+
+views","To implement a migration system for modules in a FuelPHP application, you'll need to extend the framework's capabilities, as there’s no built-in support for module-wise migrations. Here’s a step-by-step approach to achieving that effectively:
+
+### Step 1: Create a Custom Migration Class
+
+You will need to create a custom migration class specifically for handling migrations within each module. This class can extend the functionality of the existing FuelPHP migration tool but should be adapted to handle migrations stored in the module rather than the application root.
+
+**Example Structure:**
+```php
+namespace MyModule\Migrations;
+
+use Fuel\Core\Migration; // This is FuelPHP's Migration class
+
+class MyModuleMigration extends Migration
+{
+ public function up()
+ {
+ // Add migration up methods here (like creating tables, altering schemas, etc.)
+ }
+
+ public function down()
+ {
+ // Add migration down methods here (like dropping tables, reverting changes, etc.)
+ }
+}
+```
+
+### Step 2: Create a Migration Runner
+
+Next, develop a migration runner that can scan the migrations directory of your module and execute them. This runner would need to iterate through any migration files found and apply their changes sequentially.
+
+**Example Runner:**
+```php
+class ModuleMigrationRunner
+{
+ protected $module;
+
+ public function __construct($module)
+ {
+ $this->module = $module;
+ }
+
+ public function runMigrations()
+ {
+ $migrationsPath = APPPATH . 'modules/' . $this->module . '/migrations/';
+ $migrations = glob($migrationsPath . '*.php');
+
+ foreach ($migrations as $migrationFile) {
+ require_once($migrationFile);
+ $className = pathinfo($migrationFile, PATHINFO_FILENAME);
+ $migration = new $className();
+ $migration->up(); // Or handle versioning logic to decide whether to run up or down
+ }
+ }
+}
+```
+
+### Step 3: Integration with the Command Line
+
+You should create a command-line interface (CLI) command for running the module migrations. The following example illustrates how you might create a CLI command to handle module migrations:
+
+```php
+namespace Fuel\Console;
+
+class Migration_Controller extends \Fuel\Core\Controller_Cli
+{
+ public function action_run($module)
+ {
+ $runner = new ModuleMigrationRunner($module);
+ $runner->runMigrations();
+ // Optionally add logging or output messages here
+ }
+}
+```
+
+You can run this from the command line using `php oil r migration/run mymodule`.
+
+### Step 4: Manage Migration History
+
+You will need a way to track which migrations have been executed. This can be done using a simple database table (e.g., `migrations`) where you store the name of the migration and its status.
+
+**Migration Tracking Table Structure**
+```sql
+CREATE TABLE migrations (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ module_name VARCHAR(255),
+ migration_name VARCHAR(255),
+ executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+Update your migration runner to check against this table before running an up migration.
+
+### Step 5: Handle Module Dependency
+
+If your modules have dependencies that require certain migrations to be run in a specific order, enhance the logic in your migration runner to handle those dependencies.
+
+### Final Considerations
+
+- **Testing**: Ensure you have adequate tests in place to check that your migrations perform as expected and don’t introduce errors.
+- **Documentation**: Document how to create and run migrations to help future developers understand your setup.
+- **Version Control**: Utilize version control systems to keep track of migration files and changes over time.
+
+While this requires initial setup work to create a coherent module migration system, it does allow you to manage migrations in a structured way that is consistent with the design of FuelPHP. You may also want to explore community packages or libraries that could further abstract parts of this functionality to save time."
+P2-448835,"Question title: Canvas multiply hover effect
+Question body: I´m trying to make a hover multiply effect over an image. I´m following this tutorial:
+
+Demo:
+http://albertogasparin.it/demo/multiply-filter/
+
+http://albertogasparin.it/articles/2011/05/html5-multiply-filter-canvas/
+
+The problem I have is that I don´t know how to pass to function so it works just on hover over the ""id=""multiply_hover"", because right now the multiply filter is shown after page load.
+
+This is my markup:
+
+<div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"" width=""195"" height=""343"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+</div>
+
+With this script:
+
+var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+I tried using something like this, which on hover works but not well at all, cause it creates on every hover a new canvas element:
+
+ // Hover effect
+ $("".item …[truncated]","[catatan: informasi tidak tersedia] the specific problem regarding implementing a hover effect that does not create a new canvas element each time on hover. Therefore, I cannot provide a solution."
+P2-526119,"Question title: Is it safe to downgrade Haskell stack version?
+Question body: Suppose I'd like to build an old stack project from GitHub (which uses snapshot before lts-12.0), can I build it with latest stack? I did some experiments as follows.
+
+For example, hpack-convert uses lts-8.13, when I build it with Stack 2.15.1, which is latest version at the moment, it complains:
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Error: [S-305]
+ Failed to generate a Cabal file using the Hpack library on file:
+ E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1\package.yaml. The error encountered was:
+
+ E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1\package.yaml: Error while parsing $.library.dependencies - expected Array, Object, or String, but encountered Null
+
+I seems that there some format incompatible in stack.yaml and package.yaml.
+
+I fixed these errors and stack build again.
+
+Stack started downloading ghc-8.0.2, but still got an error afterwards.
+
+E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1>stack build
+
+Warning: The package-indices key is deprecated in favour of package-index.
+Preparing to install GHC to an isolated location. This will not interfere with any system-level installation.
+Downloaded ghc-8.0.2.
+Already downloaded 7z.dll.
+Already downloaded 7z.exe.
+Decompressing ghc-8.0.2.tar.xz...
+
+7-Zip 22.01 (x64) : Copyright (c) 1999-2022 Igor Pavlov : 2022-07-15
+
+Scanning the drive for archives:
+1 file, 152282428 bytes (146 MiB)
+
+Extracting archive: C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2.tar.xz
+--
+Path = C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2.tar.xz
+Type = xz
+Physical Size = 152282428
+Method = LZMA2:23 CRC64
+Streams = 1
+Blocks = 1
+
+Everything is Ok
+
+Size: 1435248640
+Compressed: 152282428
+Extracting ghc-8.0.2.tar...
+Extracted total of 21 files from ghc-8.0.2.tar
+GHC installed to C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2\.
+
+Warning: Stack's support of Cabal versions below 2.2.0.0 is deprecated and may be removed from the next version of Stack. Cabal version 1.24.2.0 was found. Consider using a resolver that is
+ lts-12.0 or later or nightly-2018-03-13 or later.
+ghc.exe: unrecognised flag: -no-keep-hi-files
+did you mean one of:
+ -keep-hc-files
+unrecognised flag: -no-keep-o-files
+did you mean one of:
+ -keep-s-files
+
+Usage: For basic information, try the `--help' option.
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Error: [S-6374]
+ While building simple Setup.hs (scroll up to its section to see the error) using:
+ C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2\bin\ghc-8.0.2.exe -rtsopts -threaded -clear-package-db -global-package-db -hide-all-packages -package base -main-is StackSetupShim.mainOverride -package Cabal-1.24.2.0 C:\Users\Chansey\AppData\Roaming\stack\setup-exe-src\setup-9p6GVs8J.hs C:\Users\Chansey\AppData\Roaming\stack\setup-exe-src\setup-s …[truncated]","The issue you're encountering arises from using an older project with a snapshot version (like lts-8.13) that is not well supported by the latest version of Stack (2.15.1). The errors you're seeing, such as deprecated keys and unrecognized flags, indicate compatibility problems between the project dependencies and the versions of GHC and Cabal that Stack is trying to use. 
+
+To fix the problem, you have two main options:
+
+1. **Reset your `stack.yaml`**: Use the command `stack init` to create a new `stack.yaml` file that targets a more recent snapshot (e.g., lts-12.0). After that, you'll need to address any build errors that may arise due to the updated dependencies, which can involve modifying your project files to comply with the newer versions ().
+
+2. **Downgrade your Stack version**: If you choose to downgrade the Stack version to one that was current when the original snapshot was in use, it should technically allow you to build the project without compatibility issues. [catatan: informasi tidak tersedia] the safety of downgrading the Stack version or the potential impacts on your Stack environment. Therefore, it is unclear whether it is completely safe to downgrade Stack as you are concerned about breaking your current environment.
+
+In summary, while it appears feasible to downgrade Stack to work with older snapshots, I recommend considering the risks involved [catatan: informasi tidak tersedia] this concern. If you opt for this route, ensure you back up your current setup in case you need to restore it."
+P2-157356,"Question title: Interactive Checkin Page with Popups
+Question body: So I’m trying to work on a platform for my church. Essentially, when youth come into our new media center, we want:
+
+youth to click one of the provided emotions based on how they’re feeling
+
+a scripture to popup associated with the emotion they selected
+
+I’m new to coding (have only been doing it for a few weeks outside of work) and I’m stumped as to where I’ve gone wrong.
+
+Originally I was using a hover feature, but now I want to upgrade to a popup as mentioned in bullet 2.
+
+Here’s my codepen: https://codepen.io/mj2913/pen/pXgxOz
+
+ <div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+ </div>
+
+ <script>
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ </script>","To create a popup associated with the emotion the youth selects, adjusting your current implementation to ensure the popup functionality works correctly is necessary. Here’s how to go about it:
+
+1. **HTML Structure**: Your current HTML snippet shows how you've wrapped the popup text inside a `<span>` element with the id `happyPopup`. This approach is acceptable, as you can control visibility through CSS.
+
+2. **Popup Visibility**: You need to manage the visibility of the popup using CSS classes. Make sure you have a CSS class that properly styles the popup when it is shown. For instance:
+ ```css
+.popup-thumb-span {
+ display: none; /* Hidden by default */
+ }
+
+.popup-thumb-span.show {
+ display: block; /* Show when `show` class is added */
+ }
+ ```
+
+3. **Toggle Functionality**: Your JavaScript function `myFunction()` correctly selects the popup by ID and toggles the `show` class to display it. Ensure you have defined the `show` class in your CSS, as noted above:
+ ```javascript
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ ```
+
+4. **Using `onclick` for Interaction**: The way you have set up the `onclick` event to trigger the popup is appropriate. The current structure allows you to click the div to display the content from the popup span, which is a good approach to achieve the desired functionality according to the context of displaying content in a popup when an element is interacted with.
+
+Here’s how your overall implementation might look combined with the CSS for visibility:
+
+```html
+<div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+</div>
+
+<style>
+.popup-thumb-span {
+ display: none; /* Hidden by default */
+}
+
+.popup-thumb-span.show {
+ display: block; /* Show when `show` class is added */
+}
+</style>
+
+<script>
+Function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+}
+</script>
+```
+
+This code shows how to properly implement a popup feature that gets displayed upon clicking the associated emotional state. Make sure to provide additional styling as necessary to create the desired appearance for the popup. If you need more advanced window functionality such as opening in a new window, you could consider using `window.open`, as mentioned in. 
+
+If your goal is to display multiple emotions with different scriptures, you may need to refactor your code to handle multiple popups by using classes instead of ids, and modifying the JavaScript to manage the visibility accordingly. [catatan: informasi tidak tersedia] the specific implementation for multiple emotions and popup management, so further investigation might be needed on that."

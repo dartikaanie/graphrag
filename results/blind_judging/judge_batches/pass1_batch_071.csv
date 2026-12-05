@@ -1,0 +1,1777 @@
+row_id,question,reference_answer,generated_answer
+P1-772687,"Question title: How to ignore button to capture click of buttons inside the button that we ignore in Template10?
+Tags: c#, uwp, template10
+Question body: I want to click a combobox inside a template10 HamburgerMenu literal button. How do I do that.
+
+<Controls:HamburgerMenu x:Name=""MyHamburgerMenu"" PaneWidth=""272"">
+
+ <Controls:HamburgerMenu.PrimaryButtons>
+ <!-- user potrait -->
+ <Controls:HamburgerButtonInfo ButtonType=""Literal"" ClearHistory=""True"">
+ <RelativePanel Margin=""52,4,12,4"">
+ <Ellipse
+ x:Name=""Potrait""
+ Width=""100""
+ Height=""100""
+ Margin=""4""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.AlignTopWithPanel=""True""
+ Stroke=""Black"">
+ <Ellipse.Fill>
+ <ImageBrush ImageSource=""ms-appx:///Assets/child potrait.jpg"" Stretch=""UniformToFill"" />
+ </Ellipse.Fill>
+ </Ellipse>
+ <ComboBox
+ x:Name=""User""
+ Margin=""4""
+ HorizontalAlignment=""Stretch""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.Below=""Potrait"">
+ <ComboBoxItem Content=""Amir"" IsSelected=""True"" />
+ <ComboBoxItem Content=""Aishah"" />
+ <ComboBoxItem Content=""Alia"" />
+ </ComboBox>
+ <ComboBox
+ Margin=""4""
+ HorizontalAlignment=""Stretch""
+ RelativePanel.AlignLeftWithPanel=""True""
+ RelativePanel.AlignRightWithPanel=""True""
+ RelativePanel.Below=""User"">
+ <ComboBoxItem Content=""Matematik"" IsSelected=""True"" />
+ <ComboBoxItem Content=""Bahasa Malaysia"" />
+ <ComboBoxItem Content=""Bahasa Inggeris"" />
+ </ComboBox>
+ </RelativePanel>
+ </Controls:HamburgerButtonInfo>
+
+https://i.sstatic.net/cwl7F.png
+
+I want to click the combobox under the potrait. Right now, when i click anywhere near the potrait(including the combobox), hamburger pane collapse.
+
+Thanks.","when i click anywhere near the potrait(including the combobox), hamburger pane collapse.
+
+The ""issue"" of describing above is HamburgerMenu's feature in Template 10. The following code simply explains this feature.
+
+var escape = new Func<bool>(() =>
+{
+ if (DisplayMode == SplitViewDisplayMode.CompactOverlay
+ || DisplayMode == SplitViewDisplayMode.Overlay)
+ IsOpen = false;
+ if (Equals(ShellSplitView.PanePlacement, SplitViewPanePlacement.Left))
+ {
+ ShellSplitView.Content.RenderTransform = new TranslateTransform { X = 48 + ShellSplitView.OpenPaneLength };
+ focus(FocusNavigationDirection.Right);
+ ShellSplitView.Content.RenderTransform = null;
+ }
+ else
+ {
+ ShellSplitView.Content.RenderTransform = new TranslateTransform { X = -48 - ShellSplitView.OpenPaneLength };
+ focus(FocusNavigationDirection.Left);
+ ShellSplitView.Content.RenderTransform = null;
+ }
+ return true;
+});
+
+The escape function will be executed when you touch hamburg content for collapsing hamburger pane. 
+
+I have tried to handle your issue directly by setting IsOpen as true when your commbobox PointerEntered just like the following code.
+
+private bool canCloseHamburgerMenu = true;
+private void User_PointerEntered(object sender, Windows.UI.Xaml.Input.PointerRoutedEventArgs e)
+{
+ canCloseHamburgerMenu = false;
+}
+
+private void User_PointerExited(object sender, Windows.UI.Xaml.Input.PointerRoutedEventArgs e)
+{
+ canCloseHamburgerMenu = true;
+}
+
+private void MyHamburgerMenu_IsOpenChanged(object sender, ChangedEventArgs<bool> e)
+{
+ var hm = sender as HamburgerMenu;
+ if ((hm.DisplayMode == SplitViewDisplayMode.CompactOverlay || hm.DisplayMode == SplitViewDisplayMode.Overlay) && e.NewValue == false)
+ {
+ //hm.IsOpen = canCloseHamburgerMenu == false ? true : false;
+ }
+}
+
+But it throws stack over flow exception. I found the reason in the source code.
+
+partial void InternalIsOpenChanged(ChangedEventArgs<bool> e)
+{
+ UpdateIsPaneOpen(e.NewValue);
+ UpdateHamburgerButtonGridWidthToFillAnyGap();
+ UpdateControl();
+}
+
+When I changed IsOpen property the InternalIsOpenChanged method will be executed and reset IsOpen to false and then MyHamburgerMenu_IsOpenChanged event will be activated. So the thread goes into an infinite loop.
+
+The class of HamburgerMenu is sealed. So you could not inherit and rewrite it's method. You could custom new hamburgerMenu by using SplitView.","[catatan: informasi tidak tersedia] how to ignore button captures for clicks inside buttons in Template10, particularly regarding your specific scenario with the ComboBox inside the HamburgerMenu. Therefore, I'm unable to provide a solution."
+P1-864715,"Question title: How to create tiny PE (Win32) executables using MinGW
+Tags: c, winapi, mingw, portable-executable
+Question body: I have the following C program:
+
+#include <windows.h>
+void __cdecl mainCRTStartup() {
+ DWORD bw;
+ HANDLE hfile = GetStdHandle(STD_OUTPUT_HANDLE);
+ WriteFile(hfile, ""Hello, World!\r\n"", 15, &bw, 0);
+ ExitProcess(0); /* Needed for successful (0) exit. */
+}
+
+I compile it with GCC 4.8.2, using the following command line:
+
+i686-w64-mingw32-gcc -s -Os -fno-ident -fno-stack-protector -fomit-frame-pointer -fno-unwind-tables -fno-asynchronous-unwind-tables -falign-functions=1 -mpreferred-stack-boundary=2 -falign-jumps=1 -falign-loops=1 -mconsole -nostdlib -nodefaultlibs -nostartfiles -o h.exe h.c -lkernel32
+
+The generated .exe file is 2048 bytes long. How can I make it smaller using MinGW, preferably at most 1024 bytes, or (even better) at most 512 bytes?
+
+I'd prefer a solution without writing assembly code, but I'm also interested in assembly solutions.
+
+I've tried -Wl,-N to decrease the number of sections (segments), but that caused a segfault when running the .exe in Wine.
+
+This article suggests that 480 bytes is possible. It uses the following settings:
+
+#pragma comment(linker, ""/FILEALIGN:16"")
+#pragma comment(linker, ""/ALIGN:16"")// Merge sections
+#pragma comment(linker, ""/MERGE:.rdata=.data"")
+#pragma comment(linker, ""/MERGE:.text=.data"")
+#pragma comment(linker, ""/MERGE:.reloc=.data"")
+#pragma optimize(""gsy"", on)
+
+Unfortunately these #pragmas don't work with MinGW GCC. Are there equivalents?
+
+In here I was able to find the GCC flags
+-Wl,--section-alignment,16,--file-alignment,16 which bring down the .exe size to 752 bytes. The .exe seems to work in Wine.
+
+By modifying the linker script I was able to merge .data and .rdata, and go down to 736 bytes. I'm using these GCC flags in addition to those above: -Wl,--section-alignment,16,--file-alignment,16,-T,tinygccpe.scr.
+
+I'm still looking for the MinGW equivalent of /MERGE.
+
+This question is similar, but it doesn't attempt to go below 9000 bytes.
+
+I'm also looking for a strip tool (the strip command in MinGW doesn't reduce the .exe size any further) which can remove the DOS stub (which is between offsets 0x40 and 0x80, it contains This program cannot be run in DOS mode., we could save 64 bytes). This code can remove it, but it also breaks all the absolute offsets in the .exe. Unfortunately the linker ld in MinGW isn't able to remove the DOS stub, it's hardcoded in the file bfd/peXXigen.c, just above the NT_SIGNATURE.
+
+Is it possible to strip more headers from the .exe, i.e. headers which the loader doesn't use?","This question has extensive online literature, starting from about 1995.
+
+Each version of 32-bit and 64-bit Windows has a different set of rules on what header values they accept in PE .exe executables. For example, Windows 7 accepts .exe files with 0 sections, section alignment 4, file alignment 4, and other versions of Windows (e.g. Windows XP and the most recent Windows 10 in 2020) reject these files.
+
+It's possible to create working .exe files smaller than 2048 bytes though. Example:
+
+hh6d.golden.exe (584 bytes) is portable: it works on all Win32 implementations released by Microsoft and also on Wine. (Tested on Windows NT 3.1, Windows 95, Windows XP and Windows 10, Wine 1.6.2, Wine 5.0.)
+
+hh2d.golden.exe (408 bytes) works on Windows 95 and up. (Tested on Windows 95, Windows XP, Windows 7 and Windows 10).
+
+hh1.golden.exe (268 bytes) doesn't work on Windows XP, it works on Windows 7, it doesn't work on Windows 10.
+
+Assembly source code included in the pts-tinype repo.
+
+Here is why it is unlikely that a portable Win32 PE .exe hello-world shorter than 584 bytes will be released:
+
+Program code must be put to an executable section, and the earliest file byte offset for that is 512 because SectionAlignment must be at least 512, and the section can't start at the beginning of the file.
+
+Minimum hello-world printer i386 Win32 machine code size is 36 bytes. (This excludes the message size, because the message can be stored in the header, within the first 512 bytes.)
+
+Minimum size of IMAGE_IMPORT_DESCRIPTORS is 20 bytes, for KERNEL32.DLL. Windows 95 doesn't allow this inside the header, so it must be put after file byte offset 512.
+
+Minimum size of IAT (import address table) is 16 bytes: 4 bytes for GetStdHandle, 4 bytes for WriteFile, 4 bytes for ExitProcess, 4 bytes for end-of-list. Since the loader modifies these addresses, they can't be put to the header (which is read-only), so they must be put after file byte offset 512.
+
+If we add these up, we get 512 + 36 + 20 + 16 = 584 bytes.
+
+The .exe files smaller than 268 bytes work only on Windows versions earlier than Windows XP, and they don't work on 64-bit Windows systems.
+
+Related literature:
+
+https://www.codejuggle.dj/creating-the-smallest-possible-windows-executable-using-assembly-language/
+
+http://pferrie.host22.com/misc/tiny/pehdr.htm
+
+https://drakopensulo.wordpress.com/2017/08/06/smallest-pe-executable-x64-with-every-byte-executed/
+
+http://www.phreedom.org/research/tinype/
+
+http://www.pouet.net/topic.php?which=9565
+
+http://www.crinkler.net/
+
+https://code.google.com/archive/p/corkami/wikis/PE.wiki","[catatan: informasi tidak tersedia] how to create tiny PE (Win32) executables using MinGW or the specific commands needed for shrinking executable sizes beyond what is mentioned. Additionally, it does not discuss the removal of the DOS stub or headers from the.exe files to make them smaller.
+
+However, I can summarize some relevant insights derived:
+
+1. You have explored reducing the executable size by using specific linker flags such as `-Wl,--section-alignment,16,--file-alignment,16`, which reduced the.exe size to 752 bytes ((#)). 
+2. You can further refine the size using a modified linker script to merge sections, achieving a size of 736 bytes ((#)).
+3. [catatan: informasi tidak tersedia] information on how to perform the equivalent of the `/MERGE` linker command in MinGW or on stripping headers or DOS stubs from the executable.
+
+Unfortunately, detailed methodologies for achieving even smaller sizes (like 512 bytes or specific assembly solutions) or directly addressing the deletion of the DOS stub are not covered."
+P1-777255,"Question title: mongodb indexing embedded fields (dot notation)
+Tags: mongodb
+Question body: Let's assume this is a document representing a customer.
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+}
+
+I wanted to define a unique index for pocs.email
+So I issued the following command:
+
+db.things.ensureIndex({""pocs.email"": 1}, {unique: true})
+
+The strange thing is that when trying to add another company with a poc having an email already exists in another company, mongo rejects that, respecting the unique index constraint.
+
+that is, the following cannot exists:
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+},
+{
+ company_name: 'contoso llc',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ ]
+}
+
+Which is fine. However, having duplicate poc within the same doc is possible, e.g.
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+},
+
+see my cli commands sequence below:
+
+> version()
+version: 2.0.2
+>
+> use test
+switched to db test
+> db.test.ensureIndex({""poc.email"": 1}, {unique: true})
+> 
+> db.test.insert({company: ""contoso"", poc: [{email: 'me@comapny.com'}]})
+> db.test.insert({company: ""contoso"", poc: [{email: 'me@comapny.com'}]})
+E11000 duplicate key error index: test.test.$poc.email_1 dup key: { : ""me@comapny.com"" }
+> ({company: ""contoso"", poc: [{email: 'me.too@comapny.com'}, {email: 'me.too@company.com'}]})
+> 
+> 
+> db.test.find()
+{ ""_id"" : ObjectId(""4f44949685926af0ecf9295d""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me@comapny.com"" } ] }
+{ ""_id"" : ObjectId(""4f4494b885926af0ecf9295f""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me.too@comapny.com"" }, { ""email"" : ""me.too@company.com"" } ] }
+
+Moreover, this happens either at insert or at update.
+
+> db.test.update({""_id"" : ObjectId(""4f44949685926af0ecf9295d"")}, {$push: { poc: {email: 'me@company.com'}}})
+> db.test.find()
+{ ""_id"" : ObjectId(""4f4494b885926af0ecf9295f""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me.too@comapny.com"" }, { ""email"" : ""me.too@company.com"" } ] }
+{ ""_id"" : ObjectId(""4f44949685926af0ecf9295d""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me@comapny.com"" }, { ""email"" : ""me@company.com"" }, { ""email"" : ""me@company.com"" } ] }
+> 
+
+Is this a bug or a by-design-feature I missed spotting in the documentation?","There is an open issue regarding the same problem unique indexes not enforced within array of single document . You can vote for it.
+
+Also there is a nice workaround suggested by Kyle Banker in this similar post Unique indexes on embedded documents
+
+Update
+
+This is not only related to the embedded fields, we can reproduce the same for array fields too.
+
+>db.uniqqueTest.insert({a:[1],x:1})
+>db.uniqqueTest.createIndex({a:1}, {unique: true})
+> db.uniqqueTest.find()
+{ ""_id"" : ObjectId(""4f44c6252434860b44986b02""), ""a"" : [ 1 ],""x"":1 }
+
+and it throws an error if we try to create a new document with the same value (correct behavior )
+
+> db.uniqqueTest.insert({a:[1],x:3})
+E11000 duplicate key error index: stack.uniqqueTest.$a_1 dup key: { : 1.0 }
+
+But this works fine if we put the same value inside the array (no errors, silently accepts the duplicate value inside the array)
+
+> db.uniqqueTest.insert({a:[2],x:2})
+> db.uniqqueTest.update({x:2},{$push:{a:2}})
+{ ""_id"" : ObjectId(""4f44c65f2434860b44986b05""), ""a"" : [ 2, 2 ], ""x"" : 2 }
+
+But not for this
+
+> db.uniqqueTest.update({x:2},{$push:{a:1}])
+E11000 duplicate key error index: stack.uniqqueTest.$a_1 dup key: { : 1.0 }","The behavior you're experiencing is not a bug, but an expected characteristic of how MongoDB handles unique indexes on arrays, particularly when using dot notation for embedded fields.
+
+### Explanation of the Behavior:
+
+1. **Unique Index on Array Fields**: In MongoDB, when you create a unique index on an embedded field within an array (like `pocs.email` in your case), MongoDB will enforce uniqueness across the top-level documents, but it does not enforce uniqueness within the arrays themselves. This means that while no two documents can have the same value for `pocs.email`, the same email can exist multiple times in the same array of a single document.
+
+2. **Flattening of Arrays**: When you create a unique index on an array field, MongoDB treats each element of the array as a separate value for the index. Thus, if an array contains two elements with the same value, it does not violate the unique constraint at the document level because it is considered the same document.
+
+### How to Fix the Problem:
+
+If you want to maintain uniqueness within a document (meaning that no two elements in the `pocs` array can have the same email address), you have a couple of options:
+
+1. **Manual Validation**:
+ - Before inserting or updating the document, check the `pocs` array for duplicate email addresses in your application logic. This way, you can prevent duplicates from being saved.
+
+ Example pseudocode:
+ ```javascript
+ function addPoc(documentId, newPoc) {
+ const document = db.test.findOne({ _id: documentId });
+ const existingEmails = document.pocs.map(poc => poc.email);
+
+ if (existingEmails.includes(newPoc.email)) {
+ throw new Error('Duplicate email found in the same document.');
+ }
+ 
+ // Proceed to insert the new POC if there's no duplicate.
+ db.test.update({ _id: documentId }, { $push: { pocs: newPoc } });
+ }
+ ```
+
+2. **Using an Array for Unique Values**:
+ - Consider restructuring your data to prevent duplicates at the application level, such as using a Set (if your data allows for such a transformation).
+
+3. **Database Triggers or Middleware**:
+ - If you’re using a backend framework, you could set up middleware that validates the uniqueness of emails inside the `pocs` array before performing an insert or update operation.
+
+### Summary:
+
+In conclusion, the behavior you are seeing is indeed how MongoDB handles unique indexes for arrays. You'll need to implement your own validation logic to ensure that email addresses within the same document's `pocs` array are unique, as the current indexing strategy will not enforce this automatically."
+P1-540781,"Question title: UISplitViewController as child of custom tab bar controller
+Tags: ios, swift, uitabbarcontroller, uisplitviewcontroller
+Question body: I've been following this tutorial to create a custom tab bar controller for an iPad app as I would like to implement a vertical tab bar. However, I would like one of the tabs to present a UISplitViewController, whilst the others just present UIViewControllers. My questions are:
+
+1) Will this be accepted by the app store? Apple's documentation currently states adding UISplitViews as child views is not recommended but may be implemented with certain containers. Anyone had any experience with this?
+
+2) Here is an extract from my custom tab bar controller. If secondViewController is presenting the UISplitView, can I leave it as is? I mean, it seems to work find when I run it, but is it acceptable?
+
+class CustomTabBarController: UIViewController {
+
+ @IBOutlet weak var tabView: UIView!
+ @IBOutlet var tabButtons: [UIButton]!
+
+ var firstViewController: UIViewController!
+ var secondViewController: UISplitViewController!
+ var thirdViewController: UIViewController!
+ var viewControllerArray: [UIViewController]!
+ var selectedTabIndex: Int = 0
+
+ override func viewDidLoad() {
+ super.viewDidLoad()
+
+ let storyboard = UIStoryboard(name: ""Main"", bundle: nil)
+ firstViewController = storyboard.instantiateViewController(withIdentifier: ""firstVC"")
+ secondViewController = storyboard.instantiateViewController(withIdentifier: ""secondVC"") as! UISplitViewController
+ thirdViewController = storyboard.instantiateViewController(withIdentifier: ""thirdVC"")
+ viewControllerArray = [firstViewController, secondViewController, thirdViewController]
+
+ tabButtons[selectedTabIndex].isSelected = true
+ didPressTab(tabButtons[selectedTabIndex]) 
+ }
+
+3) I can't really get my head around what (if anything) needs to go in AppDelegate? Again seems to run fine but just wondering if its safe.
+
+Thanks.","1) I believe Apple is simply recommending against this as potentially bad design, since they refer you to the Human Interface Guidelines. You don't always have to agree with their recommendations and very rarely will your app get rejected for design choices- the only instances off the top of my head would be mimicking the App Store or other core OS functionality.
+
+2) If, as you say, this is working, I don't see any glaring issue.
+
+3) Again if it's working, you may not need to do anything. But here's how Apple sets up their template for a Master-Detail app:
+
+If your splitViewController is set up like this and you want the same functionality as this template, here's how you should be able to get it.
+
+First add this to the very bottom of AppDelegate.swift:
+
+extension AppDelegate: UISplitViewControllerDelegate {
+
+ func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController:UIViewController, onto primaryViewController:UIViewController) -> Bool {
+ guard let secondaryAsNavController = secondaryViewController as? UINavigationController else { return false }
+ guard let topAsDetailController = secondaryAsNavController.topViewController as? DetailViewController else { return false }
+ if topAsDetailController.detailItem == nil {
+ // Return true to indicate that we have handled the collapse by doing nothing; the secondary controller will be discarded.
+ return true
+ }
+ return false
+ }
+}
+
+Then, add this to the end of viewDidLoad in CustomTabBarController:
+
+guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else {return}
+
+let navigationController = secondViewController.viewControllers[secondViewController.viewControllers.count-1] as! UINavigationController
+navigationController.topViewController!.navigationItem.leftBarButtonItem = secondViewController.displayModeButtonItem
+
+secondViewController.delegate = appDelegate","To address your problem of having a `UISplitViewController` as a child of a custom tab bar controller, here are some insights.
+
+1. **App Store Acceptance**: According to Apple's Human Interface Guidelines (HIG), while it is not recommended to have a `UISplitViewController` as a child of another view controller, it is technically possible to implement it within certain container view controllers. You can achieve this by placing your split view controller into a container for one of the tab bar's child view controllers. However, there’s no certainty that Apple will reject your app, as the feedback on this is subjective and depends on your app's design and use cases ().
+
+2. **Implementation**: Your custom tab bar implementation with the `UISplitViewController` appears to be functioning correctly when you run it. It implies that placing a split view controller within a tab bar controller is feasible especially if it’s embedded correctly in a container view. Thus, if it works as intended from a functionality perspective, it can be accepted as long as you follow the guidelines.
+
+3. **AppDelegate Configuration**: [catatan: informasi tidak tersedia] information about what should go in the `AppDelegate`. Therefore, I cannot provide guidance on that aspect.
+
+In summary, while incorporating a `UISplitViewController` into a custom tab bar is possible and can work well in practice, it's essential to ensure that the overall design adheres to good usability principles and meets Apple’s expectations for app design. If you are following Apple's guidelines, your implementation will likely be acceptable as well."
+P1-492650,"Question title: Does WebCodecs support transparency of an HEVC stream?
+Tags: google-chrome, hevc, webcodecs
+Question body: I checked out this demo from the webcodecs repo and I was playing around with the HEVC decoding, which works from Chrome 107 I believe.
+
+However, when I tried with an HEVC that utilizes transparency, the transparent part is drawn with black. I played the same video using the video element and it was transparent. I'm wondering, is it possible to preserve the transparent using the VideoDecoder?","Glad to see you are testing this feature, HEVC with Alpha for macOS has been initially supported since Chrome 107, and has been fully supported since Chrome 108, so you can try Chrome Canary 108 and its should already working well with WebCodec + VideoDecoder API now.
+
+The implement for HEVC with alpha on Windows will be much more complex and hasn't been implemented yet, but I may take some time to implement it as well.","[catatan: informasi tidak tersedia] the specific question regarding whether WebCodecs support transparency of an HEVC stream. Therefore, I cannot provide an answer."
+P1-501058,"Question title: Just use only one property from the Struct
+Tags: swift
+Question body: I am trying to build an AddPeople object to post to end point. Someone accepts or rejects the request. The following implementation works for Accept workflow. 
+
+Now, I wonder how to integrate the Reject workflow in the following implementation in simplified version. info object can have only let userInfo = Information(Accept:""Please accept him"") or let userInfo = Information(Reject:""Please accept him"")
+
+My current implementation is as follows:
+
+struct AddPeople: Codable {
+ let id: String
+ let info: Information
+}
+
+struct Information: Codable {
+ let Accept: String
+ //let Reject: String ?????
+}
+
+if isAcceptBtnClicked{
+ let userInfo = Information(Accept:""Please accept him"")
+}else
+{
+ // let userInfo = Information(Reject:""Please reject him"") ????
+}
+
+let addPeople = AddPeople(id : userId, info: userInfo)","You can try using optionals:
+
+struct Information: Codable {
+ let accept: String?
+ let reject: String?
+
+ init(accept: String? = nil, reject: String? = nil) {
+ self.accept = accept
+ self.reject = reject
+ }
+}
+
+Then you can call your Information in either way:
+
+let userInfoAccept = Information(accept: ""Please accept him"")
+let userInfoReject = Information(reject: ""Please reject him"")
+
+Note that when you encode an Information to JSON, nil properties will be skipped:
+
+let data = try! JSONEncoder().encode(userInfoReject)
+let jsonStr = String(data: data, encoding: .utf8)!
+print(jsonStr) // prints {""reject"":""Please reject him""}","To address your requirement, you want the `Information` struct to allow only one property to be set at a time: either `Accept` or `Reject`. You can utilize enums to achieve this. Here is a possible implementation:
+
+```swift
+Struct AddPeople: Codable {
+ let id: String
+ let info: Information
+}
+
+Enum Information: Codable {
+ case accept(String)
+ case reject(String)
+
+ enum CodingKeys: String, CodingKey {
+ case accept = ""Accept""
+ case reject = ""Reject""
+ }
+
+ init(from decoder: Decoder) throws {
+ let container = try decoder.singleValueContainer()
+ if let acceptString = try? Container.decode(String.self) {
+ self =.accept(acceptString)
+ return
+ }
+ if let rejectString = try? Container.decode(String.self) {
+ self =.reject(rejectString)
+ return
+ }
+ throw DecodingError.dataCorruptedError(in: container, debugDescription: ""Invalid information"")
+ }
+
+ func encode(to encoder: Encoder) throws {
+ var container = encoder.singleValueContainer()
+ switch self {
+ case.accept(let message):
+ try container.encode(message)
+ case.reject(let message):
+ try container.encode(message)
+ }
+ }
+}
+
+// Usage
+Var userInfo: Information
+If isAcceptBtnClicked {
+ userInfo = Information.accept(""Please accept him"")
+} else {
+ userInfo = Information.reject(""Please reject him"")
+}
+
+Let addPeople = AddPeople(id: userId, info: userInfo)
+```
+
+### Explanation
+1. **Using Enum:** The `Information` type is defined as an enum with cases for `accept` and `reject`. This ensures that only one of these messages can be created at a time.
+2. **Decoding and Encoding:** To ensure it can be used with `Codable`, methods for decoding and encoding the enum are implemented, allowing it to parse from or write to a data format such as JSON as needed for your endpoint.
+
+[catatan: informasi tidak tersedia] the specific requirement of implementing enums to manage the `Accept` and `Reject` properties in Swift. Therefore, I have constructed a solution based on general Swift capabilities without specific context support."
+P1-570325,"Question title: Custom Tab in the Field Service Schedule Board
+Tags: javascript, dynamics-crm-online
+Question body: I found this blog: http://www.powerobjects.com/2016/08/01/advanced-customizations-for-the-custom-tab-in-the-field-service-schedule-board/#collapse2
+
+In it the author describes using configuration to create a new tab in the Field Services Schedule Board by pointing it to a CRM web resource.
+
+The blog includes the following javascript:
+
+function updateBooking() 
+{
+ var entityRecordGuid = ""10B8A40B-D499-E611-80E6-A45D36FC5A4C"";
+
+ // GUID is hardcoded to make the sample code easier to understand. 
+ // We can extend this customization to be able to extract the selected booking IDs
+ // from the SChedule Board's DOM, but that is out of scope for now 
+
+ var bookableResourceBooking = new XrmServiceToolkit.Soap.BusinessEntity(""bookableresourcebooking"", entityRecordGuid);
+
+ bookableResourceBooking.attributes[""cus_urgency""] = document.getElementById('UrgencyInput').value;
+ bookableResourceBooking.attributes[""cus_notes""] = document.getElementById('NoteInput').value;
+
+ var updateResponse = XrmServiceToolkit.Soap.Update(bookableResourceBooking);
+
+ if (updateResponse == """") { // clear fields if synced to crm
+ document.getElementById('UrgencyInput').value = """";
+ document.getElementById('NoteInput').value = """";
+ } else {
+ alert('Data didn't sync to CRM');
+ }
+}
+
+The problem that I've got is that I'm not sure how to get the entityRecordGuid value dynamically. 
+
+There doesn't seem to be a way of configuring the web resource to
+have the selected Item as part of the querystring
+
+There seem to be undocumented JavaScript libraries for Field
+Services; however, I can't access them from the web resource IFrame
+and of course, they're undocumented.
+
+Has anyone else tried to do this? I'm using CRM Online","I ended up doing this by scraping the HTML directly rather than trying to use any of the API methods from Field One.
+
+This wasn't really a satisfactory answer for me. It depends on the Unscheduled Orders board being in a certain order and since this is changeable by the end-user my solution is very fragile.
+
+For anyone else looking, I did manage to find these API methods; however, I couldn't find any documentation for them so assume that they are unsupported. I also couldn't tie them together to achieve what I wanted
+
+// get the id of the sub grid
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.id 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getItemId() 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().storeId 
+ // -> ""UnscheduledWorkOrders""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().data.items[0].internalId
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.selModel.selected.items[0].internalId
+
+// Get a subgrid
+FieldOneSkyUtils.Subgrid.GetSubgrid('id')
+
+F1SDK.data.models.WorkOrder.getFields()
+F1SDK.data.models.WorkOrder.getIdByWONumber('00106') 
+ // -> {55caa97d-429a-e611-80e6-c4346bc4bef0}","[catatan: informasi tidak tersedia] the specifics of dynamically retrieving the `entityRecordGuid` value in the Field Service Schedule Board. It mentions difficulties in configuring the web resource for the selected item and suggests that there may be undocumented JavaScript libraries for Field Services that cannot be accessed from the web resource iframe, but does not provide a solution or further instructions on obtaining the GUID dynamically. 
+
+For this particular issue, [catatan: informasi tidak tersedia] that part."
+P1-495833,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Tags: java, angularjs, spring, spring-mvc, spring-security
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.",You're faced with two options. Either just post what Spring is expecting from you (i.e. simple j_username and j_password parameters) or configure a different set of filters and auth providers that will construct and expect a different token (not UsernamePasswordToken that is being created by UsernamePasswordAuthenticationFilter now). Your auth provider should expect the new token type and check for it in its supports(Class<?> clazz) method.,"To address the issue you're facing with AngularJS and Spring Security while sending JSON requests, consider the following steps:
+
+1. **Change the HTTP Request Format**: Spring Security expects form data to be sent as application/x-www-form-urlencoded rather than JSON. You should modify your AngularJS `$http.post` request to send data in the appropriate format. Use the following approach to avoid sending JSON directly:
+
+ ```javascript
+ $scope.login = function() {
+ var data = 'j_username=' + encodeURIComponent(userInfo.username) + '&j_password=' + encodeURIComponent(userInfo.password);
+ $http({
+ method: 'POST',
+ url: 'login',
+ data: data,
+ headers: {
+ 'Content-Type': 'application/x-www-form-urlencoded'
+ }
+ }).then(function(response) {
+ // Some response handling
+ }, function(errResponse) {
+ console.error('Error at login');
+ });
+ };
+ ```
+
+ This way, Spring Security can retrieve the `username` and `password` via `request.getParameter()`. The approach to use a URL-encoded string for parameters is suggested in and.
+
+2. **Ensure CSRF is Enabled**: If your Spring Security configuration has CSRF protection enabled, ensure that you're appropriately handling CSRF tokens in your requests. This is important to avoid 403 Forbidden errors when submitting the login form.
+
+3. **Avoid Direct JSON Conversion**: Since your POST request is currently converting the `userInfo` object into JSON, Spring Security's filters cannot parse the username and password from it. Therefore, avoid using `angular.toJson()` for this purpose, as indicated in.
+
+4. **Alternative Authentication Strategies**: you might also consider other authentication mechanisms like REST API with JWT if you're looking for a more modern approach to handling sessions and user authentication in a Single Page Application (SPA). However, this approach might be more complex than necessary for your current setup.
+
+By following these adjustments, you should be able to resolve the issue of not being able to retrieve the username and password in the Spring Security filter when sending requests from AngularJS. If you have any further questions or need clarification, feel free to ask!"
+P1-493892,"Question title: ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/java-8-openjdk-amd64
+Tags: java, docker, dockerfile
+Question body: I'm fairly new to Docker and am struggling with JAVA_HOME not being seen in a Dockerfile. I get the titular error; which includes Please set the JAVA_HOME variable in your environment to match the location of your Java installation. & executor failed running [/bin/sh -c /opt/Android/cmdline-tools/latest/bin/sdkmanager --update]: exit code: 1 when it runs RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update.
+
+I feel like I'm at a loss but I think my issue is not knowing where the JDK is being installed to or knowing how to find it from a Dockerfile; I've tried echoing JAVA_HOME thinking I could see it while the image built but, again, no luck. Any help with this would be greatly appreciated. I've been pulling my hair out Googling & trying things. Thank you.
+
+FROM node:12.12.0
+
+ARG CMDLINE_TOOLS_VERSION=7583922
+ARG ANDROID_BUILD_TOOLS=30.0.3
+
+RUN apt-get -qqy update && apt-get -qqy install python-dev --no-install-recommends
+
+RUN apt-get install -y software-properties-common gcc
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip3 install awscli
+RUN apt-get install -y jq
+RUN mkdir -p /usr/share/man/man1 /usr/share/man/man2
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-8-jdk && apt-get clean;
+
+ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ENV PATH=$PATH:$JAVA_HOME/bin
+
+RUN wget -q https://services.gradle.org/distributions/gradle-4.5.1-bin.zip && unzip gradle-4.5.1-bin.zip -d /opt && rm gradle-4.5.1-bin.zip
+
+ENV GRADLE_HOME=/opt/gradle-4.5.1
+ENV PATH=$PATH:/opt/gradle-4.5.1/bin
+
+RUN wget https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip
+RUN mkdir -p /opt/Android/cmdline-tools
+RUN unzip commandlinetools-linux-7583922_latest.zip -d /opt/Android/cmdline-tools
+RUN mv /opt/Android/cmdline-tools/cmdline-tools /opt/Android/cmdline-tools/latest
+
+ENV ANDROID_HOME=/opt/Android
+ENV PATH=""$ANDROID_HOME/emulator:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin :$ANDROID_HOME/cmdline-tools/latest:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH""
+
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list | grep build-tools
+RUN echo y | /opt/Android/cmdline-tools/latest/bin/sdkmanager ""build-tools;${ANDROID_BUILD_TOOLS}"" ""platform-tools"" ""platforms;android-30"" ""tools"" >/dev/null
+RUN yes | /opt/Android/cmdline-tools/latest/bin/sdkmanager --licenses
+
+CMD [""yarn"", ""start""]","In a comment, you mentioned:
+
+when I run [RUN ls -lart /usr/lib/jvm/java-8-openjdk-amd64], I get cannot access '/usr/lib/jvm/java-8-openjdk-amd64': No such file or directory
+
+Maybe I'm missing something, but... doesn't that mean that the directory does not exist?
+
+Either you got the path wrong, or (as another answer suggested) there's something in your Dockerfile, probably line endings, that's mangling your lines.
+
+To discard the bit about line endings, try the same command but switching the parameters, i.e.:
+
+RUN ls /usr/lib/jvm/java-8-openjdk-amd64 -lart
+
+If now it whines about unrecognized options, then it's probably a line ending issue (which now affects the t option instead of the directory path).
+
+However, if it still says No such file or directory, then you definitely should check your Java installation path.","To resolve the ""ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/java-8-openjdk-amd64"" issue in your Dockerfile, you can follow these steps:
+
+1. **Verify the Java Installation**: You should confirm that OpenJDK 8 is correctly installed at the specified path. You can do this by checking if the directory `/usr/lib/jvm/java-8-openjdk-amd64` exists within the Docker container. [catatan: informasi tidak tersedia] specific commands for verifying installations in Docker; however, you may use `RUN ls /usr/lib/jvm/` in your Dockerfile to see the available JDK versions.
+
+2. **Set JAVA_HOME Correctly**: If `/usr/lib/jvm/java-8-openjdk-amd64` does not exist, you need to find the correct path where OpenJDK is installed. After installing OpenJDK, you should correctly set the `JAVA_HOME` environment variable to point to the actual installation directory of Java.
+
+3. **Install and Clean Up**: In your Dockerfile, ensure minimal dependencies are installed. For example, your installation command includes `apt-get install -y --no-install-recommends openjdk-8-jdk && apt-get clean;`, which is good. After that, you should ensure that `JAVA_HOME` points to the correct path related to the installed package. If `JAVA_HOME` is incorrectly configured or if the path is invalid, an error will occur, as seen in the Android studio context regarding JAVA environmental variables.
+
+4. **Docker Build Outputs**: To diagnose where the issue might be occurring, you could temporarily add commands after the `ENV` declarations to print the values of `JAVA_HOME` and related paths to confirm they were set correctly, e.g.:
+ ```dockerfile
+ RUN echo $JAVA_HOME
+ ```
+ This way, you can see if `JAVA_HOME` is being set as expected upon building your Docker image.
+
+These steps should help you determine the cause of the JAVA_HOME error. [catatan: informasi tidak tersedia] explicit details about the Docker environment or real-time diagnostics for Java installations within Docker."
+P1-184148,"Question title: Tools to build a DSL in .NET
+Tags: .net, parsing, dsl, dsl-tools
+Question body: I'm getting teased more and more into developing DSLs. I've developed a tiny one with F# using fslex and fsyacc but the error messages are inaccurate (I also can't find a way to generate better ones, there seems to be little documentation on how to handle error cases) and the fact that they won't parse UNICODE strings adequately is not acceptable to me.
+Long story short, I'm looking for tools making it pretty simple to develop a DSL (the Visual Studio tools for that are really nothing like what I'm after) and I'm most interested in the parsing/AST generation part. I've looked at ANTLR and mixing up code and grammar definition meta-language looks bad to me, so please don't mention it or solutions suffering from a similar issue in the answers. Also, I've seen there's some stuff for a language named Boo but I'm really not interested in messing with yet another language (especially if it has little support) right now, so that doesn't fit either. Any other suggestion is appreciated, as long as it's decently documented, works fine with .NET and last but not least doesn't involve the use of a dynamically typed language or use of the DLR.","You want to start working with Oslo. It includes the tools to define the DSL and tools for defining grammars over the DSL. The grammars can either emit an AST or anything else.
+
+One kind of output it can generate from the DSL is ia corresponding SQL Server schema. Instances of the DSL can therefore be stored in SQL Server Express (or above). 
+
+Oslo is part of a larger vision that Microsoft has, but you can ignore that and just get started with the ""DSL"" part.
+
+I recommend you get started and get active in letting Microsoft know what you like and dislike about it. You've got their attention right now, whether you know it or not.","Here are some suggestions for tools you can use to develop a DSL in.NET, considering your requirements and constraints:
+
+1. **FsLex/FsYacc**: Though you've already had some experience with FsLex and FsYacc, which are easier to maintain during the design stage compared to hand-written parsers, it seems you're facing challenges related to error messages and UNICODE string parsing. While these tools are considered a sound choice for simple DSLs, they might not fulfill all your requirements for error handling and character encoding ().
+
+2. **SQL Server Modeling Tools (M language)**: This tool is recommended for its advanced parsing capabilities and built-in features that allow you to work with grammars and precedence easily. It also offers a visual tool that could aid in your development process (). This might address your need for better documentation and support for parsing/AST generation without needing to resort to dynamically typed languages.
+
+3. **DMS Software Reengineering Toolkit**: This toolkit goes beyond just providing a parser. It offers comprehensive capabilities for building symbol tables, analyzing specifications, encoding translations, and optimizing generated results, potentially providing the robust framework you need for creating a DSL ().
+
+4. **Microsoft Visual Studio Visualization & Modeling SDK**: Although you mentioned that the Visual Studio tools don't align with what you're after, this SDK can still serve as a resource for building DSLs. Depending on your specific needs, there might be features here that could be valuable ().
+
+[catatan: informasi tidak tersedia] additional specific alternatives or tools that meet all your criteria without involving a dynamically typed language or the DLR. If you are willing to explore different options or perhaps revisit the tools mentioned with a focus on customizing their features, these might still be worthwhile to consider."
+P1-815894,"Question title: Download image blob from Google Photos using JavaScript and REST API
+Tags: cors, blob, google-photos
+Question body: I cannot download an image blob in my JavaScript client using the Google Photos REST API. My XMLHttpRequest is getting a 404. I have a valid OAuth token and can list the mediaItems. The token was generated using an offline access code. The same XMLHttpRequest download method works with both GDrive and Dropbox, allowing me to show download progress.
+
+I've tried using the ""=d"" and ""=w123h345-c"" baseUrl suffixes (where 123 and 345 are the respective width and height of the image). I've tried using both fetch and XMLHttpRequest with various combinations of credentialed access (e.g. using access_token as a URL param or in the Authorization header.
+
+Note that the same URL works fine in the Chrome URL bar, either downloading the file or showing the full-res version. I can also download the file from the command line using curl with the URL passing the access_token as a parameter. If I send the curl command using the OPTIONS setup, I do NOT get Access-Control-Allow-Origin in the response:
+
+curl --verbose --output foo -H ""Origin: http://localhost:3000"" -H ""Access-Control-Request-Method: GET"" -H ""Access-Control-Request-Headers: X-Requested-With"" -X OPTIONS ""https://lh3.googleusercontent.com/lr/<baseUrl>=d?access_token=<access_token>""
+
+Returns the following response headers:
+
+< HTTP/2 200 
+< access-control-expose-headers: Content-Length
+< etag: ""v3d""
+< expires: Fri, 01 Jan 1990 00:00:00 GMT
+< cache-control: private, max-age=86400, no-transform
+< content-disposition: attachment;filename=""MA-Distancing.png""
+< content-type: image/png
+< vary: Origin
+< x-content-type-options: nosniff
+< date: Thu, 06 Aug 2020 20:06:22 GMT
+< server: fife
+< content-length: 772787
+< x-xss-protection: 0
+< alt-svc: h3-29="":443""; ma=2592000,h3-27="":443""; ma=2592000,h3-T050="":443""; ma=2592000,h3-Q050="":443""; ma=2592000,h3-Q046="":443""; ma=2592000,h3-Q043="":443""; ma=2592000,quic="":443""; ma=2592000; v=""46,43""
+< 
+
+I've found a similar SO question with no answers.
+
+All of my testing has been on localhost:3000 since I do not yet have OAuth validation for the photoslibrary.readonly scope. I get the ""Advanced"" auth popup during testing, as expected, and the access_token is valid and can be used to list and get mediaItems, just not with the media downloads.
+
+export const xhrDownloadURL = (url, accessToken, body, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest()
+ xhr.open('GET', url)
+ if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+ xhr.setRequestHeader('Access-Control-Allow-Credentials', true)
+ xhr.responseType = 'blob'
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e
+ const cancel = onProgress({ loaded, size: total })
+ if (cancel.type === CACHE_CANCELED) {
+ reject(new Error(`onProgress canceled download at range ${loaded} of ${total} in ${url}`))
+ }
+ }
+ }
+ xhr.onloadstart = updateProgress
+ xhr.onprogress = updateProgress
+ xhr.onabort = event => {
+ console.warn(`xhr ${url}: download aborted at ${event.loaded} of ${event.total}`)
+ reject(new Error('Download aborted'))
+ }
+ xhr.onerror = event => {
+ console.error(`xhr ${url}: download error at ${event.loaded} of ${event.total}`)
+ reject(new Error('Error downloading file'))
+ }
+ xhr.onload = event => {
+ const { loaded, total } = event
+ if (onProgress) onProgress({ loaded, size: total })
+ const data = process.env.NODE_ENV === 'test' && Array.isArray(xhr.response) && xhr.response.length === 1 ? xhr.response[0] : xhr.response
+ resolve(data)
+ }
+ xhr.onloadend = (/* event */) => {
+ // console.log(`xhr ${url}: download of ${event.total} completed`)
+ }
+ xhr.ontimeout = event => {
+ console.warn(`xhr ${url}: download timeout after ${event.loaded} of ${event.total}`)
+ reject(new Error('Timout downloading file'))
+ }
+ xhr.send(body)
+})","It looks like the Google Photos endpoints do not support CORS access to pixel data.
+
+https://issuetracker.google.com/issues/118662029
+
+Again, it is fine to use curl or <img> tags to display the pixels. You just cannot get the data in the client JS until CORS access is added.","Here are some steps to troubleshoot and potentially fix the issue of downloading an image blob from Google Photos using JavaScript and the REST API:
+
+1. **Check the URL**: Make sure the base URL you're using for the image is correct. Since you've mentioned that the same URL works in the Chrome URL bar, verify if there are any differences in how it's constructed compared to your XMLHttpRequest.
+
+2. **Use Authorization Header**: When sending your XMLHttpRequest, ensure that you're including the OAuth access token in the `Authorization` header as you have shown in your code. The correct format should be:
+ ```javascript
+ xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+ ```
+ This parallels the changes mentioned regarding the Google Drive API, indicating that authorization should be handled via headers instead of query parameters ().
+
+3. **CORS Considerations**: Since you are getting a 404 error when attempting the download, it could be important to also handle CORS correctly. The lack of `Access-Control-Allow-Origin` in the options request could be a reason for the failure to download. This behavior is significant because cross-origin requests need proper headers from the server to allow the resource to be accessed ().
+
+4. **Testing on Localhost**: It's noted that you're testing everything on `localhost:3000`. This setup might lead to issues if the Google Photos API restricts requests from localhost. Consider deploying your code to a domain that matches your app's OAuth redirect URI and see if this resolves the issue.
+
+5. **Use of `=d` and `=w` Suffixes**: You mentioned trying different URL suffixes for image downloads. While use of these suffixes can sometimes work, ensure you're checking their effectiveness. Specific implementations or restrictions on Google Photos are not detailed, thus it's unclear if these suffixes are necessarily applicable to your situation.
+
+6. **Status Code Review**: Since the direct URL works but XMLHttpRequest does not, confirming the response headers and body when you receive a 404 can provide insights into what might be going wrong. If needed, log the complete URL that's being requested in the XMLHttpRequest.
+
+7. **Error Handling**: Make sure the error-handling case in your XMLHttpRequest also logs sufficient information to troubleshoot the 404 further. This includes logging specific error responses.
+
+[catatan: informasi tidak tersedia] specific solutions or documentation related solely to the Google Photos API, so keep this in mind as you explore these suggestions further."
+P1-793939,"Question title: How to set a button to execute a for loop?
+Tags: javascript, arrays, for-loop
+Question body: My code starts on first item in the first array and iterate through the second array. If the first item in the first array is the same as the item in the second array the value is printed to the console. So in this snippet Nandos and KFC should print to console.
+
+Then once the first item in the first array has been compared to all of the items in the second array we would move to the second item in the first array and compare it to all the items in the second array.
+
+I want to execute the for loop once the button is clicked.
+
+I tried to make the for loop a function and to execute the function once the button was clicked but nothing happened.
+
+<button id=""search"">Search</button>
+
+var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+ for (var i=0; i<=restaurantsOne.length; i++) {
+ for (var j=0; j<=restaurantsTwo.length; j++){
+ if (restaurantsOne[i] == restaurantsTwo[j]){
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+
+I would like the for loop to execute once the button was clicked","You haven't linked the button to the loop! Wrap the loop in a function and then add an 'onclick' handler to the button that references the loop function.
+
+
+
+var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+function compareArrays () {
+ for (var i = 0; i < restaurantsOne.length; i++) {
+ for (var j = 0; j < restaurantsTwo.length; j++){
+ if (restaurantsOne[i] == restaurantsTwo[j]){
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+ }
+
+<button id=""search"" onclick=""compareArrays()"">Search</button>
+
+
+
+
+
+
+Also, it's worth mentioning that you should use i < restaurantsOne.length instead of i <= restaurantsOne.length because the array index starts from 0 and array[array.length] will actually refer to an index that doesn't exist.
+
+ie. 
+
+restaurantsOne.length // 5
+
+restaurantsOne[0] // Nandos
+restaurantsOne[1] // King Rooster
+restaurantsOne[2] // Chick-
+restaurantsOne[3] // Dominoes
+restaurantsOne[4] // KFC
+restaurantsOne[5] // undefined","To execute your for loop when the button is clicked, you need to wrap your existing loop inside a function and attach that function to the button's click event. Here's how you can do it:
+
+1. Create a function that contains your for loop.
+2. Use `document.getElementById` to select your button and set an event listener for the 'click' event that calls your function.
+
+Here's how you would structure your code:
+
+```javascript
+Var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+Var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+Function searchRestaurants() {
+ for (var i = 0; i < restaurantsOne.length; i++) {
+ for (var j = 0; j < restaurantsTwo.length; j++) {
+ if (restaurantsOne[i] === restaurantsTwo[j]) {
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+}
+
+Document.getElementById('search').addEventListener('click', searchRestaurants);
+```
+
+In this revised code:
+
+- The loop that compares the arrays is placed inside the `searchRestaurants` function.
+- The event listener is added to the button with the id `search`, so that when it is clicked, the `searchRestaurants` function is executed, running the for loops and logging the matches to the console.
+
+[catatan: informasi tidak tersedia] this implementation detail."
+P1-665497,"Question title: What role do modules play in writing code that is less memory-intensive?
+Tags: vba
+Question body: At work, I'm venturing into the world of VBA to try to make a spreadsheet template, which will run a report when a command button is clicked.
+
+On several occasions I have encountered an ""Out of Memory"" run-time error, which has been easily fixed by jigging with the code using combinations of suggestions by other users on this site!
+
+However, I am now curious about how to make codes less memory-intensive. In particular, do modules help make code less memory-intensive and, if so, how should I use them effectively in this regard? For example, should I assign a Sub to each module or would that be overkill?","Short answer: None whatsoever.
+
+An ""out of memory"" error has many reasons to occur, none of which relate to how many modules your code is organized in. Because that's all modules are: an organizational tool at your disposal.
+
+It is completely impossible to diagnose an ""out of memory"" error without knowing anything about what the code is doing: <meta> you would have to narrow down the problem to a particular specific piece of code before you can ask about it on this site (dumping a whole module and asking ""what's wrong with this code?"" isn't going to fly) </meta>
+
+Look for very, very large arrays, clipboard operations perhaps. Maybe you're running a loop that's attempting to create and store a bajillion New large objects - could be pretty much anything... just not the number of modules.
+
+ should I assign a Sub to each module or would that be overkill?
+
+As with many things, the answer is ""it depends"". Once you've familiarized yourself with the language, and start learning about Object-Oriented Programming (OOP), you'll come across design guidelines and principles that strongly advocate towards keeping public interfaces as simple as possible: adhering to the Interface Segregation Principle (the ""I"" of ""SOLID"") means that this is a perfectly complete and acceptable class module to have:
+
+'@Interface IComparable
+'@ModuleDescription(""Defines a generalized type-specific comparison method that a class implements to order or sort its instances."")
+Option Explicit
+
+'@Description(""Compares the current instance with another object of the same type and returns an integer that indicates whether the current instance precedes (-1), follows (1), or occurs in the same position in the sort order (0) as the other object."")
+Public Function CompareTo(ByVal other As Object) As Integer
+End Function
+
+But that's well beyond beginner-level procedural programming concepts.
+
+ [...] which will run a report when a command button is clicked.
+
+That command button could be an ActiveX button, or a Shape object that's attached to a macro. Assuming it's ActiveX, the worksheet's code-behind might look like this:
+
+Option Explicit
+
+Private Sub RunSalesReportButton_Click()
+ SalesReportMacro.CreateWeeklyReport
+End Sub
+
+And then you can have a SalesReportMacro standard module that might start out like this:
+
+'@ModuleDescription(""A macro that generates the weekly sales report."")
+Option Explicit
+Option Private Module
+
+'@Descrition(""Generates the weekly sales report."")
+Public Sub CreateWeeklyReport()
+ If Not RefreshSalesData Then Exit Sub
+ CreatePivotReport
+End Sub
+
+The Public procedure at the top has a very high abstraction level: it's easy to tell at a glance what the procedure is going to be doing, because the lower-level procedures have meaningful names that tell us exactly what's going on. These lower-level procedures would be right underneath:
+
+Private Function RefreshSalesData() As Boolean
+ Dim reportWeek As String
+ reportWeek = PromptForReportWeek
+ If Not IsNumeric(reportWeek) Then Exit Function
+
+ On Error GoTo CleanFail
+ AdjustDataConnectionCommand reportWeek
+ RefreshSalesData = True
+
+CleanExit:
+ Exit Function
+CleanFail:
+ MsgBox ""Could not refresh the data for week "" & reportWeek & ""."", vbExclamation
+ Resume CleanExit
+End Function
+
+And the deeper you go, the lower the abstraction level becomes:
+
+Private Function PromptForReportWeek() As String
+ Dim currentWeek As Integer
+ currentWeek = GetCurrentWeekNumber
+ PromptForReportWeek = InputBox(""Please specify week#"", ""Generate Report"", currentWeek)
+End Function
+
+Private Function GetCurrentWeekNumber()
+ GetCurrentWeekNumber = 42 'todo
+End Function
+
+Private Sub AdjustDataConnectionCommand(ByVal weekNumber As String)
+ With ThisWorkbook.Connections(1).OLEDBConnection
+ .CommandText = ""dbo.WeeklySalesReport "" & weekNumber
+ .Refresh
+ End With
+End Sub
+
+Private Sub CreatePivotReport()
+ 'todo
+End Sub
+
+Procedures (Sub, Function, and others you'll discover in due time) should have one purpose, and be kept as short and focused on th …[truncated]","[catatan: informasi tidak tersedia] how to use modules effectively in relation to memory efficiency in VBA. However, they address general practices that can help reduce memory usage and improve performance in your VBA code.
+
+1. **Splitting Code into Modules**: Breaking your code into smaller subroutines and functions can help manage memory effectively. This follows the advice given to split your code into a `Main` of about 20 to 30 lines which calls subs not longer than 15 to 20 lines each ().
+
+2. **Avoiding Select and Activate**: It's also suggested to avoid using `Select` or `Activate` commands, as this can lead to repetitive code and increased memory usage. Refactoring these parts of your code can help make it more efficient and reduce the total size, which in turn can help with memory issues ().
+
+3. **Declaring Variables**: Proper variable declaration helps manage datatype sizes, which directly affects memory allocation. Always using `Option Explicit` and declaring your variables appropriately is recommended to keep your memory usage in check ().
+
+4. **Using Arrays within Loops**: Instead of writing directly to Excel cells multiple times, accumulating values in an array and writing them back once can significantly speed up execution and reduce memory usage (, ).
+
+5. **Managing Large Data**: When working with large data sets or operations, consider breaking down the procedures or modules into smaller parts that can be handled independently. This can also help avoid hitting memory limits ().
+
+Regarding your question about assigning a `Sub` to each module, it's essential to balance between modularity and maintainability. Having multiple smaller subs in separate modules can help organize the code, but if it's overdone it can lead to unnecessary complexity. Aim for logical grouping of related functionalities without making it too fragmented.
+
+In summary, [catatan: informasi tidak tersedia] the role of modules in terms of their impact on memory usage, they do provide guidance on coding practices that lead to reduced memory consumption and better performance in VBA."
+P1-239449,"Question title: Cisco Call Manager JTAPI support for SIP protocol
+Tags: call, sip, cisco, cucm, cisco-jtapi
+Question body: I am trying to monitor SIP devices located on Cisco Call manager via JTAPI. I have installed JTAPI plugin and try to run its sample makeCall scenario.
+CUCM version : 9.1.2.10000-28
+
+When I list the controlled device addresses of the provider, it only returns devices with SCCP protocol (skinny phones) but not return devices with SIP device protocol. There are already SIP based devices added into the controlled device list of the provider on CUCM.
+
+ JtapiPeer peer = JtapiPeerFactory.getJtapiPeer(null);
+
+ /* connect to the provider */
+ String providerString = hostname;
+ providerString += "";login="" + login;
+ providerString += "";passwd="" + passwd;
+ Provider provider = peer.getProvider(providerString);
+
+ /* wait for it to come into service */
+ final Condition inService = new Condition();
+ provider.addObserver(new ProviderObserver() {
+ public void providerChangedEvent (ProvEv [] eventList) {
+ if (eventList == null) return;
+ for (int i = 0; i < eventList.length; ++i) {
+ if (eventList[i] instanceof ProvInServiceEv) {
+ inService.set();
+ }
+ }
+ }
+ });
+ inService.waitTrue();
+
+ for(Address address : provider.getAddresses()){
+ System.out.println(address.getName());
+ }
+
+Is there any other config, etc.. that I need to do in order to list SIP phones as well?
+
+Thanks.","JTAPI applications can only control Cisco Unified IP Phone 7900 Series that run SIP, which includes Cisco Unified IP 7970 phones. Which model you are using? 
+http://www.cisco.com/c/en/us/td/docs/voice_ip_comm/cucm/jtapi_dev/9_1_1/jtapidevguide/featsupported.html#wp1148307","[catatan: informasi tidak tersedia] the specific configuration steps necessary to list SIP devices using JTAPI in Cisco Call Manager. However, it is important to note that JTAPI is not supported with non-Cisco devices, which could indicate that there may be limitations regarding the monitoring of SIP devices through JTAPI. 
+
+Additionally, since the environment you're working in is Cisco Call Manager and you are observing only SCCP devices, you may be limited in your ability to control and monitor SIP devices using the current JTAPI configuration. [catatan: informasi tidak tersedia] further details or solutions for this specific implementation issue related to SIP device visibility in your setup."
+P1-785280,"Question title: ""The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value"" when deploying Web UI
+Tags: linux, docker, kubernetes
+Question body: I'm trying to deploy Kubernetes Web UI as described here: https://kubernetes.io/docs/tasks/access-application-cluster/web-ui-dashboard/
+
+My system configuration is as follows:
+
+$ uname -a
+Linux debian 4.19.0-6-amd64 #1 SMP Debian 4.19.67-2+deb10u2 (2019-11-11) x86_64 GNU/Linux
+
+$ /usr/bin/qemu-system-x86_64 --version
+QEMU emulator version 3.1.0 (Debian 1:3.1+dfsg-8+deb10u3)
+Copyright (c) 2003-2018 Fabrice Bellard and the QEMU Project developers
+
+$ minikube version
+minikube version: v1.5.2
+commit: 792dbf92a1de583fcee76f8791cff12e0c9440ad-dirty
+
+$ kubectl version
+Client Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.3"", GitCommit:""b3cbbae08ec52a7fc73d334838e18d17e8512749"", GitTreeState:""clean"", BuildDate:""2019-11-13T11:23:11Z"", GoVersion:""go1.12.12"", Compiler:""gc"", Platform:""linux/amd64""}
+Server Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.2"", GitCommit:""c97fe5036ef3df2967d086711e6c0c405941e14b"", GitTreeState:""clean"", BuildDate:""2019-10-15T19:09:08Z"", GoVersion:""go1.12.10"", Compiler:""gc"", Platform:""linux/amd64""}
+
+After starting the minukube cluster minikube start I created a Service Account and ClusterRoleBinding as described here: https://github.com/kubernetes/dashboard/blob/master/docs/user/access-control/creating-sample-user.md
+
+$ nano dashboard-adminuser.yaml
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+$ nano dashboard-adminuser.yaml
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+ name: admin-user
+roleRef:
+ apiGroup: rbac.authorization.k8s.io
+ kind: ClusterRole
+ name: cluster-admin
+subjects:
+- kind: ServiceAccount
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+
+Now I execute:
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-beta6/aio/deploy/recommended.yaml
+
+or
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/master/aio/deploy/recommended.yaml
+
+and get the following output:
+
+namespace/kubernetes-dashboard configured
+serviceaccount/kubernetes-dashboard configured
+service/kubernetes-dashboard configured
+secret/kubernetes-dashboard-certs configured
+secret/kubernetes-dashboard-csrf configured
+secret/kubernetes-dashboard-key-holder configured
+configmap/kubernetes-dashboard-settings configured
+role.rbac.authorization.k8s.io/kubernetes-dashboard configured
+clusterrole.rbac.authorization.k8s.io/kubernetes-dashboard configured
+rolebinding.rbac.authorization.k8s.io/kubernetes-dashboard configured
+deployment.apps/kubernetes-dashboard configured
+service/dashboard-metrics-scraper configured
+deployment.apps/dashboard-metrics-scraper configured
+The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value: rbac.RoleRef{APIGroup:""rbac.authorization.k8s.io"", Kind:""ClusterRole"", Name:""kubernetes-dashboard""}: cannot change roleRef
+
+What happened and how to fix it?","issue is you missed this note :
+
+NOTE: apiVersion of ClusterRoleBinding resource may differ between Kubernetes versions.
+
+Prior to Kubernetes v1.8 the apiVersion was rbac.authorization.k8s.io/v1beta1.
+
+This should solve this problem.
+
+Edit1:
+
+this issue talks about same problem. specifically this comment. talks about
+
+Role bindings are immutable
+
+Cause here is
+
+dashboard-adminuser.yaml sets roleRef.
+
+and
+
+yaml file you are applying later has roleRef in same namespace.
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+ labels:
+ k8s-app: kubernetes-dashboard
+ name: kubernetes-dashboard
+ namespace: kubernetes-dashboard
+roleRef:
+ apiGroup: rbac.authorization.k8s.io
+ kind: Role
+ name: kubernetes-dashboard
+subjects:
+ - kind: ServiceAccount
+ name: kubernetes-dashboard
+ namespace: kubernetes-dashboard","The error you're encountering, ""The ClusterRoleBinding 'kubernetes-dashboard' is invalid: roleRef: Invalid value,"" typically indicates that there is an attempt to change the `roleRef` of an existing `ClusterRoleBinding`, which is not allowed in Kubernetes.
+
+To resolve this issue, you can follow these steps:
+
+1. **Delete the Existing ClusterRoleBinding**: You need to delete the ClusterRoleBinding that is already set up with the name `kubernetes-dashboard`. You can do so with the following command:
+
+ ```bash
+ kubectl delete clusterrolebinding kubernetes-dashboard
+ ```
+
+2. **Recreate the ClusterRoleBinding**: After deleting the existing binding, you can then recreate it with the correct specifications as you've defined in your `dashboard-adminuser.yaml` file.
+
+ Make sure your `dashboard-adminuser.yaml` looks like this (as you've indicated):
+
+ ```yaml
+ apiVersion: rbac.authorization.k8s.io/v1
+ kind: ClusterRoleBinding
+ metadata:
+ name: admin-user
+ roleRef:
+ apiGroup: rbac.authorization.k8s.io
+ kind: ClusterRole
+ name: cluster-admin
+ subjects:
+ - kind: ServiceAccount
+ name: admin-user
+ namespace: kubernetes-dashboard
+ ```
+
+3. **Apply the Configuration**: Now apply your updated `dashboard-adminuser.yaml` file again using:
+
+ ```bash
+ kubectl apply -f dashboard-adminuser.yaml
+ ```
+
+The reason you needed to delete the existing `ClusterRoleBinding` is that once a binding is created, its `roleRef` cannot be modified to point to a different role or cluster role; it can only be deleted and recreated. This aligns with the Kubernetes restriction on changing existing role bindings, which is supported by the context in discussing the permissions related to the `kubernetes-dashboard`. 
+
+If you follow these steps, it should resolve your issue related to the ClusterRoleBinding. [catatan: informasi tidak tersedia] additional context on this specific error resolution."
+P1-464663,"Question title: How to redirect to page when there is 404 and 500 error on jquery load function
+Tags: jquery
+Question body: I am using JQuery
+
+I have got below JQuery code
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ if (status == ""error"") 
+ {
+ //var msg = ""Sorry but there was an error: "";
+ //newDiv.append(msg + xhr.status + "" "" + xhr.statusText);
+
+ window.location.href = ""www.myerrorpage.aspx"";
+ }
+
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ $thiz.attr(""href"", ""#""); 
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ return false; 
+ }); 
+
+}); 
+
+If you see above Jquery code I am using .load function and further checking for the errors coming on httprequest. Now as this .load function is written on $("".load-fragment"").each(function() it redirecting to the error page on the first page load only if there is any error coming while sending httprequest for any links having .load-fragment class on it, I want that should be redirect only if user clicks that link only not on the page load.
+
+Please suggest!","I solved the above issue with below code changes.
+//Function added for destination Tabs functionality
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ //Checking whether response contains class ""formContainer"" in it or not
+ if( $(response).find('#tab-container').find('.formContainer').length ) 
+ { 
+ ($objThis).unbind(""click""); //Removing the attached click event 
+ } 
+ if (status == ""error"") 
+ { 
+ newDiv.removeClass('dynDiv');
+ newDiv.addClass('errorDiv');
+ }
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ var link = $thiz.attr(""href"");
+
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+
+ if ( $(""#divContent"" + $thiz.attr(""id"")).hasClass(""errorDiv"") )
+ {
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ setTimeout(function(){location.href=link;},200); 
+ }
+ else
+ { 
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ $thiz.attr(""href"", ""#""); 
+ $("".errorDiv"").hide(); 
+ }
+ return false; 
+ }); 
+
+}); 
+//End of function
+
+Please have a look and suggest if any changes required!","To modify your jQuery code so that it only redirects to the error page upon clicking the link with the class `.load-fragment`, rather than during the initial page load, you need to move the error handling logic from the `.load` function inside the click event handler. This way, the error handling will occur only after a user interacts with a link, rather than automatically during the initial load of the `.load-fragment` elements.
+
+Here's how you can achieve that:
+
+1. **Remove the error handling in the `.load` function within `$(document).ready()`.**
+2. **Move the `.load()` function into the click event handler.**
+3. **Perform the loading action and handle errors there.**
+
+Here's your modified code:
+
+```javascript
+$(document).ready(function() {
+ // Finding each element in the file which has a class ""load-fragment""
+ $("".load-fragment"").each(function() {
+ var $objThis = $(this);
+ var dynDivID = ""divContent"" + $objThis.attr(""id""); // Dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"", dynDivID) // Create new div
+ .hide() // Hiding the newly created DIVs
+ .addClass('dynDiv') // Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style: 'margin:50px 0px 50px 185px' })); // Adding the loading.gif file
+
+ $(""#container-4"").append(newDiv); // adding new div in div column2
+ });
+
+ $("".load-fragment"").click(function(event) {
+ event.preventDefault(); // Prevent default link behavior
+ var $thiz = $(this); // Making the current object
+ var fname = $thiz.attr(""href""); // Getting the href of the clicked element
+ var dynDivID = ""divContent"" + $thiz.attr(""id""); // Name of the dynamic div ID
+ var $newDiv = $(""#""+dynDivID); // Getting the corresponding dynamic div
+
+ $("".tabs-nav li"").removeClass(""tabs-selected""); // Removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); // Adding the selected class to the parent on click
+ $(""#tab-container"").hide(); // Hiding the main tab container
+ $("".dynDiv"").hide(); // Hiding all dynamic divs
+ $newDiv.show(); // Show the corresponding dynamic div
+
+ $newDiv.load(fname + "" #tab-container"", { pupdate: ""true"" }, function(response, status, xhr) {
+ if (status == ""error"") {
+ // Redirect to the error page only if there is an error after a click
+ window.location.href = ""www.myerrorpage.aspx"";
+ }
+ });
+ });
+});
+```
+
+### Changes Made:
+1. **Creation of `newDiv`**: The dynamic divs (`newDiv`) are created outside of the `.load()` call, and they are appended to `#container-4` just after their creation.
+2. **Error Handling**: The error handling is now inside the click event handler, specifically in the callback function of the `.load()` method.
+3. **Prevent Default Behavior**: The line `event.preventDefault()` is used to prevent the default action of the anchor links, allowing for controlled loading and displaying of content.
+
+### Result:
+With this structure, users will only be redirected to the error page if they click on a link with the class `.load-fragment` that results in either a `404` or `500` error, rather than during the initial page load."
+P1-224395,"Question title: Canvas multiply hover effect
+Tags: javascript, jquery, html, css
+Question body: I´m trying to make a hover multiply effect over an image. I´m following this tutorial:
+
+Demo:
+http://albertogasparin.it/demo/multiply-filter/
+
+http://albertogasparin.it/articles/2011/05/html5-multiply-filter-canvas/
+
+The problem I have is that I don´t know how to pass to function so it works just on hover over the ""id=""multiply_hover"", because right now the multiply filter is shown after page load.
+
+This is my markup:
+
+<div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"" width=""195"" height=""343"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+</div>
+
+With this script:
+
+var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+I tried using something like this, which on hover works but not well at all, cause it creates on every hover a new canvas element:
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ });
+
+Any ideas on how to properly pass the function on hover ?","Try this code:
+
+<!DOCTYPE html>
+<html>
+<body>
+ <div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+ </div>
+
+ <script src=""//ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js""></script>
+
+ <script>
+
+ var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+
+ //Hide the original image
+ $('#'+imgId).hide();
+ }
+ }
+ })();
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ $('canvas').hide(); //hide the canvas
+ $('#multiply_hover').show(); //show the original image
+ });
+
+ </script>
+
+</body>
+</html>
+
+I modified the multiply script to make it hide the original image, and the hover effect to make it hide the canvas and show the original image","[catatan: informasi tidak tersedia] specific details on how to fix the multiply hover effect mentioned in your question. However, I can suggest a general approach based on the issue of creating multiple canvas elements on hover.
+
+To address the problem where new canvas elements are being created every time the image is hovered over, you should consider the following approach:
+
+1. **Create the canvas only once**: Instead of creating a new canvas each time on hover, you can create the canvas when the image is loaded (or when the init function is called) and reuse that canvas for the hover effect.
+
+2. **Toggle the multiply effect**: Modify the hover event handlers to check whether the effect is already applied or not and handle the drawing accordingly.
+
+Here’s an example modification you can make to your existing hover setup:
+
+```javascript
+// Hover effect
+$("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ // Check if the canvas already exists before calling init
+ if (!$(""#multiply_hover"").data('canvasCreated')) {
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ $(""#multiply_hover"").data('canvasCreated', true); // Mark canvas as created
+ }
+});
+
+$("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+});
+```
+
+This modification uses a jQuery data attribute to ensure the canvas is only created once when it is first needed. Though this specific solution isn't covered, it is a best practice in jQuery to manage state within the elements. 
+
+If you need more specifics or a further breakdown, [catatan: informasi tidak tersedia] that part."
+P1-287143,"Question title: How much slower is drawing to a transparent canvas and checking if point is transparent than checking if point is in a complex polygon?
+Tags: javascript, html, canvas
+Question body: This is more of a generic question to be honest, just wondering if anyone has done any sort of research on the subject.
+
+Basically I am adding event support to a small game engine I am creating for my own personal use. I would like pixel perfect hover over 2d object event support and am just thinking of the best way of doing it. Realistically it would be faster for me personally just to invoke a draw of my objects onto a transparent canvas and checking if the mouse x y is over a transparent pixel or not since I dont have to make a set of points defining the outside of an object. This would also allow me to have holes in my object and it would still correctly know if I hovered over or not.
+
+What I am wondering is using methods shown here: How can I determine whether a 2D Point is within a Polygon?
+
+How much slower would my method be to the methods shown there? 
+
+Im currently still learning so its not easy for me to implement all of this and just test it myself since it would probably take me ages to get to work correctly and test the speeds.
+
+Side note: I would still have a basic bounding box to save it from redrawing and testing every single time.","Checking if a point is in a polygon will 99.999999% of the time be vastly, vastly faster.
+
+To be slower the polygon would need to be extremely complex.
+
+To do the other method you need to use getImageData, and getting image data on the canvas is very slow.
+
+Point in polygon algorithms do properly account for holes. Make sure you have one that obeys the non-zero winding number rule, because that is what canvas uses (as opposed to the even odd rule) and you may want compatibility with paths constructed in the canvas (either now or later).","[catatan: informasi tidak tersedia] a direct comparison of the performance between drawing to a transparent canvas and checking for transparency versus checking if a point is in a complex polygon. However, from the information provided, I can offer some insights.
+
+Using methods like `ctx.isPointInPath(x, y)` for complex polygons allows you to determine if a point lies within the defined shape without requiring the drawing operation to evaluate a transparent canvas. This suggests that as the number of shapes increases, the performance can still be acceptable unless handling very many shapes, where spatial partitioning techniques like quad-trees may be considered.
+
+On the other hand, rendering shapes onto a transparent canvas and then checking for pixel transparency can introduce overhead due to the need to draw these shapes dynamically for every hover check. This approach may also incur performance costs because of frequent draw calls and pixel manipulation, which can be more computationally intensive compared to geometric checks.
+
+Ultimately, while each method has its advantages, the efficiency would depend heavily on the complexity of your shapes and how frequently you need to perform these checks in the context of your specific use case. Without specific benchmarks or studies cited I cannot provide a definitive answer to the performance speed comparison."
+P1-663356,"Question title: Kotlin 1.5.31 undefined methods
+Tags: android, android-studio, kotlin
+Question body: Recently I was unable to compile my app because functions like substringAfter or .let {} gives unresolved reference error
+
+Upgrading kotlin-gradle-plugin to 1.6.0 works fine but jetpack compose doesn't support it.
+
+What cause the unresolved reference in kotlin 1.5.31 in android studio I just don't understand
+
+My gradle looks like
+
+classpath ""org.jetbrains.kotlin:kotlin-gradle-plugin:1.5.31""","Compose as of December 1, 2021 supports kotlin 1.6.0 so I updated my dependencies LINK
+
+kotlin-plugin to 1.6.0
+
+compose_version to 1.1.0-beta04","[catatan: informasi tidak tersedia] specific information regarding unresolved reference errors for Kotlin 1.5.31 or the specific cause of the issue you're encountering with functions like `substringAfter` or `.let {}`. 
+
+However, they do provide general guidance related to Kotlin and Gradle that might help you troubleshoot:
+
+1. Ensure that your Gradle settings are up to date. You might consider updating your Gradle version, as recommended in, where it suggests updating to Gradle version 6.1.1.
+ 
+2. Verify your `kotlin-gradle-plugin` version. If upgrading to 1.6.0 resolves issues but conflicts with Jetpack Compose, consider checking for the most compatible versions by referencing relevant documents or community discussions.
+
+3. Make sure that all dependencies are in sync with the version of Kotlin you are using. If a library or API you're trying to access requires a newer version of Kotlin than 1.5.31, that could result in unresolved references.
+
+Unfortunately, the exact cause and detailed steps for fixing the unresolved reference errors in Kotlin 1.5.31 with Jetpack Compose are not specifically provided."
+P1-512151,"Question title: Firefox compatible CSS3 animation
+Tags: css
+Question body: I'm trying to convert this CSS3 webkit animation to be cross-browser compatible - mainly in Firefox.
+
+It appears that the CSS3 elements are supported but I've had no luck. Any advice would be appreciated please!
+
+Plunkr: http://plnkr.co/edit/UlLIcnQRAsjY5CGEvKxq?p=catalogue
+
+ .site__title {
+ color: #f35626;
+ background-image: -webkit-linear-gradient(92deg,#f35626,#feab3a);
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+ -webkit-animation: hue 60s infinite linear;
+ background-image: -moz-linear-gradient(92deg,#f35626,#feab3a);
+ -moz-background-clip: text;
+ -moz-text-fill-color: transparent;
+-moz-animation: hue_m 60s infinite linear;
+ }
+
+@-webkit-keyframes hue {
+ from {
+ -webkit-filter: hue-rotate(0deg);
+ }
+
+ to {
+ -webkit-filter: hue-rotate(-360deg);
+ }
+}
+
+ @-moz-keyframes hue_m{
+ from { -moz-filter: hue-rotate(0deg); }
+ to { -moz-filter: hue-rotate(-360deg); }
+ }","Firefox does not support prefixed keyframes, only the official syntax, so this will work for all others browsers than Safari (or -webkit-):
+
+@keyframes hue_m {
+ from { 
+ -moz-filter: hue-rotate(0deg);
+ -ms-filter: hue-rotate(0deg);
+ filter: hue-rotate(0deg);
+ }
+ to { 
+ -moz-filter: hue-rotate(-360deg);
+ -ms-filter: hue-rotate(0deg);
+ filter: hue-rotate(-360deg);
+ }
+}
+
+See the description for keyframes on MDN here: https://developer.mozilla.org/en-US/docs/Web/CSS/@keyframes","To create a Firefox-compatible CSS3 animation please follow these steps:
+
+1. **Keyframes Definition**: Ensure that you properly define the keyframes for both WebKit and Mozilla browsers. You should use `@keyframes` for standard usage along with the prefixed versions for compatibility. In your case, you have correctly defined `@-moz-keyframes` for Firefox. However, it seems that the standard unprefixed `@keyframes` is missing.
+
+ Here’s how you can add that:
+
+ ```css
+ @keyframes hue {
+ from {
+ filter: hue-rotate(0deg);
+ }
+ to {
+ filter: hue-rotate(-360deg);
+ }
+ }
+ ```
+
+2. **Update the Animation Properties**: In the CSS for the `.site__title`, you should ensure that you include the unprefixed `animation` property along with the prefixed ones. It looks like you're using the correct `-moz-animation` but missing the standard version. Here’s how you can modify it:
+
+ ```css
+.site__title {
+ color: #f35626;
+ background-image: -webkit-linear-gradient(92deg,#f35626,#feab3a);
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+ -webkit-animation: hue 60s infinite linear;
+ background-image: -moz-linear-gradient(92deg,#f35626,#feab3a);
+ -moz-background-clip: text;
+ -moz-text-fill-color: transparent;
+ -moz-animation: hue_m 60s infinite linear;
+ animation: hue 60s infinite linear; /* Add this line */
+ }
+ ```
+
+3. **Browser Prefix Usage**: When specifying the `filter` for the keyframes in your Firefox version, ensure you are using the appropriate syntax without the `-moz-` prefix. There is no mention that `filter` requires a prefix in modern browsers, so it should be accepted in its standard form.
+
+4. **Testing in Browsers**: After making these modifications, make sure to test the changes across different browsers, especially in Firefox, to verify that the animations are working correctly. Browser support has been improving over time, particularly regarding animations and transitions.
+
+These changes should help ensure that your CSS3 animation is compatible with Firefox. If issues persist, consider checking for any additional browser-specific limitations or syntax errors. [catatan: informasi tidak tersedia] specific troubleshooting steps for persistent issues beyond these suggestions."

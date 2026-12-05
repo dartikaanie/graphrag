@@ -1,0 +1,1758 @@
+row_id,question,reference_answer,generated_answer
+P1-987025,"Question title: Match a string String against large list of regexps, performance, in Java
+Tags: java, regex, string, list
+Question body: I have following:
+
+private static List<Pattern> pats;
+
+This list contains around 90 patterns that is instantiated before iteration. The patterns are complex, like:
+
+System.out.println(""pat: "" + pats.get(0).toString());
+
+// pat: \bsingle1\b|\bsingle2\b|(?=.*\bcombo1\b)(?=.*\bcombo2\b)|\bsingle3\b|\bwild.*card\b ...
+
+Some of the patterns contains around 40-50 single words or combination of words, as the regex above shows. The words can contain wildcards.
+
+Now, I have a list of strings, sentences on around 30-60 characters each. I iterate through them and for every string in the list, I iterate them through the list of patterns and perform a pattern.match(""This is one of the strings in my list"").find() until I get a match, which I mark down and save somewhere else, then I break out of iteration through patterns and continue with the next string in the list.
+
+This is a categorization job, so several strings can match on the same pattern.
+
+My problem is that this of course takes a lot of execution time, I am looking for a more efficient way to solve this problem.
+
+Any suggestions?","One thing that solved my problem (to 90%) was to give up regex partially where String.indexOf() made more sense out of a performance perspective.
+
+This post inspired me: Quickest way to return list of Strings by using wildcard from collection in Java
+
+I wrote my own implementation since the one in the link handles only full words, while I'm dealing with sentences.
+
+It helped with wildcards ""*"" and pipes ""hel(l|lo)"" in the performance perspective, the former more than the latter.
+
+Reason for this direction was several recommendations, and it improved performance by cutting down time on 200000 sentences from 1.5 hour down to 15 minutes.","To improve the performance of matching a string against a large list of regex patterns in Java, you can consider the following suggestions:
+
+1. **Avoid Re-compiling Patterns**: Ensure that the patterns are pre-compiled before iteration to avoid the overhead of compiling them repeatedly. You mentioned that you have already instantiated the patterns in a list, which is good. If you were to compile regex within the loop, it would slow down the performance significantly.
+
+2. **Use a Combined Regex**: Instead of iterating through individual patterns, you could combine them into a single regex pattern using the OR (`|`) operator. This approach can be more efficient as it reduces the number of calls to the regex matching operation. You can construct a single regex string that incorporates all your patterns and compile it once. Then you can call `matcher.find()` against this single pattern for each string, allowing for potentially faster evaluations.
+
+ Here’s a quick example of how you might create a combined regex:
+ ```java
+ String combinedRegex = pats.stream()
+.map(Pattern::toString)
+.collect(Collectors.joining(""|""));
+ Pattern combinedPattern = Pattern.compile(combinedRegex);
+ ```
+
+3. **Utilize Stream for Efficiency**: Use Java streams to process the list of strings more effectively. This can be faster to implement and may offer better performance than custom multi-threading solutions for simply iterating through data.
+
+4. **Reduce Calls to `find()`**: If certain conditions allow, check if the string can be accessed in a more efficient manner, such as by validating against simpler substrings before applying regex matching. This can reduce the actual number of regex evaluations.
+
+5. **Profile and Optimize**: If you encounter performance issues, consider profiling your application to identify bottlenecks. You may find that certain patterns are particularly costly and can be optimized more effectively than others.
+
+The above strategies may help drastically cut down on the execution time during your categorization job by minimizing the interplay of regex compilation and redundant checks. The suggestions on combining regex expressions are particularly relevant for your case involving multiple patterns matching into a single categorization exercise. [catatan: informasi tidak tersedia] further specific implementation details or provide exact code snippets tailored to your complete scenario."
+P1-182690,"Question title: Better way to output PHP objects to console?
+Tags: php, json
+Question body: I'm trying to find the best way to debug PHP in the browser.
+
+EDIT: 
+
+I know about xdebug, var_dump and print_r; that's not the point. a) I want a way to debug when a site is live (I know, that's bad but sometimes have to for a quick fix), b) dumping PHP variables all over a web page is ugly, and c) I sometimes need to know why AJAX calls aren't working, and it's easier to look at JSON in the console. 
+
+Possible other solutions include wrapping your debug output in a hidden div, e.g. 
+
+<div id=""debug""><?php var_dump($all_the_junk) ?></div><script>document.getElementById('debug').style.display='none'</script>
+
+and then typing something like 
+
+document.getElementById('debug')style.display = 'block'
+
+into the console.
+
+But let's be honest, that kind of sucks, and defeats the purpose of being able to see everything in a tidy way.
+
+ENDEDIT;
+
+So, anyways, I have the following code:
+
+function log_as_json($vars)
+{
+ if(is_resource($vars)) {
+ return;
+ }
+ else {
+ if($vars)
+ {
+ $json = @json_encode($vars);
+ print ""<script>console.log($json);</script>"";
+ }
+
+ }
+}
+
+The problem is that once in a while I get these terrible recursions, but I'm not sure what the best way is to check for types that json_encode supports. Also I suspect there is a better way to do this. Advice would be appreciated. Thanks!","If you are really keen on debugging in the browser, I'd recommend Chrome Logger (formerly known as ChromePHP).","To debug PHP objects effectively in the browser console, consider the following approaches:
+
+1. **Using JSON Encoding**: You can utilize `json_encode` to prepare your data for console logging. It seems like you are already on the right track with your `log_as_json` function. You should ensure that the data you are passing to `json_encode` does not contain any circular references, as this will lead to recursion issues. A simple way to prevent these issues is to use a library like `Symfony VarDumper` that handles circular references.
+
+2. **Outputting to the Console**: Your approach of using `<script>` tags to print the JSON data into the console is valid. You correctly generate the JavaScript code to log the JSON to the console, like so:
+ ```php
+ print ""<script>console.log($json);</script>"";
+ ```
+ However, ensure that `$json` is safely encoded to avoid issues with special characters that might break the JavaScript code.
+
+3. **Avoiding Direct Dumps**: Instead of dumping PHP variables directly in the HTML (which can be messy and insecure), you could consider wrapping your output in a hidden div, as you've suggested, and then manipulating it with JavaScript, but this is indeed less efficient compared to logging directly into the console.
+
+4. **Debugging AJAX Calls**: Since you're also looking for ways to debug AJAX calls, it's useful to ensure that any data being sent back and forth in your AJAX requests is formatted as JSON. You can inspect these calls in the 'Network' tab of your browser’s dev tools, where you can view both requests and responses in a clear format.
+
+5. **Structured Output**: When debugging, using a structured output method rather than raw output can help maintain clarity and avoid confusion with user-facing content. A recommended way is to handle variables that may not be JSON serializable safely first before sending them into the console.
+
+[catatan: informasi tidak tersedia] specific methods for handling recursion in `json_encode`, but the advice to carefully manage your object structure should help prevent issues related to unsupported types or circular references."
+P1-362778,"Question title: Canvas multiply hover effect
+Tags: javascript, jquery, html, css
+Question body: I´m trying to make a hover multiply effect over an image. I´m following this tutorial:
+
+Demo:
+http://albertogasparin.it/demo/multiply-filter/
+
+http://albertogasparin.it/articles/2011/05/html5-multiply-filter-canvas/
+
+The problem I have is that I don´t know how to pass to function so it works just on hover over the ""id=""multiply_hover"", because right now the multiply filter is shown after page load.
+
+This is my markup:
+
+<div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"" width=""195"" height=""343"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+</div>
+
+With this script:
+
+var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+I tried using something like this, which on hover works but not well at all, cause it creates on every hover a new canvas element:
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ });
+
+Any ideas on how to properly pass the function on hover ?","Try this code:
+
+<!DOCTYPE html>
+<html>
+<body>
+ <div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+ </div>
+
+ <script src=""//ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js""></script>
+
+ <script>
+
+ var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+
+ //Hide the original image
+ $('#'+imgId).hide();
+ }
+ }
+ })();
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ $('canvas').hide(); //hide the canvas
+ $('#multiply_hover').show(); //show the original image
+ });
+
+ </script>
+
+</body>
+</html>
+
+I modified the multiply script to make it hide the original image, and the hover effect to make it hide the canvas and show the original image","To create the desired ""multiply effect"" on hover without creating multiple canvas elements each time you hover over the image, you need to adjust your implementation. Here’s how you can achieve that:
+
+1. **Create the canvas only once** and keep it.
+2. **Add event listeners** for mouseenter and mouseleave to manage the visibility of the canvas and the multiply effect instead of re-initializing it every time.
+
+Below is an updated version of your script, along with the necessary changes:
+
+### Updated Markup:
+Keep your markup the same as it is.
+
+### Updated JavaScript Code:
+Here’s how you can modify your script:
+
+```javascript
+var multiplyFilter = (function() {
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas,
+ isCanvasCreated = false; // To track if the canvas is already created
+
+ function createCanvas() {
+ if (isCanvasCreated) return; // Prevent creating multiple canvases
+
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // No canvas support?
+ if (!canvas.getContext) { return; }
+
+ isCanvasCreated = true; // Mark that canvas is created
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // Get 2d context
+ context = canvas.getContext('2d');
+ // Draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i] = multiplyPixels(multiplyColor[0], pix[i]); // red
+ pix[i + 1] = multiplyPixels(multiplyColor[1], pix[i + 1]); // green
+ pix[i + 2] = multiplyPixels(multiplyColor[2], pix[i + 2]); // blue
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ function multiplyPixels(topValue, bottomValue) {
+ // The multiply formula
+ return topValue * bottomValue / 255;
+ }
+
+ return {
+ init: function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // Launch the draw function as soon as the image is loaded
+ if (imageBottom && imageBottom.clientWidth > 50) { // Image loaded
+ createCanvas(); // Create canvas only once
+ draw(); // Call draw to initially apply the effect
+ } else { // Not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ },
+ showCanvas: function() {
+ if (canvas) {
+ canvas.style.display = 'block'; // Show the canvas
+ draw(); // Apply multiply effect when hovered
+ }
+ },
+ hideCanvas: function() {
+ if (canvas) {
+ canvas.style.display = 'none'; // Hide the canvas
+ }
+ }
+ }
+})();
+
+// Initialize the multiply effect
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+// Hover effect
+$("".item"").on('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.showCanvas(); // Show canvas and apply multiply effect
+});
+
+$("".item"").on('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ multiplyFilter.hideCanvas(); // Hide canvas
+});
+```
+
+### Key Changes Made:
+1. **Prevent Multiple Canvas Creation**: I've added a flag (`isCanvasCreated`) that ensures the canvas is created only once.
+2. **Show/Hide Functions**: Added `showCanvas` and `hideCanvas` methods to manage the display property of the canvas and apply the multiply effect when needed.
+3. **Directly Call the `draw` Function**: On hover, when you show the canvas, it directly applies the multiply effect through the `draw` function.
+
+This way, the multiply effect is applied only when hovering over the image, without reinitializing or creating additional canvas elements unnecessarily."
+P1-305837,"Question title: MyISAM vs InnoDB for BI / batch query performance (ie, _NOT_ OLTP)
+Tags: mysql, performance, innodb, myisam
+Question body: Sure, for a transactional database InnoDB is a slam dunk. MyISAM doesn't support transactions or row-level locking.
+
+But what if I want to do big nasty batch queries that touch hundreds of millions of rows?
+
+Are there areas where MyISAM has relative advantage over InnoDB??
+
+eg, one (minor) one that I know of ... ""select count(*) from my_table;"" MyISAM knows the answer to this instantly whereas InnoDB may take a minute or more to make up its mind.
+
+--- Dave","MyISAM scales better with very large datasets. InnoDB outperforms MyISAM in many situations until it can't keep the indexes in memory, then performance drop drastically.
+
+MyISAM also supports MERGE tables, which is sort of a ""poor man's"" sharding. You can add/remove very large sets of data instantaneously. For example, if you have 1 table per business quarter, you can create a merge table of the last 4 quarters, or a specific year, or any range you want. Rather than exporting, deleting and importing to shift data around, you can just redeclare the underlying MERGE table contents. No code change required since the name of the table doesn't change. 
+
+MyISAM is also better suited for logging, when you are only adding to a table. Like MERGE tables, you can easily swap out (rotate ""logs"") a table and/or copy it.
+
+You can copy the DB files associated with a MyISAM table to another computer and just put them in the MySQL data directory and MySQL will automatically add them to the available tables. You can't do that with InnoDB, you need to export/import.
+
+These are all specific cases, but I've taken advantage of each one a number of times.
+
+Of course, with replication, you could use both. A table can be InnoDB on the master and MyISAM on the slave. The structure has to be the same, not the table type. Then you can get the best of both. The BLACKHOLE table type works this way.","When considering performance for Business Intelligence (BI) and batch queries, especially when dealing with large datasets, it's important to analyze the strengths and weaknesses of both MyISAM and InnoDB. Here are some considerations for each storage engine and tips to optimize batch query performance.
+
+### MyISAM vs InnoDB for BI and Batch Queries
+
+**MyISAM Advantages:**
+1. **Simple Storage Engine:** MyISAM is easier for read-heavy workloads and supports full-text indexing, which can help with some analytical queries.
+2. **Table Locking:** MyISAM uses table-level locking, which might be advantageous during bulk reads, especially if the database is primarily read-heavy. For operations like `SELECT`, the locking overhead can be minimal in a read-only context.
+3. **Speed:** For simple queries that don't involve transactions or foreign keys, MyISAM may outperform InnoDB, particularly for read-centric workloads. Batch-processing operations that are massive (like counting) can also benefit since MyISAM maintains a quick count of rows.
+
+**InnoDB Advantages:**
+1. **Row-Level Locking:** InnoDB provides more granular locking, which can significantly reduce contention in multi-user environments.
+2. **Transactions:** InnoDB supports transactions, allowing for better integrity and rollback capabilities, important for BI tools that may modify data.
+3. **ACID Compliance:** InnoDB provides a safer environment for data integrity, which may be necessary for reporting systems that rely on consistent data.
+4. **Better Performance with Concurrency:** InnoDB generally offers better performance under heavy concurrent loads despite its row-level locking mechanism.
+5. **Adaptive Hash Indexing:** InnoDB can significantly boost read access speed through its adaptive hash indexing.
+
+### Recommendations for Batch Queries
+
+1. **Optimize Queries:**
+ - Ensure queries are optimized, using proper indexes to speed up access times.
+ - Use `EXPLAIN` to understand how queries are executed and identify bottlenecks.
+
+2. **Use Appropriate Indexing:**
+ - Even though MyISAM has some advantages, if you're experiencing significant row counts and complexity, indexing is paramount in both systems.
+ - For aggregations or large scans, ensure that the columns used in the `WHERE` clause are indexed.
+
+3. **Partitioning:**
+ - Consider partitioning large tables, either in MyISAM or InnoDB. This can help speed up batch operations by isolating data into more manageable chunks.
+
+4. **Batch Processing:**
+ - Break down large batch processes into smaller operations to minimize lock contention and potential resource bottlenecks.
+
+5. **Tuning Performance:**
+ - Adjust buffer sizes (`key_buffer_size` for MyISAM, `innodb_buffer_pool_size` for InnoDB) to make better use of RAM and improve performance.
+ - InnoDB's performance can be improved significantly through proper configuration of the `innodb_flush_log_at_trx_commit`, which controls how often the log buffer is flushed to disk.
+
+6. **Testing Different Workloads:**
+ - If the workload leans heavily toward complex aggregations and reads, conducting benchmarks on both engines with your specific data and queries will provide the best clues for choosing the correct engine.
+
+7. **Utilize MySQL Features:**
+ - Utilize features such as MySQL views, temporary tables, and stored procedures to improve efficiency in batch processes.
+
+### Conclusion
+
+While MyISAM might have a performance edge in read-heavy batch operations for certain types of queries, InnoDB's features are generally more versatile and robust for large-scale data operations. It is essential to profile and benchmark your specific workload against both storage engines under realistic scenarios to make an informed decision. For larger, transactional, or more complex datasets, InnoDB often provides a more stable and scalable solution as your data grows."
+P1-765905,"Question title: Programmatically find how many fingers in multitouch Android device supports
+Tags: android, multi-touch
+Question body: On Android, it is possible to check programmatically if the device supports multitouch or not wth http://developer.android.com/reference/android/content/pm/PackageManager.html#FEATURE_TOUCHSCREEN_MULTITOUCH. 
+
+Is it also possible to check exactly how many fingers the device can recognize in multitouch? E.g. from what I know, a 2-finger multitouch is supported starting with 2.x, but 3-finger multitouch from 4.0. But our customer reports having some new devices with 4.x which still don't support 3 fingers, which makes a simple check against the version of Android OS useless.
+
+A possible solution would be to store in some dictionary for each device which number of fingers it supports max, but with 1k+ devices out there and new ones constantly appearing it's not viable.
+
+Any solution?
+
+EDIT: In fact I just found that the issue reported by the customer was a device issue on HTC One series. See http://www.mobiflip.de/htc-one-serie-multitouch-beschraenkung-aufheben-tipp/ The user has to turn the device-specific gestures recognition in settings to get 5+ fingers working. So, the device would probably even show 5+ fingers support. I guess we will just check for the device's model and show special popup for it telling the user to turn that HTC-specific setting off.","As far as I know, there is no way of obtaining the exact number of pointers supported by a device. I don't want to reinvent the wheel here, so I'd like to share a similar problem and a great answer here: Android multitouch in supported devices.
+
+To summarize, notable is the method PackageManager.hasSystemFeature() which allows you to find out in which multitouch-support category does current device belong. Useful feature codes include:
+
+FEATURE_TOUCHSCREEN_MULTITOUCH - basic support for 2 pointers
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT - support for 2+ independent pointers.
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND - support for 5+ independent pointers.","To programmatically find out how many fingers a multitouch Android device supports, you can utilize the `PackageManager` class in combination with the `hasSystemFeature()` method. However, you cannot check for support of an exact number of touches like three, four, etc.
+
+1. You can check if the device supports multitouch by using the following feature:
+ - For general multitouch support: 
+ ```java
+ boolean hasMultitouch = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH);
+ ```
+ - For distinct multitouch support (i.e., multiple simultaneous touches): 
+ ```java
+ boolean hasDistinctMultitouch = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT);
+ ```
+
+2. To check if the device can support five or more touches, you would use:
+ ```java
+ boolean hasJazzhand = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND);
+ ```
+
+While you can determine if a device supports multitouch or distinct touches, there is no straightforward API to check specifically for three touches as this isn't officially supported in the Android feature list. - You can check for support for two touches or five touches, but not for three or any other specific number (, ).
+- Any further granularity in touch support is not available through the API ().
+
+Thus, in practice, you might consider fallbacks like checking known device models and handling any special configurations as indicated in your customer feedback regarding the HTC One series (). 
+
+[catatan: informasi tidak tersedia] a method to determine exactly how many fingers a device can recognize beyond the aforementioned feature checks."
+P1-677599,"Question title: How to display icon on Image.network?
+Tags: flutter, dart
+Question body: How to display icon on Image.network? I used the Stack widget, it does not help, the icon is under the image and it is not visible. I want my IconButton to be displayed on the image in the top right corner, but the Stack widget is not working for me.
+
+SliverGrid(
+ gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(),
+ delegate: SliverChildBuilderDelegate(childCount: product.length,
+ (BuildContext context, int index) {
+ final media =
+ product[index].media?.map((e) => e.toJson()).toList();
+ final photo = media?[0]['links']['local']['thumbnails']['350'];
+ final productItem = product[index];
+ return GestureDetector(
+ onTap: () {
+ Navigator.push(
+ context,
+ MaterialPageRoute(
+ builder: (context) => ProductScreen(
+ name: productItem.name,
+ link: productItem.link,
+ )));
+ },
+ child: Container(
+ padding: REdgeInsets.only(left: 2, right: 2, top: 5),
+ decoration: BoxDecoration(
+ color: Colors.white,
+ borderRadius: BorderRadius.circular(8)),
+ child: Column(
+ children: <Widget>[
+ InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ IconButton(onPressed: () {}, icon: Icon(Icons.favorite),),
+ Image.network(),
+ ]
+ ),
+ ),
+ ),
+ SizedBox(
+ height: 10.h,
+ ),
+ Text(),
+ SizedBox(height: 8.h),
+ Text(),
+ SizedBox(height: 5.h),
+ buildButton(index, productItem.id),
+ ],
+ ),
+ ),
+ );
+ }),
+ ),","Try the following code:
+
+Stack(
+ children: [
+ Image.network(),
+ Align(
+ alignment: Alignment.topRight,
+ child: IconButton(
+ onPressed: () {},
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+),","To display an icon on top of an `Image.network` in Flutter, you can indeed use the `Stack` widget, but it's important to position the icon correctly so that it's visible on top of the image. It looks like the issue may stem from the order of the widgets within the `Stack`, as well as the use of `Positioned` to correctly place the icon.
+
+Here's an example of how you can structure your `Stack` to ensure that the `IconButton` is visible on top of your image:
+
+```dart
+Stack(
+ children: <Widget>[
+ Image.network(
+ // Your image URL here
+ photo, // Assuming photo is defined as above
+ fit: BoxFit.cover, // Adjust as necessary
+ ),
+ Positioned(
+ top: 8.0, // Adjust as necessary
+ right: 8.0, // Adjust as necessary
+ child: IconButton(
+ onPressed: () {
+ // Your onPressed logic here
+ },
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+)
+```
+
+This structure ensures that:
+1. The `Image.network` is placed first in the stack, making it the background layer.
+2. The `IconButton` is wrapped in a `Positioned` widget, which allows you to specify exactly where you want the icon to appear, ensuring it's visible in the desired location (top right corner).
+
+Make sure to adjust the `top` and `right` properties of the `Positioned` widget to fit your layout requirements. Using a `Stack` and `Positioned widget` to overlay the icon properly. 
+
+If you're still experiencing issues with visibility, double-check your widget tree and the order of layers in the stack. These recommendations but doesn't cover any additional styling or surrounding layout considerations you may have."
+P1-387782,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?",That is currently not supported.,"Android Wear devices, specifically the Sony SmartWatch 3, do have NFC capabilities; however, their functionality is limited. The SmartWatch 3 can act as an NFC Forum Type 2 Tag, but there is no official NFC API available for it, meaning you cannot fully utilize NFC features for operations like scanning NFC tags. There are no current NFC support settings available in the watch emulator either, confirming the lack of NFC functionality in the Android Wear environment as of now.
+
+Additionally, there could be limitations in other Android Wear devices as suggested by references to the Huawei Watch 2, where NFC support exists, but certain methods are not yet implemented in the framework. 
+
+Thus, it appears that while some Android Wear watches have NFC capabilities, they do not support full NFC functionalities in the current emulator or API context."
+P1-231250,"Question title: How to select an element based on other element in selenium webdriver
+Tags: java, selenium, selenium-webdriver
+Question body: I'm newby in selenium automation.
+
+I have one scenario where I have to click on a button based on some title. but the button element looking same for all all rows.
+This is the image:
+
+this is html for the same-
+
+<tr class=""odd gradeX"">
+<td class=""hide""></td>
+<td>My sample Test</td>
+<td> Priyank pareek </td>
+<td style=""width:50px;text-align:center;"">01/11/2017</td>
+<td style=""width:50px;text-align:center;""> Approved </td>
+<td style=""width:50px;text-align:center;"">
+<td style=""width:100px;"">
+<a class=""btn btnReject red btn-sm btn-outline sbold uppercase"" href=""javascript:;"" onclick=""updateTest(this)"" data-status=""0"" data-gui=""6438C99F-E166-49DA-8B89-DD0E2EF33A62"" title=""Reject"">
+</td>
+</tr>
+
+How can i click on the reject button ? please help me","Try to locate using following xpath -
+
+//td[text()='My sample Test']/following-sibling::td/a[@title='Reject']
+
+Explanation :-
+
+Find the td tag which having text as 'My sample Test'
+following-sibling used to navigate the sibling which have reject button","To click on a reject button based on the title of another element (e.g., ""My sample Test""), you can use an XPath expression that locates the button relative to its associated text. In your case, where the button appears to be the same for all rows and needs to be clicked based on the text 'My sample Test', you can employ the following approach using XPath.
+
+You can find the corresponding button by chaining the XPath, like this:
+
+```java
+//tr[td[normalize-space()='My sample Test']]//a[contains(@class, 'btnReject')]
+```
+
+This XPath expression targets the `<tr>` element whose `<td>` contains the text ""My sample Test"" and then looks for the `<a>` element (the reject button) within that row.
+
+In practice, this would look something like the following Java code using Selenium WebDriver:
+
+```java
+WebDriverWait wait = new WebDriverWait(driver, 10);
+WebElement rejectButton = wait.until(EC.elementToBeClickable(
+ By.xpath(""//tr[td[normalize-space()='My sample Test']]//a[contains(@class, 'btnReject')]"")));
+RejectButton.click();
+```
+
+This code snippet waits for the reject button to be clickable and then clicks on it.
+
+The use of `normalize-space()` in the XPath is an effective way to ignore extra spaces around the title text, making this approach robust against minor variations in the format of the text (which can occur in HTML).
+
+[catatan: informasi tidak tersedia] specific XPath strategies for selecting elements based on adjacent text, nor do they cover the exact HTML you provided, but they do include general advice about using `WebDriverWait` and the importance of effective locator strategies (such as using XPath) to interact with element states (, )."
+P1-755383,"Question title: What role do modules play in writing code that is less memory-intensive?
+Tags: vba
+Question body: At work, I'm venturing into the world of VBA to try to make a spreadsheet template, which will run a report when a command button is clicked.
+
+On several occasions I have encountered an ""Out of Memory"" run-time error, which has been easily fixed by jigging with the code using combinations of suggestions by other users on this site!
+
+However, I am now curious about how to make codes less memory-intensive. In particular, do modules help make code less memory-intensive and, if so, how should I use them effectively in this regard? For example, should I assign a Sub to each module or would that be overkill?","Short answer: None whatsoever.
+
+An ""out of memory"" error has many reasons to occur, none of which relate to how many modules your code is organized in. Because that's all modules are: an organizational tool at your disposal.
+
+It is completely impossible to diagnose an ""out of memory"" error without knowing anything about what the code is doing: <meta> you would have to narrow down the problem to a particular specific piece of code before you can ask about it on this site (dumping a whole module and asking ""what's wrong with this code?"" isn't going to fly) </meta>
+
+Look for very, very large arrays, clipboard operations perhaps. Maybe you're running a loop that's attempting to create and store a bajillion New large objects - could be pretty much anything... just not the number of modules.
+
+ should I assign a Sub to each module or would that be overkill?
+
+As with many things, the answer is ""it depends"". Once you've familiarized yourself with the language, and start learning about Object-Oriented Programming (OOP), you'll come across design guidelines and principles that strongly advocate towards keeping public interfaces as simple as possible: adhering to the Interface Segregation Principle (the ""I"" of ""SOLID"") means that this is a perfectly complete and acceptable class module to have:
+
+'@Interface IComparable
+'@ModuleDescription(""Defines a generalized type-specific comparison method that a class implements to order or sort its instances."")
+Option Explicit
+
+'@Description(""Compares the current instance with another object of the same type and returns an integer that indicates whether the current instance precedes (-1), follows (1), or occurs in the same position in the sort order (0) as the other object."")
+Public Function CompareTo(ByVal other As Object) As Integer
+End Function
+
+But that's well beyond beginner-level procedural programming concepts.
+
+ [...] which will run a report when a command button is clicked.
+
+That command button could be an ActiveX button, or a Shape object that's attached to a macro. Assuming it's ActiveX, the worksheet's code-behind might look like this:
+
+Option Explicit
+
+Private Sub RunSalesReportButton_Click()
+ SalesReportMacro.CreateWeeklyReport
+End Sub
+
+And then you can have a SalesReportMacro standard module that might start out like this:
+
+'@ModuleDescription(""A macro that generates the weekly sales report."")
+Option Explicit
+Option Private Module
+
+'@Descrition(""Generates the weekly sales report."")
+Public Sub CreateWeeklyReport()
+ If Not RefreshSalesData Then Exit Sub
+ CreatePivotReport
+End Sub
+
+The Public procedure at the top has a very high abstraction level: it's easy to tell at a glance what the procedure is going to be doing, because the lower-level procedures have meaningful names that tell us exactly what's going on. These lower-level procedures would be right underneath:
+
+Private Function RefreshSalesData() As Boolean
+ Dim reportWeek As String
+ reportWeek = PromptForReportWeek
+ If Not IsNumeric(reportWeek) Then Exit Function
+
+ On Error GoTo CleanFail
+ AdjustDataConnectionCommand reportWeek
+ RefreshSalesData = True
+
+CleanExit:
+ Exit Function
+CleanFail:
+ MsgBox ""Could not refresh the data for week "" & reportWeek & ""."", vbExclamation
+ Resume CleanExit
+End Function
+
+And the deeper you go, the lower the abstraction level becomes:
+
+Private Function PromptForReportWeek() As String
+ Dim currentWeek As Integer
+ currentWeek = GetCurrentWeekNumber
+ PromptForReportWeek = InputBox(""Please specify week#"", ""Generate Report"", currentWeek)
+End Function
+
+Private Function GetCurrentWeekNumber()
+ GetCurrentWeekNumber = 42 'todo
+End Function
+
+Private Sub AdjustDataConnectionCommand(ByVal weekNumber As String)
+ With ThisWorkbook.Connections(1).OLEDBConnection
+ .CommandText = ""dbo.WeeklySalesReport "" & weekNumber
+ .Refresh
+ End With
+End Sub
+
+Private Sub CreatePivotReport()
+ 'todo
+End Sub
+
+Procedures (Sub, Function, and others you'll discover in due time) should have one purpose, and be kept as short and focused on th …[truncated]","[catatan: informasi tidak tersedia] how to use modules specifically to make code less memory-intensive in VBA. However, they do provide some helpful tips related to memory usage in macros.
+
+For example, it is suggested to break large modules or procedures into smaller ones, as this can help manage memory better, even though it doesn't necessarily save memory itself. This advice is mentioned in the context of handling ""Out of Memory"" errors, where it is recommended to avoid having too large a module or procedure, indicating that smaller, modular code can be easier to manage and may aid in avoiding these errors ().
+
+Additionally, explicitly declaring variables in your code and using `Option Explicit` is recommended to help manage memory usage more effectively (). This practice ensures that you are aware of and can control the variables, which can assist in handling datatype memory allocations better.
+
+As for the specific role of modules in alleviating memory issues, [catatan: informasi tidak tersedia] a direct answer to whether and how assigning a `Sub` to each module would assist in this regard. Thus, they do not cover that aspect of your inquiry."
+P1-417534,"Question title: n={0,1,...,n-1} in C++
+Tags: c++, c++14, set-theory
+Question body: The formal definition (in set theory) of a natural number n is as follows:
+
+0 is the empty set
+
+1 = {0}
+
+n = {0,1,...,n-1}
+
+I think this would make some C++ code much simpler, if I was allowed to do this:
+
+for (int n : 10)
+ cout << n << endl;
+
+and it printed numbers from 0 to 9.
+
+So I tried doing the following, which doesn't compile:
+
+#include <iostream>
+#include <boost/iterator/counting_iterator.hpp>
+
+ boost::counting_iterator<int> begin(int t)
+ {
+ return boost::counting_iterator<int>(0);
+ }
+
+ boost::counting_iterator<int> end(int t)
+ {
+ return boost::counting_iterator<int>(t);
+ }
+
+int main() 
+{
+ for (int t : 10)
+ std::cout << t << std::endl;
+
+ return 0;
+}
+
+Any suggestions on how to achieve this? I get the following error with clang++:
+
+main.cpp:22:20: error: invalid range expression of type 'int'; no viable 'begin' function available
+ for (int t : 10)
+ ^ ~~
+
+but I think I should be allowed to do this! :)
+
+Edit: I know I can ""fake"" it if I add the word ""range"" (or some other word) in the for loop, but I'm wondering if it's possible to do it without.","It can't be done. From section 6.5.4 of the draft of the C++ 14 standard (but C++11 will be very similar)
+
+ begin-expr and end-expr are determined as follows:
+
+ 
+ (1.1) — if _RangeT is an array type, [...];
+
+Well, this one obviously doesn't apply. An int isn't an array
+
+ (1.2) — if _RangeT is a class type, [...]
+
+Nope, this doesn't apply either.
+
+ (1.3) — otherwise, begin-expr and end-expr are begin(__range) and end(__range), respectively, 
+
+Oo! This looks hopeful. You may need to move begin and end into the global namespace, but still...
+
+ where begin
+ and end are looked up in the associated namespaces (3.4.2). [ Note: Ordinary unqualified lookup (3.4.1)
+ is not performed. — end note ]
+
+(emphasis mine). Bother! There aren't any namespaces associated with int. Specifically, from section 3.4.2
+
+ — If T [int in our case] is a fundamental type, its associated sets of namespaces and classes are both empty.
+
+The only workround is to write a class range which has a suitable begin and end method. Then you could write the very pythonic:
+
+for (int i : range(5))","[catatan: informasi tidak tersedia] a direct solution to the problem of iterating over an integer directly in a range-based for loop in C++. In standard C++, the expression in a range-based for loop must yield a type that supports the `begin` and `end` functions, like a container or an iterable. However, simply using an integer literal (like `10`) does not produce such a type, leading to the compilation error you've encountered.
+
+To achieve the desired functionality, you can use a structure that defines `begin` and `end` methods. For example, you can create a custom iterator that generates numbers from `0` to `n-1`. Here’s an alternative approach using `std::iota` or a looping construct. However, since those specifics and examples are not covered, I cannot detail that.
+
+For direct usage of Boost, if you wish to stick with `boost::counting_iterator`, you must use it correctly within your loop. You can declare it like this:
+
+```cpp
+#include <iostream>
+#include <boost/iterator/counting_iterator.hpp>
+
+Int main() {
+ for (int t: boost::make_iterator_range(boost::counting_iterator<int>(0), boost::counting_iterator<int>(10))) {
+ std::cout << t << std::endl;
+ }
+ return 0;
+}
+```
+
+This way, `boost::make_iterator_range` provides a suitable iterable range of numbers from `0` to `9`.
+
+Unfortunately, the original claim of directly using `for (int t: 10)` and expecting it to iterate doesn't have a supportive detail."
+P1-744274,"Question title: Entity Framework ChangeTracker Stream and Save to Query Afterwards
+Tags: c#, .net, entity-framework, .net-core, entity-framework-core
+Question body: I want to validate when certain Entity is Modified/Updated/Inserted/Deleted in Entity Framework (with database). (eg ProductType Entity table)
+
+** Would like Change Tracker to be saved and queried later, as 'the track changes are lost if they are not saved before the DbContext object is destroyed.' Only need ChangeTracker to be retained for couple hours most to analyze, and be saved in MessageQueue if needed. MemoryCache can also work.
+
+1) 
+Someone recommend using LoggerFactory:
+
+optionsBuilder.UseLoggerFactory(loggerFactory) 
+
+https://www.entityframeworktutorial.net/efcore/logging-in-entityframework-core.aspx
+
+However, it can be hard to parse as updates, modifications, deletes can be done with a Join, aliases, brackets, with intricate SQL statements often generated by EF. So text parsing may not be accurate.
+
+INSERT INTO [Students] ([DateOfBirth], [GradeId], [Height], [Photo], [Stud
+entName], [Weight])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5);
+SELECT [StudentID]
+FROM [Students]
+WHERE @@ROWCOUNT = 1 AND [StudentID] = scope_identity();
+info: Microsoft.EntityFrameworkCore.Database.Command[200101]
+Executed DbCommand (68ms) [Parameters=[@p0='' (DbType = DateTime2), @p1=''
+(DbType = Int32), @p2='0', @p3='' (Size = 8000) (DbType = Binary), @p4='Steve'
+(Size = 4000), @p5='0'], CommandType='Text', CommandTimeout='30']
+SET NOCOUNT ON;
+INSERT INTO [Students] ([DateOfBirth], [GradeId], [Height], [Photo], [Stud
+entName], [Weight])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5);
+SELECT [StudentID]
+FROM [Students]
+WHERE @@ROWCOUNT = 1 AND [StudentID] = scope_identity();
+A data reader was disposed.
+dbug: Microsoft.EntityFrameworkCore.Database.Transaction[2002
+
+2) Option 2 is ChangeTracker, 
+Others recommended using ChangeTracker before SaveChanges statement, because its much cleaner (see below query). However executing this before every SaveChanges statement, considering we have 500 transactions /per second affects application performance speed.
+
+So is there any method to stream and retain ChangeTracker history to a log after save changes, where one can query easier what entities changed? Its optimal to find out after transaction is complete, without blocking transactions.
+
+var Entries = context.ChangeTracker
+ .Entries()
+ .Where(x => x.State == EntityState.Modified || x.State == EntityState.Deleted|| x.State == EntityState.Added)
+ .Select(x =>x.Entity)
+ .ToList();
+
+https://entityframework.net/change-tracker","@DerrikRodgers, time required to check if Entity is an instance of a certain type is not comparable to a transaction time. 500 transactions/second will work absolutely fine having code you provided.
+
+public void ReportChanges()
+{
+ var entities=ChangeTracker
+ .Entries()
+ .Where(x => x.Entity is Product)
+ .Where(x => x.State == EntityState.Modified || x.State == EntityState.Deleted || x.State == EntityState.Added)
+ .GroupBy(x=>x.State, x => x.Entity as Product)
+ .ToList();
+ ... // Producer/Consumer to do not block current thread and control concurrency
+}
+
+Get performance baseline with a synthetic test, something like this:
+
+var cc = new ApplicationDbContext();
+for (int i = 0; i < 100; i++)
+ cc.Users.Add(new ApplicationUser() { Id = i });
+
+var sw = Stopwatch.StartNew();
+for (int i = 0; i < 1000; i++)
+ cc.ReportChanges();
+sw.Stop();
+Console.WriteLine($""1000 times to report 100 entities took {sw.ElapsedMilliseconds}ms. Rate {1000*100/(sw.ElapsedMilliseconds/1000.0)} items/s"");
+Console.ReadKey();
+
+// 1000 times to report 100 entities took 461ms. Rate 216919.739696312 items/s
+
+Another question is what you are going to do with the filtered entities. That thing might be slow. For example if you'll try to log them all and you don't use asynchronous sinks/targets in your logger, this will be slow. In this case you can implement Producer/Consumer pattern and pipe filtered entities to another consumer which will dispatch them in a different thread and do something long. Rx.NET might be very helpful in this case. 
+
+Instead of producer/consumer you can just start a Task, but that might lead to thread pool starvation and I'd recommend explicitly control parallelism of your 'slow' operations.","[catatan: informasi tidak tersedia] the specific problem you're encountering with retaining the ChangeTracker history to query after save changes in Entity Framework. However, I can provide some insight based on the information.
+
+1. **ChangeTracker Use**: It is advisable to access the ChangeTracker before the `SaveChanges` method to inspect the state of entities marked as `Added`, `Modified`, or `Deleted`, as demonstrated in your example query. This is a clean method to determine the changes made. However, if your application's performance is critical, capturing this information every time could slow down the process if there are many transactions per second, as mentioned in your context.
+
+2. **Handling Entity States**: One way to handle this could involve overriding the `SaveChanges` method in your `DbContext`. In this overridden method, you can cycle through the entries in the ChangeTracker, log necessary changes, and then invoke the base `SaveChanges`. An example of overriding the `SaveChanges` method to handle `Added`, `Modified`, or `Deleted` entries can be found.
+
+3. **Alternatives for Audit Logging**: For auditing changes, you might want to consider using an established library like the Entity Framework Plus Audit library, which is designed for this purpose. This library could capture changes automatically and handle audit logging for you.
+
+4. **LoggerFactory**: Using `LoggerFactory` (as suggested in your context) is also an option to capture SQL executions, but parsing this log can be complex and may not yield the desired results with precision due to the intricacies of SQL commands generated by EF. 
+
+Unfortunately, without further details about methods for persisting or streaming ChangeTracker history outside of immediate transactions, I cannot provide an exhaustive solution. The above suggestions focus on using what's outlined."
+P1-659392,"Question title: Fetch API SyntaxError: Unexpected token { in JSON at position 169681
+Tags: javascript, jquery, json, fetch
+Question body: Im trying to make an HTTP request using fetch, but it's blowing up with the error: ""SyntaxError: Unexpected token { in JSON at position 169681"". This is my request function:
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+} 
+
+Looking at the response at Chrome developer tools all seems fine:
+
+and after inspecting it seems I am receiving my json data as expected, and the json string is well formed, but for some reason it ""breaks"" on position 169681.
+
+Is there like a size limit on the response?!
+
+Just for the sake of my sanity I tried to make the same request using Jquery AJAX and everything runs fine!! Thing is, I don't want to use Jquery on my project. Anyone more experienced with Fetch has any idea why this is happening? 
+
+*********MY AJAX CALL********
+
+$.ajax({
+url:'https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+type: 'POST',
+data: {userId: 29188, tipoAplic: 'T'},
+success: function(data) {
+console.log(data)
+},
+error: function(xhr, status, error) {
+console.log(xhr, status, error)
+}
+})
+
+******webservice code*******
+
+Sorry if this is a duplicate question but all the issues I could find were related to ""Unexpected token < at position 0"" which is not my case.
+
+Thanks in advance
+
+Cheers","Your web service is not handling JSON requests correctly. I've created a fetch example below that uses form data that should work. $.ajax interprets the object given as form data which is why it works.
+
+What's happening is that your web service outputs BOTH data generated from JSON body and form data. It needs to be fixed to immediately return after handling JSON body, and not continuing to try to interpret form data (which in the case of a JSON body is blank).
+
+tl;dr Web service is bugged. Does not end writing response after using JSON body data to generate response. So, after .write(responseFromJSONData()) it doesn't return and break, and tries to continue to .write(responseFromFormData([blankFormData])), resulting in two JSON objects being attached to your response.
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': '*/*',
+ 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+ },
+ method: 'POST',
+ body: new URLSearchParams({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+}","The error ""SyntaxError: Unexpected token { in JSON at position 169681"" typically indicates that the response received is not valid JSON or includes unexpected characters. 
+
+1. **Response Type**: It's crucial to first verify the content type of the response. If the response is HTML rather than JSON, it could result in this error. Looking at the actual XMLHttpRequest (XHR) properties to determine more about the response. Specifically, using `console.warn(xhr.responseText)` can help inspect if the response body is indeed valid JSON or if it is another format like HTML. This advice can be found in the example of handling errors while fetching JSON data.
+
+2. **Error Handling**: Ensure you are checking for errors in the response. For instance, ensure that `response.ok` is true before trying to parse the JSON. If the response is not okay, you could throw an error or handle it appropriately. This is highlighted in the example involving error handling in the `postData` function.
+
+3. **Logging**: Enhancing your logging could also provide insights into the raw response and help identify any formatting issues. Adding additional logging statements after the fetch call can help capture more context about the data being received.
+
+To summarize, you should validate the response type and inspect the actual content returned to ensure it is in the expected JSON format. Consider implementing error handling to manage and log responses appropriately to diagnose any issues further. Adding robust error checking for the fetch response and improving logging practices."
+P1-197966,"Question title: install cairo and libcairo2 on CentOS
+Tags: r, cairo
+Question body: I searched and could not really find an answer for this. I have a CentOS server that does not have and RHN connectivity. I need to install cairo and libcairo2 to make rapache work. I did find the cairo tar file, and installed it sucessfully. When I attempted to install R cairo package, it failed with this error:
+
+ R CMD INSTALL -l /usr/local/lib64/R/library Cairo_1.5-1.tar.gz
+ error: checking whether Cairo programs can be compiled... configure: error: Cannot compile a simple Cairo program. See config.log for details.
+
+Someone suggested that I'm missing libcairo2 package. I searched all over the place and cannot find this package for centos. Any ideas? P.S. I tried to install the R cairo package within R, the same exact error.
+
+locate libcairo output:
+
+ /usr/lib/libcairo.so.2
+ /usr/lib/libcairo.so.2.9.2
+ /usr/lib64/libcairo.a
+ /usr/lib64/libcairo.so
+ /usr/lib64/libcairo.so.2
+ /usr/lib64/libcairo.so.2.9.2
+ /usr/local/lib/libcairo-script-interpreter.a
+ /usr/local/lib/libcairo-script-interpreter.la
+ /usr/local/lib/libcairo-script-interpreter.so
+ /usr/local/lib/libcairo-script-interpreter.so.2
+ /usr/local/lib/libcairo-script-interpreter.so.2.11000.0
+ /usr/local/lib/libcairo.a
+ /usr/local/lib/libcairo.la
+ /usr/local/lib/libcairo.so
+ /usr/local/lib/libcairo.so.2
+ /usr/local/lib/libcairo.so.2.11000.0
+ /usr/local/lib/cairo/libcairo-trace.a
+ /usr/local/lib/cairo/libcairo-trace.la
+ /usr/local/lib/cairo/libcairo-trace.so
+ /usr/local/lib/cairo/libcairo-trace.so.0
+ /usr/local/lib/cairo/libcairo-trace.so.0.0.0
+
+I see these type of errors in config.log file:
+
+configure:3631: checking whether Cairo programs can be compiled
+configure:3645: gcc -std=gnu99 -o conftest -g -O2 -I/usr/local/include/cairo conftest.c -L/usr/local/lib -lcairo >&5
+
+/usr/local/lib/libcairo.so: undefined reference to `png_create_read_struct'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_write_user_transform_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_bKGD'
+/usr/local/lib/libcairo.so: undefined reference to `png_get_valid'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_write_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_get_error_ptr'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_filler'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_update_info'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_read_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_create_info_struct'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_packing'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_strip_16'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_tRNS_to_alpha'
+/usr/local/lib/libcairo.so: undefined reference to `png_error'
+/usr/local/lib/libcairo.so: undefined reference to `png_write_image'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_interlace_handling'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_end'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_expand_gray_1_2_4_to_8'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_longjmp_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_image'","The fact that locate can find the library suggests that it was installed succesfully. A problem could be that although it is installed, R cannot find it. Check if the location of libcairo.so is in your LD_LIBRARY_PATH. 
+
+And to see what goes wrong, what does the file config.log say?","To fix the problem of installing Cairo and libcairo2 on CentOS, you can follow these steps based on the information:
+
+1. **Install required packages**: Before compiling R with Cairo support, make sure to install the required libraries. The key packages are `cairo` and `pango`. You can install these using the package manager. For CentOS, you would typically use:
+ ```bash
+ sudo yum install cairo pango
+ ```
+ This step is crucial as it ensures that the necessary dependencies are present for compiling R with Cairo support.
+
+2. **Configure R**: When you compile R, use the following configure option to ensure it looks for Cairo support without X11:
+ ```bash
+./configure --with-recommended-packages=no --without-x --with-cairo --with-libpng --with-libtiff --with-jpeglib --enable-R-shlib
+ ```
+ This will set up the build environment correctly with Cairo support.
+
+3. **Check for freetype**: If there are errors related to the freetype library, ensure that it is installed and accessible. Sometimes, the configure script may check for different versions, so having the correct `freetype2` package is essential.
+
+4. **Install development packages**: It seems like you might be missing the development versions of the libraries. If you encounter errors like ""undefined reference to 'png_create_read_struct',"" it's likely that the `libpng` development package is not installed. You can install it via:
+ ```bash
+ sudo yum install libpng-devel
+ ```
+
+5. **Validate installation**: After installing the necessary libraries and development packages, attempt to install the R Cairo package again. You can do this with:
+ ```bash
+ R CMD INSTALL -l /usr/local/lib64/R/library Cairo_1.5-1.tar.gz
+ ```
+
+By ensuring that all necessary libraries are installed and compiling R with the correct options, you should be able to resolve the issues related to installing Cairo on CentOS."
+P1-626986,"Question title: Why does Python 3 round half to even?
+Tags: python, python-3.x, rounding
+Question body: I was just re-reading What’s New In Python 3.0 and it states:
+
+The round() function rounding strategy and return type have changed.
+Exact halfway cases are now rounded to the nearest even result instead
+of away from zero. (For example, round(2.5) now returns 2 rather than
+3.)
+
+and
+the documentation for round():
+
+For the built-in types supporting round(), values are rounded to the
+closest multiple of 10 to the power minus n; if two multiples are
+equally close, rounding is done toward the even choice
+
+So, in Python 2 (for example, v2.7.3) I get the expected:
+
+round(2.5)
+3.0
+
+round(3.5)
+4.0
+
+However, now under Python 3 (for example v3.2.3):
+
+round(2.5)
+2
+
+round(3.5)
+4
+
+This seems counter-intuitive and contrary to what I understand about
+rounding (and bound to trip up people). English isn't my native language but until I read this I thought I knew what rounding meant :-/ I am sure
+at the time Python 3 was introduced there must have been some discussion of
+this, but I was unable to find a good reason in my search.
+
+Does anyone have insight into why this was changed to this?
+
+Are there any other mainstream programming languages (e.g., C, C++, Java, Perl, ..) that do this sort of (to me inconsistent) rounding?
+
+What am I missing here?
+
+UPDATE: @Li-aungYip's comment re ""Banker's rounding"" gave me the right search term/keywords to search for and I found this SO question: Why does .NET use banker's rounding as default?, so I will be reading that carefully.","Python 3's way (called ""round half to even"" or ""banker's rounding"") is considered the standard rounding method these days, though some language implementations aren't on the bus yet.
+
+The simple ""always round 0.5 up"" technique results in a slight bias toward the higher number. With large numbers of calculations, this can be significant. The Python 3 approach eliminates this issue.
+
+There is more than one method of rounding in common use. IEEE 754, the international standard for floating-point math, defines five different rounding methods (the one used by Python 3 is the default). And there are others.
+
+This behavior is not as widely known as it ought to be. AppleScript was, if I remember correctly, an early adopter of this rounding method. The round command in AppleScript offers several options, but round-toward-even is the default as it is in IEEE 754. Apparently the engineer who implemented the round command got so fed up with all the requests to ""make it work like I learned in school"" that he implemented just that: round 2.5 rounding as taught in school is a valid AppleScript command. :-)","The behavior you're observing in Python 3 regarding rounding to the nearest even number is known as **""banker's rounding""** or **""round half to even.""** This method of rounding has several advantages, particularly in statistical and financial computations.
+
+### Why Does Python 3 Round Half to Even?
+
+1. **Minimize Bias**: Traditional rounding (rounding half away from zero) can introduce a systematic bias in calculations. For example, if you always round .5 up to the next integer, you might consistently inflate your results over many operations. Rounding to the nearest even number helps to balance the results over time, as some .5 values will round up and others will round down.
+
+2. **Statistical Reasoning**: In statistical analyses, it's essential to avoid introducing bias. By rounding to the nearest even number, the expected value of a rounded average will be closer to the true average of the original numbers.
+
+3. **Consistency with IEEE Standard**: Many programming languages and databases (including those in financial industries) have adopted this approach to align with the IEEE 754 standard for floating-point arithmetic. This standard also helps standardize behavior across different platforms.
+
+### Other Programming Languages with Similar Behavior
+
+Several other mainstream programming languages and libraries implement similar rounding strategies:
+
+- **C/C++**: The `round()` function in C (from C99 onwards) and C++ typically follows the ""round half to even"" strategy.
+- **Java**: The `Math.round()` method rounds to the nearest even number as well.
+- **R**: The R programming language uses this rounding method in its `round()` function.
+- **JavaScript**: JavaScript's `Math.round()` follows the rounding rule, although there are some nuances to be aware of, especially when dealing with precision in floating-point numbers.
+
+### How to Fix the Rounding 
+
+If you want to revert to traditional rounding behavior in Python 3 (where 0.5 always rounds up), you'll have to implement your own rounding function. Here's a simple function that rounds half values away from zero:
+
+```python
+def round_away_from_zero(num):
+ if num >= 0:
+ return int(num + 0.5)
+ else:
+ return int(num - 0.5)
+
+# Examples
+print(round_away_from_zero(2.5)) # Outputs: 3
+print(round_away_from_zero(3.5)) # Outputs: 4
+print(round_away_from_zero(-2.5)) # Outputs: -3
+print(round_away_from_zero(-3.5)) # Outputs: -4
+```
+
+### Summary
+
+The change to rounding behavior in Python 3 was driven by the desire to minimize bias and align with industry standards. While it may be counterintuitive compared to the rounding behavior in Python 2, understanding the reasons behind this choice helps clarify its advantages, particularly for numeric stability in statistical and financial computations. If you need the traditional rounding approach, you can implement your own custom function as outlined above."
+P1-772124,"Question title: Convert 3D model to SceneJS JSON, including texture
+Tags: json, textures, blender, scenejs
+Question body: Motive
+
+I'm trying to create a small demo application using WebGL. I chose to use SceneJS, because it seemed an easy framework and would more than suffice for this purpose.
+
+I have downloaded a couple of .blend models (Amy Rose, amongst others) and exported them as a Collada (.dae) file using Blender. Then I used scenejs-pycollada to convert them to a json model. 
+
+I just spent a couple of hours getting the scenejs-pycollada convertor to work. Apparently getting those Python dependencies to work in Windows isn't that easy if you've never used Python before. ;)
+
+Problem
+
+But now I'm stuck (again). My problem is that the models don't have any textures or materials. 
+
+I used the Seymour Plane Example of SceneJS. The model I converted is hardly visible. It is black and doesn't seem to respond to the lighting in the scene. If I load the plane and the model together, I can see the model is loaded, because its arms and legs are sticking out of the plane.
+
+Now I followed a couple of tutorials that would let me export the texture as a PNG image. I then modified the texture file name in the JSON model to match the file name, but it doesn't help.
+
+So I hope someone can help me to find a way to export Blender models (or other common 3D models) to the JSON format used by SceneJS, including the textures.
+
+Any other method of loading models in SceneJS will do too, as long as it works.
+
+If one 's got a link to free downloads of body/figure JSON models, that would help for now, but I rather learn how this works. :)
+
+I'm using
+
+Windows 7 Home Premium 64bit
+
+Python 2.7 (Windows 32bit) 
+I chose the 32 bit version, because of seemingly better support for libraries, and more available installers. At first I mixed up 32 and 64 bit and it caused me trouble, but now everything seems to work (except for the textures, that is).
+
+Blender 2.59
+
+SceneJS 0.8.0
+
+My workflow
+
+In Blender I export the models to Collada (*.dae) files, and then convert them to Raw JSON using scenejs-pycollada. This gives me a JSON file with two objects in it. The first seems to be the scene, the second the model. I keep the second and put it in a Javascript variable that is used in the code of the SceneJS example. The model ends with the properties , ""type"": ""library"", ""parent"": ""Scene"" which I need to remove from the code to make it load at all.","I'm actually the author of scenejs-pycollada. Let me see if I can help you :)
+
+I see you're using version 0.8 of SceneJS... Things have been rather in flux, so it might actually easiest to pull the 2.0 branch of SceneJS from github and scenejs-pycollada from my personal repo. I was basically targeting SceneJS 0.9 for the first release of scenejs-pycollada, but that version never got officially released. Also, in the long run you won't have to rewrite everything if you just switch over now...
+
+The problematic windows compile is also a big thorn, I really wish the numpy devs would fix this up for you windows folk. Once SceneJS 2.0 is released I'll release an official version of scenejs-pycollada that comes packaged with all the necessary dependencies for windows.
+
+So, feel free to comment on this answer or update your question. I'll try to keep an eye on it.
+
+P.S. Alternatively, if you're really frustrated I actually have a second blender exporter at https://github.com/rehno-lindeque/Blender-WebGL-exporter, but I don't recommend using this one - it's very outdated. The only other scenejs collada exporter was deprecated a long time ago.
+
+P.P.S. There's also and example and some test models in scenejs-pycollada itself. If you just want a quick model to play with, check out https://github.com/rehno-lindeque/scenejs-pycollada/tree/master/example although admittedly it's not the prettiest model ever.
+
+P.P.P.S. Actually one of the reasons why the Amy Rose model wasn't working well for you is because scenejs-pycollada didn't support multiple materials yet. I'm quickly adding some support for this tonight.","[catatan: informasi tidak tersedia] the specific process of converting a 3D model to SceneJS JSON format while including textures from Blender. They do discuss JSON formats and some related issues with different frameworks, but they do not provide detailed steps or solutions for your specific problem regarding SceneJS.
+
+However, they do mention using Collada (.dae) format and provide general information about three.js and exporting animated models, which may not directly help with SceneJS. If you are facing issues with textures specifically in SceneJS, none of a solution or troubleshooting steps for that aspect of your workflow. 
+
+For a more comprehensive answer, further research focused directly on SceneJS and its interactions with textures and Blender models may be necessary."
+P1-276827,"Question title: I am New To Flutter And I am In Bind with SetState Operation, I am Trying to Organize Code in a Block By Block way but setState is not working,
+Tags: flutter, dart
+Question body: This is The code I am using, I have Created a New Folder name HomePage in the lib folder and placed my Home.dart file there, Every thing was great until I got to setState. setState is Simply not Working.
+
+Main.Dart Code
+
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+main() => runApp(new DarkX());
+
+class DarkX extends StatefulWidget {
+
+ @override
+ State<StatefulWidget> createState() {
+ return new DarkXState();
+ }
+
+}
+
+class DarkXState extends State<DarkX>{
+
+@override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage();
+ return home;
+ }
+
+} 
+
+Home.Dart Code `
+
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage {
+
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ }
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+now when I use setState in refreshHomePage function, its not working and an warning ""The declaration 'setState' isn't referenced.
+Try removing the declaration of 'setState'.dart(unused_element)"" is showing. Any suggestions Please.
+Any help is Appreciated.","The first thing you should remember that's setState() method is a method of an State<E extends StatefulWidget> class. According your source code, you are calling setState() method of DarkXAppHomePage class. The DarkXAppHomePage class are not both of State class and State's subclass. So that reason, your code did not work. Your setState() method did wrong implement also. Your solution for you, I advise you 2 steps.
+
+The first step, you should read this docs again carefully.
+
+The second step, I will help you step by step modify your source.
+
+Step 1: Your original source.
+
+class DarkXAppHomePage {
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ } // ★ => Look at this, wrong implement. You have to put a method as `setState()` parameter instead of write a new `setState()` method liked that.
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+Step 2: Shorten this for make it easy to read. (Maybe not easy to understand. However we will update it soon.).
+
+class DarkXAppHomePage { 
+ var _isLoading = true;
+
+ createHomePage() => MaterialApp(home: createHomePageScaffold(), debugShowCheckedModeBanner: false);
+
+ //Scaffold For Home Page
+ createHomePageScaffold() => Scaffold(appBar: homeAppBar(), body: homeBody());
+
+ //AppBar For Home Page
+ homeAppBar() => AppBar(title: createText('Welcome'), actions: <Widget>[refreshButton(refreshHomePage)]);
+
+ //Body For Home Page
+ homeBody() => Center(child: _isLoading ? CircularProgressIndicator() : createText('Finished Loading'));
+
+ refreshButton(Function onPress) => IconButton(icon: refreshIcon(), onPressed: () => onPress());
+
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => _isLoading = false); // ★ => `() => _isLoading = false` is the short way represent an anonymous method. You put this anonymous method as a parameter of `setState()`
+
+ //Create Text
+ createText(String text) => Text(text);
+
+ //Refresh Icon
+ refreshIcon() => Icon(Icons.refresh);
+
+}
+
+Step 3: Now, just take a break. You have to create a StatefulWidget which include _isLoading property.
+
+class DarkXAppHomePage extends StatefulWidget {
+ var _isLoading = true;
+
+ @override
+ _DarkXAppHomePageState createState() => _DarkXAppHomePageState();
+}
+
+class _DarkXAppHomePageState extends State<DarkXAppHomePage> {
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => widget._isLoading = false); // ★ => Just look at this. It have a obscure technique here. If you have right impelement which detail here (https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html), Flutter framework auto put the instance of your `DarkXAppHomePage` inside `_DarkXAppHomePageState` with the named `widget`. As you see, the `_DarkXAppHomePageState` force state of `State<DarkXAppHomePage>` and `DarkXAppHomePage` have `createState()` method which provided `_DarkXAppHomePageState`.
+
+ @override
+ Widget build(BuildContext context …[truncated]","The issue you're facing with the `setState` method not working is due to the fact that you're trying to call `setState` inside a class (`DarkXAppHomePage`) that is not a `StatefulWidget`. The `setState` method is only available within a `State` class, which is where you can manage state and trigger rebuilds of the UI. 
+
+To fix the problem, you should manage the state within the `DarkX` class, which is a `StatefulWidget`. You can pass a callback function to your `DarkXAppHomePage` class that calls `setState` in the parent widget, allowing you to change the loading state. Here's how you can modify your `Home.dart` code to make this work:
+
+1. Remove the `createHomePageScaffold` method from the `DarkXAppHomePage` and replace it so that it accepts a callback for refreshing.
+2. Use the callback inside the button's `onPressed` method.
+
+Here’s a modified version of your `Home.dart`:
+
+```dart
+Import 'package:flutter/material.dart';
+
+Class DarkXAppHomePage {
+ var _isLoading = true;
+
+ createHomePage(Function onRefresh) {
+ var homePageScaffold = createHomePageScaffold(onRefresh);
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(Function onRefresh) {
+ var homeAppbar = homeAppBar(onRefresh);
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(Function onRefresh) {
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(onRefresh);
+ var appBar = new AppBar(title: text, actions: <Widget>[refreshbutton]);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody() {
+ var loadingState = _isLoading? CircularProgressIndicator(): createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPressed) {
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: onPressed);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ void refreshHomePage() {
+ _isLoading = false; // Update the loading state here
+ }
+
+ //Create Text
+ createText(String text) {
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon() {
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+}
+```
+
+And modify your `main.dart` to pass a function that calls `setState`:
+
+```dart
+Class DarkXState extends State<DarkX> {
+ @override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage(refreshHomePage);
+ return home;
+ }
+
+ void refreshHomePage() {
+ setState(() {
+ // Calls the refresh function in DarkXAppHomePage which updates the loading state
+ DarkXAppHomePage().refreshHomePage();
+ });
+ }
+}
+```
+
+In this approach, `refreshHomePage` is defined in the `DarkXState` and calls `setState`, allowing it to correctly trigger a rebuild when the refresh button is pressed. The modified code organizes the state management correctly within the `State` class, following best practices for Flutter development. 
+
+[catatan: informasi tidak tersedia] this specific guidance for managing state across classes appropriately."
+P1-720556,"Question title: How can I access my DataBase (using a context) with my class (which is not an activity)
+Tags: java, android, sqlite
+Question body: I am new to Android Developement and to Java too. I am working on a search tool. I have a SQLite database and the search tool search in it with success. Now I want to use custom suggestions.
+
+The problem is : I want to access my database inside my SearchSuggestionsProvider but can't because i need a context (and the class is not an Activity).
+
+I read that i could pass a context in the constructor but since i'm not creating any objects I can't. Maybe I'm missing something here.
+
+I followed this tutorial : http://weblog.plexobject.com/?p=1689.
+
+Here is my SearchSuggestionsProvider class :
+
+public class SearchSuggestionsProvider extends SearchRecentSuggestionsProvider {
+ static final String TAG = SearchSuggestionsProvider.class.getSimpleName();
+ public static final String AUTHORITY = SearchSuggestionsProvider.class
+ .getName();
+ public static final int MODE = DATABASE_MODE_QUERIES | DATABASE_MODE_2LINES;
+ private static final String[] COLUMNS = {
+ ""_id"", // must include this column
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION,
+ SearchManager.SUGGEST_COLUMN_SHORTCUT_ID };
+
+public SearchSuggestionsProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+}
+
+@Override
+public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() == 0) {
+ return null;
+ }
+
+ MatrixCursor cursor = new MatrixCursor(COLUMNS);
+
+ try {
+ List<Pokemon> list = callmyservice(query);
+ int n = 0;
+ for (Pokemon pokemon : list) {
+ cursor.addRow(createRow(new Integer(n), query, pokemon.getName(),
+ pokemon.getTier()));
+ n++;
+ }
+ } catch (Exception e) {
+ Log.e(TAG, ""Failed to lookup "" + query, e);
+ }
+ return cursor;
+}
+
+private Object[] createRow(Integer id, String text1, String text2,
+ String name) {
+ return new Object[] { id, // _id
+ text1, // text1
+ text2, // text2
+ text1, ""android.intent.action.SEARCH"", // action
+ SearchManager.SUGGEST_NEVER_MAKE_SHORTCUT };
+}
+
+(I didn't show the delete, insert, update function, which throw exceptions anyway)
+The only think I have to do is to create mt own ""callmyservice"" function. This is where I want to access my database.
+
+How can I do this ?
+
+PS : Yes i'm dealing with a Pokemon Application ;D.","You can use getContext() inside of your SearchSuggestionProvider class.
+
+Your class extends SearchRecentSuggestionsProvider which extends ContentProvider and has the method getContext().
+
+When you call callmyservice to pull database results, make sure to pass in getContext() to use that with your database.
+
+Context context = getContext();
+List<Pokemon> list = callmyservice(context, query);
+
+Alternatively you can use a reference to an application context within your database classes instead, depending on your code structure.","To access your SQLite database from your `SearchSuggestionsProvider` class, which is not an `Activity`, you need to pass a valid `Context` to any class that interacts with the database. Here are a few suggestions on how you can achieve this:
+
+1. **Pass Context in Constructor**: Even though you mentioned that your class is not creating any objects, you can still create an instance of your `SearchSuggestionsProvider` class from your activity or any component that has `Context`. You can pass that `Context` to the constructor of any class that needs it, like a database helper class. 
+
+Here’s an example of how to modify your `SearchSuggestionsProvider` to accept a `Context`:
+
+```java
+public class SearchSuggestionsProvider extends SearchRecentSuggestionsProvider {
+ static final String TAG = SearchSuggestionsProvider.class.getSimpleName();
+ public static final String AUTHORITY = SearchSuggestionsProvider.class.getName();
+ public static final int MODE = DATABASE_MODE_QUERIES | DATABASE_MODE_2LINES;
+ private static final String[] COLUMNS = {
+ ""_id"", // must include this column
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION,
+ SearchManager.SUGGEST_COLUMN_SHORTCUT_ID };
+
+ private Context mContext;
+
+ public SearchSuggestionsProvider(Context context) {
+ this.mContext = context;
+ setupSuggestions(AUTHORITY, MODE);
+ }
+
+ // Your existing query method...
+}
+```
+
+2. **Use Application Context**: When creating an instance of the `SearchSuggestionsProvider`, you can use the `getApplicationContext()` method from an `Activity` or `Service` to provide a valid `Context`. For example: 
+
+```java
+SearchSuggestionsProvider provider = new SearchSuggestionsProvider(getApplicationContext());
+```
+Make sure to initialize the `SearchSuggestionsProvider` at the point where you have access to a `Context`, such as inside an `Activity`.
+
+3. **Database Access in Your Service Method**: Once you have the context stored in your `SearchSuggestionsProvider`, you can create a database helper and access your database in your `callmyservice` function:
+
+```java
+private List<Pokemon> callmyservice(String query) {
+ DatabaseHelper dbHelper = new DatabaseHelper(mContext);
+ // Perform database operations using dbHelper
+}
+```
+
+By providing the valid `Context`, you will ensure that your database helper can properly interact with the SQLite database.
+
+These approaches are consistent with advice found in the existing forums about proper context usage in Android development to avoid issues such as `NullPointerException` and ensuring the SQLiteOpenHelper is correctly initialized with a valid context (, , )."
+P1-708851,"Question title: Flash AS3 Pinch Gesture Support
+Tags: actionscript-3, flash
+Question body: I'm working on a Flash as3 project and need to detect a pinch (move two fingers toward each other ) 
+
+does this gesture supported in as3 ? 
+
+how can i make something similar to it ?","it isn't supported in ِAS 3 but you can use drag and drop with animation of your object 
+
+ob.stop(); // at beginning 
+ob.play(); // when start drag","[catatan: informasi tidak tersedia] the specific issue of implementing pinch gesture support in ActionScript 3 (AS3) for Flash projects. However, based on general practices, it is known that AS3 does not have built-in support for gestures like pinch. Instead, you may need to integrate custom gesture detection methods or use a library designed for handling gestures.
+
+For general gesture support in Flash, you might consider using external libraries such as Gestouch, which can help you manage touch events and gestures more effectively (). 
+
+Unfortunately, the provided context lacks specific details on how to implement pinch gestures specifically in AS3, so further investigation into documentation or dedicated gesture libraries would be necessary."
+P1-261684,"Question title: Why is `isDepthDataDeliverySupported` returning false on an iPad Pro using `builtInDualWideCamera`?
+Tags: ios, avfoundation, avcapturedevice, avcapture, avdepthdata
+Question body: I am trying to use the AVCamFilter Apple sample project discussed in this WWDC session to get depth data using the dual camera. The project has built-in features to get depth data from the dual camera.
+
+When the sample project was written builtInDualWideCamera didn't exist yet, and the project only tries to get builtInDualCamera and builtInWideAngleCamera. When I run the project on my iPad Pro it doesn't show any of the depth-related UI because the device doesn't have a builtInDualCamera device. So I added builtInDualWideCamera in to the videoDeviceDiscoverySession, and it seems to get that device properly, but isDepthDataDeliverySupported is returning false still.
+
+Is there some reason why isDepthDataDeliverySupported is false even though I seem to be using a dual camera device?
+
+I know the device has a builtInLiDARDepthCamera but I wanted to try out the dual camera depth data to see how it performs for shorter distances. I wouldn't have expected the dual camera depth data delivery to be made unavailable on the device just because the LiDAR sensor is already available.
+
+Using iPadOS 17.5.1, iPad Pro 11-inch 4th generation.
+
+The depth feature of this sample app works fine on an iPhone 15 I tested. Also tried on an iPhone 15 Pro and it worked even though that device also has a LiDAR sensor, so the issue is presumably not related to the fact that the iPad Pro has a LiDAR sensor.","Apple engineer responded on my developer forum post saying:
+
+We do not support stereo (wide + ultrawide, aka dual wide) depth data delivery on iPads. We do support it on iPhones though.","[catatan: informasi tidak tersedia] the specifics of why `isDepthDataDeliverySupported` is returning false on an iPad Pro using `builtInDualWideCamera`. They also do not contain any details regarding the interaction between the LiDAR sensor and depth data delivery capabilities for the mentioned devices. Thus, I cannot provide a definitive answer to that part of your question."
+P1-279516,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.",There are lots of tools to connect to a Sybase database but I would recommend the opensource software DBeaver (https://dbeaver.jkiss.org/) thats allows to connect to lots of different type of databases. It will guide you on how to download the right jTDS driver to connect to a SAP/Sybase ASE db.,"[catatan: informasi tidak tersedia] specific information about connecting to Sybase ASE version 16.0 from a Windows client or recommend an SQL editor that supports Sybase ASE 16.X. 
+
+However, you might consider the following general options for connecting to a Sybase database from a.NET Core application:
+
+1. **Set up an ODBC Data Source:** If your client application is using.NET Core, you can set up an ODBC Data Source for your Sybase Database and use the `System.Data.Odbc` namespace/package available on NuGet. However, keep in mind that this package is in pre-release and targets.NET Core 2.0 and above. Additionally, users have reported issues, such as difficulties retrieving return values from procedure calls and lack of support for named parameters when using ODBC.
+
+2. **Use AdoNetCore.AseClient:** This is another option to connect to a Sybase ASE database specifically tailored for.NET Core. It supports.NET Core 1.0, 1.1, 2.0, and aims to function as a drop-in replacement for.NET Framework 4.6.
+
+For specific SQL editors that support Sybase ASE 16.X on Windows, [catatan: informasi tidak tersedia] any recommendations. Therefore, I would suggest looking for options such as SAP ASE's own tools or popular database management tools that support Sybase."

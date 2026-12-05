@@ -1,0 +1,1741 @@
+row_id,question,reference_answer,generated_answer
+P1-536822,"Question title: swift NSURLConnetction not working
+Tags: http, swift, connection
+Question body: I am new to the swift. Just couldn't get the below code working on the http request. Other than printing ""start..."", it doesn't print anything else. All the connection methods seem not called at all? Any suggestions?
+
+class Network {
+ var data: NSMutableData = NSMutableData()
+
+ func getAcctSummary() {
+ let urlAcctSummary = ""http://www.google.com""
+ var url: NSURL = NSURL(string: urlAcctSummary)
+ var request: NSURLRequest = NSURLRequest(URL: url)
+ var connection: NSURLConnection = NSURLConnection(request: request, delegate: self, startImmediately: false)
+
+ connection.start()
+
+ println(""started..."")
+ }//getAcctSummary
+
+ func connection(connection: NSURLConnection!, didFailWithError error: NSError!) {
+ println(""Failed with error:\(error.localizedDescription)"")
+ }
+
+ func connection(didReceiveResponse: NSURLConnection!, didReceiveResponse response: NSURLResponse!) {
+ println(""didReceiveResponse"")
+ }
+
+ func connection(connection: NSURLConnection!, didReceiveData conData: NSData!) {
+ self.data.appendData(conData)
+ println(""here 1"")
+ }
+
+ func connectionDidFinishLoading(connection: NSURLConnection!) {
+ println(self.data)
+ println(""here"")
+ }
+}","In order to determine which optional protocol methods are supported, the NSURLConnection delegate is required to be a subclass of NSObject. Change the first line to:
+
+class Network : NSObject {
+
+And you should be good-to-go","To address the issue with your Swift `NSURLConnection` code not working, there are a few potential problems and suggestions that could help:
+
+1. **URL Initialization**: It seems you're using an optional URL without safely unwrapping it. Make sure to safely unwrap the `NSURL` object. If the URL string is invalid, `NSURL(string:)` will return `nil`, which will lead to issues when constructing the `NSURLRequest`. For example:
+ ```swift
+ guard let url = NSURL(string: urlAcctSummary) else {
+ print(""Invalid URL"")
+ return
+ }
+ ```
+
+2. **App Transport Security**: As you're attempting to connect to an HTTP site (http://www.google.com), you need to ensure that your app is allowed to make this connection. By default, iOS enforces App Transport Security, which may block connections to insecure sites. You will need to modify your app's `Info.plist` file to allow HTTP connections. You can do this by adding:
+ ```xml
+ <key>NSAppTransportSecurity</key>
+ <dict>
+ <key>NSAllowsArbitraryLoads</key>
+ <true/>
+ </dict>
+ ``` 
+ This is necessary because the default setting prevents connections to insecure (HTTP) sites.
+
+3. **Debugging Connection Methods**: It’s important to confirm that the delegate methods you're implementing are being called. Ensure that the class conforms to the `NSURLConnectionDelegate` protocol, and the connection is initialized correctly with the delegate set to `self` and started immediately. If not, the delegate methods won’t be invoked. For instance:
+ ```swift
+ var connection: NSURLConnection? = NSURLConnection(request: request, delegate: self)
+ ```
+
+4. **Ensure the Delegate Methods are Declared Correctly**: Make sure that your delegate methods are correctly declared as they are supposed to match the expected signatures provided by the protocol. For example, ensure you follow the proper format for the method `connection(_:didReceiveData:)`.
+
+5. **Connection Handling**: Consider using `NSURLSession` for handling network requests in Swift. `NSURLSession` is the recommended modern way to perform network requests, as `NSURLConnection` is now considered deprecated.
+
+By applying these suggestions, you should be able to troubleshoot and hopefully resolve the issues with your `NSURLConnection`. If you have implemented these and are still facing issues, more specific error messages or behaviors would be helpful for further diagnosis. [catatan: informasi tidak tersedia] additional troubleshooting steps beyond what's mentioned."
+P1-748133,"Question title: How to eval a number into possible combinations
+Tags: c#
+Question body: I'm looking for a cleaver way to evaluate some numbers and set some properties. Each hex digit needs evaluated to see what it supports. given a number pattern ABCDEF here is what each digit supports.
+
+A = 8 Supports B, 4 Supports C, 2 Supports D, 1 Supports E, 0 nothing
+
+B = 8 Supports F, 4 Supports G, 2 Supports H, 1 Supports I, 0 nothing
+
+C = 8 Supports J, 4 Supports K, 2 Supports L, 1 Supports M, 0 nothing
+
+D = 8 Supports O, 4 Supports P, 2 Supports Q, 1 Supports R, 0 nothing
+
+E = 8 Supports S, 4 Supports T, 2 Supports U, 1 Supports V, 0 nothing
+
+F = 8 Supports W, 4 Supports X, 2 Supports Y, 1 Supports Z, 0 nothing
+
+The supporting Letters B-Z are individual Booleans properties representing all possible supported items.
+
+so, the number 0B6000 evaluated supports FHIKL, number 076000 supports KLMNO, and number 0B3000 supports FHIQR. My first thought was to get combinations of 8,4,2,1 then loop each digit checking a total of each combination. Maybe there is an easier way?","What criteria do you have for ""Clever"" or ""Easy""?
+
+If you're good with string parsing and manipulation, you could get a list of supported values, as characters, using LINQ with some simple calculations:
+
+Convert.ToString(int.Parse(hex, NumberStyles.HexNumber), 2)
+ .Reverse()
+ .Select((v, i) => (v, i))
+ .Where(e => e.v == '1')
+ .Select(e => (char)('Z' - e.i - 1));
+
+You could also declare a Flags enum with all of the supported items, and convert the value to a single value representing the sum of all those supported values.
+
+[System.Flags]
+public enum Supported{
+ A = 1, // or A = 1 << 0
+ B = A << 1, // or B = 1 << 1
+ C = B << 1, // or C = 1 << 2
+ // ...
+}
+
+var supported = (Supported)uint.Parse(hex, NumberStyles.HexNumber);
+Console.WriteLine(supported); // e.g. ""A, B""
+Console.WriteLine((supported | Supported.B) != 0); // e.g. ""True""","To solve the problem you're facing, we can take a systematic approach. We want to evaluate each hex digit of the input number and determine which supporting letters (B-Z) are enabled based on the rules you’ve described.
+
+Here's the breakdown of how to implement this in C#:
+
+### Steps to Implement the Solution
+
+1. **Map Hex Digits to Their Supported Letters**: Create a mapping from each hex digit (`A` to `F`) to the letters (`B` to `Z`) they support based on the values 8, 4, 2, and 1. 
+
+2. **Evaluate Each Hex Digit**: For each digit in the hex string, check its numeric value. Based on this value, enable the corresponding supporting letters.
+
+3. **Combine Results**: Store the results as boolean properties (or simply as a string for easier inspection) representing which letters are supported.
+
+### Example Code
+
+Here’s an example implementation in C#:
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class Program
+{
+ // A mapping of each hex digit to their supported letters
+ static readonly Dictionary<char, List<string>> supportMapping = new Dictionary<char, List<string>>
+ {
+ {'A', new List<string> { ""B"", ""C"", ""D"", ""E"" }},
+ {'B', new List<string> { ""F"", ""G"", ""H"", ""I"" }},
+ {'C', new List<string> { ""J"", ""K"", ""L"", ""M"" }},
+ {'D', new List<string> { ""O"", ""P"", ""Q"", ""R"" }},
+ {'E', new List<string> { ""S"", ""T"", ""U"", ""V"" }},
+ {'F', new List<string> { ""W"", ""X"", ""Y"", ""Z"" }}
+ };
+
+ static readonly Dictionary<char, int> valueMapping = new Dictionary<char, int>
+ {
+ {'A', 8}, {'B', 8}, {'C', 8}, {'D', 8}, {'E', 8}, {'F', 8},
+ {'0', 0}, {'1', 1}, {'2', 2}, {'3', 3}, {'4', 4}, {'5', 5},
+ {'6', 6}, {'7', 7}, {'8', 0}, {'9', 0}, {'A', 8}, {'B', 8},
+ {'C', 8}, {'D', 8}, {'E', 8}, {'F', 8}
+ };
+
+ static void Main(string[] args)
+ {
+ // Example hex numbers
+ string hexNumber = ""0B3000"";
+ var supportedLetters = GetSupportedLetters(hexNumber);
+ Console.WriteLine($""Supported Letters for {hexNumber}: {string.Join("", "", supportedLetters)}"");
+ }
+
+ static List<string> GetSupportedLetters(string hexNumber)
+ {
+ var supported = new HashSet<string>();
+
+ foreach (char hexDigit in hexNumber)
+ {
+ if (supportMapping.TryGetValue(hexDigit, out List<string> supports))
+ {
+ int value = valueMapping[hexDigit];
+ if (value > 0)
+ {
+ // we map the number value to the correct number of supports
+ for (int i = 0; i < value; i++)
+ {
+ if (i < supports.Count)
+ {
+ supported.Add(supports[i]);
+ }
+ }
+ }
+ }
+ }
+ 
+ return new List<string>(supported);
+ }
+}
+```
+
+### Explanation of the Code
+
+1. **Mapping**: We use two dictionaries: `supportMapping` to get the letters supported by each hex digit, and `valueMapping` to handle potential values of the digits.
+
+2. **GetSupportedLetters Method**: This method processes each character in the hex number and adds the corresponding supported letters to a `HashSet` to avoid duplicates.
+
+3. **Using the Code**: You can call the `GetSupportedLetters` method with any hex string you want to evaluate. This returns a list of supported letters.
+
+### Considerations
+
+- This implementation assumes that the input will be a valid hexadecimal number. You may want to add input validation for production code.
+- The use of `HashSet` allows efficient tracking of unique supported letters.
+
+This approach should efficiently give you the results you are looking for while keeping the code organized and easy to understand."
+P1-770030,"Question title: Recommended TextMate Bundles for Ruby on Rails Development
+Tags: ruby-on-rails, ruby, textmate, textmatebundles
+Question body: Can you guys please recommend few textmate bundles that would be helpful while developing ruby on rails applications",Kevin Faustino put together a fairly recent list (May 2010) of his favorite Textmate bundles. This list got me started on improving my productivity with Textmate and searching the web for Textmate bundles that fit my personal needs.,[catatan: informasi tidak tersedia] recommendations for specific TextMate bundles that would be helpful for Ruby on Rails development.
+P1-131757,"Question title: H5Screate_simple throws exception: dims rank is invalid
+Tags: hdf5
+Question body: I just started experimenting with HDF5 to see if I can use it in a new project. I'm getting the following exception from a call to H5Screate_simple: dims rank is invalid.
+
+I'm developing in Eclipse with Scala with Maven on OS X. I'm using this example to build my test. Here is the failing snippet:
+
+def failTest() {
+ val rank: Int = 2
+ val dimSizes = Array[Long](1, 1)
+ val maxDimSizes = Array[Long](1, 1)
+
+ val dataSpaceID = H5.H5Screate_simple(rank, dimSizes, maxDimSizes)
+}
+
+Searching for the error message I found the code that throws the exception here, see line 81. This indicates the length of the dimSizes array does not match the value of rank, but in the snippet above the both are obviously 2. I wondered if this could be some problem with the Array object in Scala (though I've never had problem passing arrays to java functions before). So I wrote a test snippet in Java ...
+
+public static void failTest() throws Exception {
+ int rank = 2;
+ long[] dims = { 1, 1 };
+ long[] mdims = { 1, 1 };
+
+ long dataSpaceID = H5.H5Screate_simple(rank, dims, mdims);
+
+}
+
+I get the same exception. It all seems pretty straight forward, but I can't see any problem. Can anyone help on this?","The problem was due to an out of data package. I setup my pom.xml to fetch the package from maven central, but the latest version posted there is 2.6.1 from 2010. The latest version is 3.2.1. For some reason they are not maintaining it at maven central. I downloaded the latest from here.
+
+I manually installed the jar in my maven repository with:
+
+mvn install:install-file -Dfile=jarhdf5-3.2.1.jar -DgroupId=org.hdfgroup -DartifactId=hdf-java -Dversion=3.2.1 -Dpackaging=jar
+
+Then updated my pom.xml with
+
+ <dependency>
+ <groupId>org.hdfgroup</groupId>
+ <artifactId>hdf-java</artifactId>
+ <version>3.2.1</version>
+ </dependency>
+
+The download from hdfgroup was described as an installer, but it didn't seem to actually install anything. So I also had to install the native library manually with:
+
+ln -sf /<path_to_package>/HDFJAVA/3.2.1/lib/libjhdf.3.2.1.dylib /usr/local/lib/libjhdf.3.2.1.dylib
+ln -sf /<path_to_package>/HDFJAVA/3.2.1/lib/libjhdf.3.2.1.dylib /usr/local/lib/libjhdf5.dylib","[catatan: informasi tidak tersedia] the specific issue related to the exception ""dims rank is invalid"" when using the H5Screate_simple function in HDF5 with the given code snippet. Unfortunately, they do not provide direct guidance on debugging or fixing this particular problem in Scala or Java. Thus, I cannot provide a solution."
+P1-622230,"Question title: In a list with two values seperated by a delimiter, accessing the second field in the second column
+Tags: python, list
+Question body: I have the following code, and would like the most efficient method of returning the subject, for any given teacher:
+
+Note: the list alldata holds the data in the format:
+
+['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+in which 'Mr Moose: Maths' is the first element in the list. 
+I wish to get at Maths and History and Computing, for any given teacher that is searched for. 
+
+Code
+
+#Search for a teacher, and return the subject they teach
+""""""File contents
+Mr Moose : Maths
+Mr Goose: History
+Mrs Cook: English
+
+""""""
+
+alldata=[]
+col_num=0
+teacher_names=[]
+delimiter="":""
+
+def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+ print(alldata)
+
+ print()
+ print()
+
+ for x in alldata: 
+ teacher_names.append(x.split(delimiter)[col_num].strip()) 
+
+ teacher=input(""Enter teacher you are looking for:"")
+ if teacher in teacher_names: 
+ print(""..and the subject they teach is:"",teacher_names[2])
+ else:
+ print(""No"")
+
+main()
+
+I'd be interested to know if this code could just be fixed by adding a simple line to where I have teacher_names[2] and/or any solution that is more elegant, i.e shows how to search a file directly for a given name (e.g. Mr Moose) and returns the next field (in this case Maths). The process here does seem arduous as opposed to what it would be using csv handling.","I would recommend converting your list into a dictionary for quick and easy lookup. 
+
+This is how you can convert your list to a dictionary:
+
+In [550]: t_list = ['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+In [556]: t_dict = dict(tuple(map(str.strip, x.split(':'))) for x in t_list); t_dict
+Out[556]: {'Mr Goose': 'History', 'Mr Moose': 'Maths', 'Mrs Marvin': 'Computing'}
+
+As pointed out, if you can guarantee a space around :, you can shorten map(str.strip, x.split(':')) to x.split(' : ').
+
+Now, if you want the subject a certain teacher teaches, all you need to do is use dict indexing to get it:
+
+In [557]: t_dict['Mr Moose']
+Out[557]: 'Maths'","To improve your code and make it more efficient, you can directly search for the teacher's name in the `alldata` list rather than first creating a separate `teacher_names` list. You can also leverage the structure of the data with a more straightforward approach. Here's how you can fix the code to achieve the desired result without a separate list.
+
+Here's a refactored version of your code:
+
+```python
+def main():
+ alldata = []
+ delimiter = "":""
+
+ # Read the data from the file and populate alldata
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append(line.strip())
+
+ # Get the teacher name from the user
+ teacher = input(""Enter teacher you are looking for: "").strip()
+
+ # Initialize a flag to check if the teacher was found
+ teacher_found = False
+
+ # Iterate through alldata to find the teacher and their subject
+ for entry in alldata:
+ if entry.startswith(teacher): # Check if the entry starts with the teacher's name
+ subject = entry.split(delimiter)[1].strip() # Get the subject, trim white spaces
+ print(f""..and the subject they teach is: {subject}"")
+ teacher_found = True
+ break # Exit the loop once the teacher is found
+
+ if not teacher_found:
+ print(""No"")
+
+main()
+```
+
+### Explanation of Changes:
+1. **Removed the `teacher_names` List**: Instead of creating and maintaining a separate list of teacher names, we're now searching directly in `alldata`.
+
+2. **Using `startswith`**: We check if the current line starts with the teacher's name. This is a more straightforward way to find the relevant entry.
+
+3. **Simplified Logic**: Once we find the teacher, we directly extract the subject and print it without needing to maintain and reference an index.
+
+4. **Efficiency**: Eliminating the need for `teacher_names` reduces memory utilization and improves readability.
+
+### Additional Considerations:
+- Ensure the format of your input data in the text file is consistent (spaces, alignment, etc.).
+- If you need to handle variations in teacher names (e.g., ""Mr. Moose"" vs. ""Mr Moose""), you might want to normalize the input (e.g., strip spaces, convert to lowercase) before comparisons.
+- For more complex scenarios, consider using more structured data handling methods like Python's built-in `csv` module, but for this simple case, the above solution should suffice."
+P1-757629,"Question title: Download image blob from Google Photos using JavaScript and REST API
+Tags: cors, blob, google-photos
+Question body: I cannot download an image blob in my JavaScript client using the Google Photos REST API. My XMLHttpRequest is getting a 404. I have a valid OAuth token and can list the mediaItems. The token was generated using an offline access code. The same XMLHttpRequest download method works with both GDrive and Dropbox, allowing me to show download progress.
+
+I've tried using the ""=d"" and ""=w123h345-c"" baseUrl suffixes (where 123 and 345 are the respective width and height of the image). I've tried using both fetch and XMLHttpRequest with various combinations of credentialed access (e.g. using access_token as a URL param or in the Authorization header.
+
+Note that the same URL works fine in the Chrome URL bar, either downloading the file or showing the full-res version. I can also download the file from the command line using curl with the URL passing the access_token as a parameter. If I send the curl command using the OPTIONS setup, I do NOT get Access-Control-Allow-Origin in the response:
+
+curl --verbose --output foo -H ""Origin: http://localhost:3000"" -H ""Access-Control-Request-Method: GET"" -H ""Access-Control-Request-Headers: X-Requested-With"" -X OPTIONS ""https://lh3.googleusercontent.com/lr/<baseUrl>=d?access_token=<access_token>""
+
+Returns the following response headers:
+
+< HTTP/2 200 
+< access-control-expose-headers: Content-Length
+< etag: ""v3d""
+< expires: Fri, 01 Jan 1990 00:00:00 GMT
+< cache-control: private, max-age=86400, no-transform
+< content-disposition: attachment;filename=""MA-Distancing.png""
+< content-type: image/png
+< vary: Origin
+< x-content-type-options: nosniff
+< date: Thu, 06 Aug 2020 20:06:22 GMT
+< server: fife
+< content-length: 772787
+< x-xss-protection: 0
+< alt-svc: h3-29="":443""; ma=2592000,h3-27="":443""; ma=2592000,h3-T050="":443""; ma=2592000,h3-Q050="":443""; ma=2592000,h3-Q046="":443""; ma=2592000,h3-Q043="":443""; ma=2592000,quic="":443""; ma=2592000; v=""46,43""
+< 
+
+I've found a similar SO question with no answers.
+
+All of my testing has been on localhost:3000 since I do not yet have OAuth validation for the photoslibrary.readonly scope. I get the ""Advanced"" auth popup during testing, as expected, and the access_token is valid and can be used to list and get mediaItems, just not with the media downloads.
+
+export const xhrDownloadURL = (url, accessToken, body, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest()
+ xhr.open('GET', url)
+ if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+ xhr.setRequestHeader('Access-Control-Allow-Credentials', true)
+ xhr.responseType = 'blob'
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e
+ const cancel = onProgress({ loaded, size: total })
+ if (cancel.type === CACHE_CANCELED) {
+ reject(new Error(`onProgress canceled download at range ${loaded} of ${total} in ${url}`))
+ }
+ }
+ }
+ xhr.onloadstart = updateProgress
+ xhr.onprogress = updateProgress
+ xhr.onabort = event => {
+ console.warn(`xhr ${url}: download aborted at ${event.loaded} of ${event.total}`)
+ reject(new Error('Download aborted'))
+ }
+ xhr.onerror = event => {
+ console.error(`xhr ${url}: download error at ${event.loaded} of ${event.total}`)
+ reject(new Error('Error downloading file'))
+ }
+ xhr.onload = event => {
+ const { loaded, total } = event
+ if (onProgress) onProgress({ loaded, size: total })
+ const data = process.env.NODE_ENV === 'test' && Array.isArray(xhr.response) && xhr.response.length === 1 ? xhr.response[0] : xhr.response
+ resolve(data)
+ }
+ xhr.onloadend = (/* event */) => {
+ // console.log(`xhr ${url}: download of ${event.total} completed`)
+ }
+ xhr.ontimeout = event => {
+ console.warn(`xhr ${url}: download timeout after ${event.loaded} of ${event.total}`)
+ reject(new Error('Timout downloading file'))
+ }
+ xhr.send(body)
+})","It looks like the Google Photos endpoints do not support CORS access to pixel data.
+
+https://issuetracker.google.com/issues/118662029
+
+Again, it is fine to use curl or <img> tags to display the pixels. You just cannot get the data in the client JS until CORS access is added.","Downloading an image blob from Google Photos using the REST API can be tricky, especially dealing with CORS and proper authentication. Here are steps you can take to troubleshoot and fix the 404 error you are encountering:
+
+### 1. Check HTTP URL Format
+Ensure that the URL you are trying to access is correctly formatted. Google Photos may require a specific format for URLs. For instance:
+- Using direct links like `https://lh3.googleusercontent.com/lr/...` along with the suffixes like `=d` or `=w123h345-c` should work if formatted correctly.
+- Ensure the `access_token` is being passed correctly without any encoding issues.
+
+### 2. Use the Authorization Header
+You mentioned you've tried both methods (URL parameters and headers) for passing the access token. The header method is typically more secure:
+```javascript
+xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+```
+
+### 3. CORS Issues
+The lack of `Access-Control-Allow-Origin` in your curl response indicates that the browser may block the request due to CORS policy. Here are some points to check:
+
+- Ensure that you are testing from the correct domain (localhost in this case).
+- Use a web server to serve your files instead of just opening an HTML file directly. You can use simple servers like `http-server` for Node.js.
+- If you're working in a development environment, you can also consider using CORS proxy temporarily for testing. (Not recommended for production)
+
+### 4. Check Media Item Permissions
+Ensure that the media item you are trying to access is shared correctly. If it's private or not shared to your OAuth token, it may return a 404 error even if the URL is correct. Double-check that your OAuth token has the necessary scopes for accessing the media library.
+
+### 5. Modify XMLHttpRequest for CORS
+Make sure your XMLHttpRequest includes the correct settings for CORS. You may need to specify `xhr.withCredentials = true` if your token is not working.
+
+### 6. Debugging Information
+Add more consoles or debugging to see what URL and token are being generated. Make sure there are no spaces or unwanted characters. 
+
+### Example Code Adjustments
+Here's a refined version of your code:
+```javascript
+export const xhrDownloadURL = (url, accessToken, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest();
+ xhr.open('GET', url, true); // Making sure to have async set to true.
+ 
+ if (accessToken) {
+ xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+ }
+ 
+ xhr.responseType = 'blob';
+ 
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e;
+ onProgress({ loaded, size: total });
+ }
+ };
+ 
+ xhr.onprogress = updateProgress
+ 
+ xhr.onload = () => {
+ if (xhr.status === 200) {
+ resolve(xhr.response);
+ } else {
+ reject(new Error(`Download failed with status: ${xhr.status}`));
+ }
+ };
+ 
+ xhr.onerror = () => {
+ reject(new Error('Error downloading file'));
+ };
+
+ xhr.send();
+});
+```
+
+### Test with CURL
+You can also continue using CURL to ensure the URL and the access token work as expected outside of your JavaScript client. This helps isolate whether the problem is with the request itself or the client code.
+
+### Summary
+1. Verify the URL and access token.
+2. Ensure proper CORS settings.
+3. Check media permissions.
+4. Debug with CURL and watch for error messages.
+
+With this approach, you should be able to identify and fix the issues related to downloading image blobs from Google Photos."
+P1-672079,"Question title: How to get unique selector on jQuery
+Tags: javascript, jquery
+Question body: I'm trying to get unique selector on jQuery. There is two codes with same selector ? How can I choose the second part ??
+
+
+
+const data = $('.row table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr><td>App Download Version</td><td><span>1.12</span></td></tr>
+ <tr><td>Last Updated</td><td><span>April 8, 2018</span></td></tr>
+ <tr><td>Apk Size</td><td><span>3.0M</span></td></tr>
+ <tr><td>App by</td><td><span>Free Music - </span></td></tr>
+ <tr><td>Category</td><td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td></tr>
+ <tr><td>Content Rating</td><td>Teen</td></tr>
+ <tr><td>Support Android Version</td><td><span>Android 15 and above</span></td></tr>
+ <tr><td>App Package</td><td class=""hide-on-small-only"">com.musicstreaming.freemusic</td><td class=""hide-on-med-and-up"">com.musicstr...</td></tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title=""download Free Music 1.12 apk "" onclick=""ga('send', 'event', 'button', 'download_ver', 'com.musicstreaming.freemusic_2018-04-08.apk');"" href=""/download-app/com.musicstreaming.freemusic/4_com.musicstreaming.freemusic_2018-04-08.apk/"">1.12</a></td>
+ <td>April 8, 2018</td>
+ </tr>
+ </tbody>
+ </table>","You can do it either like this:
+
+const data = $($('.row').get(1)).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+
+Or like this:
+
+const data = $(document.getElementsByClassName('row')[1]).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+
+
+
+const data = $($('.row').get(1)).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td>App Download Version</td>
+ <td><span>1.12</span></td>
+ </tr>
+ <tr>
+ <td>Last Updated</td>
+ <td><span>April 8, 2018</span></td>
+ </tr>
+ <tr>
+ <td>Apk Size</td>
+ <td><span>3.0M</span></td>
+ </tr>
+ <tr>
+ <td>App by</td>
+ <td><span>Free Music - </span></td>
+ </tr>
+ <tr>
+ <td>Category</td>
+ <td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td>
+ </tr>
+ <tr>
+ <td>Content Rating</td>
+ <td>Teen</td>
+ </tr>
+ <tr>
+ <td>Support Android Version</td>
+ <td><span>Android 15 and above</span></td>
+ </tr>
+ <tr>
+ <td>App Package</td>
+ <td class=""hide-on-small-only"">com.musicstreaming.freemusic</td>
+ <td class=""hide-on-med-and-up"">com.musicstr...</td>
+ </tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title=""download Free Music 1.12 apk "" onclick=""ga('send', 'event', 'button', 'download_ver', 'com.musicstreaming.freemusic_2018-04-08.apk');"" href=""/download-app/com.musicstreaming.freemusic/4_com.musicstreaming.freemusic_2018-04-08.apk/"">1.12</a></td>
+ <td>April 8, 2018</td>
+ </tr>
+ </tbody>
+ </table>
+
+
+
+
+
+
+EDIT
+
+Instead of this:
+
+$($('.row').get(1)).find('table tr')...
+
+It is use eq() function
+
+$('.row').eq(1).find('table tr')...
+
+
+
+const data = $('.row').eq(1).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td>App Download Version</td>
+ <td><span>1.12</span></td>
+ </tr>
+ <tr>
+ <td>Last Updated</td>
+ <td><span>April 8, 2018</span></td>
+ </tr>
+ <tr>
+ <td>Apk Size</td>
+ <td><span>3.0M</span></td>
+ </tr>
+ <tr>
+ <td>App by</td>
+ <td><span>Free Music - </span></td>
+ </tr>
+ <tr>
+ <td>Category</td>
+ <td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td>
+ </tr>
+ <tr>
+ <td>Content Rating</td>
+ <td>Teen</td>
+ </tr>
+ <tr>
+ <td>Support Android Version</td>
+ <td><span>Android 15 and above</span></td>
+ </tr>
+ <tr>
+ <td>App Package</td>
+ <td class=""hide-on-small-only"">com.musicstreaming.freemusic</td>
+ <td class=""hide-on-med-and-up"">com.musicstr...</td>
+ </tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title="" …[truncated]","[catatan: informasi tidak tersedia] how to specifically get a unique selector in jQuery when there are multiple elements with the same selector. However, to select the second instance of an element, you can use the `eq()` method or the `:nth-of-type()` selector in jQuery. 
+
+For example, if you want to select the second `<td>` within a specific `<tr>`, you could modify your code to look like this:
+
+```javascript
+Const data = $('.row table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child').eq(1); // Selecting the second <td>
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+Console.log(data);
+```
+
+Alternatively, you could use:
+
+```javascript
+Const data = $('.row table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child:nth-of-type(2)'); // Using nth-of-type selector
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+Console.log(data);
+```
+
+This will target the specific instance you need."
+P1-403742,"Question title: Detect touch move event on mobile divices
+Tags: javascript, html, touch-event
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","pointer[...] events do not apply to touch. For touch you want touch[...] events.
+
+myObject.addEventListener(""touchstart"", (e) => {
+ ...
+});
+// touchstart, touchmove, touchend, touchcancel
+
+Other parts of the code is pretty much the same.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/Touch_events/Using_Touch_Events
+
+As a sidenote, pointer[...] events have been obsoleted in favour of mouse[...] events. You may wish to switch to those.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent
+
+Per OP's request, if you want the same action to happen on both events, just declare the event handler function explicitly, and pass it to addEventListener() two times. Something like this:
+
+function hdlr1(ev) {
+ // Handle event here
+}
+myObject.addEventListener(""touchstart"", hdlr1);
+myObject.addEventListener(""mousedown"", hdlr1);
+...
+
+However I personally do not recommend it in this case, since you may wish to give mouse and touch slightly different behaviours in the future. In addition, you should be careful to only use properties and functions common to mouse[...] and touch[...] events. I'm not going to explain polymorphism in this answer, but basically you should treat the event in this handler as a UIEvent, since UIEvent is the last common ancestor of MouseEvent and TouchEvent.","To make your touch event detection work on mobile devices, you'll need to leverage touch events, as mobile devices use touch screens instead of mouse events. You can handle `touchstart`, `touchmove`, and `touchend` events for mobile devices alongside your existing pointer events for desktop.
+
+Here’s how you can modify your code to support both mobile and desktop interactions:
+
+```javascript
+const myObject = document.getElementById(""scroll-window"");
+play3D();
+let a = 0;
+let b = 0;
+
+const handlePointerDown = (e) => {
+ a = e instanceof TouchEvent ? e.touches[0].clientX : e.clientX;
+ myObject.addEventListener('pointermove', handlePointerMove);
+ myObject.addEventListener('touchmove', handlePointerMove);
+};
+
+const handlePointerMove = (e) => {
+ const clientX = e instanceof TouchEvent ? e.touches[0].clientX : e.clientX;
+ b = clientX;
+
+ let motionx = e.movementX || 0; // movementX is not available in touch events
+
+ if (motionx >= 10) {
+ motionx = 10;
+ }
+
+ const moveX = b - a;
+ if (moveX > 5) {
+ console.log(moveX);
+ setImage(+1);
+ a = b;
+ } else if (moveX < -5) { // Use -5 for left movement
+ setImage(-1);
+ }
+ a = b;
+};
+
+const handlePointerUp = (e) => {
+ myObject.removeEventListener('pointermove', handlePointerMove);
+ myObject.removeEventListener('touchmove', handlePointerMove);
+ a = 0; // Reset to zero on end
+};
+
+// Event listeners for both desktop and mobile
+myObject.addEventListener('pointerdown', handlePointerDown);
+myObject.addEventListener('touchstart', handlePointerDown);
+myObject.addEventListener('pointerup', handlePointerUp);
+myObject.addEventListener('touchend', handlePointerUp);
+```
+
+### Key Changes
+
+1. **Touch Events**: Added event listeners for `touchstart`, `touchmove`, and `touchend` to accommodate touch interactions.
+
+2. **ClientX Value**: Used `e.touches[0].clientX` for touch events to extract the coordinate.
+
+3. **Movement Calculation**: Since `movementX` is not available in touch events, I've retained the calculation logic but made it simpler, directly using coordinates from touch events.
+
+4. **Handling Event Listeners**: Used `addEventListener` and `removeEventListener` for move events to ensure that they are cleaned up properly on `pointerup` or `touchend`.
+
+### Notes
+
+- Make sure to test the code on different devices to ensure compatibility.
+- The `setImage` function is assumed to be defined elsewhere in your code, which handles the actual image updates based on the drag movement.
+- Remember that browsers may have different behaviors, so cross-browser testing on mobile devices is important."
+P1-773088,"Question title: How to reliably sequence commands in Objective-C/iOS
+Tags: objective-c, ios, objective-c-blocks
+Question body: I'm struggling with trying to figure something out here, and could use some pointers. Writing an app that has a web view. I want it to start out at a certain distance, find the user location, and zoom into that point, centered, and then add map annotations. 
+
+I understand the mechanics of each of these requirements, but am having problems sequencing them so they happen in order. Because of the concurrent nature of Obj-C, I can't rely on one task finishing before the next starts.
+
+I'm looking for solutions that will allow me to do one task, upon completion, do the next, and so on. I'm thinking this will involve blocks, but I'm just learning all this, and they make my head spin.
+
+I'd appreciate any suggestions. Thanks in advance.","If you use NSOperation and NSOperationQueues you can make each individual operation have dependencies on operations that must complete first.
+
+Edit
+
+Here's roughly how to use operations. More information can be found in the Operation Queues section of the Concurrency Priogramming Guide. I definitely recommend you read this because I am only going to cover a tiny subset of what you can do with operations.
+
+Firstly, create your operation(s). You can either create block operations, where you supply a block, invocation operations where you supply a Cocoa invocation or you can subclass the NSOperation class yourself and override main to do the work.
+
+Let's say you choose block operations:
+
+NSBlockOperation op1 = [NSBlockOperation blockOperationWithBlock: 
+ ^{
+ // Do some work.
+ }];
+NSBlockOperation op2 = [NSBlockOperation blockOperationWithBlock: 
+ ^{
+ // Do some different work.
+ }];
+NSBlockOperation op3 = [NSBlockOperation blockOperationWithBlock: 
+ ^{
+ // Do yet more work.
+ }];
+
+Now, you can put these all on a queue to execute.
+
+NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
+[opQueue addOperation: op1];
+[opQueue addOperation: op2];
+[opQueue addOperation: op3];
+
+That will run all of the operations, possibly in parallel (depending on available system resources) unless you set the queue's maximum concurrent operation count. Let's say op3 should only be done after op1 and op2 are finished. You could set dependencies to model the relationship (before you put the operations on the queue!).
+
+NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
+[op3 addDependency: op1];
+[op3 addDependency: op2];
+[opQueue addOperation: op1];
+[opQueue addOperation: op2];
+[opQueue addOperation: op3];
+
+Now op3 will only run after op1 and op2 have finished. The great thing about this is that you set up the dependencies and then just shove all the operations on a queue and forget about them (although adding a completion handler to op3 to tell you when they are all done might be a good idea). The operating system then takes care of balancing load against parallelisation and the sequencing you have defined.","To reliably sequence commands in Objective-C/iOS, particularly when dealing with tasks like finding the user location, adjusting zoom levels in a web view, and adding map annotations, you can use the concept of dispatch queues and blocks to ensure that operations happen in a certain order.
+
+1. **Use Blocks for Sequencing:** You can encapsulate each task within a block, allowing you to execute them sequentially by nesting them or chaining them. For example, you can use `dispatch_async` to create a background task that executes your commands in order. Here’s a quick suggestion based on your requirement:
+
+ ```objc
+ dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+ [self findUserLocation]; // First, find user location.
+ dispatch_async(dispatch_get_main_queue(), ^{
+ [self zoomIntoLocation]; // Once that is done, zoom into that location.
+ [self addMapAnnotations]; // Finally, add the map annotations.
+ });
+ });
+ ```
+
+ This way, `findUserLocation` executes first, and once it's completed, the zoom and annotation actions are performed on the main thread to ensure smooth UI updates ().
+
+2. **Consider Using a Serial Queue:** If you need better organization and want to maintain the sequential operation without nesting callbacks (which can lead to ""callback hell""), creating a custom serial dispatch queue could be beneficial. When you create a serial queue, each task enqueued will execute one after another:
+
+ ```objc
+ dispatch_queue_t serialQueue = dispatch_queue_create(""com.company.app.serialqueue"", DISPATCH_QUEUE_SERIAL);
+ dispatch_async(serialQueue, ^{
+ [self findUserLocation];
+ dispatch_async(dispatch_get_main_queue(), ^{
+ [self zoomIntoLocation];
+ [self addMapAnnotations];
+ });
+ });
+ ```
+
+ This maintains the order you wish to process the commands while ensuring that heavy tasks don’t block the main UI thread (, ).
+
+3. **Use NSOperationQueue:** Another reliable way to handle complex dependencies between tasks is using `NSOperationQueue`. By creating operations for each task, you can set dependencies between them, ensuring that one task will not start until the previous task is complete. This allows for better management of asynchronous tasks:
+
+ ```objc
+ NSOperationQueue *operationQueue = [[NSOperationQueue alloc] init];
+
+ NSBlockOperation *findLocationOperation = [NSBlockOperation blockOperationWithBlock:^{
+ [self findUserLocation];
+ }];
+
+ NSBlockOperation *zoomOperation = [NSBlockOperation blockOperationWithBlock:^{
+ [self zoomIntoLocation];
+ }];
+ 
+ NSBlockOperation *addAnnotationsOperation = [NSBlockOperation blockOperationWithBlock:^{
+ [self addMapAnnotations];
+ }];
+
+ [zoomOperation addDependency:findLocationOperation];
+ [addAnnotationsOperation addDependency:zoomOperation];
+
+ [operationQueue addOperations:@[findLocationOperation, zoomOperation, addAnnotationsOperation] waitUntilFinished:NO];
+ ```
+
+ This allows for clean and clear definitions of dependencies between tasks, making your asynchronous programming more manageable ().
+
+By following these approaches, you can effectively manage the sequencing of commands in your app. The nested `dispatch_async` is simple but efficient for small tasks, while `NSOperationQueue` is better for tasks with complex dependencies or larger workloads."
+P1-416768,"Question title: jQuery, displaying the text inside an input if the input text has more than two characters works more than once. (Every two characters)
+Tags: jquery, ajax, input, text
+Question body: I have a jQuery function that I want to be executed when a text input field has more than two characters: 
+
+$('#textInput').on('input', displaySuggestions);
+
+function displaySuggestions(){
+ if($('#textInput')[0].value.length > 2){
+ let searchValue = $('#textInput')[0].value;
+ $.myObj.getResults( searchValue, (results) => { 
+ console.log(results); 
+ });
+ }
+}
+
+The function works good if I don't use the getResults function, which I need. It is from a plugin that looks like this:
+
+(function($) {
+
+ $.myObj = {
+
+ getResults: function(value, callBack){
+ var req = $.ajax({
+ url:'http://api.my/api/name' + value
+ });
+
+ req.done(callBack);
+ }
+ };
+
+}(jQuery));
+
+The function should log the results which is JSON data from the api call. It should return the results only once, when there are more than two characters added in the text input field. However when using the getResults function, the results are logged every two characters, for example, If I write a word with six letters, the results will be logged 3 times. I am not allowed to make changes in the getResults function, but if there is no fix around it, I would consider. Not sure how to wrap my head around it. Thanks in advance!","If you want to return the results only once ever then use the corresponding off method to remove the handler.
+
+function displaySuggestions(){
+ if ($('#textInput')[0].value.length > 2) {
+ let searchValue = $('#textInput')[0].value;
+ $.myObj.getResults( searchValue, (results) => { 
+ console.log(results); 
+ });
+ $('#textInput').off('input', displaySuggestions);
+ }
+}
+
+If you want to call the results each time the input exceeds 2 characters (e.g. user deletes input and retypes), then add a guard around the getResults() call.
+
+let displayResults = true;
+function displaySuggestions() {
+ let searchValue = $('#textInput')[0].value;
+ if (displayResults) {
+ if (searchValue.length > 2) {
+ displayResults= false;
+ $.myObj.getResults( searchValue, (results) => {
+ console.log(results); 
+ });
+ }
+ } else if (searchValue.length < 2) {
+ displayResults = true;
+ }
+}","To address the issue of your `displaySuggestions` function logging results multiple times as you type in your input field, you can implement a throttling mechanism. This mechanism ensures that the API call is only made once after a certain delay, rather than every time the input changes and exceeds two characters. Here’s how you can modify your function:
+
+```javascript
+Let typingTimer; // Timer identifier
+Const doneTypingInterval = 300; // Time in ms (e.g. 300ms)
+
+$('#textInput').on('input', function() {
+ clearTimeout(typingTimer); // Clear the timer on each input
+ if ($('#textInput')[0].value.length > 2) {
+ typingTimer = setTimeout(displaySuggestions, doneTypingInterval); // Set a new timer
+ }
+});
+
+Function displaySuggestions(){
+ let searchValue = $('#textInput')[0].value;
+ $.myObj.getResults(searchValue, (results) => { 
+ console.log(results); 
+ });
+}
+```
+
+### Explanation:
+1. **Timer Mechanism**: A timer is set that triggers the `displaySuggestions` function after the user stops typing for a set interval (e.g., 300 milliseconds). This way, if you type more than two characters quickly, the function won't be called until typing has stopped, preventing multiple logs.
+2. **Clearing Timer**: `clearTimeout(typingTimer)` clears the previous timer if the user continues to type. If the user stops for enough time (the specified interval), the `displaySuggestions` function is executed only once.
+
+[catatan: informasi tidak tersedia] this type of problem or provide a similar code snippet, so if further context or modified strategies are needed, I cannot provide that."
+P1-606404,"Question title: Google Custom Search results includes html with “nocontent” tag
+Tags: search, google-api, search-engine, search-engine-api, google-search-console
+Question body: Our site have Google Custom Search set up. Instructions from Google have been followed, including downloading the CSE.xml file and adding “a new attribute enable_nocontent_tag=""true"" to the CustomSearchEngine tag”. The rest of the CSE file is left to default. The Search engine keywords field have been left empty. The “nocontent” class have been added to the menu and the underlying menu items which exists on all pages. The page have been running with the “nocontent” class on the menu for 2 weeks.
+
+The problem is that if the searchterm occurs in the menu it will then appear in the results.
+
+This is an example of our menu html:
+
+
+
+<header class=""nocontent page-head"">
+ <nav class=""main-nav-section"">
+ <ul>
+ <li class=""nocontent"">
+ <a href=""###"">###</a>
+ </li>
+ </ul>
+ </nav>
+</header>
+
+
+
+
+
+
+When we go to Google Search Console under the menu item “Crawl” and use Fetch as Google, then the html comes up as expected with the “nocontent” class on the menu.
+
+This is our cse.xml file:
+
+
+
+<?xml version=""1.0"" encoding=""UTF-8"" ?>
+<CustomSearchEngine id=""###"" creator=""###"" language=""da"" encoding=""UTF-8"" enable_suggest=""true"" enable_nocontent_tag=""true"">
+ <Title>###</Title>
+ <Description>###</Description>
+ <Context>
+ <BackgroundLabels>
+ <Label name=""_cse_hinwieyku6m"" mode=""FILTER"" />
+ <Label name=""_cse_exclude_hinwieyku6m"" mode=""ELIMINATE"" />
+ </BackgroundLabels>
+ </Context>
+ <LookAndFeel nonprofit=""false"" element_layout=""1"" theme=""7"" custom_theme=""true"" text_font=""Arial, sans-serif"" url_length=""full"" element_branding=""show"" enable_cse_thumbnail=""true"" promotion_url_length=""full"" ads_layout=""1"">
+ <Logo />
+ <Colors url=""#008000"" background=""#FFFFFF"" border=""#FFFFFF"" title=""#0000CC"" text=""#000000"" visited=""#0000CC"" title_hover=""#0000CC"" title_active=""#0000CC"" />
+ <Promotions title_color=""#0000CC"" title_visited_color=""#0000CC"" url_color=""#008000"" background_color=""#FFFFFF"" border_color=""#336699"" snippet_color=""#000000"" title_hover_color=""#0000CC"" title_active_color=""#0000CC"" />
+ <SearchControls input_border_color=""#D9D9D9"" button_border_color=""#666666"" button_background_color=""#CECECE"" tab_border_color=""#E9E9E9"" tab_background_color=""#E9E9E9"" tab_selected_border_color=""#FF9900"" tab_selected_background_color=""#FFFFFF"" />
+ <Results border_color=""#FFFFFF"" border_hover_color=""#FFFFFF"" background_color=""#FFFFFF"" background_hover_color=""#FFFFFF"" ads_background_color=""#fff7f5"" ads_border_color=""#FFFFFF"" />
+ </LookAndFeel>
+ <AdSense />
+ <EnterpriseAccount />
+ <ImageSearchSettings enable=""false"" />
+ <autocomplete_settings />
+ <sort_by_keys label=""Relevance"" key="""" />
+ <sort_by_keys label=""Date"" key=""date"" />
+ <cse_advance_settings enable_speech=""true"" />
+</CustomSearchEngine>","Note: I'm assuming that your question is the following statement:
+
+ The problem is that if the searchterm occurs in the menu it will then appear in the results.
+
+I think you might be misinterpreting the purpose of the nocontent class. The documentation says:
+
+ When Google Custom Search sees this tag, we'll ignore any keywords it contains and won't take them into account when calculating ranking for your Custom Search engine.
+
+At the end of that document is also the following section:
+
+ Using nocontent won't impact your site's performance in Google Web Search, or our crawling of your site, in any way. We'll continue to follow any links in tagged content; we just won't use keywords to calculate ranking for your Custom Search engine.
+
+So, the purpose of nocontent is not to prevent the included content from appearing in your CSE results but just to prevent any keywords in the included content from influencing the ranking of the results.
+
+You can find some more discussion on this topic in the Google Custom Search support forums, for example in this thread.
+
+P.S. There is a different product, the Google Search Appliance, which does support excluding content from indexing via googleoff/googleon tags.","The issue you are experiencing with your Google Custom Search results still including items with the ""nocontent"" tag may stem from several potential oversights in the setup or configuration of your Custom Search Engine (CSE).
+
+1. **Ensure Autocompletions are Enabled**: First, verify that autocompletions have been enabled in your Google CSE configuration. If you haven't already, consult the Google support documentation to ensure all steps are followed correctly ().
+
+2. **Review Your CSE XML Configuration**: Confirm that your `cse.xml` file is correctly set up, especially the `enable_nocontent_tag=""true""` attribute. This attribute is crucial for the search engine to properly recognize and handle elements marked as ""nocontent"" ().
+
+3. **Check Search Engine Keywords Field**: It appears that the search engine keywords field has been left empty. This can affect how the search engine prioritizes content during searches. [catatan: informasi tidak tersedia] specific solutions for this issue, it may be worthwhile to explore what keywords you could potentially include that align with your content strategy.
+
+4. **Time Delay for Changes**: You mentioned that the page has been running with the ""nocontent"" class for two weeks. Sometimes, there may be a delay in how quickly Google updates its indexing (not specifically covered ). Ensure that you give sufficient time for Google's crawlers to re-index your site after configuration changes.
+
+5. **Fetch in Google Search Console**: Since you confirmed that fetching the page via Google Search Console shows the expected markup with the ""nocontent"" class, ensure that you resubmit your site to Google for re-crawling, which may help update the search results accordingly ().
+
+If the above steps do not resolve the issue, it may be necessary to look deeper into your specific implementation and analyze any potential misconfigurations or to consult further documentation for particular nuances of the Google Custom Search platform. [catatan: informasi tidak tersedia] any additional troubleshooting steps that could be taken beyond what is mentioned."
+P1-356773,"Question title: Clearcase: make baseline, but donot recommend, Can it cause error for others
+Tags: clearcase
+Question body: This is regarding, IBM Rational Clearcase Explorer application. If we deliver some files, and take the step of ""make baseline"". After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream?","After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream? 
+
+deliver, no. Rebase maybe, as ClearCase will rebase by default the recommended baseline of the parent (source) UCM stream.
+
+But for delivering (cleartool deliver), you can deliver the baseline you want.
+
+Since the deliver stream's recommended baseline is selected by default, that could also trip a user not double-checking the exact name of the auto-selected baseline.",[catatan: informasi tidak tersedia] the specific issue of whether not recommending a baseline can cause problems for others trying to deliver to the same stream after making a baseline in IBM Rational ClearCase.
+P1-943776,"Question title: Second Do While statement not firing up
+Tags: vba, ms-word
+Question body: The second Do While Statement not getting executing. The first step is to find the character ""<<"" and then extend the selection to "">>"" and then highlight in yellow. The code blocks works when executed separately. 
+
+Sub AcceptChanges()
+
+Dim WordContentt As Word.Range
+Dim sFindText As String
+Dim LastDigits As String
+
+Set WordContentt = ActiveDocument.Content
+
+sFindText = ""<<""
+
+With WordContentt.Find
+
+ Do While .Execute(Findtext:=sFindText)
+
+ LastDigits = Right(WordContentt.Sentences(1), 2)
+ If InStr(LastDigits, ""."") > 0 Then
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.MoveRight Unit:=wdCharacter, Count:=-2, Extend:=wdExtend
+ Word.Selection.Range.Revisions.RejectAll
+
+ Else
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.Range.Revisions.RejectAll
+
+ End If
+
+ Loop
+ End With
+
+Word.Selection.HomeKey
+
+With WordContentt.Find
+
+Do While .Execute(Findtext:=sFindText)
+ Word.Selection.Select
+ Word.Selection.MoveEndUntil Cset:="">>""
+ Word.Selection.MoveRight Unit:=wdCharacter, Count:=2, Extend:=wdExtend
+ Word.Selection.Range.HighlightColorIndex = 7
+
+ Loop
+
+End With
+
+End Sub","Try this code:
+
+I have included comments to explain the actions.
+
+Sub AcceptChanges()
+
+ Dim WordContentt As Word.Range
+ Dim sFindText As String
+ Dim LastDigits As String
+
+ Dim startText As String
+ Dim endText As String
+
+ Set WordContentt = ActiveDocument.Content
+
+ sFindText = ""<<""
+
+ With WordContentt.Find
+
+ Do While .Execute(Findtext:=sFindText)
+
+ LastDigits = Right(WordContentt.Sentences(1), 2)
+
+ If InStr(LastDigits, ""."") > 0 Then
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.MoveRight Unit:=wdCharacter, Count:=-2, Extend:=wdExtend
+ Word.Selection.Range.Revisions.RejectAll
+
+ Else
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.Range.Revisions.RejectAll
+
+ End If
+
+ Loop
+ End With
+
+ ' To begin searching the whole document again
+ Set WordContentt = ActiveDocument.Content
+
+ ' You have to escape the characters with ""\"" otherwise they are invalid
+ startText = ""\<\<""
+ endText = ""\>\>""
+
+ ' Clear formatting to be sure there's nothing saved in the settings before
+ WordContentt.Find.ClearFormatting
+ WordContentt.Find.Replacement.ClearFormatting
+
+ With WordContentt.Find
+ ' This will look for text contained between start and end text
+ .Text = startText & ""*"" & endText
+ .Replacement.Text = """"
+ .Forward = True
+ .Wrap = wdFindStop
+ .Format = False
+ .MatchCase = False
+ .MatchWholeWord = False
+ .MatchWildcards = True
+ .MatchSoundsLike = False
+ .MatchAllWordForms = False
+
+ WordContentt.Find.Execute
+
+ ' Loop to find in the whole document
+ While WordContentt.Find.Found
+ WordContentt.HighlightColorIndex = 7
+ WordContentt.Find.Execute
+ Wend
+
+ End With
+
+End Sub","The issue of the second `Do While` statement not executing in your VBA code could stem from how the `Find` object is being used. 
+
+1. The first `Do While` loop executes the `.Execute` method on the `Find` object and selects and modifies the range. If the search text `sFindText` is not found after the first search or if all instances of that text were modified (e.g., rejected revisions), then the second `Do While` loop may not find any more instances to loop through. This means the condition for the second loop never becomes true, and therefore it does not execute.
+
+2. Make sure that after the first `Do While` loop, the content of `WordContentt` still includes instances of the search text `sFindText`. If the modifications in this loop are removing or altering the text such that the subsequent search cannot find it, the second loop will not fire. 
+
+You can troubleshoot this by adding additional checks or debugging to ensure that instances of `sFindText` still exist in `WordContentt` after the first loop completes. [catatan: informasi tidak tersedia] additional debugging steps or solutions to investigate further into the content state after the first loop.
+
+To summarize, consider these points for your investigation:
+- Check if any instances of `sFindText` are left in `WordContentt` after the first loop.
+- Ensure the search condition for the second loop is still valid.
+
+[catatan: informasi tidak tersedia] any specific solutions to the alterations made in the first loop impacting the second loop's execution."
+P1-946567,"Question title: Groovy GDSL in IntelliJ shows warning `'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'`
+Tags: intellij-idea, groovy
+Question body: When following the guide at https://github.com/jenkinsci/job-dsl-plugin/blob/master/docs/IDE-Support.md, I added the following GDSL file to my project
+
+def jobPath = /.*\/jobs\/.*\.groovy/
+
+def ctx = context(pathRegexp: jobPath)
+contributor(ctx, {
+ delegatesTo(findClass('javaposse.jobdsl.dsl.DslFactory'))
+})
+
+IntelliJ is underlining the delegatesTo call in yellow, with a warning message
+
+'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'
+
+How do I resolve the yellow underline?","This warning is harmless and can be ignored. The GDSL is correct and will work.
+
+If you still want to resolve the yellow underline, you need to add the relevant IntelliJ classes (i.e. com.intellij.psi.PsiElement and com.intellij.psi.PsiClass) into classpath of your project, so that the IDE sees the type when analyzing the file.
+
+Hero's journey
+
+If you follow the guide https://plugins.jetbrains.com/docs/intellij/tools-gradle-intellij-plugin.html#usage to enable IntelliJ plugin support for your Gradle project
+
+plugins {
+ id(""org.jetbrains.intellij"") version ""1.15.0""
+}
+
+intellij {
+ version.set(""2022.1.1"")
+ plugins.set(listOf(""com.intellij.java""))
+}
+
+then you will end-up downloading 500MB+ of artifacts,
+
+Download https://cache-redirector.jetbrains.com/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2022.1.1/ideaIC-2022.1.1.zip, took 2 m 10 s 803 ms (670.22 MB)
+Download https://cache-redirector.jetbrains.com/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2022.1.1/ideaIC-2022.1.1-sources.jar, took 14 s 453 ms (179.92 MB)
+
+and when unzipped and put on classpath (the gradle intellij plugin does that for you), they contain the com.intellij.psi.PsiClass that makes the IDE happy.
+
+This is way too much data to download for one yellow underline, so, instead, having investigated https://www.jetbrains.com/intellij-repository/releases/, I noticed that the same file can be downloaded from https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-impl/232.8660.185/java-impl-232.8660.185.jar.
+
+This suggests to me to add project dependency on just that single jar file
+
+repositories {
+ maven(""https://www.jetbrains.com/intellij-repository/releases"")
+}
+
+dependencies {
+ implementation(""com.jetbrains.intellij.java:java-impl:232.8660.185"")
+}
+
+It's not any better than before though, because that artifact pulls in lots of transitive dependencies of its own.
+
+Final solution
+
+But, it turns out the Psi classes are in two of those dependencies, so it is enough to add
+
+repositories {
+ maven(""https://www.jetbrains.com/intellij-repository/releases"")
+}
+
+dependencies {
+ // https://stackoverflow.com/questions/76821539/groovy-gdsl-in-intellij-shows-warning-delegatesto-cannot-be-applied-to-com
+ compileOnly(""com.jetbrains.intellij.platform:core:232.8660.185"") { isTransitive = false }
+ compileOnly(""com.jetbrains.intellij.java:java-psi:232.8660.185"") { isTransitive = false }
+}","[catatan: informasi tidak tersedia] the specific issue regarding the warning `'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'` in your GDSL file. Therefore, I cannot provide a resolution for this problem."
+P1-818264,"Question title: Python tool to check broken links on a big urls list
+Tags: python, scrapy
+Question body: I have a search engine in production serving around 700 000 url. The crawling is done using Scrapy, and all spiders are scheduled using DeltaFetch in order to get daily new links.
+
+The difficulty I'm facing is handling broken links.
+
+I have a hard time finding a good way to periodically scan, and remove broken links. I was thinking about a few solutions : 
+
+Developing a python script using requests.get, to check on every single url, and delete anything that returns a 404 status.
+
+Using a third party tool like https://github.com/linkchecker/linkchecker, but not sure if it's the best solution since I only need to check up a list of url, not a website.
+
+Using a scrapy spider to scrap this url list, and return any urls that are erroring out. I'm not really confident on that one since I know scrapy tends to timeout when scaning a lot of urls on different domains, this is why I rely so much on deltafetch
+
+Do you have any recommendations / best practice to solve this problem?
+
+Thanks a lot.
+
+Edit : I forgot to give one precision : I'm looking to ""validate"" those 700k urls, not to crawl them. actually those 700k urls are the crawling result of around 2500k domains.","I would suggest using scrapy, since you're already looking up each URL with this tool and thus knows which URLs errors out. This means you don't have to check the URLs a second time.
+
+I'd go about it like this:
+
+Save every URL erroring out in a separate list/map with a counter (which is stored between runs).
+
+Every time an URL errors out, increment the counter. If it doesn't, decrement the counter.
+
+After running the Scrapy script, check this list/map for URLs with a high enough counter - let's say more than 10 faults, and remove them - or store them in a seperate list of links to check up on a later time (As a check if you accidentally removed a working URL because a server was down too long).
+
+Since your third bullet is concerned about Scrapy being shaky with URL results, the same could be said for websites in general. If a site errors out on 1 try, it might not mean a broken link.","[catatan: informasi tidak tersedia] specific recommendations for handling broken links in the context of validating a large list of URLs. However, you might consider the following approaches based on general practices for using Scrapy and Python:
+
+1. **Using a Python Script with Requests**: A straightforward approach is to develop a Python script with `requests.get` to check each URL for a 404 status. This method is simple and effective for validation, but it may not scale well for a large number of URLs.
+
+2. **Using a Scrapy Spider**: While you mentioned concerns about Scrapy timing out, a Scrapy spider designed specifically to deal with URL validation could be set up. You could configure it not to follow links, but only to check the status of each URL in your list. You can implement logic to handle errors and log them without exhausting the spider's capabilities.
+
+3. **Third-party Tools**: Utilizing a tool like the LinkChecker could be an effective solution, provided it meets your needs for checking a list of URLs rather than an entire website.
+
+It’s important to ensure that whichever method you choose can efficiently handle the volume of URLs you have while preventing timeouts or excessive load on the servers you are querying.
+
+Unfortunately, none of explicit guidance or solutions for your specific need to validate URLs or manage broken links in an environment with a significant number of URLs."
+P1-525818,"Question title: How to eval a number into possible combinations
+Tags: c#
+Question body: I'm looking for a cleaver way to evaluate some numbers and set some properties. Each hex digit needs evaluated to see what it supports. given a number pattern ABCDEF here is what each digit supports.
+
+A = 8 Supports B, 4 Supports C, 2 Supports D, 1 Supports E, 0 nothing
+
+B = 8 Supports F, 4 Supports G, 2 Supports H, 1 Supports I, 0 nothing
+
+C = 8 Supports J, 4 Supports K, 2 Supports L, 1 Supports M, 0 nothing
+
+D = 8 Supports O, 4 Supports P, 2 Supports Q, 1 Supports R, 0 nothing
+
+E = 8 Supports S, 4 Supports T, 2 Supports U, 1 Supports V, 0 nothing
+
+F = 8 Supports W, 4 Supports X, 2 Supports Y, 1 Supports Z, 0 nothing
+
+The supporting Letters B-Z are individual Booleans properties representing all possible supported items.
+
+so, the number 0B6000 evaluated supports FHIKL, number 076000 supports KLMNO, and number 0B3000 supports FHIQR. My first thought was to get combinations of 8,4,2,1 then loop each digit checking a total of each combination. Maybe there is an easier way?","What criteria do you have for ""Clever"" or ""Easy""?
+
+If you're good with string parsing and manipulation, you could get a list of supported values, as characters, using LINQ with some simple calculations:
+
+Convert.ToString(int.Parse(hex, NumberStyles.HexNumber), 2)
+ .Reverse()
+ .Select((v, i) => (v, i))
+ .Where(e => e.v == '1')
+ .Select(e => (char)('Z' - e.i - 1));
+
+You could also declare a Flags enum with all of the supported items, and convert the value to a single value representing the sum of all those supported values.
+
+[System.Flags]
+public enum Supported{
+ A = 1, // or A = 1 << 0
+ B = A << 1, // or B = 1 << 1
+ C = B << 1, // or C = 1 << 2
+ // ...
+}
+
+var supported = (Supported)uint.Parse(hex, NumberStyles.HexNumber);
+Console.WriteLine(supported); // e.g. ""A, B""
+Console.WriteLine((supported | Supported.B) != 0); // e.g. ""True""","[catatan: informasi tidak tersedia] specific strategies or detailed methods to evaluate numbers based on the supporting configuration outlined in your question. It seems that the problem requires a unique approach to map each hexadecimal digit to its corresponding supported properties (B-Z) and evaluate combinations based on the given criteria. 
+
+The general process you've mentioned—considering combinations of values such as 8, 4, 2, and 1 for each digit and checking each digit for its total combination—is a reasonable approach. However, specific algorithms or implementation details are not available. 
+
+If you're looking for efficient data structures or algorithms, you might want to consider approaches like binary search trees or using arrays to store and lookup the supported properties, which is supported broadly in programming, but again, specific techniques are not covered."
+P1-411882,"Question title: Creating a promise without the new keyword
+Tags: javascript, promise
+Question body: After watching fun fun function, I decided not to use the new keyword.
+
+But here is a foundational example of how to use promises:
+
+var promise = new Promise(function(resolve, reject) {
+ // do a thing, possibly async, then…
+
+ if (/* everything turned out fine */) {
+ resolve(""Stuff worked!"");
+ }
+ else {
+ reject(Error(""It broke""));
+ }
+});
+
+Q: How do I create a promise without the use of the new keyword?","As a pure academic question, you could work around new by creating a thenable (for which you don't need new), and then you can convert that thenable to a full-blown promise with Promise.resolve:
+
+
+
+function createPromise(executor) {
+ let callback;
+ function resolve(resolution, arg) {
+ Promise.resolve().then(function () {
+ callback[resolution](arg);
+ });
+ }
+ try {
+ executor(resolve.bind(null, ""fulfill""), resolve.bind(null, ""reject""));
+ } catch(e) {
+ resolve(""reject"", e);
+ }
+ return Promise.resolve({ 
+ then: function (fulfill, reject) {
+ callback = { fulfill, reject };
+ }
+ });
+}
+
+// Demo
+var prom1 = createPromise(function (resolve, reject) {
+ setTimeout(function () { resolve(""Stuff worked!"") }, 1000);
+});
+var prom2 = createPromise(function (resolve, reject) {
+ setTimeout(function () { reject(""It broke"") }, 1000);
+});
+
+prom1.then(function (v) { console.log(v); });
+prom2.catch(function (err) { console.log(err) });
+console.log('waiting for promises to resolve');
+
+
+
+
+
+
+Some have reasons to avoid the use of new, but if that has to lead to the above code, then clearly some exceptions should be allowed. Unless someone has a better idea to create promises without the use of new, one has to implement some Promise characteristics again (such as the try ... catch and the asynchronous call of the then callback) only to work around new. This seems a bad idea.
+
+Conclusion: just use new for creating new promises.","[catatan: informasi tidak tersedia] the specific methods to create a promise without using the `new` keyword. However, it's worth noting that using `new Promise()` should be avoided unless absolutely necessary, as it can lead to error-prone code. The general consensus is to utilize `async`/`await` syntax instead of directly creating promises when possible (). 
+
+To avoid creating a promise using the `new` keyword, consider using an `async` function, which allows you to perform asynchronous operations without explicitly constructing promise objects. An example could look like this:
+
+```javascript
+Async function example() {
+ // do a thing, possibly async
+ let result;
+
+ if (/* everything turned out fine */) {
+ result = ""Stuff worked!"";
+ } else {
+ throw new Error(""It broke"");
+ }
+
+ return result;
+}
+```
+
+This way, the function implicitly returns a promise without the need for `new Promise()`."
+P1-575575,"Question title: How to refer to dataTable parent within the dataTable?
+Tags: java, jsf, jsf-2
+Question body: Consider a dummy case:
+
+<h:form id=""wrapperForm"">
+ <h:panelGroup id=""rowsContainer"">
+ <h:dataTable id=""rowsTable"" value=""#{bean.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me to update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+</h:form>
+
+On button click, the id=rowsContainer gets successfully updated as it should.
+
+However, if I add ui:repeat there, it does not work anymore:
+
+<h:form id=""wrapperForm"">
+ <ui:repeat id=""blocksRepeat"" var=""block"" value=""#{bean.blocks}"">
+ <h:panelGroup id=""rowsWrapper"">
+ <h:dataTable id=""rowsTable"" value=""#{block.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me 2 update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+ </ui:repeat>
+</h:form>
+
+Instead, this gets:
+
+<f:ajax> contains an unknown id ':wrapperForm:blocksRepeat:0:rowsWrapper' - cannot locate it in the context of the component j_idt363
+
+However, that component is really there with that ID, so the EL should be ok. Somehow the ui:repeat breaks the case. Is it possibly trying to evaluate the EL before the actual loop?
+
+How do you refer to the rowsWrapper element from within the dataTable?
+
+Note: I recently asked about odd dataTable naming within ui:repeat, which turned out to be a bug. This issue should not be related to that, however, as I am wrapping the dataTable within a panelGroup as suggested here.","There are actually two things going wrong:
+
+1) ui:repeat is broken
+
+As answered by BalusC in the comments of the question, the first issue occurs (once again) due to a bug in Mojarra. It seems ui:repeat is so broken even the wrapper container holding the h:dataTable does not help. For more details, see question ""Why doesn't h:dataTable inside ui:repeat get correct ID?"" and the comments of this question.
+
+As BalusC suggests, a workaround is to use h:dataTable instead of ui:repeat. It will provide unconvenient (<table>) HTML but works. This removes some odd issues when adding and removing rows to/from the inner iteration.
+
+Note: some issues regarding ui:repeat seem to be fixed in Mojarra 2.0.3 but not all.
+
+2) The references just fail
+
+Even with h:dataTable workaround, the reference to the inner h:dataTable from the button inside it fails. As there is no ui:repeat in use, this must be datatable's internal issue. I don't see any solution at the moment, so I filed a ticket for this behavior as well.","To refer to the `rowsWrapper` element from within the `dataTable` while using `ui:repeat`, you might need to ensure that Ajax rendering references the correct ID. The issue arises because `ui:repeat` complicates component IDs. When components are inside a `ui:repeat`, their IDs are suffixed with their index in the loop, which can lead to difficulties in resolving the correct IDs for Ajax updates.
+
+A possible solution to this is to adjust how you reference the `rowsWrapper` ID. Instead of using `component.parent.parent.parent.clientId`, you can directly reference the necessary component like this:
+
+```xml
+<f:ajax render="":#{component.parent.parent.clientId}"" />
+```
+
+You might need to use `component.parent.clientId` if it still doesn’t work, which would reference the direct parent of the `rowsTable`. This adjustment might help resolve the issue with locating the component ID correctly since the `component` reference behaves differently when nested within `ui:repeat`.
+
+This approach helps you avoid problems with ID resolution that arise when using `ui:repeat`, similar to guidance on defining selectors more simplistically discussed in other contexts, but the direct linking to `component` within `ui:repeat` can often be tricky due to how JSF generates component IDs.
+
+[catatan: informasi tidak tersedia] detailed solutions regarding using `ui:repeat` with `dataTable`. Therefore, further exploration or adjustments may be required based on your specific scenario outside of the provided context."
+P1-176517,"Question title: Import a video file and play it (HTML)
+Tags: javascript, html
+Question body: How can I import a file in and play it with the video element?
+
+I want to import a video file (on the page) and a video element would pop up.
+
+
+
+<input type=""file"">
+
+<h3>What would be imported video:</h3>
+<video width=""320"" height=""176"" controls>
+ <source src=""http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"" type=""video/mp4"">
+ <source src=""http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"" type=""video/ogg"">
+ Your browser does not support HTML5 video.
+</video>
+
+
+
+
+
+
+If you have any questions, let me know.
+
+Thanks in advance!","Just to inform you, BigBuckBunny.mp4 is an enormous video and it'd take much computer CPU to load.
+
+The below code gives you an <input type=file> input that accepts mpeg, mp4, mp2 and avi. You can make it accept anything, or any video with MIME types.
+
+It takes the video as a Blob, passes the Blob to a FileReader and reads it as a Data URL. Then, it adds a <source src=""the_url""> inside the video.
+
+
+
+function loadVideo() {
+ // 'input' is the <input> element
+ // 'video' is the <video> element
+ // 'fs' is a FileReader, to read 'input'
+ const input = document.getElementById(""input""),
+ video = document.getElementById(""video""),
+ fs = new FileReader;
+ // Executes when finished reading; it's asynchronous
+ fs.onload = () => {
+ // Update video src to the Data URL
+ video.innerHTML = `<source src=""${fs.result}"">\nYour browser does not support HTML5 videos.`;
+ }
+ // Data URL is data:video/mpeg,base64;AAAAA.....
+ fs.readAsDataURL(input.files[0]);
+}
+
+Upload video: <input id=""input"" type=""file"" accept="".avi, .mpeg, .mp2, .mp4"" onchange=""loadVideo()"">
+<hr>
+<video id=""video"" controls width=""320""></video>
+
+
+
+
+
+
+Edit for @tinkerer9
+
+Thanks! How do I make this work for mov files too? Adding .mov in the accept attribute doesn't work.
+
+[Link to comment]
+
+Try to set the accept attribute to .avi, .mpeg, .mp2, .mp4, .mov
+
+Try to remove the accept attribute
+
+Check if your browser supports .mov files
+
+Check if the .mov file you want to upload is coded right and can be played","To import a video file and play it using the `<video>` element in HTML, you can follow these steps based on the information available:
+
+1. **Use the `<input type=""file"">` element**: This allows the user to select a video file from their local system.
+
+2. **Set up the `<video>` element**: You can include multiple `<source>` tags for various video formats to ensure compatibility across different browsers, as shown in the provided code snippets.
+
+Here’s a basic structure of how your HTML should look:
+
+```html
+<input type=""file"" accept=""video/*"" onchange=""loadVideo(event)"">
+
+<h3>What would be the imported video:</h3>
+<video id=""videoPlayer"" width=""320"" height=""176"" controls>
+ <source id=""videoSource"" src="""" type=""video/mp4"">
+ Your browser does not support HTML5 video.
+</video>
+
+<script>
+Function loadVideo(event) {
+ const file = event.target.files[0];
+ const url = URL.createObjectURL(file);
+ const videoSource = document.getElementById('videoSource');
+ videoSource.src = url;
+ const videoPlayer = document.getElementById('videoPlayer');
+ videoPlayer.load(); // Load the new video source
+}
+</script>
+```
+
+### Explanation of the Code:
+
+- **Input Element**: The `<input type=""file"" accept=""video/*"">` lets users select any video file type. The `onchange` attribute calls `loadVideo(event)` when a file is selected.
+
+- **Video Element**: The `<video>` tag is used to create a player for your video. You should provide a fallback message for browsers that do not support HTML5 video.
+
+- **JavaScript Function**: The `loadVideo` function retrieves the selected file and creates a URL that can be set as the source for the video. It then calls `videoPlayer.load()` to refresh the video element with the new source.
+
+[catatan: informasi tidak tersedia] how to implement dynamic video loading with a file input, but it refers to using multiple source types within the `<video>` tag, ensuring broad compatibility (see, )."
+P1-822063,"Question title: iOS 12 Xcode 10 application:openURL:options: Crash
+Tags: objective-c, crash, xcode10, openurl, ios12
+Question body: I recently noticed some issues with my app causing a Warning when uploading to the Appstore: 
+
+Invalid Document Configuration - Document Based Apps should support either the Document Browser (UISupportsDocumentBrowser = YES) or implement Open In Place (LSSupportsOpeningDocumentsInPlace = YES/NO). Visit https://developer.apple.com/document-based-apps/ for more information.
+
+My app responds to a custom extension set in its plist 'Document Types' and worked fine up until iOS 12/Xcode 10. 
+
+When adding 'Supports opening documents in place' to YES in the .plist and 'Supports Document Browser' to NO it crashes with this message:
+
+'Application has LSSupportsOpeningDocumentsInPlace key, but doesn't implement application:openURL:options: on delegate'
+
+My app supports iOS 8 and higher, and worked fine responding to: 
+
+(BOOL)application:(UIApplication *)application openURL:(NSURL *)url sourceApplication:(NSString *)sourceApplication annotation:(id)annotation
+
+in my AppDelegate.
+
+When I add the new 
+
+- (void)openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenExternalURLOptionsKey, id> *)options completionHandler:(void (^)(BOOL success))completion 
+
+it still crashes with the error above..","add this in your app delegate:
+
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+ return YES;
+}
+
+since ios 12 it is required if you also added LSSupportsOpeningDocumentsInPlace in your info.plist","To address the crash you're experiencing with the `application:openURL:options:` method and the related warning regarding ""Invalid Document Configuration,"" follow these steps:
+
+1. **Check Info.plist Keys**: Since your app is not document-based, you should ensure that both `UISupportsDocumentBrowser` and `LSSupportsOpeningDocumentsInPlace` are set to NO in your `Info.plist`. In particular, if your app does not need to handle opening documents in place or utilize the document browser, you might want to avoid those configurations entirely. Setting both to NO should help in resolving the warning and potential crash. This advice is supported by the information regarding setting these keys to NO for apps that do not manage documents directly.
+
+2. **Implement Required Delegate Method**: The crash message you received, stating that the ""Application has LSSupportsOpeningDocumentsInPlace key, but doesn't implement application:openURL:options: on delegate,"" indicates that you need to properly implement the method `application:openURL:options:completionHandler:` in your `AppDelegate`. Not correctly implementing this method can lead to crashes when your app attempts to open a URL with those options. Make sure your method is correctly defined and does not cause an exception. The method should look similar to the following, with proper handling of the incoming URL:
+
+ ```objective-c
+ - (void)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenExternalURLOptionsKey, id> *)options completionHandler:(void (^)(BOOL success))completion {
+ // Your implementation here
+ completion(YES); // or NO based on your handling
+ }
+ ```
+
+ If you try to just use the old `openURL:sourceApplication:annotation:` method without implementing the new one, it can lead to crashes.
+
+3. **Document Support Configurations**: If your app does interact with document types via a document picker or similar functionality, ensure that you correctly specify the document types your app supports, utilizing the proper keys like `CFBundleDocumentTypes` in your `Info.plist`. This registration is foundational for iOS to know how to handle file types with your app.
+
+By following these steps, you should be able to resolve the crash related to `application:openURL:options:` as well as address the warning during app submission. If issues persist after these corrections, [catatan: informasi tidak tersedia] additional troubleshooting steps."

@@ -1,0 +1,1327 @@
+row_id,question,generated_answer
+P2-627061,"Question title: Using a exists with a spatial query in oracle results in an error
+Question body: I try to query all items that are within a distance of 130 km to each other.
+If I use a exists in the where part I get an exception:
+
+This works fine:
+
+select *
+from tbl_geometry g1, tbl_geometry g2
+where sdo_within_distance(g1.GEOMETRY, g2.GEOMETRY, 'distance=130 unit=km')='TRUE'
+and g1.id <> g2.id;
+
+Here I get an exception:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g3
+ where g1.id <> g3.id
+ and sdo_within_distance(g1.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+);
+
+Error:
+[72000][13226] ORA-13226: interface not supported without a spatial index ORA-06512: at ""MDSYS.MD"", line 1723 ORA-06512: at ""MDSYS.MDERR"", line 8 ORA-06512: at ""MDSYS.SDO_3GL"", line 1052
+
+Adding another instance of tbl_geometry ""solves"" the problem:
+
+select *
+from tbl_geometry g1
+where exists(
+ select *
+ from tbl_geometry g2, tbl_geometry g3
+ where g2.id = g1.id
+ and g2.id <> g3.id
+ and sdo_within_distance(g2.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+ );
+
+Any idea how I can use the exists without having 2 tbl_geometry in there for no reason.
+
+Thanks.","The error you're experiencing occurs due to the way Oracle's Spatial features rely on spatial indexes when performing certain operations, especially when dealing with geometric data in subqueries. When you use the `EXISTS` clause with the spatial function `SDO_WITHIN_DISTANCE` in your query without a spatial index context, it leads to the ""interface not supported without a spatial index"" error.
+
+Here's a breakdown of the problem and potential solutions:
+
+### Problem Explanation
+
+1. **Spatial Functions**: The Oracle Spatial functions, like `SDO_WITHIN_DISTANCE`, require a spatial index on the geometry columns to optimize performance. The spatial functions often rely on this index to determine whether two geometries are related spatially.
+
+2. **EXISTS Clause with Serializable Context**: In your first query with the join, the SQL Engine evaluates `SDO_WITHIN_DISTANCE` directly as part of the join condition where sufficient context is provided. However, in the structure of using `EXISTS`, the engine might struggle without the spatial index being properly utilized in a singular context.
+
+3. **Using Two Instances**: When you added a second instance of `tbl_geometry` in your EXISTS subquery, it allowed Oracle to properly use spatial indexing on the geometries involved, thus circumventing the issue.
+
+### Working Solutions
+
+1. **Ensure a Spatial Index**: First, ensure that you have a spatial index created on your `GEOMETRY` column in the `tbl_geometry` table. You can create a spatial index as follows:
+
+ ```sql
+ CREATE INDEX idx_geometry ON tbl_geometry(GEOMETRY) 
+ INDEXTYPE IS MDSYS.SPATIAL_INDEX;
+ ```
+
+2. **Modify the EXISTS subquery**: You can incorporate the indexed table more effectively in your original EXISTS query without needing to reference `tbl_geometry` twice without purpose. Here’s a revised form that uses a join in the subquery effectively:
+
+ ```sql
+ SELECT *
+ FROM tbl_geometry g1
+ WHERE EXISTS (
+ SELECT 1
+ FROM tbl_geometry g3
+ WHERE g1.id <> g3.id
+ AND SDO_WITHIN_DISTANCE(g1.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE'
+ );
+ ```
+
+3. **Using INNER JOIN Instead of EXISTS**: If the EXISTS subquery is still problematic, consider restructuring the query with a JOIN instead of using EXISTS:
+
+ ```sql
+ SELECT DISTINCT g1.*
+ FROM tbl_geometry g1
+ JOIN tbl_geometry g3 ON g1.id <> g3.id
+ WHERE SDO_WITHIN_DISTANCE(g1.GEOMETRY, g3.GEOMETRY, 'distance=130 unit=km') = 'TRUE';
+ ```
+
+### Conclusion
+
+The key to resolving the issue lies in ensuring a spatial index exists on your `GEOMETRY` column and using the most suitable SQL structure for your query to leverage Oracle's internally optimized behavior with spatial operations. Either restructuring to avoid issues with EXISTS or ensuring correct indexing can solve the encountered error."
+P2-298043,"Question title: Descriptor in nodeJS google-protobuf
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","The issue you are encountering is related to the lack of support for message descriptors in the Node.js version of Google Protobuf. Specifically, it's mentioned that:
+
+1. Other languages, such as Go and Python, embed a ""descriptor"" for the proto file in the generated code, which provides detailed information about a message and its fields. This feature is not supported in the JavaScript generated code used with Node.js.
+
+2. A suggested workaround involves using `protoc` to dump a `FileDescriptorSet` for your `.proto` file using the `--descriptor_set_out` option. This would allow you to read the binary message with JavaScript using `proto.google.protobuf.FileDescriptorSet` from Google Protobuf, navigate to your message, and extract the necessary information.
+
+[catatan: informasi tidak tersedia] direct solutions or code snippets for dynamically obtaining message type names in Node.js as you might find in Go or Python. Instead, they imply that you may need to implement this workaround to achieve similar functionality."
+P2-730751,"Question title: Cloud Firestore java.lang.IllegalArgumentException: Invalid data. Unsupported type:
+Question body: I am adding document to a collection in Cloud Firestore of the Firebase and keep getting this exception:
+
+ java.lang.IllegalArgumentException: Invalid data. Unsupported type: com.example.com.myproject.PickUpDate (found in field pick_up)
+
+I store the object in a following way:
+
+private fun storeData() {
+ val db = FirebaseFirestore.getInstance()
+ val offerDocument = HashMap<String, Any?>()
+ offerDocument.put(Key.CATEGORY, offer.category)
+ offerDocument.put(Key.ITEM_TYPE, offer.itemType)
+ offerDocument.put(Key.BRAND, offer.brand)
+ offerDocument.put(Key.PRICE, offer.price)
+ offerDocument.put(Key.PICK_UP_DATE, offer.pickUpPickUpDate)
+ offerDocument.put(Key.AVAILABILITY, offer.availability)
+ offerDocument.put(Key.COLOR, offer.color)
+
+ offer.images = adapter?.list?.map { it.toString() }
+ offerDocument.put(Key.IMAGES, offer.images)
+
+ // Add a new document with a generated ID
+ db.collection(""offers"")
+ .add(offerDocument)
+ .addOnSuccessListener { documentReference -> Log.d(TAG, ""DocumentSnapshot added with ID: "" + documentReference.id) }
+ .addOnFailureListener { e -> Log.w(TAG, ""Error adding document"", e) }
+}
+
+And my PickUpDate class is following: 
+
+data class PickUpDate(var year : Int, var month : Int, var day : Int){}
+
+What could be the reason? Why the exception is thrown specifically on this class not others?","The exception you're encountering (`java.lang.IllegalArgumentException: Invalid data. Unsupported type: com.example.com.myproject.PickUpDate`) indicates that Firestore is unable to serialize your `PickUpDate` object into a format it can store. Firestore only supports certain data types directly, such as `String`, `Number`, `Boolean`, `Timestamp`, and collections/maps of these types. Custom objects like your `PickUpDate` need to be converted into a supported format before being stored.
+
+### Fixing the Problem
+
+To resolve this issue, you can convert the `PickUpDate` object into a format that Firestore accepts. You have a few options here:
+
+**Option 1: Convert to Map**
+
+You can convert your `PickUpDate` object into a `Map<String, Any>` where each field is represented as a key-value pair. Here's how you can modify your `storeData()` function:
+
+```kotlin
+private fun storeData() {
+ val db = FirebaseFirestore.getInstance()
+ val offerDocument = HashMap<String, Any?>()
+ offerDocument[Key.CATEGORY] = offer.category
+ offerDocument[Key.ITEM_TYPE] = offer.itemType
+ offerDocument[Key.BRAND] = offer.brand
+ offerDocument[Key.PRICE] = offer.price
+
+ // Convert PickUpDate to a Map
+ val pickUpDate = offer.pickUpPickUpDate
+ offerDocument[Key.PICK_UP_DATE] = mapOf(
+ ""year"" to pickUpDate.year,
+ ""month"" to pickUpDate.month,
+ ""day"" to pickUpDate.day
+ )
+
+ offer.images = adapter?.list?.map { it.toString() }
+ offerDocument[Key.IMAGES] = offer.images
+
+ // Add a new document with a generated ID
+ db.collection(""offers"")
+ .add(offerDocument)
+ .addOnSuccessListener { documentReference ->
+ Log.d(TAG, ""DocumentSnapshot added with ID: ${documentReference.id}"")
+ }
+ .addOnFailureListener { e ->
+ Log.w(TAG, ""Error adding document"", e)
+ }
+}
+```
+
+### Option 2: Custom Serialization (using a toMap method)
+
+If you find yourself needing to serialize `PickUpDate` often, you might consider adding a method to the `PickUpDate` class to handle the conversion:
+
+```kotlin
+data class PickUpDate(var year: Int, var month: Int, var day: Int) {
+ fun toMap(): Map<String, Any> {
+ return mapOf(
+ ""year"" to year,
+ ""month"" to month,
+ ""day"" to day
+ )
+ }
+}
+```
+
+You can then modify the call in `storeData()` like this:
+
+```kotlin
+// Use the toMap method for PickUpDate
+offerDocument[Key.PICK_UP_DATE] = offer.pickUpPickUpDate.toMap()
+```
+
+### Summary
+
+The exception is thrown because Firestore does not directly support storing custom objects. By converting your `PickUpDate` into a `Map` (or another supported structure) before adding it to the document, you'll be able to store it without triggering the exception."
+P2-882846,"Question title: Android constraintlayout vertical textview alignment
+Question body: I have following layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+
+The problem is that green textview takes too much space and ignores top and bottom constraints. If I set green text view height to 0dp
+I get this:
+
+Which is almost what I want, but if I only have very little text I get:
+
+Here my red textview is left at the bottom, even though green text view has enough free space to shrink and let red textview go up.
+
+Basically I want my red view to always be bellow green view, but when red hits the bottom of parent window it should stop there and also stop green textview from expanding.
+
+How do I achieve this?","To achieve the desired behavior where the red TextView (`three`) always stays below the green TextView (`two`), while also preventing the green TextView from expanding excessively, you can adjust the layout parameters as follows:
+
+1. **Set the Height of the Green TextView**: Change the `android:layout_height` of the green TextView (`two`) to `0dp` and use the `layout_constraintHeight_default` and `layout_constraintHeight_percent` attributes to help control its height based on the available space. This way, the green TextView can grow and shrink based on the text it contains while still allowing the red TextView to stay near the bottom.
+
+2. **Adjust Constraints**: Ensure that the constraints for the green TextView (`two`) allow it to be positioned based on the top and bottom of the parent when there is enough space, without pushing the red TextView (`three`) down unnecessarily.
+
+Here’s an example of how you might modify the layout:
+
+```xml
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""0dp""
+ android:layout_height=""0dp""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ app:layout_constraintHeight_default=""wrap""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+```
+
+By making these adjustments, you should be able to maintain the correct vertical spacing between your TextViews while ensuring that they behave as desired depending on their content. The dynamic behavior should help in allowing the red TextView to stop at the bottom of the container without being pushed further down by the green TextView when it has less text. 
+
+[catatan: informasi tidak tersedia] specifics about controlling view heights using percentages."
+P2-605137,"Question title: Up Navigation (Action Bar's back arrow) is not working for fragments
+Question body: I've drawer-layout as a base layout of my activity and I'm replacing two fragments on a frame present inside this drawer-layout. The first fragment is not added in fragment's back stack. I'm displaying hamburger icon in my activity (I also want the drawer menu in my first fragment). In second fragment I disabled the hamburger icon by mActionBarDrawerToggle.setDrawerIndicatorEnabled(false) and enabled back button using actionBar.setDisplayHomeAsUpEnabled(true). 
+
+In first fragments onResume I enabled hamburger icon by mActionBarDrawerToggle.setDrawerIndicatorEnabled(true)` so that when user presses back button (both hardware and action-bar's up button) from second fragment,user will come back to first fragment and hamburger icon will be enabled. Everything is working fine only I'm not able to go back from second fragments action bar back button. I'm not able to click it.
+Below is my code :- 
+
+Activity code
+
+if (Utility.isLargeScreen(this))
+ setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+ else
+ setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+
+ mHiddenGemsApplication = (HiddenGemsApplication) getApplication();
+
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_home);
+ initViews();
+
+ setSupportActionBar(mToolbar);
+ ActionBar actionBar = getSupportActionBar();
+ if (actionBar != null) {
+ actionBar.setDisplayShowTitleEnabled(false);
+ actionBar.setDisplayHomeAsUpEnabled(true);
+ }
+ mTextViewActionBarTitle.setText(getString(R.string.app_name));
+
+ mActionBarDrawerToggle = new ActionBarDrawerToggle(HomeActivity.this, mDrawerLayout, mToolbar, R.string.open_drawer, R.string.close_drawer) {
+
+ @Override
+ public void onDrawerClosed(View drawerView) {
+ super.onDrawerClosed(drawerView);
+ }
+
+ @Override
+ public void onDrawerOpened(View drawerView) {
+ super.onDrawerOpened(drawerView);
+ }
+ };
+
+ mDrawerLayout.setDrawerListener(mActionBarDrawerToggle);
+
+ mActionBarDrawerToggle.syncState();
+
+ mFragmentManager = getSupportFragmentManager();
+
+ replaceFragment(new CategoryFragment(), getString(R.string.app_name), CategoryFragment.TAG);
+
+ @Override
+public void onBackPressed() {
+
+ if (mDrawerLayout.isDrawerOpen(GravityCompat.START)) {
+ mDrawerLayout.closeDrawers();
+ return;
+ }
+ super.onBackPressed();
+}
+
+@Override
+public boolean onOptionsItemSelected(MenuItem item) {
+
+ switch (item.getItemId()) {
+ case android.R.id.home:
+ if (mFragmentManager.getBackStackEntryCount() > 0) {
+ mFragmentManager.popBackStack();
+ }
+ return true;
+ default:
+ return super.onOptionsItemSelected(item);
+ }
+}
+
+ public void replaceFragment(Fragment fragment, String actionBarTitle, String tag) {
+
+ if (mFragmentManager == null)
+ return;
+
+ FragmentTransaction fragmentTransaction = mFragmentManager.beginTransaction();
+ fragmentTransaction.replace(R.id.content_frame, fragment, tag);
+ if (!tag.equals(CategoryFragment.TAG))
+ fragmentTransaction.addToBackStack(tag);
+ fragmentTransaction.commit();
+
+ setActionBarTitle(actionBarTitle);
+}
+
+public void setActi …[truncated]","To enable the Up Navigation (Action Bar's back arrow) functionality when navigating between fragments in your Android app with a DrawerLayout, there are a few adjustments you can make.
+
+1. **Ensure the Action Bar Back Button is Configured Properly**: In the `TripListFragment`, the Action Bar's back button is enabled, but make sure to use the following code to also set the up indicator in the appropriate place:
+
+ ```java
+ @Override
+ public void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setHasOptionsMenu(true);
+ ActionBar actionBar = mActivity.getSupportActionBar();
+ if (actionBar!= null) {
+ actionBar.setDisplayShowTitleEnabled(false);
+ actionBar.setDisplayHomeAsUpEnabled(true);
+ }
+ }
+ ```
+
+ However, make sure you call a method in your activity to handle what happens when the back button is pressed either in the Action Bar or via the hardware back button.
+
+2. **Handle Up Navigation in `onOptionsItemSelected`**: Your current `onOptionsItemSelected` method should correctly implement the back navigation. Ensure it looks something like this:
+
+ ```java
+ @Override
+ public boolean onOptionsItemSelected(MenuItem item) {
+ switch (item.getItemId()) {
+ case android.R.id.home:
+ if (mFragmentManager.getBackStackEntryCount() > 0) {
+ mFragmentManager.popBackStack();
+ return true;
+ }
+ return false;
+ default:
+ return super.onOptionsItemSelected(item);
+ }
+ }
+ ```
+ This setup is supported by,, and.
+
+3. **Disable Drawer Access in the Second Fragment**: To restrict Drawer access when on the `TripListFragment`, adjust the DrawerLayout's touch handling:
+ 
+ - You can override the touch events in `TripListFragment` to prevent the drawer from opening. For instance, you might disable swiping by not allowing the drawer to be interacted with:
+ 
+ ```java
+ @Override
+ public void onResume() {
+ super.onResume();
+ ((HomeActivity) mActivity).setDrawerIndicatorEnabled(false);
+
+ // To disable the drawer:
+ ((HomeActivity) mActivity).getDrawerLayout().setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+ }
+ ```
+
+ - Remember to unlock the drawer when returning to `CategoryFragment`:
+ 
+ ```java
+ @Override
+ public void onResume() {
+ super.onResume();
+ ((HomeActivity) mActivity).setDrawerIndicatorEnabled(true);
+ ((HomeActivity) mActivity).getDrawerLayout().setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED);
+ }
+ ```
+
+ These steps will disable the drawer while on the second fragment, as indicated in.
+
+4. **Ensure Consistency in Back Navigation**: If the back button in the Action Bar isn't responding, ensure that the ActionBarDrawerToggle is set up correctly. If the drawer is open, you should close it instead of navigating back:
+
+ - This behavior can be managed in the `onBackPressed()` method of your activity which you've already implemented.
+
+The adjustments above address your Up Navigation issue, ensuring the proper handling of the Action Bar's back button and controlling access to the DrawerLayout. If further elements of your code are unclear or not functioning as expected, [catatan: informasi tidak tersedia] those details."
+P2-346601,"Question title: In a weather forecast API, should the city be a parameter or a URI
+Question body: I have observed multiple weather APIs(Yahoo, Open weather etc.) are using the ""city"" or the location as a parameter:
+
+GET http://apibaseurl?city=sunnyvale
+
+as opposed to GET http://apibaseurl/city/sunnyvale. 
+
+What are the design advantages of using the first approach?","When designing a RESTful API, deciding how to structure your endpoints is crucial for usability, readability, and adherence to REST principles. Let's analyze the two approaches you mentioned for passing the city parameter in a weather forecast API:
+
+1. **Query Parameter Approach:**
+ - **Example:** `GET http://apibaseurl?city=sunnyvale`
+ 
+2. **Path Parameter Approach:**
+ - **Example:** `GET http://apibaseurl/city/sunnyvale`
+
+### Advantages of Using Query Parameters
+
+1. **Clarity and Intent:**
+ - Query parameters are often used for filtering or modifying the results of a request. This makes it clear that the city is a variable aspect of the request rather than a fixed resource path. It suggests that you're asking for data concerning a specific query rather than requesting a resource that has a defined structure.
+
+2. **Flexibility:**
+ - Using query parameters allows for easier future extension. If you want to add more filters, such as date or units of measurement (e.g., `GET http://apibaseurl?city=sunnyvale&date=2023-10-01&units=metric`), it’s straightforward to add more parameters without restructuring the URL path. This keeps the endpoint flexible and manageable.
+
+3. **Semantics of REST:**
+ - RESTful design emphasizes the separation of resources and their representations. The main resource here is the weather forecast, and the city is merely an input that affects how that resource is retrieved. Query parameters reflect this notion of modifying the request rather than accessing a specific resource.
+
+4. **Caching:**
+ - Many caching mechanisms can leverage query strings effectively. If you change the city in your query string, a new cache entry can be created without changing the resource path. This can help optimize performance when querying different cities without overcomplicating the cache structure.
+
+5. **Standard Practice:**
+ - Many existing APIs follow this convention, so developers familiar with common APIs may expect parameters to be passed this way. This can lead to better intuitiveness for users interacting with your API.
+
+### When to Use Path Parameters
+
+While the query parameter approach may have advantages, there are specific cases where using a path parameter is more suitable:
+
+- When the city represents a clearly defined resource (e.g., `/city/sunnyvale` could align with a resource that provides detailed information about that city's weather, with potential nested resources).
+- When building a RESTful API that includes hierarchical relationships or when you want a resource to be directly addressable.
+
+### Conclusion
+
+In choosing between these two approaches, it ultimately depends on the design goals of your API. However, in the case of a weather forecast API where the main intention is to access weather data based on variable input (city), using **query parameters** is often the more RESTful and flexible approach, especially if you plan to expand the API with additional query options in the future."
+P2-759648,"Question title: Hamburgers and sidebarEffects Collision
+Question body: I've tried countless things on this one piece of code that doesn't seem to want to work. I combine the following CSS and JavaScript libraries in my project:
+
+Materialize; Normalize; Icons; Component; Hamburgers CSS; Modernizr (custom); jQuery; Classie.js; sidebarEffects.js; and SweetAlert.
+
+Here is my code snippet I am running into problems with:
+
+<div class=""sideMenu"">
+ <button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.toggleClass('is-active);""></button>
+ <div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+ </div>
+</div>
+
+The problem is that whenever you click the button (hamburger icon), the menu shows up, though the icon doesn't transition to the appropriate ""is-active"" icon and/or class! I actually tested it, and even with the ""is-active"" class put in place, the icon still doesn't change.
+
+The ""sideMenu"" class that is active, this is the CSS code to it:
+
+div.sideMenu {
+ margin-top: 5%;
+ width: 15%;
+ height: 10%; 
+ position: fixed; 
+ margin-left: 5%;
+}
+
+Please help, and thanks so much in advance!","The problem you're encountering with the hamburger icon not transitioning to the ""is-active"" state likely stems from how the class toggling is implemented. In your provided button's `onclick` attribute, you are using `this.toggleClass('is-active');`, but the method `toggleClass` is not a standard JavaScript function and is specifically from jQuery semantics, which may not be defined in your context. 
+
+To fix this issue, consider the following steps:
+
+1. Instead of using `this.toggleClass()`, use JavaScript's `classList` method. You can modify the click event handler to toggle the class manually. Here’s an updated version of your button's JavaScript:
+
+ ```javascript
+ <button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.classList.toggle('is-active');""></button>
+ ```
+
+2. Ensure your CSS reflects how the ""is-active"" class should style the hamburger icon. For instance, you should be using the `.is-active` class in your CSS to define the transformed state of the hamburger icon. Make sure the CSS for `.is-active` is appropriately defined.
+
+3. Additionally, ensure there are no conflicting scripts or libraries that might interfere with class manipulation or Event handling.
+
+Some snippets from the references can guide how to handle toggling classes correctly using vanilla JavaScript or toggle a menu using jQuery:
+
+- You can use `event.currentTarget.classList.toggle('change');` to toggle a class when using vanilla JavaScript. 
+- For an example of using jQuery to add and remove classes: `$('#hamburger').removeClass('is-active');` after a particular line in your code is another approach.
+
+Unfortunately, the specifics regarding your interaction with Materialize or the other libraries mentioned (like Classie.js or sidebarEffects.js) are not covered. Thus, if you continue to face issues, it might be worthwhile to check the compatibility of the libraries or consider debugging to ensure events are processed as expected.
+
+If additional parts of your implementation (such as CSS for transition states or other conflicting code) need addressing, [catatan: informasi tidak tersedia] that aspect."
+P2-554100,"Question title: Trouble uploading a codeigniter website to the ftp
+Question body: I have been trying to upload a codeigniter website but for some reason it shows errors i do not have on my local environment. These errors popped up after i uploaded the files:
+
+ A PHP Error was encountered
+
+ 
+ Severity: Warning Message: Cannot modify header information - headers
+ already sent by (output started at
+ [basepath]/application/config/constants.php:1)
+
+ 
+ Filename: core/Common.php 
+
+ 
+ Line Number: 568
+
+404 Page Not Found
+
+ The page you requested was not found.
+
+ 
+ A PHP Error was encountered
+
+ 
+ Severity: Core Warning
+
+ 
+ Message: PHP Startup: Unable to load dynamic library
+ '/opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so' -
+ /opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so: cannot open
+ shared object file: No such file or directory
+
+ 
+ Filename: Unknown
+
+ 
+ Line Number: 0
+
+I have changed the database settings so that it would connect to the online database. I also followed the correct guide which suggested which setting to change to be able to access the files on the new server. I am however pestered by errors which seem to come from codeigniter's own files.
+
+Has anyone encountered any of there errors, or can anyone make sense of them? Help would really be appreciated!","To address the errors you're encountering after uploading your CodeIgniter website to the FTP, you can follow these recommendations:
+
+1. **Cannot Modify Header Information**: The error message indicating ""Cannot modify header information - headers already sent"" suggests that there might be whitespace or unexpected output before the PHP opening tag in the specified file, `constants.php`. Check the first line of `constants.php` for any leading spaces or new lines before the `<?php` tag. Ensure that this line is clean without any characters before `<?php` to prevent this warning from occurring.
+
+2. **404 Page Not Found**: This could be caused by multiple factors. One common reason is the configuration of your `.htaccess` file, which is crucial for URL rewriting in a CodeIgniter environment. Ensure that your `.htaccess` file is properly set up in the root directory of your application, and adjust the `RewriteBase` directive if necessary.
+
+3. **PHP Startup Warning**: The warning regarding the inability to load the dynamic library suggests that your server may not have the required PHP extension installed, specifically the `ioncube_loader`. You might need to check if this extension is available and properly configured on your web server's PHP installation. If it's mandatory for your application, consider upgrading to a VPS where you can run PHP as needed or consult your hosting provider for assistance.
+
+4. **Database Configuration**: Since you've indicated you've changed the database settings, it’s critical to confirm that these changes correspond to your live server’s configuration. Double-check the hostname, username, password, and database name to ensure they are correct [[catatan: informasi tidak tersedia] this part].
+
+If you follow these changes and checks, it should help mitigate the errors you're experiencing with your uploaded CodeIgniter application."
+P2-226729,"Question title: n={0,1,...,n-1} in C++
+Question body: The formal definition (in set theory) of a natural number n is as follows:
+
+0 is the empty set
+
+1 = {0}
+
+n = {0,1,...,n-1}
+
+I think this would make some C++ code much simpler, if I was allowed to do this:
+
+for (int n : 10)
+ cout << n << endl;
+
+and it printed numbers from 0 to 9.
+
+So I tried doing the following, which doesn't compile:
+
+#include <iostream>
+#include <boost/iterator/counting_iterator.hpp>
+
+ boost::counting_iterator<int> begin(int t)
+ {
+ return boost::counting_iterator<int>(0);
+ }
+
+ boost::counting_iterator<int> end(int t)
+ {
+ return boost::counting_iterator<int>(t);
+ }
+
+int main() 
+{
+ for (int t : 10)
+ std::cout << t << std::endl;
+
+ return 0;
+}
+
+Any suggestions on how to achieve this? I get the following error with clang++:
+
+main.cpp:22:20: error: invalid range expression of type 'int'; no viable 'begin' function available
+ for (int t : 10)
+ ^ ~~
+
+but I think I should be allowed to do this! :)
+
+Edit: I know I can ""fake"" it if I add the word ""range"" (or some other word) in the for loop, but I'm wondering if it's possible to do it without.","[catatan: informasi tidak tersedia] a direct solution to the problem of iterating over an integer directly in a range-based for loop in C++. In standard C++, the expression in a range-based for loop must yield a type that supports the `begin` and `end` functions, like a container or an iterable. However, simply using an integer literal (like `10`) does not produce such a type, leading to the compilation error you've encountered.
+
+To achieve the desired functionality, you can use a structure that defines `begin` and `end` methods. For example, you can create a custom iterator that generates numbers from `0` to `n-1`. Here’s an alternative approach using `std::iota` or a looping construct. However, since those specifics and examples are not covered, I cannot detail that.
+
+For direct usage of Boost, if you wish to stick with `boost::counting_iterator`, you must use it correctly within your loop. You can declare it like this:
+
+```cpp
+#include <iostream>
+#include <boost/iterator/counting_iterator.hpp>
+
+Int main() {
+ for (int t: boost::make_iterator_range(boost::counting_iterator<int>(0), boost::counting_iterator<int>(10))) {
+ std::cout << t << std::endl;
+ }
+ return 0;
+}
+```
+
+This way, `boost::make_iterator_range` provides a suitable iterable range of numbers from `0` to `9`.
+
+Unfortunately, the original claim of directly using `for (int t: 10)` and expecting it to iterate doesn't have a supportive detail."
+P2-134964,"Question title: Pathfinding in a lattice - help to understand example
+Question body: I am working on a problem where I calculate the number of possible paths to a lattice of N * N possible options. There have been some mathematical answers that suggest a simple ""combinatorics"" answer, but I have no experience with combinatorics. Searching around I found this relatively short answer, but it does not make much sense to me, even when I try to step through the sequential logic to follow the code.
+
+#include <iostream>
+#include <vector>
+
+uint64_t lattice_path(size_t grid_size)
+{
+ std::vector<uint64_t> grid((grid_size + 1) * (grid_size + 1), 1);
+
+ for (int rows = grid_size - 1; rows >= 0 ; --rows) {
+ for (int cols = grid_size - 1; cols >= 0; --cols) {
+ int pos = (cols * (grid_size + 1)) + rows;
+ grid.at(pos) = grid.at(pos + 1) + grid.at(pos + (grid_size + 1));
+ }
+ }
+ return grid.at(0);
+}
+
+int main()
+{
+ std::cout << ""Paths: "" << lattice_path(20) << std::endl;
+ return 0;
+}
+
+This code was taken from http://tvarley.github.io/blog/euler/cpp/problem_015 this website - (bad author for submitting answers xD) - some edits to make cleaner.
+
+I chose this code because of my goals to use STL containers and method/member functions to solve the problem, but the sequential logic makes little sense to me in this example.
+
+Usually the problems on projecteuler have simpler precursor examples (like the 2x2 grid) which are easy to model out in code by examining sequential logic. Then it is as simple as putting in the larger test. In this case, though, I can't really model out the simple lattice in code.","The problem you're working on is to calculate the number of possible paths on a grid (or lattice) from the top-left corner to the bottom-right corner, where you can only move down or to the right. This is a common combinatorial problem, and your provided code uses dynamic programming to solve it.
+
+### Explanation of the Code
+
+1. **Grid Initialization**: The grid is represented as a 1D vector. The size of this vector is `(grid_size + 1) * (grid_size + 1)`, which effectively represents a 2D grid of dimensions `grid_size + 1` by `grid_size + 1`. Each cell in this grid is initialized to `1`, which represents that there is only one way to reach any cell in the last row or last column moving only right or down.
+
+2. **Dynamic Programming Update**: 
+ - The outer loop iterates over rows from `grid_size - 1` to `0`. This is iterating from the bottom of the grid upwards.
+ - The inner loop iterates over columns from `grid_size - 1` to `0`. This iterates from the right of the grid to the left.
+ - The `pos` variable calculates the 1D index corresponding to the current grid position (row, column).
+ - The value at `grid[pos]` is updated to the sum of the values from the cell directly to the right (`grid.at(pos + 1)`) and the cell directly below (`grid.at(pos + (grid_size + 1))`). This represents the total number of ways to reach that cell from both possible directions.
+
+3. **Result**: After iterating through all cells, the value at `grid[0]` contains the total number of unique paths from the top-left corner to the bottom-right corner of the grid.
+
+### Mathematical Insight
+
+The mathematical solution to this problem is based on combinatorics. Specifically, the number of paths from the top-left to the bottom-right of an `N x N` grid can be calculated using binomial coefficients:
+
+\[
+\text{Number of Paths} = \frac{(2N)!}{(N!)(N!)}
+\]
+This formula represents the total number of ways to arrange `N` down moves and `N` right moves.
+
+### Example Breakdown
+
+For instance, consider a `2x2` grid:
+- Possible paths are: right -> down or down -> right.
+- Mathematically, this gives combinations of `2` moves (1 down and 1 right).
+
+The code you provided calculates this effectively using dynamic programming rather than combinatorial mathematics.
+
+### Suggested Fixes or Improvements
+
+1. **Variable Naming**: You could make variable names more descriptive for clarity, like changing `pos` to `index` or `cell_index`.
+
+2. **Const-Correctness**: Consider marking the `grid_size` parameter as `const` if you do not intend to change it, as `const size_t grid_size`.
+
+3. **Output Formatting**: You might want to output different grid sizes to better understand how paths are calculated:
+
+ ```cpp
+ for (size_t i = 1; i <= 20; ++i) {
+ std::cout << ""Paths for "" << i << ""x"" << i << "" grid: "" << lattice_path(i) << std::endl;
+ }
+ ```
+
+### Conclusion
+
+The code provided uses a well-structured approach to efficiently calculate the number of paths through a grid using dynamic programming. With a bit of effort to understand the logic behind the indexing and the updates to the grid, you can see how the solution builds upon itself, leading to the final count stored in `grid[0]`. 
+
+Feel free to ask if you need any further clarifications or examples!"
+P2-525500,"Question title: How to load image from Picasso library and set it as wallpaper
+Question body: I received a picture from the Internet with the Picasso Library.
+Then I set it up on the wallpaper.
+But after running on my mobile, I approached the Force close.
+Please help me if you make a mistake in coding or please offer if suggested for work.
+
+ Bitmap result= null;
+ try {
+ result = Picasso.with(getApplicationContext())
+ .load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+ .get();
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ try {
+ wallpaperManager.setBitmap(result);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }","To fix the issue with loading an image from the Picasso library and setting it as wallpaper, you need to address a few key points.
+
+1. **Loading Images on Main Thread**: In your code, you're using `Picasso.get().load().get();`. This is a synchronous call that tries to load the image on the main thread, which can lead to `NetworkOnMainThreadException`. Instead, you should perform the image loading in a background thread. A good approach is to use `Picasso`'s asynchronous loading method which utilizes a callback. For example, you can use `Picasso.get().load(imageUrl).into(target);` where `target` is an instance of `Target` that provides a callback for when the image is ready.
+
+2. **Setting Wallpaper in Background**: To prevent blocking the UI, you can set the wallpaper in a separate thread or use `AsyncTask`. Running long tasks on the main thread will often lead to force closes or unresponsive UI. 
+
+Here's how you might modify your code:
+
+```java
+Picasso.get().load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+.into(new Target() {
+ @Override
+ public void onBitmapLoaded(Bitmap bitmap, Picasso.LoadedFrom from) {
+ try {
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ wallpaperManager.setBitmap(bitmap);
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+ }
+
+ @Override
+ public void onBitmapFailed(Exception e, Drawable errorDrawable) {
+ // Handle the error
+ }
+
+ @Override
+ public void onPrepareLoad(Drawable placeHolderDrawable) {
+ // Optional: Set a placeholder image while loading
+ }
+ });
+```
+
+3. **Error Handling**: Consider adding error logging when an image fails to load. You can enable logging in Picasso by using `Picasso.get().setLoggingEnabled(true);`.
+
+These changes should help to avoid crashes and properly load your image as wallpaper."
+P2-548256,"Question title: PHP + Wikipedia: Get content from the first paragraph in a Wikipedia article?
+Question body: I’m trying to use Wikipedia’s API (api.php) to get the content of a Wikipedia article provided by a link (like: http://en.wikipedia.org/wiki/Stackoverflow).
+And what I want is to get the first paragraph (which in the example of the Stackoverflow wiki article is: Stack Overflow is a website part of the Stack Exchange network[2][3] featuring questions and answers on a wide range of topics in computer programming.[4][5][6]).
+
+I’m going to do some data manipulation with it.
+
+I’ve tried with the API url: http://en.wikipedia.org/w/api.php?action=parse&page=Stackoverflow&format=xml but it gives me some kind of error. It outputs:
+
+<api>
+<parse displaytitle=""Stackoverflow"" revid=""289948401"">
+<text xml:space=""preserve"">
+<ol> <li>REDIRECT <a href=""/wiki/Stack_Overflow"" title=""Stack Overflow"">Stack Overflow</a></li> </ol> <!-- NewPP limit report Preprocessor node count: 1/1000000 Post-expand include size: 0/2048000 bytes Template argument size: 0/2048000 bytes Expensive parser function count: 0/500 --> <!-- Saved in parser cache with key enwiki:pcache:idhash:21772484-0!*!0!!*!* and timestamp 20110525165333 -->
+</text>
+<langlinks/>
+<categories/>
+<links>
+<pl ns=""0"" exists="""" xml:space=""preserve"">Stack Overflow</pl>
+</links>
+<templates/>
+<images/>
+<externallinks/>
+<sections/>
+</parse>
+</api>
+
+I found this snippet of code that I’ve tried
+
+$doc = new DOMDocument();
+$doc->loadHTML($wikiPage);
+$xpath = new DOMXpath($doc);
+$nlPNodes = $xpath->query('//div[@id=""bodyContent""]/p');
+$nFirstP = $nlPNodes->item(0);
+$sFirstP = $doc->saveXML($nFirstP);
+echo $sFirstP; 
+
+but I can’t get the HTML content in the variable $wikiPage.
+
+I do not know if this is the best or most optimal way to do it so please feel free to comment on that and otherwise any suggestion or solutions would be very appreciated.
+
+Thank you
+
+- Mestika","To retrieve the content of the first paragraph from a Wikipedia article using the Wikipedia API, you can follow these steps:
+
+1. **Use the Correct API Endpoint**: To get the text of a specific section of a Wikipedia article, including the first paragraph, you should use the `action=parse` option of the API. You need to specify the `page` parameter for the desired article and the `section` parameter to indicate the section index. For the first paragraph, it is typically section index 0. However, it can vary based on the article's structure. To find out the section indexes, you can first call the API with the `prop=sections` to get the section numbers ().
+
+ Example API call for the first section:
+ ```
+ https://en.wikipedia.org/w/api.php?action=parse&prop=text&page=Stackoverflow&section=0&format=json
+ ```
+
+2. **Handle Possible Redirects**: In the case of your example, the link ""Stackoverflow"" redirects to ""Stack Overflow"". Ensure that your API request accounts for this by either using the correct title (""Stack Overflow"") directly or handling the response to navigate redirects ().
+
+3. **Parse the Returned HTML**: Once you receive the HTML content of the first paragraph from the API response, you can then load it into a `DOMDocument` and use `DOMXPath` to extract the text. The approach you provided looks good, but ensure that you load the correct content into the `$wikiPage` variable. If you get a redirect response as in your example, you may need to update the API call to use the redirected title ().
+
+Here’s how you can implement it in PHP to get the first paragraph:
+
+```php
+// The title of the article
+$articleTitle = ""Stack Overflow""; // Use ""Stack Overflow"" instead of ""Stackoverflow""
+
+// Prepare the API URL
+$apiUrl = ""https://en.wikipedia.org/w/api.php?action=parse&prop=text&page="". Urlencode($articleTitle). ""&section=0&format=json"";
+
+// Fetch the content
+$response = file_get_contents($apiUrl);
+$data = json_decode($response, true);
+
+If (isset($data['parse']['text']['*'])) {
+ $wikiPage = $data['parse']['text']['*']; // Get the HTML content
+
+ // Now parse it with DOMDocument and DOMXPath
+ $doc = new DOMDocument();
+ @$doc->loadHTML($wikiPage); // Use @ to suppress any warnings
+ $xpath = new DOMXPath($doc);
+ $nlPNodes = $xpath->query('//p'); // Modify xpath query if needed
+ $nFirstP = $nlPNodes->item(0);
+ 
+ if ($nFirstP) {
+ $sFirstP = $doc->saveXML($nFirstP);
+ echo $sFirstP; // Output the first paragraph HTML
+ } else {
+ echo ""No paragraph found."";
+ }
+} else {
+ echo ""Failed to retrieve article content."";
+}
+```
+
+This code fetches the first paragraph by adapting to redirects and processes the HTML content correctly. Note that error handling is also included to handle cases where the content might not be retrieved successfully. 
+
+How to effectively use the Wikipedia API and manage redirects (,, )."
+P2-903530,"Question title: Microsoft Access support for checkbox column against linked Oracle table
+Question body: I have an access file that is using a linked Oracle table.
+
+When I open the linked table in Access, I want to have a column display as a checkbox, like the YES/NO Access datatype does.
+
+Does anyone know how I can accomplish this? Any help would be greatly appreciated.","[catatan: informasi tidak tersedia] the specific details on how to implement a checkbox column for a linked Oracle table in Microsoft Access. Therefore, I cannot provide a solution for that problem."
+P2-367040,"Question title: Canvas multiply hover effect
+Question body: I´m trying to make a hover multiply effect over an image. I´m following this tutorial:
+
+Demo:
+http://albertogasparin.it/demo/multiply-filter/
+
+http://albertogasparin.it/articles/2011/05/html5-multiply-filter-canvas/
+
+The problem I have is that I don´t know how to pass to function so it works just on hover over the ""id=""multiply_hover"", because right now the multiply filter is shown after page load.
+
+This is my markup:
+
+<div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"" width=""195"" height=""343"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+</div>
+
+With this script:
+
+var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+I tried using something like this, which on hover works but not well at all, cause it creates on every hover a new canvas element:
+
+ // Hover effect
+ $("".item …[truncated]","[catatan: informasi tidak tersedia] specific details on how to fix the multiply hover effect mentioned in your question. However, I can suggest a general approach based on the issue of creating multiple canvas elements on hover.
+
+To address the problem where new canvas elements are being created every time the image is hovered over, you should consider the following approach:
+
+1. **Create the canvas only once**: Instead of creating a new canvas each time on hover, you can create the canvas when the image is loaded (or when the init function is called) and reuse that canvas for the hover effect.
+
+2. **Toggle the multiply effect**: Modify the hover event handlers to check whether the effect is already applied or not and handle the drawing accordingly.
+
+Here’s an example modification you can make to your existing hover setup:
+
+```javascript
+// Hover effect
+$("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ // Check if the canvas already exists before calling init
+ if (!$(""#multiply_hover"").data('canvasCreated')) {
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ $(""#multiply_hover"").data('canvasCreated', true); // Mark canvas as created
+ }
+});
+
+$("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+});
+```
+
+This modification uses a jQuery data attribute to ensure the canvas is only created once when it is first needed. Though this specific solution isn't covered, it is a best practice in jQuery to manage state within the elements. 
+
+If you need more specifics or a further breakdown, [catatan: informasi tidak tersedia] that part."
+P2-848228,"Question title: eclipse rcp :how to select a single cell in tableviewer?
+Question body: hwo can I change the default selection behaviour of tables, I want to make a cell selected when user click it and make it editable when user double click it.
+
+with @nonty 's help, I get what I want.
+
+here is my cell highlighter implemention:
+
+package com.amarsoft.rcputil;
+
+import org.eclipse.jface.viewers.ColumnViewer;
+import org.eclipse.jface.viewers.FocusCellOwnerDrawHighlighter;
+import org.eclipse.jface.viewers.ViewerCell;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
+
+public class DefaultCellFocusHighlighter extends FocusCellOwnerDrawHighlighter {
+
+ public DefaultCellFocusHighlighter(ColumnViewer viewer) {
+ super(viewer);
+ }
+
+ protected boolean onlyTextHighlighting(ViewerCell cell) {
+ return false;
+ }
+
+ protected Color getSelectedCellBackgroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected Color getSelectedCellForegroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellForegroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellBackgroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected void focusCellChanged(ViewerCell newCell, ViewerCell oldCell) {
+ super.focusCellChanged(newCell, oldCell);
+ }
+
+}
+
+the code to use it : 
+
+TableViewerFocusCellManager focusCellManager = new TableViewerFocusCellManager(tv,new DefaultCellFocusHighlighter(tv));
+ ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(tv) {
+ protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+ return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+ || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+ || (event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED && event.keyCode == SWT.CR)
+ || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+ }
+ };
+
+ TableViewerEditor.create(tv, focusCellManager, actSupport, ColumnViewerEditor.TABBING_HORIZONTAL
+ | ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR
+ | ColumnViewerEditor.TABBING_VERTICAL | ColumnViewerEditor.KEYBOARD_ACTIVATION);
+
+but I got new problem : 
+
+when I double click on cell to edit it's value, there is a little area at the left side of the cell is still highlighted with dark blue color
+
+I know why :
+
+When a text control is created with a border, the operating system includes a platform specific inset around the contents of the control.
+
+still seeking for fixing...","To implement a single cell selection in a TableViewer and make it editable upon a double-click, you can follow similar logic. 
+
+1. **Enable Single Cell Selection**: You can achieve cell selection by customizing the selection behavior. Utilizing a `TableViewerFocusCellManager` along with your own `FocusCellOwnerDrawHighlighter` implementation will allow you to highlight cells. Your `DefaultCellFocusHighlighter` already extends this functionality effectively.
+
+2. **Handle Double Click to Edit**: You need to set up a `ColumnViewerEditorActivationStrategy` to manage the events that trigger editing. You can use the `MOUSE_DOUBLE_CLICK_SELECTION` event to activate editing only when the user double-clicks on a cell. This is demonstrated in the implementation you provided:
+
+ ```java
+ ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(tv) {
+ protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+ return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+ || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+ || (event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED && event.keyCode == SWT.CR)
+ || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+ }
+ };
+ ```
+
+ This approach is consistent with the strategies mentioned in other sources, emphasizing the use of double-clicks to initiate editing (, ).
+
+3. **Addressing the Highlight Issue on Edit**: The issue you're facing with the extra highlighted area at the left side of the cell can be related to how the cell editor handles borders when activated. It is a common behavior across platforms that borders may create insets, which can leave part of the cell visually highlighted even after entering edit mode. 
+
+ There isn't a specific solution mentioned to resolve this highlighting issue directly. You may need to check the settings of the `Text` control or field that appears when editing, ensuring any padding or border settings are adjusted as necessary, or you might consider custom rendering logic for the editing state.
+
+If you require specific configuration options or APIs to adjust border settings, [catatan: informasi tidak tersedia] that part."
+P2-517646,"Question title: Where can I access default AppCompat style themes?
+Question body: I'm using the appcompat support library and theming my activities using @style/Theme.AppCompat etc.
+My resource folder only has layouts and string file, so I don't know where are the styles I'm referring to here.
+Plus I don't have any intellisense, so I would like to access the theme I'm using to get accent colors and different styles and so on without creating new themes.
+I just want to know what I have by default, thanks.","To access the default AppCompat style themes, you can find the relevant resources in the support library. If you are using Android Studio, you can easily track down the default styles by hovering over `@style/Theme.AppCompat` in your code editor and clicking on it. This action will take you to the `values.xml` file where these styles are defined. You can refer to the default styles listed in this file, such as `Theme.AppCompat.Light`, and others that are part of the AppCompat library.
+
+Additionally, you can view the default themes directly repository at this link: [https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml](https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml). 
+
+[catatan: informasi tidak tersedia] specifics about how to resolve issues with IntelliSense or access to accent colors without creating new themes."
+P2-483854,"Question title: What is the best way to include Javascript?
+Question body: Many of the big players recommend slightly different techniques. Mostly on the placement of the new <script>.
+
+Google Anayltics:
+
+(function() {
+ var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+ ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+ var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+})();
+
+Facebook:
+
+(function() {
+ var e = document.createElement('script'); e.async = true;
+ e.src = document.location.protocol +
+ '//connect.facebook.net/en_US/all.js';
+ document.getElementById('fb-root').appendChild(e);
+}());:
+
+Disqus:
+
+(function() {
+ var dsq = document.createElement('script'); dsq.type = 'text/javascript'; dsq.async = true;
+ dsq.src = 'http://' + disqus_shortname + '.disqus.com/embed.js';
+ (document.getElementsByTagName('head')[0] || document.getElementsByTagName('body')[0]).appendChild(dsq);
+})();
+
+(post others and I'll add them)
+
+Is there any rhyme or reason for these choices or does it not matter at all?","The best practice for including JavaScript, especially for services like Google Analytics, Facebook, or Disqus, generally involves using a non-blocking approach for improved page load times. Here's a summary of the important points drawn:
+
+1. **Asynchronous Loading**: It's recommended to use the `async` attribute in your `<script>` tags whenever possible. This allows the script to load without blocking the rendering of the page, which is particularly useful when loading third-party scripts. For example, Google Analytics uses this approach with the line `ga.async = true` in their code (as seen in ).
+
+2. **Placement of Script Tags**: While historically it was recommended to place JavaScript just before the closing `</body>` tag to avoid blocking the page load, modern practices, as per Google Analytics guidance, suggest placing scripts in the `<head>` section for better effectiveness in tracking and to avoid any load-time issues. This is contrasted with older practices where the script placement was more about preventing blocking (as noted in ).
+
+3. **Order of Execution**: Be cautious when using async scripts, as they can load at varying times and in any order. If a script depends on another (for example, jQuery), you may need to ensure that the dependent script is loaded first. Otherwise, it can lead to errors (as described in ).
+
+4. **Different Providers' Recommendations**: Each service has its own optimal way to load their scripts:
+ - **Google Analytics** recommends using an async approach similar to what you've provided ().
+ - **Facebook** also uses an async method in its implementation, as shown in your example.
+ - **Disqus** follows a similar pattern by dynamically creating a script tag and setting it to load asynchronously ().
+
+In summary, to include JavaScript effectively, especially for analytics and tracking purposes, you should use asynchronous loading methods and carefully consider the placement of your scripts. The consensus from sources suggests placing them either at the top in the `<head>` for immediate effect or managing their load order appropriately if placed at the bottom."
+P2-667032,"Question title: PostgreSQL pivot: aggregate function calls may not be nested error
+Question body: I am trying to pivot a table in postgreSQL using CASE, as suggested in this answer: https://stackoverflow.com/a/3008742/3063339. An example table:
+
+CREATE TABLE scrap_pivot (event int, user_id text);
+INSERT INTO scrap_pivot (event, user_id) VALUES
+ (1, 'A')
+,(2, 'A')
+,(1, 'B')
+,(3, 'B')
+,(1, 'C')
+,(2, 'D')
+,(3, 'D');
+
+However, the query below:
+
+SELECT user_id,
+SUM(CASE event WHEN 1 THEN count(user_id) ELSE 0 END) AS one,
+SUM(CASE event WHEN 2 THEN count(user_id) ELSE 0 END) AS two,
+SUM(CASE event WHEN 3 THEN count(user_id) ELSE 0 END) AS three,
+FROM scrap_pivot
+GROUP BY user_id;
+
+returns the error:
+
+ERROR: aggregate function calls may not be nested
+
+Any insights as per why, and any possible workarounds? Of course I can split the query into two sub-queries, one for CASE and another for SUM, but this undermines performance considerably for large tables. Thanks!","The error ""aggregate function calls may not be nested"" occurs in your query because you're trying to nest an aggregate function (`count(user_id)`) inside another aggregate function (`SUM`). PostgreSQL does not allow such nesting of aggregate functions, which is why you're seeing that error.
+
+To fix this issue, instead of using `count(user_id)` within the `SUM` function, you can restructure your query using a simpler approach with conditional aggregation. You can count the occurrences of each event directly in the `SUM` function without nesting the `count`.
+
+Here’s a revised version of your query:
+
+```sql
+SELECT user_id,
+ SUM(CASE WHEN event = 1 THEN 1 ELSE 0 END) AS one,
+ SUM(CASE WHEN event = 2 THEN 1 ELSE 0 END) AS two,
+ SUM(CASE WHEN event = 3 THEN 1 ELSE 0 END) AS three
+FROM scrap_pivot
+GROUP BY user_id;
+```
+
+In this revised query:
+
+- Each `SUM` function counts how many times the condition is true (i.e., the event matches a specific value), with `1` being summed for every match, rather than trying to use `count(user_id)` as a nested aggregate.
+
+[catatan: informasi tidak tersedia] this part."
+P2-591774,"Question title: Do I have to load 60 fonts to support 60 language in website?
+Question body: I am making a website in react that will support 60 language . But I am not sure how to develop that website . Do I have to load 60 fonts (like by CDN links) in my website so that it support all languages correctly? or there is any other better approach?","To support 60 languages on your website without necessarily loading 60 separate fonts, you can consider using a comprehensive font like the Noto Fonts, which supports a wide range of languages. For instance, Noto Sans currently supports 885 languages and is recommended for multilingual applications. This approach simplifies font management as you wouldn't need to load a different font for each language if Noto meets your requirements for the languages involved .
+
+Additionally, if you want to use custom fonts with React, you can register them using the `@react-pdf/renderer` library, which allows you to dynamically load and use fonts as needed in your application. This can be particularly useful if you find that a single font does not meet your needs due to specific language requirements .
+
+However, if you encounter unsupported characters, browsers will usually fall back to other system fonts. Thus, it might be beneficial to ensure you have a good list of fallback fonts specified . 
+
+In summary, loading a single comprehensive font like Noto may be a practical solution instead of loading separate fonts for each of the 60 languages."
+P2-703107,"Question title: This error code applies only to merchants on FDC Omaha. The value submitted in the merchant number field is invalid
+Question body: I configured my Authorize.Net account to get payments from clients on my site using CIM API. When a client get registered on my site, he creates his payment profile. All the information are stored on authorize.net. I save only profile id to get payments. After completion of one month, I get payment by sending request to Authorize.Net.
+
+Every thing is going fine, and I get payment. But against some profiles, there is some issue, i get error
+
+ Response Reason Code: 205 Response Reason Text: This transaction has
+ been declined. Other Suggestions: This error code applies only to
+ merchants on FDC Omaha. The value submitted in the merchant number
+ field is invalid.
+
+Is it some programming issue or some thing else? I searched this on authorize.net but could not find proper solution. I am unable to understand what is merchant number field.","The error you're experiencing, with Response Reason Code: 205 indicating that ""This transaction has been declined"" and specifically noting that ""this error code applies only to merchants on FDC Omaha,"" suggests a configuration issue with your Authorize.Net merchant account. The mention that ""the value submitted in the merchant number field is invalid"" implies that the merchant number you've used in your transaction request is not recognized or is incorrect for your account setup.
+
+To resolve this issue, I recommend the following steps:
+
+1. **Verify Merchant Number**: Be sure that the merchant number you are using in your API requests is correct. You may need to check your Authorize.Net account settings or any communication from Authorize.Net regarding your merchant credentials.
+
+2. **Contact Authorize.Net Support**: If you're unable to find the correct merchant number or if you believe your settings should be correct, it may be beneficial to reach out to Authorize.Net customer support. They can provide insights specific to your account and help ensure that your merchant number is correctly configured for transactions.
+
+3. **Configuration Checks**: As stated in one of the sources, if your setup has issues or parameters are incorrect, that could lead to such transaction declines. It's useful to double-check your configuration using the Authorize.Net API documentation to ensure everything aligns correctly with your account settings and the type of payment you are processing.
+
+[catatan: informasi tidak tersedia] additional details regarding the specific ""merchant number field"" or technical programming issues that might be causing this error. For more technical details about your implementation, you may need to consult the documentation for the CIM API or engage with community resources dedicated to Authorize.Net integrations."

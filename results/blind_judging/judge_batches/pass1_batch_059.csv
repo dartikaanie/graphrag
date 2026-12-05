@@ -1,0 +1,1989 @@
+row_id,question,reference_answer,generated_answer
+P1-802371,"Question title: Using rememberSaveable with mutableStateListOf
+Tags: android, android-jetpack-compose
+Question body: I'm trying to add a mutable list of parcelable objects to my composable. I also want to be able to add objects to and remove objects from it.
+
+Currently I'm using something like this:
+
+val names = remember { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+Now I want this list to survive configuration change, therefore it's perhaps a good idea to use rememberSaveable. Perhaps something like this:
+
+val names = rememberSaveable { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+But this does not work, it throws the following exception:
+
+androidx.compose.runtime.snapshots.SnapshotStateList cannot be saved
+using the current SaveableStateRegistry. The default implementation
+only supports types which can be stored inside the Bundle. Please
+consider implementing a custom Saver for this class and pass it to
+rememberSaveable().
+
+This means, that SnapshotStateList (the result of mutableStateListOf) is not saveable.
+
+So far I can think of few ways how to work around this:
+
+Actually implementing a saver for SnapshotStateList.
+
+Using something like val namesState = rememberSaveable { mutableStateOf(listOf<String>()) }.
+This does indeed work flawlessly, however updating the list requires setting the value, which is both slow and inconvenient (e.g. namesState.value = namesState.value + ""Joe"" for just adding a single element).
+
+Both these ways seem too complicated for a seemingly small task. I wonder what is the best way to do what I want. Thanks.","There should be no data inside remember or rememberSaveable that you are afraid of losing: it's gonna be destroyed as soon as your Composable disappears (goes out of composition, to be precise). Consider using view models in this case.
+
+If you are still interested in storing mutableStateListOf inside rememberSaveable, I suggest that you follow your error recommendation and create a Saver for SnapshotStateList:
+
+@Composable
+fun <T: Any> rememberMutableStateListOf(vararg elements: T): SnapshotStateList<T> {
+ return rememberSaveable(saver = snapshotStateListSaver()) {
+ elements.toList().toMutableStateList()
+ }
+}
+
+private fun <T : Any> snapshotStateListSaver() = listSaver<SnapshotStateList<T>, T>(
+ save = { stateList -> stateList.toList() },
+ restore = { it.toMutableStateList() },
+)
+
+Then, you can use it like this:
+
+val names = rememberMutableStateListOf<String>()
+LaunchedEffect(Unit) {
+ names.add(""Bill"")
+}
+Text(names.joinToString { it })
+
+The expected behaviour for this sample: each time you rotate your device - one more element gets added.
+
+Don't use any state modifications inside the composable like you did when you added and removed an item. You should only do that inside side-effects, like I did here with LaunchedEffect, or callbacks, like onClick.
+
+Note that saveableMutableStateListOf is still limited to Bundle-saveable types, like String, Int, etc. If you need to store a custom type inside, you will need to modify Saver to save/recreate it too.","[catatan: informasi tidak tersedia] this specific problem regarding using `rememberSaveable` with `mutableStateListOf`. They discuss various topics such as avoiding excessive recompositions in Jetpack Compose and best practices for managing state and unidirectional data flow, but do not directly address the errors or solutions related to making `SnapshotStateList` saveable using `rememberSaveable`. 
+
+For your scenario, you would need to implement a custom saver for `SnapshotStateList` as mentioned in the exception message, or consider using `rememberSaveable` with a different state management strategy as you have noted. However, specific details or examples on how to do this aren't provided."
+P1-656837,"Question title: How to select the first auto suggestion using Selenium and Java
+Tags: java, selenium-webdriver, xpath, css-selectors, autosuggest
+Question body: I am entering the name which is I want to search then it is displayed auto suggestion, but I am not able to select the first option from autosuggestion.
+
+This is eclipse oxygen with TestNG plugin
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");// This is working But after that option selection is not working
+
+driver.findElement(By.cssSelector("".list-group-item:first-child"")).click(); // Issue is here
+
+Html code:
+
+<li class=""list-group-item list-group-item-action py-3 tabindex fs-1-1 bg-offwhite"" id=""indexTab1"" href=""970-ABILIFY"" name=""ABILIFY - ARIPIPRAZOLE"">ABILIFY - ARIPIPRAZOLE</li>","Once you invoke sendKeys() with the desired text, to select the first auto suggestion you need to induce WebDriverWait for the visibilityOfElementLocated() and you can use either of the following Locator Strategies:
+
+cssSelector:
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");
+new WebDriverWait(driver, 20).until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(""li.list-group-item-action[name='ABILIFY - ARIPIPRAZOLE'][href$='-ABILIFY']""))).click();
+
+xpath:
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");
+new WebDriverWait(driver, 20).until(ExpectedConditions.visibilityOfElementLocated(By.xpath(""//li[contains(@class, 'list-group-item-action') and @name='ABILIFY - ARIPIPRAZOLE'][contains(., 'ABILIFY - ARIPIPRAZOLE')]""))).click();","To select the first auto-suggestion using Selenium and Java, you can follow these steps:
+
+1. After sending the search text to the input field, ensure that you properly wait for the auto-suggest options to appear. In your case, since you're currently using `By.className(""searchfilter"")` to input the search term, make sure that the suggestions are fully loaded before trying to click on them.
+
+2. Instead of using the CSS selector `"".list-group-item:first-child""` to click the first suggestion, which might be problematic if the class names or the structure change, you could use a more reliable method with XPath.
+
+3. Use an explicit wait to ensure that the first suggestion is visible before trying to click it. For example:
+
+ ```java
+ WebDriverWait wait = new WebDriverWait(driver, 10);
+ WebElement firstSuggestion = wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath(""//li[contains(@class, 'list-group-item')][1]"")));
+ firstSuggestion.click();
+ ```
+
+This code waits up to 10 seconds for the first suggestion element to be visible before attempting to click on it. This is a more reliable approach as it ensures that the element is interactable.
+
+[catatan: informasi tidak tersedia] how to implement the explicit wait for your specific case, but they provide insights into using XPath for selecting auto-suggestions successfully, particularly from examples on handling Google search auto-suggestions (,, ). Please ensure that your application waits for the correct elements to be present before interacting with them in any case."
+P1-336633,"Question title: MVC 4 Web API OData Strange Results
+Tags: c#, asp.net-mvc, asp.net-web-api, odata
+Question body: I previously had my Web API controller working correctly with the following code: 
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<Lead> Get()
+ {
+ return _db.Leads;
+ }
+
+I then added a foreign Key on my Leads table. I was getting the JSON loop error. So I decided to select only the fields I need to be returned from the controller. The following is an example of the code:
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<dynamic> Get()
+ {
+ return _db.Leads.Select(x => new
+ {
+ x.FirstName,
+ x.LeadTypeID,
+ x.DateSent
+ }).AsQueryable();
+ }
+
+When I call the api through my application or terminal, the results or returned correctly. However when I paste the url in the browser (Chrome), I get a server 500 error. Guessing an XML as opposed to JSON error. It worked before adding the relationship. I would like to solve the previous issue, but it is not critical. The area of concern is that the data is returned, but my OData filters are being ignored.
+
+Your help will be much appreciated.","The built in XML serializer doesn't support anonymous types, which is why you're getting a runtime exception. There are 3 ways you can potentially solve this:
+
+Create a custom POCO to return instead of your anonymous type.
+
+You can remove the XML serializer and just have your application always return JSON. You can disable the serializer by adding: 
+GlobalConfiguration.Configuration.Formatters.XmlFormatter.SupportedMediaTypes.Clear(); to your Application_Start() method of your global.asax.cs file.
+
+You can choose a different XML Serializer that supports anonymous types. I don't know of any off hand, but I'm sure there's a few out there.","The problem you're facing might be related to how OData handles querying and serialization, especially after you're changing the return type to `IQueryable<dynamic>` and selecting fields manually. When you transform your data into a new anonymous type, you effectively break the type system that OData uses to create IQueryable results. Let's go through the steps to resolve the issue and understand how to properly implement your changes.
+
+### Steps to Fix
+
+1. **Return a Strongly Typed Object**: Change your return type back from `IQueryable<dynamic>` to a strongly typed object that represents the data structure you want to return. This will help OData understand your model better, allowing for query options like `$filter`, `$orderby`, etc., to function correctly.
+
+ You can define a Data Transfer Object (DTO) to represent the fields you need:
+
+ ```csharp
+ public class LeadDTO
+ {
+ public string FirstName { get; set; }
+ public int LeadTypeID { get; set; }
+ public DateTime DateSent { get; set; }
+ }
+ ```
+
+ Then, adjust your controller method:
+
+ ```csharp
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<LeadDTO> Get()
+ {
+ return _db.Leads.Select(x => new LeadDTO
+ {
+ FirstName = x.FirstName,
+ LeadTypeID = x.LeadTypeID,
+ DateSent = x.DateSent
+ }).AsQueryable();
+ }
+ ```
+
+2. **Check Serialization Settings**: The server 500 error when generating the response might be due to serialization settings as well. Ensure that your Web API is properly configured to return JSON. You can check your `WebApiConfig`:
+
+ ```csharp
+ public static class WebApiConfig
+ {
+ public static void Register(HttpConfiguration config)
+ {
+ config.Formatters.JsonFormatter.SupportedMediaTypes.Add(new MediaTypeHeaderValue(""text/html""));
+ config.MapHttpAttributeRoutes();
+ // Other configuration...
+ }
+ }
+ ```
+
+3. **Error Handling**: To gain insight into the server-side error, make sure to enable detailed errors by modifying your `web.config` or catching exceptions inside your API methods. For development, you can re-configure exception handling:
+
+ ```csharp
+ public static void Register(HttpConfiguration config)
+ {
+ // Other configurations...
+
+ config.IncludeErrorDetailPolicy = IncludeErrorDetailPolicy.Always; // Only for development
+ }
+ ```
+
+4. **Check OData Configuration**: Ensure you have correctly configured OData in your project and that your route registration (usually in `WebApiConfig.cs`) includes the OData route:
+
+ ```csharp
+ public static void Register(HttpConfiguration config)
+ {
+ // Other configuration...
+ 
+ ODataModelBuilder builder = new ODataConventionModelBuilder();
+ builder.EntitySet<Lead>(""Leads"");
+ config.MapODataServiceRoute(""odata"", ""odata"", builder.GetEdmModel());
+ }
+ ```
+
+5. **Verify Query Options**: If you still encounter issues with OData query options being ignored, double-check the client requests and ensure that the OData query syntax is correct.
+
+By following these steps, your API should start handling OData queries correctly and return the selected fields without breaking. If you continue to experience issues, please provide additional details about any error messages or behaviors you are observing."
+P1-768933,"Question title: Better way to output PHP objects to console?
+Tags: php, json
+Question body: I'm trying to find the best way to debug PHP in the browser.
+
+EDIT: 
+
+I know about xdebug, var_dump and print_r; that's not the point. a) I want a way to debug when a site is live (I know, that's bad but sometimes have to for a quick fix), b) dumping PHP variables all over a web page is ugly, and c) I sometimes need to know why AJAX calls aren't working, and it's easier to look at JSON in the console. 
+
+Possible other solutions include wrapping your debug output in a hidden div, e.g. 
+
+<div id=""debug""><?php var_dump($all_the_junk) ?></div><script>document.getElementById('debug').style.display='none'</script>
+
+and then typing something like 
+
+document.getElementById('debug')style.display = 'block'
+
+into the console.
+
+But let's be honest, that kind of sucks, and defeats the purpose of being able to see everything in a tidy way.
+
+ENDEDIT;
+
+So, anyways, I have the following code:
+
+function log_as_json($vars)
+{
+ if(is_resource($vars)) {
+ return;
+ }
+ else {
+ if($vars)
+ {
+ $json = @json_encode($vars);
+ print ""<script>console.log($json);</script>"";
+ }
+
+ }
+}
+
+The problem is that once in a while I get these terrible recursions, but I'm not sure what the best way is to check for types that json_encode supports. Also I suspect there is a better way to do this. Advice would be appreciated. Thanks!","If you are really keen on debugging in the browser, I'd recommend Chrome Logger (formerly known as ChromePHP).","To effectively debug PHP and output objects to the console in a more practical way, especially in a live environment, you can refine your approach using a few techniques to prevent recursion issues and enhance the usability of your debug output. Here’s how you can improve the `log_as_json` function:
+
+### 1. Check for Encodable Types
+Instead of directly trying to `json_encode()` your variables (which can lead to recursive references and errors), you can create a function that first validates if a variable can be encoded into JSON. 
+
+### 2. Handle Recursion
+You can utilize a technique to track already processed objects to prevent infinite loops caused by circular references. 
+
+### 3. Use `json_last_error()`
+After attempting to encode and send the JSON data, you can check for errors using `json_last_error()`.
+
+Here’s an improved version of your function:
+
+```php
+function log_as_json($vars) {
+ // Check for resources or non-encodable types
+ if (is_resource($vars) || is_null($vars) || is_scalar($vars)) {
+ return;
+ }
+
+ // Use a variable to track processed objects
+ static $seen = [];
+
+ // Handle recursion
+ if (is_object($vars)) {
+ if (in_array($vars, $seen, true)) {
+ return; // Skip already processed object
+ }
+ $seen[] = $vars; // Mark as seen
+ }
+
+ // Convert to JSON and check for errors
+ $json = @json_encode($vars, JSON_PRETTY_PRINT);
+ if (json_last_error() === JSON_ERROR_NONE) {
+ // Output to console
+ print ""<script>console.log($json);</script>"";
+ } else {
+ // You may want to log encoding errors for debugging
+ print ""<script>console.error('JSON encoding error: "" . json_last_error_msg() . ""');</script>"";
+ }
+}
+```
+
+### Usage
+You can call this function anywhere in your PHP code to log to the console:
+
+```php
+log_as_json($yourData);
+```
+
+### Notes:
+- **Resources and Scalars**: This function ignores resources (e.g., database connections) and scalars (strings, integers, etc.) because they can't be represented in JSON meaningfully.
+- **Circular References**: By maintaining a static `$seen` array, it prevents recursion issues that arise from circular references in objects.
+- **Error Handling**: Including error checking with `json_last_error()` helps ensure that if there is an encoding issue, it is logged to the console as an error.
+
+### Additional Suggestions:
+- **AJAX Debugging**: For debugging AJAX calls, you may also consider returning JSON responses with a debug property indicating whether a debug log was included, and then log this in the JavaScript AJAX response handler.
+- **Console Grouping**: You could enhance readability in the browser console by using `console.group()` and `console.groupEnd()` to group your debug output.
+
+This approach helps ensure that you can debug live sites more cleanly without dumping unwanted output onto the page or risking infinite recursions."
+P1-344146,"Question title: Is it safe to downgrade Haskell stack version?
+Tags: haskell, haskell-stack
+Question body: Suppose I'd like to build an old stack project from GitHub (which uses snapshot before lts-12.0), can I build it with latest stack? I did some experiments as follows.
+
+For example, hpack-convert uses lts-8.13, when I build it with Stack 2.15.1, which is latest version at the moment, it complains:
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Error: [S-305]
+ Failed to generate a Cabal file using the Hpack library on file:
+ E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1\package.yaml. The error encountered was:
+
+ E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1\package.yaml: Error while parsing $.library.dependencies - expected Array, Object, or String, but encountered Null
+
+I seems that there some format incompatible in stack.yaml and package.yaml.
+
+I fixed these errors and stack build again.
+
+Stack started downloading ghc-8.0.2, but still got an error afterwards.
+
+E:\work-pl\haskell\code\hpack-convert\hpack-convert-1.0.1>stack build
+
+Warning: The package-indices key is deprecated in favour of package-index.
+Preparing to install GHC to an isolated location. This will not interfere with any system-level installation.
+Downloaded ghc-8.0.2.
+Already downloaded 7z.dll.
+Already downloaded 7z.exe.
+Decompressing ghc-8.0.2.tar.xz...
+
+7-Zip 22.01 (x64) : Copyright (c) 1999-2022 Igor Pavlov : 2022-07-15
+
+Scanning the drive for archives:
+1 file, 152282428 bytes (146 MiB)
+
+Extracting archive: C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2.tar.xz
+--
+Path = C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2.tar.xz
+Type = xz
+Physical Size = 152282428
+Method = LZMA2:23 CRC64
+Streams = 1
+Blocks = 1
+
+Everything is Ok
+
+Size: 1435248640
+Compressed: 152282428
+Extracting ghc-8.0.2.tar...
+Extracted total of 21 files from ghc-8.0.2.tar
+GHC installed to C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2\.
+
+Warning: Stack's support of Cabal versions below 2.2.0.0 is deprecated and may be removed from the next version of Stack. Cabal version 1.24.2.0 was found. Consider using a resolver that is
+ lts-12.0 or later or nightly-2018-03-13 or later.
+ghc.exe: unrecognised flag: -no-keep-hi-files
+did you mean one of:
+ -keep-hc-files
+unrecognised flag: -no-keep-o-files
+did you mean one of:
+ -keep-s-files
+
+Usage: For basic information, try the `--help' option.
+
+Warning: The package-indices key is deprecated in favour of package-index.
+
+Error: [S-6374]
+ While building simple Setup.hs (scroll up to its section to see the error) using:
+ C:\Users\Chansey\AppData\Local\Programs\stack\x86_64-windows\ghc-8.0.2\bin\ghc-8.0.2.exe -rtsopts -threaded -clear-package-db -global-package-db -hide-all-packages -package base -main-is StackSetupShim.mainOverride -package Cabal-1.24.2.0 C:\Users\Chansey\AppData\Roaming\stack\setup-exe-src\setup-9p6GVs8J.hs C:\Users\Chansey\AppData\Roaming\stack\setup-exe-src\setup-shim-9p6GVs8J.hs -o C:\Users\Chansey\AppData\Roaming\stack\setup-exe-cache\x86_64-windows\tmp-Cabal-simple_9p6GVs8J_1.24.2.0
+_ghc-8.0.2.exe -no-keep-hi-files -no-keep-o-files
+ Process exited with code: ExitFailure 1
+
+Notice that
+
+Warning: Stack's support of Cabal versions below 2.2.0.0 is deprecated and may be removed from the next version of Stack. Cabal version 1.24.2.0 was found. Consider using a resolver that is
+lts-12.0 or later or nightly-2018-03-13 or later.
+
+It seems that the latest stack doesn't support old snapshot (before lts-12.0 or nightly-2018-03-13) ?
+
+There are two ways to fix this problem.
+
+Reset stack.yaml to use more newer snapshot (e.g. using stack init) and fix possible build errors due to cabal deps.
+
+Downgrade the stack version, so that I can use the package author’s original snapshot environment.
+
+I have successfully solve this problem via the 1st approach, but the question here is that:
+
+If I'd like to use the 2nd approach (i.e. downgrade the stack version), for …[truncated]","Stack's support of Cabal < 2.2 is deprecated in Stack 2.15.1, but Stack 2.15.1 was intended to still support Cabal-1.24.2.0. However, a change was made in Stack 2.15.1 - ironically, to avoid a bug in GHC 8.0.1 and 8.0.2 - that made use of GHC's flags -no-keep-hi-files and -no-keep-o-files - and those flags were introduced with GHC 8.2.1. So, in practice, inadvertently, Stack 2.15.1 does not support GHC < 8.2.1.
+
+You should be able to downgrade from Stack 2.15.1 to 2.13.1 without ill effects.","[catatan: informasi tidak tersedia] the specific question about whether it is safe to downgrade the Haskell Stack version. Consequently, I cannot provide an answer regarding the safety or implications of downgrading your Stack installation. 
+
+However, regarding the compatibility of older projects with newer versions of Stack, it is indicated that Stack's support of Cabal versions below 2.2.0.0 is deprecated, and using older snapshots (before lts-12.0 or nightly-2018-03-13) may lead to issues, as evidenced by the warnings and errors you encountered when trying to use them with Stack 2.15.1 [S-6374]. 
+
+For the first approach to resolve your issue, it was effective for you to update the `stack.yaml` to use a newer snapshot and resolve any subsequent build errors [S-6374]."
+P1-155040,"Question title: How to create tiny PE (Win32) executables using MinGW
+Tags: c, winapi, mingw, portable-executable
+Question body: I have the following C program:
+
+#include <windows.h>
+void __cdecl mainCRTStartup() {
+ DWORD bw;
+ HANDLE hfile = GetStdHandle(STD_OUTPUT_HANDLE);
+ WriteFile(hfile, ""Hello, World!\r\n"", 15, &bw, 0);
+ ExitProcess(0); /* Needed for successful (0) exit. */
+}
+
+I compile it with GCC 4.8.2, using the following command line:
+
+i686-w64-mingw32-gcc -s -Os -fno-ident -fno-stack-protector -fomit-frame-pointer -fno-unwind-tables -fno-asynchronous-unwind-tables -falign-functions=1 -mpreferred-stack-boundary=2 -falign-jumps=1 -falign-loops=1 -mconsole -nostdlib -nodefaultlibs -nostartfiles -o h.exe h.c -lkernel32
+
+The generated .exe file is 2048 bytes long. How can I make it smaller using MinGW, preferably at most 1024 bytes, or (even better) at most 512 bytes?
+
+I'd prefer a solution without writing assembly code, but I'm also interested in assembly solutions.
+
+I've tried -Wl,-N to decrease the number of sections (segments), but that caused a segfault when running the .exe in Wine.
+
+This article suggests that 480 bytes is possible. It uses the following settings:
+
+#pragma comment(linker, ""/FILEALIGN:16"")
+#pragma comment(linker, ""/ALIGN:16"")// Merge sections
+#pragma comment(linker, ""/MERGE:.rdata=.data"")
+#pragma comment(linker, ""/MERGE:.text=.data"")
+#pragma comment(linker, ""/MERGE:.reloc=.data"")
+#pragma optimize(""gsy"", on)
+
+Unfortunately these #pragmas don't work with MinGW GCC. Are there equivalents?
+
+In here I was able to find the GCC flags
+-Wl,--section-alignment,16,--file-alignment,16 which bring down the .exe size to 752 bytes. The .exe seems to work in Wine.
+
+By modifying the linker script I was able to merge .data and .rdata, and go down to 736 bytes. I'm using these GCC flags in addition to those above: -Wl,--section-alignment,16,--file-alignment,16,-T,tinygccpe.scr.
+
+I'm still looking for the MinGW equivalent of /MERGE.
+
+This question is similar, but it doesn't attempt to go below 9000 bytes.
+
+I'm also looking for a strip tool (the strip command in MinGW doesn't reduce the .exe size any further) which can remove the DOS stub (which is between offsets 0x40 and 0x80, it contains This program cannot be run in DOS mode., we could save 64 bytes). This code can remove it, but it also breaks all the absolute offsets in the .exe. Unfortunately the linker ld in MinGW isn't able to remove the DOS stub, it's hardcoded in the file bfd/peXXigen.c, just above the NT_SIGNATURE.
+
+Is it possible to strip more headers from the .exe, i.e. headers which the loader doesn't use?","This question has extensive online literature, starting from about 1995.
+
+Each version of 32-bit and 64-bit Windows has a different set of rules on what header values they accept in PE .exe executables. For example, Windows 7 accepts .exe files with 0 sections, section alignment 4, file alignment 4, and other versions of Windows (e.g. Windows XP and the most recent Windows 10 in 2020) reject these files.
+
+It's possible to create working .exe files smaller than 2048 bytes though. Example:
+
+hh6d.golden.exe (584 bytes) is portable: it works on all Win32 implementations released by Microsoft and also on Wine. (Tested on Windows NT 3.1, Windows 95, Windows XP and Windows 10, Wine 1.6.2, Wine 5.0.)
+
+hh2d.golden.exe (408 bytes) works on Windows 95 and up. (Tested on Windows 95, Windows XP, Windows 7 and Windows 10).
+
+hh1.golden.exe (268 bytes) doesn't work on Windows XP, it works on Windows 7, it doesn't work on Windows 10.
+
+Assembly source code included in the pts-tinype repo.
+
+Here is why it is unlikely that a portable Win32 PE .exe hello-world shorter than 584 bytes will be released:
+
+Program code must be put to an executable section, and the earliest file byte offset for that is 512 because SectionAlignment must be at least 512, and the section can't start at the beginning of the file.
+
+Minimum hello-world printer i386 Win32 machine code size is 36 bytes. (This excludes the message size, because the message can be stored in the header, within the first 512 bytes.)
+
+Minimum size of IMAGE_IMPORT_DESCRIPTORS is 20 bytes, for KERNEL32.DLL. Windows 95 doesn't allow this inside the header, so it must be put after file byte offset 512.
+
+Minimum size of IAT (import address table) is 16 bytes: 4 bytes for GetStdHandle, 4 bytes for WriteFile, 4 bytes for ExitProcess, 4 bytes for end-of-list. Since the loader modifies these addresses, they can't be put to the header (which is read-only), so they must be put after file byte offset 512.
+
+If we add these up, we get 512 + 36 + 20 + 16 = 584 bytes.
+
+The .exe files smaller than 268 bytes work only on Windows versions earlier than Windows XP, and they don't work on 64-bit Windows systems.
+
+Related literature:
+
+https://www.codejuggle.dj/creating-the-smallest-possible-windows-executable-using-assembly-language/
+
+http://pferrie.host22.com/misc/tiny/pehdr.htm
+
+https://drakopensulo.wordpress.com/2017/08/06/smallest-pe-executable-x64-with-every-byte-executed/
+
+http://www.phreedom.org/research/tinype/
+
+http://www.pouet.net/topic.php?which=9565
+
+http://www.crinkler.net/
+
+https://code.google.com/archive/p/corkami/wikis/PE.wiki","Creating a tiny Portable Executable (PE) with MinGW can be quite challenging, especially if you want to push the executable size down further than typical defaults allow. Let's address your concerns step by step.
+
+### Basics of Creating a Tiny PE with MinGW
+
+1. **Compiler Flags**: You are already using several aggressive compiler flags which reduce the size of the resulting executable. Let’s ensure you are using the right flags:
+ - `-Os`: Optimize for size.
+ - `-s`: Strip the executable of any debugging symbols.
+ - `-nostdlib -nodefaultlibs`: This avoids linking against the standard libraries (which adds a lot of overhead).
+ - `-Wl,--section-alignment=16,--file-alignment=16`: These flags help to optimize the alignment of sections within the PE.
+
+2. **Linker Script**: You are on the right track by using a custom linker script (`-T,tinygccpe.scr`). To merge sections, you can use your custom script to specify how to combine sections effectively. For example, you can define something like this in your `tinygccpe.scr`:
+
+ ```plaintext
+ SECTIONS 
+ {
+ .text : {
+ *(.text) 
+ }
+ .data : {
+ *(.data)
+ *(.rdata) 
+ }
+ .reloc : {
+ *(.reloc)
+ }
+ }
+ ```
+
+3. **Removing the DOS Stub**: The DOS stub can be a portion taking up unnecessary space. Unfortunately, you won’t be able to remove it easily using `ld`. Modify the output binary directly using a binary editor or script to truncate the DOS stub and adjust the headers accordingly. However, this is quite risky as it may lead to unstable executables if not done carefully.
+
+### Additional Optimization Strategies
+
+1. **Bytecode Manipulation**: If you are willing to manipulate the compiled binaries directly, tools like `upx` (the Ultimate Packer for eXecutables) can compress your executable significantly.
+
+2. **Advanced Linker Options**: While MinGW's `ld` doesn’t have an exact equivalent of the `/MERGE` option, you can attempt to combine sections manually in your custom script (as mentioned above). You might also consider exploring additional linker options provided by MinGW tools via `-Wl` flags.
+
+3. **Assembly Language**: If you ever consider a small assembly language program, it generally produces much smaller code than its C counterparts. You can write a simple hello world program in assembly to achieve minimum executable sizes without any runtime library overhead.
+
+4. **Custom Entry Point**: By avoiding standard libraries and defining your entry function (`mainCRTStartup`), you have already minimized size, but ensure that everything unnecessary is removed or merged.
+
+### Example Minimal C Program
+
+Here is a minimal C program that serves your needs:
+
+```c
+#include <windows.h>
+
+void __cdecl mainCRTStartup() {
+ const char message[] = ""Hello, World!\r\n"";
+ DWORD bw;
+ HANDLE hfile = GetStdHandle(STD_OUTPUT_HANDLE);
+ WriteFile(hfile, message, sizeof(message) - 1, &bw, NULL);
+ ExitProcess(0); 
+}
+```
+
+### Compilation Command
+
+Keep your command line similar, but use your custom script:
+
+```sh
+i686-w64-mingw32-gcc -s -Os -fno-ident -fno-stack-protector -fomit-frame-pointer \
+-fno-unwind-tables -fno-asynchronous-unwind-tables -falign-functions=1 \
+-mpreferred-stack-boundary=2 -falign-jumps=1 -falign-loops=1 -mconsole \
+-nostdlib -nodefaultlibs -nostartfiles -o h.exe h.c -Wl,--section-alignment=16,--file-alignment=16,-T,tinygccpe.scr -lkernel32
+```
+
+### Conclusion
+
+While a size reduction to 512 bytes with convenience in mind might be hard to achieve without deeper customization, following the steps above should help you make significant strides in optimizing the size of your PE executable. If you reach a limit with C code, leveraging an assembly language approach will certainly help trim down the executable further."
+P1-205065,"Question title: ASP.NET PageMethods and JQuery AJAX Post – How secure really is it?
+Tags: jquery, ajax, security, asp.net-3.5, pagemethods
+Question body: I have a following scenario – and what I am really looking is real help from real people. Suggestions / Solutions ? Please.
+
+I have an extranet web site for ex. www.foo.com (asp.net 3.5)
+I am using JQuery 1.3.2 to call ValidateLogin PageMethods in default.aspx page ( www.foo.com/default.aspx)
+
+The code will look like this
+
+$.ajax({
+ type: ""POST"",
+ contentType: ""application/json; charset=utf-8"",
+ dataType: ""json"",
+ url: ""Default.aspx/ValidateLogin"",
+ data: '{' + arg + '}',
+ success: function (data) {
+ if (data.d != 0) {
+ window.location = ""http://www.google.com"";
+ } else {
+ alert(""Invalid UserName/Password."");
+ ResetLoginForm();
+ }
+ },
+ error: function (xhr, status, error) {
+ var strerror = xhr.status + error;
+ alert(""Error Communicating with Server:"" + strerror);
+ ResetLoginForm();
+ }
+});
+
+The code is stored in external js file. For ex default.js.
+
+Since this website is public, anyone can download the default.js and thus can take a look at code given above. 
+
+My question is once the person gets this url: ""Default.aspx/ValidateLogin"", he can make a request to server and server will proudly respond to the request.
+
+What are my options here ? how do I validate request ? How do I prevent these kind of unauthorized requests ?","Web requests are by their very nature, public. They don't even need to look at the source file. They could simply monitor the HTTP requests and replay those requests (It's very easy with a tool like fiddler for example).
+
+Problem with Throttling
+
+The throttling solutions are really not viable though they will reduce the rate of attacks. The problem is that an adversary can write a script that runs over a course of days. Then again, he can use proxies to send parallel requests. And if you throttle per user name they the adversary can achieve DoS by attempting false logins on legitimate user names and when the actual user tries to log in, he won't know why he's locked out.
+
+Solution
+
+The typical approach is to use nonce keys. It will require some extra work but it will mitigate the problem and it's only recommended if you really anticipate an onslaught of attacks or something. A simplified version of this would the client passes the nonce key as a URI query parameter. The key is issued by the server to the client in the first place. Once the request has been made, the server validates the nonce key exists in the database and allows the requests. It immediately deletes the nonce key so the user cannot make another request with the same nonce key but then the server would need to issue more nonce keys to the user.
+
+The simplified solution is to only allow authenticated users to make web service requests but since you are designing a login system this obviously doesn't stick.
+
+I wouldn't worry about it unless you've got some nasty adversaries.","When exposing PageMethods in an ASP.NET application, especially in scenarios where they might be called externally (like your example with jQuery AJAX), you should take both security and validation seriously. Here are several strategies to improve the security of your PageMethods and minimize the risk of unauthorized requests:
+
+### 1. **Use Session or Authentication Token**
+
+One way to secure the PageMethod is to ensure that the user is authenticated before they can access it. You can validate this using the session variable or a custom token.
+
+**Example using Session:**
+```csharp
+[WebMethod]
+public static int ValidateLogin(string username, string password)
+{
+ if (HttpContext.Current.Session[""User""] != null)
+ {
+ // User is authenticated, proceed with login validation.
+ }
+ else
+ {
+ // Invalid request
+ throw new Exception(""Unauthorized access."");
+ }
+}
+```
+
+### 2. **Validate Request Origin**
+
+You can check the HTTP referer header in your PageMethod to ensure the request is coming from your own domain:
+
+```csharp
+public static void ValidateLogin(string username, string password)
+{
+ var referer = HttpContext.Current.Request.UrlReferrer;
+ if (referer == null || referer.Host != ""www.foo.com"")
+ {
+ throw new Exception(""Unauthorized request."");
+ }
+ 
+ // Continue with login validation...
+}
+```
+
+### 3. **Use Anti-Forgery Tokens**
+
+Implementing anti-forgery tokens is a common practice in web development to ensure that requests are coming from valid sessions. Since ASP.NET 3.5 doesn’t have built-in support for anti-forgery tokens, you can implement a simple token mechanism:
+
+- Generate a token when the user logs in or initially loads the page.
+- Pass the token with your AJAX request.
+- Validate the token in the PageMethod.
+
+### 4. **Limit Access to the Method**
+
+You can add authorization checks to ensure that only specific users or roles can access the PageMethods.
+
+```csharp
+[WebMethod]
+[ScriptMethod(UseHttpGet = false)]
+public static int ValidateLogin(string username, string password)
+{
+ if (!IsUserAuthorized())
+ {
+ throw new Exception(""Unauthorized access."");
+ }
+ 
+ // Authentication logic...
+}
+```
+
+### 5. **HTTPS Only**
+
+Make sure your website is served over HTTPS. This prevents man-in-the-middle attacks which could intercept requests/responses and is critical for protecting sensitive information like usernames and passwords.
+
+### 6. **Rate Limiting**
+
+Implement rate limiting on your web server or at the application level to prevent brute force attacks on the `ValidateLogin` method. You can track how many attempts a user has made and block requests from the same IP after a certain number of failures.
+
+### 7. **Input Validation and Error Handling**
+
+Always validate parameters in your PageMethods to prevent SQL Injection and other types of attacks. Additionally, avoid revealing too much information in your error messages to prevent information leakage.
+
+### 8. **Consider Changing PageMethod Accessibility**
+
+If high security is a requirement, consider moving towards a more traditional ASP.NET Web API approach that allows for more granular security measures and custom authentication methods.
+
+### Conclusion
+
+By incorporating these strategies, you significantly enhance the security of your ASP.NET PageMethods and protect your application from unauthorized access. Security is an ongoing practice, so always stay informed about best practices and potential vulnerabilities."
+P1-533377,"Question title: Excel js addin and COM object
+Tags: excel, office-js
+Question body: MS introduced JavaScript API for Excel. Based on the doc it seems like it supports desktop version of Excel too. 
+
+For c# VSTO addin the way to communicate with Excel is through Marshaling (COM object). Chaos happens if too many COM objects are acquired without proper clean up. 
+
+So the question is, does the js addin has those pitfalls? More specifically does js API use COM at all? If it does, is there any difference between Windows and Mac version? I thin Mac does not have the concept of COM (correct me if im wrong)","The Office.js APIs don't share any of the COM legacy with the current VBA/VSTO/COM add-in model. It's brand new code, written specifically for cross-platform needs. Where possible (e.g., Excel), the vast majority of this new code is actually shared between Desktop and Online and iOS and Mac. For other host applications, the code itself might not be shared, but we do everything we can to ensure consistency -- and for the new host-specific APIs (Word, Excel, and OneNote namespaces), have been favoring implementing APIs where support can be uniform across all the hosts. That is, if an API says that it's part of ExcelApi 1.3, you can be guaranteed that any of the Excel platforms (Desktop, iOS, etc.) that support 1.3 (Office.context.requirements.isSetSupported('ExcelApi', 1.3) === true) will have all of the APIs that are part of that set.","[catatan: informasi tidak tersedia] any specifics about the interaction between Excel JavaScript add-ins and COM objects, or whether the JavaScript API uses COM at all. Additionally, there are no details provided regarding any differences between the Windows and Mac versions of Excel concerning COM usage or pitfalls associated with COM objects in relation to JavaScript add-ins. 
+
+For further clarification, please refer to additional documentation or sources that directly address these aspects."
+P1-446337,"Question title: ""some script"" is not allowed assistive access error on Mavericks
+Tags: applescript
+Question body: I have a script I use for laying out windows on a multi-monitor setup. 
+After upgrading to Mavericks, I'm getting an error:
+
+Organize Windows is not allowed assistive access.
+
+After checking Apple support, I found this: http://support.apple.com/kb/HT5914
+I followed the steps described there, I signed the applet, without much success. The error still happens.
+
+First of all, the second prompt only happens if the script was exported as an application and placed in /Applications, if I place it in Documents (also bundled like an app) for example it does not pop-up.
+
+All applets appear as ""applet"" in System Preferences when they do show up (which is odd since they have an identifier).
+
+Has anyone had any success running this kind of script? Is there a way to disable the security check globally? (I presume not, but it's worth to ask)
+
+What follows is the script, it just launches a couple of apps and places them on the screen:
+
+#Query desktop area
+tell application ""Finder""
+ set displayAreaDimensions to bounds of window of desktop
+ set widthOfDisplayArea to item 3 of displayAreaDimensions
+ set heightOfDisplayArea to item 4 of displayAreaDimensions
+end tell
+
+tell application ""System Events"" to tell process ""Dock""
+ set dockPosition to position in list 1
+ set dockDimensions to size in list 1
+ set heightOfDock to item 2 of dockDimensions
+ set positionOfDock to item 2 of dockPosition
+end tell
+
+# Space between windows
+set padding to 7
+
+# This assumes that the Apple Cinema Display 27"" is to the right
+# of the Macbook Pro
+set idea_w to 1600
+set idea_h to 1440
+set idea_base_x to 1680
+
+set iterm_w to 2560 - idea_w - padding
+set iterm_h to 1000
+set iterm_base_x to idea_base_x + idea_w + padding
+
+#If we're in a single monitor configuration
+if widthOfDisplayArea is 1680 and heightOfDisplayArea is 1050 then
+ # Override sizes
+ set idea_base_x to 0
+ set iterm_base_x to 0
+ set idea_w to widthOfDisplayArea
+ set idea_h to (heightOfDisplayArea - heightOfDock)
+ set iterm_w to 1024
+ set iterm_h to (heightOfDisplayArea - heightOfDock)
+end if
+
+checkRunning(""IntelliJ IDEA 11"", 10)
+checkRunning(""iTerm"", 0)
+
+placeWindow(""IntelliJ IDEA"", idea_base_x, 0, idea_w, idea_h)
+placeWindow(""iTerm"", iterm_base_x, 0, iterm_w, iterm_h)
+
+#Helper to launch as necessary
+on checkRunning(theName, theDelay)
+ if application theName is not running then
+ tell application theName to activate
+ delay theDelay
+ end if
+end checkRunning
+
+on placeWindow(theProcess, x, y, w, h)
+ tell application ""System Events"" to tell process theProcess
+ set allWindows to (every window)
+ repeat with aWindow in allWindows
+ set position of aWindow to {x, y}
+ set size of aWindow to {w, h}
+ end repeat
+ end tell
+end placeWindow","I was having exactly the same problem with a script app I wrote to deal with a minor audio glitch. I set it to start at startup, allowed it in Assistive Access, and signed it as you found on Apple Support, and it still gave me that error on every startup.
+
+What finally fixed it for me was to copy and paste the script code into a new script file, saved it again as an application but with a different name, and signed it, all before I ever ran it. When I finally ran it, it asked me if I wanted to allow it in Assistive Access, which I did, then I set it to start at boot like before. I just got through a reboot and it ran without any problems.","[catatan: informasi tidak tersedia] a specific solution for the ""some script"" is not allowed assistive access error on Mavericks related to your AppleScript. They do not provide direct guidance on handling this issue or modifying the access settings described in your question. 
+
+However, it is mentioned in that for security reasons, there is no way to grant one-time authorization to an app based on its bundle ID and then keep it authorized through updates or changes. This implies that ensuring the application has the necessary permissions in the Accessibility settings is crucial, and might require re-authorization every time the app is updated. 
+
+If you have not already, make sure to check the ""Accessibility"" settings in ""System Preferences"" > ""Security & Privacy"" and ensure the script/application you are using is marked as having permission to control your computer. 
+
+For any further troubleshooting or specific steps on modifying the script or settings related to the issue, [catatan: informasi tidak tersedia] those aspects."
+P1-852204,"Question title: Node FTP doesn't execute `once('close')` callback when downloading file is large
+Tags: javascript, node.js, ftp-client
+Question body: I have a method to download file from FTP server and it works fine on smaller files, but when I use it to download file of ~5GB size of zip type, it downloads it, but after that it doesn't do anything. When it reaches 100% of downloading, then script doesn't continue. Should I wait if it's actually doing something in the background after download is complete? Is there filesize limit? 
+
+const FTP = require('ftp')
+
+which can be found on npm
+
+downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`);
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err) reject(err)
+ stream.on('data', buffer => {
+ progress += buffer.length
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ stream.once('close', _ => {
+ ftpClient.end()
+ console.log(`Saved downloaded file to ${params.localDir}`);
+ resolve(params.localDir)
+ })
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })
+ }
+
+Basically, the callback for stream.once('close', ...) doesn't get executed when large file is downloaded. And it gets executed for smaller file of same type.","This code might give you idea how to handle this in a bit hacky way. 
+
+Basically this method allows you to download file from FTP server and save it to local filesystem. It outputs current progress complete_percentage% (current/total) in a single line. Upon finish, it resolves promise, returns path to local file, the same one that you passed as param. 
+
+/**
+ * @name downloadFile
+ * @desc downloads file from FTP server
+ * @param params, Object of params
+ * @prop auth: object, or null, authorization params
+ * @prop targetedFile: {String} filename e.g. data.txt
+ * @prop localDir: {String} filename on local disk
+ * @prop state: {Object} fileinfo object, {Int} .fileSize property is required
+ * @return Promise, resolves given localDir
+ */
+ downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ // validate param types
+ if(typeof params.auth !== 'object'
+ || typeof params.targetedFile !== 'string'
+ || typeof params.localDir !== 'string'
+ || typeof params.state !== 'object'
+ || typeof params.state.fileSize !== 'number'
+ ) throw new Error('You are either missing properties or passed wrong types')
+
+ // initialize
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+
+ //
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`)
+ // get file
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err){
+ ftpClient.end()
+ return reject(err)
+ }
+
+ // upon data receive
+ stream.on('data', buffer => {
+ progress += buffer.length
+ // if progress is complete
+ if(progress === total){
+ // start checking if local filesize matches server filesize
+ let interval = setInterval(_ => {
+ if(fs.statSync(params.localDir).size === total){
+ console.log(`Downloading file complete. Location: ${params.localDir}`);
+ clearInterval(interval)
+ ftpClient.end()
+ resolve(params.localDir)
+ }
+ })
+ }
+ // show current progress in percentages and bytes
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ // pipe writestream to filesystem to write these bytes
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })//promise
+ }","The issue you're encountering with the `stream.once('close', ...)` callback not being executed for larger files could be due to several potential problems. Here are some common reasons this behavior could occur, along with ways to diagnose and fix the issue:
+
+### 1. Stream not Closing Properly
+One potential reason the `close` event isn't firing as expected is that the stream may not be closing properly due to buffering or a delay in file writing. Sometimes, if the file write takes too long, it can cause the behavior you're seeing.
+
+**Solution**:
+Make sure to handle the `finish` and `error` events on the `writeStream`:
+
+```javascript
+const fs = require('fs'); // Ensure fs is imported
+
+// Define your downloadFile function
+downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ let ftpClient = new FTP();
+ let total = params.state.fileSize;
+ let progress = 0;
+ 
+ ftpClient.on('ready', () => {
+ console.log(`Downloading ${params.targetedFile} ...`);
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err) return reject(err);
+
+ const writeStream = fs.createWriteStream(params.localDir);
+
+ stream.on('data', buffer => {
+ progress += buffer.length;
+ process.stdout.write(`Progress: ${(progress / total * 100).toFixed(2)}% (${progress}/${total}) \r`);
+ });
+
+ stream.once('close', () => {
+ ftpClient.end();
+ console.log(`Saved downloaded file to ${params.localDir}`);
+ resolve(params.localDir);
+ });
+
+ stream.pipe(writeStream);
+
+ // Handle the finish event
+ writeStream.on('finish', () => {
+ console.log(`Write finished for ${params.localDir}`);
+ });
+
+ // Handle errors
+ writeStream.on('error', (error) => {
+ reject(error);
+ });
+
+ // You might also want to handle stream errors
+ stream.on('error', (error) => {
+ reject(error);
+ });
+ });
+ });
+
+ ftpClient.connect(params.auth);
+ });
+}
+```
+
+### 2. Memory Usage
+When working with large files, ensure that the Node.js process has sufficient memory available. Sometimes, the process can hit memory limits and slow down or hang.
+
+**Solution**:
+Check your Node.js memory limit and consider increasing it if necessary by running your script with an increased memory limit (for example, `node --max-old-space-size=8192 yourscript.js`).
+
+### 3. FTP Server Timeout
+Some FTP servers might timeout the connection if the download takes a long time, especially for larger files.
+
+**Solution**:
+Check the timeout settings on your FTP server. You can also increase the timeout settings on the client side:
+
+```javascript
+ftpClient = new FTP({
+ // other options...
+ timeout: 60000, // Increase as needed
+});
+```
+
+### 4. Buffer Size
+The default internal buffer size in the FTP library might not be optimal for large files.
+
+**Solution**:
+You can experiment with FTP's `bufferSize` option to see if it might help.
+
+### 5. Ensure Proper Dependencies
+Make sure your `node-ftp` library and its dependencies are up to date. Sometimes bugs can exist in older versions.
+
+### Conclusion
+After you implement the suggested changes, run your download process again to see if the `once('close')` event fires as expected. Ensure to monitor console outputs and errors to better understand the underlying issue. This should help you diagnose and fix the problem effectively."
+P1-595351,"Question title: Outputing multidimensional array - many levels
+Tags: php, arrays, multidimensional-array
+Question body: I am looking for a way to output a multidimensional array as a simple table.
+
+I got it by processing xml available here http://google.com/complete/search?output=toolbar&q=adam with the simple function
+
+function convertXmlObjToArr($obj) { 
+$json = json_encode($obj);
+$array = json_decode($json,TRUE);
+
+return $array;
+
+} 
+
+and got an array
+
+ array(1){ [""CompleteSuggestion""]=>
+ array(10) {
+ [0]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam sandler""
+ }
+ }
+ }
+ [1]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(11) ""adam levine""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""33200000""
+ }
+ }
+ }
+ [2]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam carolla""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(7) ""5570000""
+ }
+ }
+ }
+ [3]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(12) ""adam lambert""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""45400000""
+ }
+ }
+ }
+ [4]=>
+ array(1) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(17) ""adam sandler died""
+ }
+ }
+ }
+ [5]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(19) ""adam sandler movies""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""43600000""
+ }
+ }
+ }
+ [6]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(13) ""adam morrison""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""13800000""
+ }
+ }
+ }
+ [7]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adams golf""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""30500000""
+ }
+ }
+ }
+ [8]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(10) ""adam yauch""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(8) ""19700000""
+ }
+ }
+ }
+ [9]=>
+ array(2) {
+ [""suggestion""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""data""]=>
+ string(9) ""adam west""
+ }
+ }
+ [""num_queries""]=>
+ array(1) {
+ [""@attributes""]=>
+ array(1) {
+ [""int""]=>
+ string(9) ""137000000""
+ }
+ }
+ }
+ }
+}
+
+Now I would like to output it and face 2 problems:
+
+How do I ""dig into"" the relevant information (""data"" and ""int"") in an array structured like this? So far I was dealing with much simpler arrays (not so ""deep"").
+I am trying to for it via foreach loop 
+
+foreach($googleKeywords->CompleteSuggestion as $suggestion){
+
+ echo""{$this->suggestion->data}"";
+ }
+
+but keep getting ""Trying to get property of non-object"" error.
+
+As you notice some of the data is not complete - there is a name in ""data"" but not corresponding ""int""... would be there a way to echo ""no data"" whether ""int"" is not set?
+
+All the best,
+
+Adam","Thanks,
+
+The final code that worked involved nested loops and is as follows:
+
+<pre>foreach($keywords as $suggestion){
+ foreach ($suggestion as $finalSuggestion){
+ echo ""<p>"".$finalSuggestion['suggestion']['@attributes']['data'].""</p>"";
+ echo $finalSuggestion['num_queries']['@attributes']['data'].""<br/>"";
+ if (array_key_exists('num_queries', $finalSuggestion)) {
+ echo ""<p> "".$finalSuggestion['num_queries']['@attributes']['int']."" </p>"";
+ }
+ else
+ {
+ echo ""<p>no data</p> "";
+ }
+ }
+
+}
+</pre> 
+
+PS. Sorry for the awful formatting of the code , still not sure how to do it properly here.... I usually just put < pre> but it goes wild now....","To address your issues in outputting and handling a multidimensional array retrieved from XML, here’s how you can resolve the two problems you’ve identified:
+
+1. **Accessing Nested Array Information**: You're facing the issue of how to extract the nested values (""data"" and ""int"") within your array. Your usage of `foreach` is on the right track, but you need to make sure you are accessing the elements correctly since the structure is quite deep.
+
+ The correct way to iterate and access the values would be as follows:
+
+ ```php
+ foreach($googleKeywords['CompleteSuggestion'] as $suggestion) {
+ // Accessing the 'data' field
+ $data = $suggestion['suggestion']['@attributes']['data']?? 'no data';
+ 
+ // Accessing the 'int' field if it exists
+ $intValue = $suggestion['num_queries']['@attributes']['int']?? 'no data';
+
+ // Outputting the results
+ echo ""Suggestion: $data, Int: $intValue<br>"";
+ }
+ ```
+
+ This code example uses the null coalescing operator (`??`) to provide a fallback of ""no data"" if the indexed value does not exist, thus preventing any ""Trying to get property of non-object"" errors.
+
+2. **Handling Missing Entries**: Regarding entries that might lack the ""int"" value, using the provided null coalescing operator allows you to handle cases where ""int"" might not be set. The above example already includes that conditional check.
+
+You would need to adjust the logic slightly to ensure you are navigating the array correctly, but the basic idea is to use the associative array keys to access the nested values as demonstrated. [catatan: informasi tidak tersedia] additional specifics regarding handling PHP arrays beyond this guidance."
+P1-205428,"Question title: Chromium Embedded Framework MP3 support
+Tags: mp3, chromium, chromium-embedded, mpeg
+Question body: I've downloaded Chromium Embedded Framework r306 for Windows and built it. Unfortunately, it shows, that it doesn't support mp3:
+
+<script>
+var a = document.createElement(""audio"");
+document.write(a.canPlayType('audio/mpeg'));
+</script>
+
+Output is empty and when I try to open an mp3 file, it can't be played (ogg is playable).
+
+The same time Google Chrome writes ""maybe"" (and it actually plays).
+
+How can I add support for MP3 in CEF?","NOTE: PLEASE CONSIDER LEGAL ISSUES BEFORE PROCEEDING
+
+There is a way to enable MP3 support in CEF, but you'll have to modify the cef.gypi in the source distribution, regenerate the visual studio projects and rebuild.
+
+Step by step instructions:
+
+ a
+ 
+a","To add MP3 support in the Chromium Embedded Framework (CEF), you will need to make some modifications and rebuild CEF because, by default, the support for MP3 audio is disabled for legal reasons. Here are the steps you can take:
+
+1. **Modify the Configuration**: You need to change the `cef.gypi` configuration file to enable support for proprietary codecs, including MP3. Specifically, you should add `'proprietary_codecs': 1` to your `cef.gypi` configuration. This setting enables the `USE_PROPRIETARY_CODECS` directive necessary for MP3 playback to function correctly .
+
+2. **Rebuild CEF with Required Flags**: When you're building CEF, you will need to use specific build flags that enable proprietary codecs. You can set the flags as follows: `proprietary_codecs=true ffmpeg_branding=Chrome`. This setup ensures the necessary audio codecs are included during the build process .
+
+3. **Ensure Proper Codec Libraries Are Available**: It’s also important to have the correct builds of the codec libraries such as `avcodec`, `avformat`, and `avutil`. These can often be obtained from the installation directory of Google Chrome itself .
+
+4. **Legal Considerations**: Be aware that using proprietary codecs can involve legal obligations, especially if you intend to distribute your application commercially. You should consult with a legal expert regarding the use of these codecs .
+
+Following these steps should enable MP3 support in your CEF build, allowing you to play MP3 files as intended. If you follow this guidance and rebuild CEF, you should see the expected `""maybe""` output from `a.canPlayType('audio/mpeg')`, indicating that MP3 support has been successfully enabled."
+P1-814281,"Question title: Send is not defined (suggest command)
+Tags: javascript, bots, discord.js, send, defined
+Question body: TypeError: Cannot read property 'send' of undefined What did i do wrong? I dont see where i should define it. Probably just a dumb thing i forgot. I would appreciate all improvements/suggestions.
+
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute( client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion)
+ message.channel.awaitMessages(filter, {max: 1,})
+ .then(async(collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."")
+ } 
+ else { client.channels.get(""702825446248808519"").send(collected.first().content)
+ message.channel.send(Your suggestion has been sent)
+ }
+ })
+ },
+ catch (err) {
+ console.log(err)
+ }
+};","message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion) 
+
+This won't work , with this code you are trying to send a var that doesn't exist, i guess you are trying to send a text so it should look like this :
+
+message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+
+It's the same here :
+
+message.channel.send(Your suggestion has been sent)
+
+Becomes :
+
+message.channel.send('Your suggestion has been sent')
+
+Also if you are using discord.js v12 change client.channels.get to client.channels.cache.get
+
+I hope this helps","The error you are encountering, `TypeError: Cannot read property 'send' of undefined`, likely arises from how you are trying to access the `channels` property. 
+
+In your case, there are a couple of key elements to verify in your code:
+
+1. **Check if `client` is properly defined**: The `client.channels.get(...)` line is attempting to access channels from the `client` object. Make sure that `client` is correctly passed to the command and has the necessary properties.
+
+2. **Use the correct method to access channels**: In the newer versions of Discord.js, you should access the channels via `client.channels.cache.get(...)` instead of `client.channels.get(...)`, as the latter has been deprecated.
+
+3. **Check if the `message` and `channel` are available**: Before you call `message.channel.send(...)` or attempt to access any channel, you should ensure that you are within a guild context. If `message.guild` is null, then you're operating in a DM where guild channels would not be defined.
+
+Here is a modified version of your command that integrates the necessary fixes:
+
+```js
+Module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute(client, message, args) {
+ if (!message.guild) return message.channel.send('This command can only be used in a server!');
+
+ const filter = m => m.author.id === message.author.id;
+
+ message.channel.send(""Suggest something for the Bot or send \""cancel\"" to cancel the suggestion."")
+.then(() => {
+ message.channel.awaitMessages(filter, { max: 1 })
+.then(async (collected) => {
+ if (collected.first().content.toLowerCase() === 'cancel') {
+ message.reply(""The suggestion has been cancelled."");
+ } else {
+ const suggestionChannel = client.channels.cache.get(""702825446248808519"");
+ if (suggestionChannel) {
+ suggestionChannel.send(collected.first().content);
+ message.channel.send(""Your suggestion has been sent"");
+ } else {
+ message.channel.send(""Suggestion channel not found."");
+ }
+ }
+ })
+.catch(err => console.error(err));
+ })
+.catch(err => console.error(err));
+ }
+};
+```
+
+By incorporating these modifications, you should be able to fix the issues related to `send` not being defined. [catatan: informasi tidak tersedia] additional specific fixes."
+P1-908206,"Question title: Function calls in hash come up empty in Ruby
+Tags: ruby
+Question body: I've been sifting through the prior questions and answers on stackoverflow, and I have gotten most of my question figured out. I figured out that I can't place a function call within a hash, without placing it within a proc, or a similar container.
+
+What I'm ultimately trying to do is have a menu displayed, grab user input, and then iterate through the hash, and run the specified function:
+
+def Main()
+ menu_titles = {""Answer1"" => Proc.new{Choice1()}}
+ Menu(menu_titles)
+end
+
+def Choice1()
+ puts ""Response answer""
+end
+
+def Menu(menu_titles)
+ menu_titles.each_with_index do |(key, value),index|
+ puts ""#{index+1}. #{key}""
+ end 
+
+user_input = 0 
+
+ menu_titles.each_with_index do |(key, value), index|
+ if index.eql?(user_input)
+ menu_titles[value]
+ break
+ end 
+ end 
+end
+
+Main()
+
+The issue I'm having right now is that I'm not entering the functions that my hash calls for. Whether I use a return or a ""puts"", I either get a blank line or nothing at all. If anyone has other recommendations about my code, I'm all ears also. To be honest, I don't like using procs, but that's mostly because I don't entirely know how they work and where to use them. 
+
+Right now for my menus I have:
+
+user_input = 1
+if user_input == 1
+ Choice1()
+...
+end","Here's how I would refactor this:
+
+class Menu
+ attr_reader :titles
+
+ # initialize sets up a hard-coded titles instance variable,
+ # but it could easily take an argument.
+ def initialize 
+ @titles = { 
+ ""Answer1"" => Proc.new{ puts ""choice 1"" },
+ ""Answer2"" => Proc.new{ puts ""choice 2"" } 
+ }
+ end
+
+ # This is the only public instance method in your class,
+ # which should give some idea about what the class is for
+ # to whoever reads your code
+ def choose
+ proc_for_index(display_for_choice)
+ end
+
+ private
+
+ # returns the index of the proc.
+ def display_for_choice
+ titles.each_with_index { |(key,value), index| puts ""#{index + 1}. #{key}"" }
+ gets.chomp.to_i - 1 # gets will return the string value of user input (try it in IRB)
+ end 
+
+ # first finds the key for the selected index, then 
+ # performs the hash lookup.
+ def proc_for_index(index)
+ titles[titles.keys[index]]
+ end
+end
+
+If you're serious about Ruby (or object-oriented programming in general), I would highly recommend learning about the advantages of packaging your code into behavior-specific classes. This example allows you to do this:
+
+menu = Menu.new
+proc = menu.choose
+#=> 1. Answer1
+#=> 2. Answer2
+2 #(user input)
+
+proc.call
+#=> choice 2
+
+And you could actually run it on one line:
+
+Menu.new.choose.call","To resolve the issue of function calls in your Ruby hash coming up empty, it seems you're attempting to invoke a function directly through a hash without properly handling the call mechanism. Here are some recommendations based on your code and concepts from Ruby:
+
+1. **Use Proc to encapsulate methods**: As you've noted, when you try to put a method call directly into a hash, Ruby does not invoke it correctly. Wrapping your method call within a `Proc` (using `Proc.new`) is a valid approach to ensure that the method is executed when you want. This is supported by the fact that a stored Proc can be called later. For example:
+ ```ruby
+ menu_titles = {""Answer1"" => Proc.new { Choice1() }}
+ ```
+
+2. **Call the Proc**: In your iteration where you're checking `user_input`, you're not actually executing the Proc. Instead of trying to access `menu_titles[value]` to invoke the method, you need to call the Proc stored in the hash. You could modify your code like this:
+ ```ruby
+ if index.eql?(user_input)
+ value.call # This will execute the Proc associated with the key
+ break
+ end
+ ```
+
+3. **Display the Menu Properly**: Ensure that you clearly display the proper indices for the user to know what to input. Additionally, consider removing the extra iteration over `menu_titles` for the user input. Instead, directly handle the input after displaying the options once. For example:
+ ```ruby
+ puts ""Choose an option:""
+ user_input = gets.chomp.to_i - 1 # Get user input and convert to zero-based index
+ ```
+
+4. **Clean Up Your Logic**: Finally, regarding user input and checking against valid indices, you may want to include validation to ensure that the input provided by the user corresponds to an option displayed.
+
+Here's a revised example of your `Menu` function:
+
+```ruby
+Def Menu(menu_titles)
+ menu_titles.each_with_index do |(key, value), index|
+ puts ""#{index + 1}. #{key}""
+ end 
+
+ puts ""Choose an option:""
+ user_input = gets.chomp.to_i - 1 # assumes user selects based on displayed options
+
+ if user_input.between?(0, menu_titles.size - 1)
+ menu_titles.values[user_input].call # Call the Proc associated with the selected option
+ else
+ puts ""Invalid selection""
+ end
+End
+```
+
+By implementing these changes, you should be able to call functions defined in your hash successfully. The revised code ensures that you properly encapsulate and execute your Procs. 
+
+The proper use of Procs and best practices around method calls in hashes. However, the specific situation regarding your implementation and user input handling is not directly covered."
+P1-244144,"Question title: How to add multi colored percentage bar that changes colors according to its progress?
+Tags: jquery, html, css
+Question body: Jquery that i use to get the progress and add the percentage!
+
+/* getting the percentage of the multi step verification */
+
+$('.track').change(function(e) {
+ update_percentage();
+});
+// supports any number of inputs and calculates done as %
+function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+
+ $('.meter').width(done + ""%"");
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+
+This is where the progress meter is shown in a bar as well as in percentage
+
+<div class=""progress-meter"">
+ <h5>Profile Strength <span class='perc'>0</span>%</h5>
+ <span class=""meter""></span>
+ <br>
+ </div>
+
+CSS
+
+.meter {
+ display: inline-block;
+ width: 0;
+ height: 20px;
+ margin-bottom: 10px;
+ background-color:green;
+}
+
+I am getting the percentage of the number of input that are filled in a form! i have put the value i take into a progress bar .. but now what need the to change the colors of the progress bar once they reach certain values.
+
+And sorry if i am unclear!","Given an array containing your required bands
+
+let colors = [
+ {max:20,color:'red'}, 
+ {max:75,color:'yellow'},
+ {max:100,color:'green'}];
+
+You can find the right colour using Array.find based on the done amount:
+
+var color = colors.find(x => x.max >= done).color;
+
+And apply this to your progress bar using jQuery css
+
+$('.meter').width(done + ""%"").css('background-color',color);
+
+Live example below:
+
+
+/* getting the percentage of the multi step verification */
+
+$('.track').change(function(e) {
+ update_percentage();
+});
+
+let colors = [{max:20,color:'red'}, {max:75,color:'yellow'},{max:100,color:'green'}];
+
+
+// supports any number of inputs and calculates done as %
+function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ 
+ var done = Math.floor(length * (100.0 / count));
+ var color = colors.find(x => x.max >= done).color;
+ 
+ $('.perc').text(done);
+
+ $('.meter').width(done + ""%"").css('background-color',color);
+}
+
+.meter {
+ display: inline-block;
+ width: 0;
+ height: 20px;
+ margin-bottom: 10px;
+ background-color:green;
+}
+
+<script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js""></script>
+<input class=""track"" type=""text"">
+<input class=""track"" type=""text"">
+<input class=""track"" type=""text"">
+<input class=""track"" type=""text"">
+<input class=""track"" type=""text"">
+<input class=""track"" type=""text"">
+
+<div class=""progress-meter"">
+ <h5>Profile Strength <span class='perc'>0</span>%</h5>
+ <span class=""meter""></span>
+ <br>
+</div>","To create a multi-colored progress bar that changes colors according to its progress, you can adjust the `update_percentage` function you provided. Here’s how you could implement the color changes based on the percentage:
+
+1. Modify the width of the `.meter` as you're already doing.
+2. Add conditional statements to change the background color of the `.meter` based on the `done` percentage.
+
+Here’s an updated version of your `update_percentage` function:
+
+```javascript
+Function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+ $('.meter').width(done + ""%"");
+
+ // Change color based on the percentage
+ if (done < 30) {
+ $('.meter').css('background-color', 'red'); // Low progress
+ } else if (done < 70) {
+ $('.meter').css('background-color', 'yellow'); // Medium progress
+ } else {
+ $('.meter').css('background-color', 'green'); // High progress
+ }
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+```
+
+### Explanation:
+- The `if` statements check the value of `done` and assign different colors to the `.meter` based on progress ranges. [catatan: informasi tidak tersedia] specific ranges for colors, but using logical ranges like `< 30`, `< 70`, and `>= 70` is a common approach when implementing percentage-based progress bars.
+ 
+To implement a more complex multi-colored progress bar with multiple sections, you could also explore using CSS layering or HTML canvas for drawing the segments, and. However, these might require more advanced techniques and adaptations of your current code. 
+
+In summary, for simple color changes based on percentage, the above method should work effectively based on your use case."
+P1-105433,"Question title: Beautiful Soup (Python)
+Tags: python, beautifulsoup
+Question body: I'm trying to access the list of restaurants in between the p tags. 
+
+<p class=""openclosemonth"" id=""May2014"">May, 2014</p>
+
+<p>
+<strong>CLOSED:</strong><br />
+-- Haveli, Cambridge (Inman Square), MA<br />
+-- Ma Soba, Boston (Beacon Hill), MA<br />
+-- Milestone, Wellesley, MA<br />
+-- Scosso, Peabody, MA<br />
+-- Sonny Noto's, East Boston, MA<br />
+-- Viva Mexican Grill, Wayland, MA<br />
+</p>
+
+<p>
+<strong>OPEN:</strong><br />
+-- The Abbey, Cambridge, MA<br />
+-- The Bancroft, Burlington, MA<br />
+-- Beantown Pho and Grill, Boston (Back Bay), MA<br />
+-- The Briar Rose, Hyde Park, MA<br />
+-- Caffe Nero, Boston, MA<br />
+-- Cheeburger Cheeburger, Swampscott, MA<br />
+</p>
+
+Any suggestions about how to pull out the desired data? 
+
+Thanks!","Take all text from a <p> tag, strip whitespace, skip what is empty, then skip the first:
+
+for para in soup.find_all('p'):
+ if para.strong is not None:
+ print para.strong.get_text()
+ lines = filter(None, (t.strip() for t in para.find_all(text=True)))[1:]
+ print '\n'.join(lines)
+ print
+
+I included a test for a <strong> child tag to select just those specific paragraphs.
+
+For your input, that gives:
+
+>>> for para in soup.find_all('p'):
+... if para.strong is not None:
+... print para.strong.get_text()
+... lines = filter(None, (t.strip() for t in para.find_all(text=True)))[1:]
+... print '\n'.join(lines)
+... print
+... 
+CLOSED:
+-- Haveli, Cambridge (Inman Square), MA
+-- Ma Soba, Boston (Beacon Hill), MA
+-- Milestone, Wellesley, MA
+-- Scosso, Peabody, MA
+-- Sonny Noto's, East Boston, MA
+-- Viva Mexican Grill, Wayland, MA
+
+OPEN:
+-- The Abbey, Cambridge, MA
+-- The Bancroft, Burlington, MA
+-- Beantown Pho and Grill, Boston (Back Bay), MA
+-- The Briar Rose, Hyde Park, MA
+-- Caffe Nero, Boston, MA
+-- Cheeburger Cheeburger, Swampscott, MA","To access the list of restaurants between the `<p>` tags in your HTML snippet using Beautiful Soup, you can utilize the `find_all` method to get the `<p>` elements and then extract the text from them.
+
+Here's how you can do this:
+
+1. **Import Beautiful Soup** and create a Beautiful Soup object with your HTML.
+2. **Find all `<p>` tags.**
+3. **Extract and print the text** for each of the desired `<p>` tags.
+
+Here's an example code snippet to achieve this:
+
+```python
+From bs4 import BeautifulSoup
+
+Html = """"""
+<p class=""openclosemonth"" id=""May2014"">May, 2014</p>
+
+<p>
+<strong>CLOSED:</strong><br />
+-- Haveli, Cambridge (Inman Square), MA<br />
+-- Ma Soba, Boston (Beacon Hill), MA<br />
+-- Milestone, Wellesley, MA<br />
+-- Scosso, Peabody, MA<br />
+-- Sonny Noto's, East Boston, MA<br />
+-- Viva Mexican Grill, Wayland, MA<br />
+</p>
+
+<p>
+<strong>OPEN:</strong><br />
+-- The Abbey, Cambridge, MA<br />
+-- The Bancroft, Burlington, MA<br />
+-- Beantown Pho and Grill, Boston (Back Bay), MA<br />
+-- The Briar Rose, Hyde Park, MA<br />
+-- Caffe Nero, Boston, MA<br />
+-- Cheeburger Cheeburger, Swampscott, MA<br />
+</p>
+""""""
+
+Soup = BeautifulSoup(html, 'html.parser')
+
+# Find all <p> tags
+P_tags = soup.find_all('p')
+
+# Iterate through the <p> tags and extract the text
+For p in p_tags:
+ print(p.get_text())
+```
+
+In this code:
+- We are importing `BeautifulSoup` and creating a `soup` object to parse the provided HTML.
+- We use `soup.find_all('p')` to retrieve all `<p>` tags.
+- We then loop over these tags and use `p.get_text()` to print the text content of each `<p>` element, which will give you the list of closed and open restaurants as formatted in your HTML snippet.
+
+[catatan: informasi tidak tersedia] more specific methods or complex parsing features related to your query."
+P1-677086,"Question title: Polymer core-menu margin
+Tags: html, css, paper-elements
+Question body: I have a core-menu containing a pair of paper-item's. 
+
+I'm trying to remove the core-menu margin, but setting it to 0 does nothing. How can I remove it?
+
+<!DOCTYPE html>
+<html>
+ <head>
+ <meta charset=""utf-8"">
+
+ <script src=""packages/web_components/platform.js""></script>
+ <script src=""packages/web_components/dart_support.js""></script>
+
+ <link rel=""import"" href=""packages/core_elements/core_menu.html"">
+ <link rel=""import"" href=""packages/paper_elements/paper_item.html"">
+
+ <style>
+ html, body {
+ height: 100%;
+ margin: 0;
+ }
+
+ core-menu {
+ margin: 0;
+ }
+ paper-item {
+ background-color: #00ff00;
+ }
+ </style>
+ </head>
+ <body>
+ <core-menu>
+ <paper-item label=""One""></paper-item>
+ <paper-item label=""Two""></paper-item>
+ </core-menu>
+ <script type=""application/dart"">export 'package:polymer/init.dart';</script>
+</body>","The selectivity of your selector used to change the value must be higher than the selectivity of the selector used to set the original value.
+
+I was able to remove the margin using
+
+core-menu#menu {
+ margin: 0;
+}
+
+<core-menu id=""menu"">
+ <paper-item label=""One""></paper-item>
+ <paper-item label=""Two""></paper-item>
+</core-menu>
+
+For testing purposes you can also use !important
+
+core-menu {
+ margin: 0 !important;
+}
+
+but it is strongly advised not to use it in production if you don't have to.
+
+It makes your CSS hard to maintain.
+
+For more details see https://developer.mozilla.org/en-US/docs/Web/CSS/Specificity",[catatan: informasi tidak tersedia] how to fix the problem of removing the margin from `core-menu`. There are no specific insights or instructions regarding the `core-menu` margin issue.
+P1-265613,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Tags: scala, apache-spark
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:307)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:306)
+ at scala.collection.immutable.List.foreach(List.scala:392)
+ at org.apache.spark.util.ClosureCleaner$.org$apache$spark$util$ClosureCleaner$$clean(ClosureCleaner.scala:306)
+ at org.apache.spark.util.ClosureCleaner$.clean(ClosureCleaner.scala:162)
+ at org.apache.spark.SparkContext.clean(SparkContext.scala:2326)
+ at org.apache.spark.SparkContext.runJob(SparkContext.scala:2100)
+ at org.apache.spark.rdd.RDD$$anonfun$take$1.apply(RDD.scala:1364)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+ at org.apache.spark.rdd.RDD.withScope(RDD.scala:363)
+ at org.apache.spark.rdd.RDD.take(RDD.scala:1337)
+ ... 49 elided</code>
+
+Since the RDD is created properly and some actions work, I would have expected …[truncated]","Looks like Spark 2.4 doesnt support Java 10/11 at the moment. Check the Jira link for the same
+https://issues.apache.org/jira/browse/SPARK-24417
+To ensure that the job runs fine you may want to use JDK 8","The issue you are encountering with the `java.lang.IllegalArgumentException: Unsupported class file major version 56` when using certain RDD actions with Spark is likely due to a Java version mismatch. Specifically, major version 56 corresponds to Java 12. Spark version 2.4.3 supports Java 8 but does not officially support Java 12, which can lead to errors when trying to run your code.
+
+:
+
+1. It is clear that Spark version 2.4.x generally requires Java 8 to function correctly. If you're using Java 12, you might encounter issues as demonstrated by errors showing unsupported major versions reflected in your exceptions.
+
+2. Since you've upgraded from JDK/JRE 11 to 12, you've effectively moved to a version that isn't compatible with your current version of Spark. You must downgrade your Java version back to Java 8 to prevent these errors. Specifically, Spark runs on Java 8/11, and version 12 causes incompatibility issues with actions like `take`, which is what you're experiencing.
+
+To resolve your issue, follow these steps:
+
+1. **Downgrade your Java version**: Ensure your environment uses Java 8. Set your `JAVA_HOME` environment variable to point to a Java 8 installation. You can check your Java version using the command `java -version`.
+
+2. **Verify your Java installation**: After setting `JAVA_HOME`, confirm the change by reopening your terminal (or command prompt) and checking the Java version to ensure it reflects Java 8.
+
+These changes should help eliminate the `Unsupported class file major version 56` errors you are experiencing."
+P1-526673,"Question title: Lock landscape orientation in Swift iOS9
+Tags: ios, swift
+Question body: I'm struggling with locking my app in landscape mode. I only have one ViewController, and it's not in a NavigationController. Inside the view controller I have the following code:
+
+override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.LandscapeLeft
+}
+override func shouldAutorotate() -> Bool {
+ return false;
+}
+override func preferredInterfaceOrientationForPresentation() -> UIInterfaceOrientation {
+ return UIInterfaceOrientation.LandscapeLeft
+}
+
+In the ""General"" tab of the settings I have the following:
+
+And in the ViewController's attributes I have this:
+
+I've tried using UIDevice.currentDevice().setValue(...) in the ViewDidLoad, but that had no effect. I'm trying to run this app on an iPad mini and I'm totally at a loss. Any help would be much appreciated.","Update: I finally found the answer to this. In the ""Supporting Files"" folder, the info.plist file has attributes for ""Supported Interface Orientations"" and ""Supported Interface Orientations (iPad)"". 
+
+Evidently this was overriding all my other selections and code, since I was running the app on an iPad. Removing the unwanted orientations fixed my issue. Hope this helps someone!","To lock your app in landscape orientation in Swift for iOS 9, you can follow these guidelines based on the information retrieved:
+
+1. **Override Orientation Methods**: You should implement the `supportedInterfaceOrientations()` and `shouldAutorotate()` methods in your view controller. Your implementation seems correct, wherein you are returning `UIInterfaceOrientationMask.LandscapeLeft` for `supportedInterfaceOrientations()` and returning `false` for `shouldAutorotate()`. This prevents the view controller from autorotating, which should help to lock the orientation to landscape.
+
+ Here's a sample code excerpt for the necessary methods:
+ ```swift
+ override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.LandscapeLeft
+ }
+
+ override func shouldAutorotate() -> Bool {
+ return false
+ }
+ ```
+
+2. **Setting Preferred Orientation**: You also implemented `preferredInterfaceOrientationForPresentation()`, which is relevant, but ensure that your device's settings and project settings support landscape orientations.
+
+3. **Project Settings**: Make sure that your app's project settings allow for landscape orientations. In the ""General"" tab, ensure that the ""Device Orientation"" settings allow landscape modes. This includes making sure that the only the landscape orientations (e.g. Landscape Left and Landscape Right) are selected and not portrait modes. 
+
+4. **UIDevice Call**: You mentioned trying to use `UIDevice.currentDevice().setValue(...)` in `viewDidLoad()`. While this approach can force the orientation programmatically, it is not generally recommended due to potential unexpected behavior. Using the orientation methods should suffice unless there's a specific need to enforce it differently.
+
+[catatan: informasi tidak tersedia] the implementation of `preferredInterfaceOrientationForPresentation()` or specific project settings steps for verifying landscape orientation. However, they do reinforce the importance of overriding both `supportedInterfaceOrientations()` and `shouldAutorotate()` methods to control rotation effectively (, )."
+P1-784607,"Question title: Trouble uploading a codeigniter website to the ftp
+Tags: php, codeigniter, ftp, http-status-code-404, warnings
+Question body: I have been trying to upload a codeigniter website but for some reason it shows errors i do not have on my local environment. These errors popped up after i uploaded the files:
+
+ A PHP Error was encountered
+
+ 
+ Severity: Warning Message: Cannot modify header information - headers
+ already sent by (output started at
+ [basepath]/application/config/constants.php:1)
+
+ 
+ Filename: core/Common.php 
+
+ 
+ Line Number: 568
+
+404 Page Not Found
+
+ The page you requested was not found.
+
+ 
+ A PHP Error was encountered
+
+ 
+ Severity: Core Warning
+
+ 
+ Message: PHP Startup: Unable to load dynamic library
+ '/opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so' -
+ /opt/alt/php56/usr/lib64/php/modules/ioncube_loader.so: cannot open
+ shared object file: No such file or directory
+
+ 
+ Filename: Unknown
+
+ 
+ Line Number: 0
+
+I have changed the database settings so that it would connect to the online database. I also followed the correct guide which suggested which setting to change to be able to access the files on the new server. I am however pestered by errors which seem to come from codeigniter's own files.
+
+Has anyone encountered any of there errors, or can anyone make sense of them? Help would really be appreciated!","Your error occurs due to Ioncube security extension website.
+As far as i know, this error could be caused by unsupported version of PHP. You have installed PHP 5.6 and Ioncube may still not support it. You should upgrade your ioncube extension or downgrade PHP.","To address the errors you're encountering after uploading your CodeIgniter website to the FTP, you can follow these recommendations:
+
+1. **Cannot Modify Header Information**: The error message indicating ""Cannot modify header information - headers already sent"" suggests that there might be whitespace or unexpected output before the PHP opening tag in the specified file, `constants.php`. Check the first line of `constants.php` for any leading spaces or new lines before the `<?php` tag. Ensure that this line is clean without any characters before `<?php` to prevent this warning from occurring.
+
+2. **404 Page Not Found**: This could be caused by multiple factors. One common reason is the configuration of your `.htaccess` file, which is crucial for URL rewriting in a CodeIgniter environment. Ensure that your `.htaccess` file is properly set up in the root directory of your application, and adjust the `RewriteBase` directive if necessary.
+
+3. **PHP Startup Warning**: The warning regarding the inability to load the dynamic library suggests that your server may not have the required PHP extension installed, specifically the `ioncube_loader`. You might need to check if this extension is available and properly configured on your web server's PHP installation. If it's mandatory for your application, consider upgrading to a VPS where you can run PHP as needed or consult your hosting provider for assistance.
+
+4. **Database Configuration**: Since you've indicated you've changed the database settings, it’s critical to confirm that these changes correspond to your live server’s configuration. Double-check the hostname, username, password, and database name to ensure they are correct [[catatan: informasi tidak tersedia] this part].
+
+If you follow these changes and checks, it should help mitigate the errors you're experiencing with your uploaded CodeIgniter application."

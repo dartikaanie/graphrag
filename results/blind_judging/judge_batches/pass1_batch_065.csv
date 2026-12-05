@@ -1,0 +1,1594 @@
+row_id,question,reference_answer,generated_answer
+P1-111991,"Question title: Should I be using IEquatable to ease testing of factories?
+Tags: c#, unit-testing, factory-pattern, iequatable
+Question body: I often work with classes that represent entities produced from a factory. 
+To enable easy testing of my factories easily I usually implement IEquatable<T>, whilst also overriding GetHashCode and Equals (as suggested by the MSDN).
+
+For example; take the following entity class which is simplified for example purposes. Typically my classes have a bunch more properties. Occasionally there is a also collection, which in the Equals method I check using SequenceEqual.
+
+public class Product : IEquatable<Product>
+{
+ public string Name
+ {
+ get;
+ private set;
+ }
+
+ public Product(string name)
+ {
+ Name = name;
+ }
+
+ public override bool Equals(object obj)
+ {
+ if (obj == null)
+ {
+ return false;
+ }
+
+ Product product = obj as Product;
+
+ if (product == null)
+ {
+ return false;
+ }
+ else
+ {
+ return Equals(product);
+ }
+ }
+
+ public bool Equals(Product other)
+ {
+ return Name == other.Name;
+ }
+
+ public override int GetHashCode()
+ {
+ return Name.GetHashCode();
+ }
+}
+
+This means I can then do simple unit tests like so (assuming the constructor is tested elsewhere).
+
+[TestMethod]
+public void TestFactory()
+{
+ Product expected = new Product(""James"");
+
+ Product actual = ProductFactory.BuildJames();
+
+ Assert.AreEqual(expected, actual);
+}
+
+However this raises a number of questions.
+
+GetHashCode isn't actually used but I've spent time implementing it.
+
+I rarely actually want to use Equals in my actual application beyond testing. 
+
+I spend more time writing more tests to ensure the Equals actually works correctly.
+
+I now have another three methods to maintain, e.g. add a property to the class, update methods.
+
+But, this does give me a very neat TestMethod.
+
+Is this an appropriate use of IEquatable, or should I take another approach?","Whether this is a good idea or not really depends on what kind of type your factory creates. There are two kinds of types:
+
+Types with value semantics (value types for short) and 
+
+Types with reference semantics (reference types for short.) 
+
+In C# it is common to use struct for value types and class for reference types, but you do not have to, you may use class for both. The point is that:
+
+Value types are meant to be small, usually immutable, self-contained objects whose main purpose is to contain a certain value, while 
+
+Reference types are objects that have complex mutable state, possibly references to other objects, and non-trivial functionality, i.e. algorithms, business logic, etc.
+
+If your factory is creating a value type, then sure, go ahead and make it IEquatable and use this neat trick. But in most cases, we don't use factories for value types, which tend to be rather trivial, we use factories for reference types, which tend to be rather complex, so if your factory is creating a reference type, then really, these kinds of objects are only meant to be compared by reference, so adding Equals() and GetHashCode() methods is anywhere from misleading to wrong. 
+
+Take a hint from what happens with hash maps: the presence of Equals() and GetHashCode() in a type generally means that you can use an instance of this type as a key in a hash map; but if the object is not an immutable value type, then its state may change after it has been placed in the map, in which case the GetHashCode() method will start evaluating to something else, but the hash map will never bother re-invoking GetHashCode() in order to re-position the object in the map. The result in such cases tends to be chaos.
+
+So, the bottom line is that if your factory creates complex objects, then you should perhaps take a different approach. The obvious solution is to invoke the factory and then check each property of the returned object to make sure they are all as expected. 
+
+I could perhaps propose an improvement to this, though beware that I just thought of it, I have never tried it, so it may and may not turn out to be a good idea in practice. Here it is:
+
+Your factory presumably creates objects that implement a particular interface. (Otherwise, what's the point of having a factory, right?) So, you could in theory stipulate that newly created instances of objects that implement this interface should have certain properties initialized to a particular set of values. This would be a rule imposed by the interface, so you could have some function tied to the interface which checks whether this is true, and this function could even be parametrized with some hint as to expect different initial values under different circumstances. 
+
+(Last I checked, in C# a method tied to an interface was usually an extension method; I do not remember off the top of my head whether C# allows static methods to be part of an interface, or whether the designers of C# have yet added to the language something as neat and elegant as the default interface methods of Java.)
+
+So, with an extension method, it could perhaps look like this:
+
+public boolean IsProperlyInitializedInstance( this IProduct self, String hint )
+{
+ if( self.Name != hint )
+ return false;
+ //more checks here
+ return true;
+}
+
+IProduct product = productFactory.BuildJames();
+Assert.IsTrue( product.IsProperlyInitializedInstance( hint:""James"" ) );","Using `IEquatable<T>` in your entity classes can indeed be beneficial for unit testing and comparing instances of your classes, particularly in scenarios where value equality is important, such as collections. This aligns with best practices, as implementing `IEquatable<T>` helps to establish a clear and consistent equality logic, which is especially useful in collections or scenarios requiring equality checks (e.g., when testing your factories) .
+
+Your implementation of `Equals` and `GetHashCode` is also on the right track, as it allows for proper value comparison and hash code generation, which is necessary when working with collections and identity checks . This suggests that having a consistent equality check can improve the reliability of your factories and make testing straightforward, as you can directly compare the expected and actual objects.
+
+Regarding your concerns:
+1. The fact that `GetHashCode` is not actively used in your tests doesn't negate its importance in contexts where the object might be used in collections like dictionaries or hashtables. It's good practice to implement it whenever `Equals` is overridden since it supports data structures that rely on hashing .
+2. If you find that `Equals` is rarely used outside of testing, it might be worth reflecting on the design of your classes. If your application often requires reference equality rather than value equality, reconsidering whether to implement `IEquatable<T>` might be necessary—but in scenarios involving factories, it often still provides clarity and ease of testing.
+3. Concerns about the maintenance of multiple methods are valid, but this complexity is generally an acceptable trade-off for value-based classes, especially when it improves the reliability of your codebase and reduces potential bugs related to equality logic .
+
+In conclusion, implementing `IEquatable<T>` appears appropriate for your use case, especially for unit testing factories. The advantages outweigh the maintenance efforts, particularly in ensuring that your equality checks are robust and consistent across various instances of your class. If you find the testing of equality becomes burdensome, there may be room for simplifying class designs or reducing the number of properties being compared."
+P1-374258,"Question title: Is there a query language for JSON?
+Tags: json, nosql, web-standards, querying, dynamic-queries
+Question body: Is there a (roughly) SQL or XQuery-like language for querying JSON?
+
+I'm thinking of very small datasets that map nicely to JSON where it would be nice to easily answer queries such as ""what are all the values of X where Y > 3"" or to do the usual SUM / COUNT type operations.
+
+As completely made-up example, something like this:
+
+[{""x"": 2, ""y"": 0}}, {""x"": 3, ""y"": 1}, {""x"": 4, ""y"": 1}]
+
+SUM(X) WHERE Y > 0 (would equate to 7)
+LIST(X) WHERE Y > 0 (would equate to [3,4])
+
+I'm thinking this would work both client-side and server-side with results being converted to the appropriate language-specific data structure (or perhaps kept as JSON)
+
+A quick Googling suggests that people have thought about it and implemented a few things (JAQL), but it doesn't seem like a standard usage or set of libraries has emerged yet. While each function is fairly trivial to implement on its own, if someone has already done it right I don't want to re-invent the wheel.
+
+Any suggestions?
+
+Edit: This may indeed be a bad idea or JSON may be too generic a format for what I'm thinking.. The reason for wanting a query language instead of just doing the summing/etc functions directly as needed is that I hope to build the queries dynamically based on user-input. Kinda like the argument that ""we don't need SQL, we can just write the functions we need"". Eventually that either gets out of hand or you end up writing your own version of SQL as you push it further and further. (Okay, I know that is a bit of a silly argument, but you get the idea..)","EDIT Sept 2022:
+
+JMESPath seems to be the most widely-used, fastest-growing, and best-reviewed of alternatives for this. It has many features, including ""where""-style filters.
+
+ORIGINAL:
+
+Sure, how about:
+
+JsonPath.
+
+Json Query
+
+They all seem to be a bit work in progress, but work to some degree. They are also similar to XPath and XQuery conceptually; even though XML and JSON have different conceptual models (hierarchic vs object/struct).
+
+EDIT Sept 2015:
+
+Actually there is now JSON Pointer standard that allows very simple and efficient traversal of JSON content. It is not only formally specified, but also supported by many JSON libraries. So I would call it actual real useful standard, although due to its limited expressiveness it may or may not be considered Query Language per se.","Yes, there are several options for querying JSON data that resemble SQL or XQuery-like languages, although a standardized language specifically for JSON querying has not fully emerged.
+
+1. **LINQ in C# and Pynq in Python**: Both languages have implementations that allow for querying collections much like SQL. LINQ in C# provides a way to query data using syntax that is close to SQL, and a Python library called Pynq offers similar capabilities, supporting operations like filtering and aggregation, though it's not strictly for JSON. For example, you can filter a collection in Python using Pynq with a syntax similar to SQL: `filtered_collection = From(some_collection).where(""item.property > 10"").select_many()`.
+
+2. **Amazon Redshift**: If you are working with JSON data in a database context, Amazon Redshift supports JSON querying through SQL functions like `JSON_EXTRACT_PATH_TEXT`, which allows you to parse JSON strings and use them in `SELECT`, `WHERE`, and `GROUP BY` clauses, similar to how you would with traditional SQL. This could let you execute queries like ""SUM(X) WHERE Y > 0"" on JSON data stored in Redshift.
+
+3. **MongoDB**: This NoSQL database natively supports JSON-like documents (BSON) and includes a rich query language that allows for various operations, making it friendly for users looking to manipulate JSON data efficiently. It also provides filtering, counting, and other aggregation operations that resemble SQL functionality.
+
+However, there is no universally adopted query language for JSON as of now, which means that while you can implement functionalities like SUM, COUNT, or dynamic querying based on user input using libraries or NoSQL databases, there isn't a single solution universally recognized as the standard. [catatan: informasi tidak tersedia] the aspect of whether a single library or set of libraries dominates this area as a standard."
+P1-785436,"Question title: What is the current state of XSLT 2.0 availability within .NET
+Tags: .net, xml, xslt, xslt-2.0
+Question body: The latest I can find from the web and blogosphere indicate that Microsoft's XML team would be supporting XSLT 2.0 (now that it was a full blown W3C recommendation). I can't find anything beyond that. 
+
+What's the current status? Is it available in .NET 3.5/4.0 or are they stuck with XSLT 1.1 and pushing XQUERY and LINQ?","It is not supported by Microsoft and there hasn't been any anouncement I'm aware of. Where did you hear about that?
+
+UPDATE (after you added the link to the XML Team Blog):
+
+It seems that Microsoft changed their strategy according to this interview with Chris Lovett, a Program Manager on the XML team at Microsoft, later the same year, so it's all about LINQ:
+
+As for XSLT 2.0 - we’ve heard from
+customers and understand the
+improvements in XSLT 2.0 over XSLT
+1.0, but right now we’re in the middle of a big strategic investment in LINQ
+and EDM for the future of the data
+programming platform which we think
+will create major improvements in
+programming against all types of data.
+But we are always re-evaluating our
+technology investments so if your
+readers want to ramp up their volume
+on XSLT 2.0 please ask them to drop us
+a line with their comments.
+
+If you want to use XSLT/XPath 2.0 with .NET you could use Saxon.NET. However, this is just the Java version of Saxon running inside IKVM. It has a significant size in the range of 30 MB and when I tried it the performance did not seem overwhelming (This was a very basic test though so the result might be different with a typical stylesheet).","The current state of XSLT 2.0 availability within .NET indicates that Microsoft has no plans to release support for XSLT 2.0 in the .NET framework. This means that versions like .NET 3.5 and 4.0 are still relying on XSLT 1.0, as there has been a lack of support for XSLT 2.0. Instead, Microsoft's XML team has diverted resources toward other technologies, such as LINQ to XML and LINQ to XSD, which do not directly address the same problem space as XSLT .
+
+For those needing XSLT 2.0 functionality in .NET, a third-party implementation, XQSharp, is available and provides full support for XPath 2.0 and XSLT 2.0 . Additionally, Saxon.NET is also an alternative providing compliance with standards for XSLT . 
+
+As of now, there is no built-in support for XSLT 2.0 in the official Microsoft offerings for .NET ."
+P1-477017,"Question title: no X-Forwarded-For with Traefik 2 on bare metal Kubernetes with ClusterIP Service and kube-keepalive-vip
+Tags: kubernetes, traefik, x-forwarded-for
+Question body: My setup is a bare metal cluster running Kubernetes 1.17. I'm using Traefik 2(.3.2) as a reverse proxy and to get failover for my machines I use kube-keepalive-vip [1].
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+ name: kube-keepalived-vip-config
+ namespace: kube-system
+data:
+ 172.111.222.33: kube-system/traefik2-ingress-controller
+
+Therefore my traefik service is of default type cluster IP and references an external IP provided by the kube-keepalive-vip service:
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+ name: traefik2-ingress-controller
+ namespace: kube-system
+spec:
+ selector:
+ app: traefik2-ingress-controller
+ ports:
+ - protocol: TCP
+ name: web
+ port: 80
+ - protocol: TCP
+ name: webs
+ port: 443
+ externalIPs:
+ - 172.111.222.33
+
+This works as it is. Now I want to restrict some of my applications to be accessible only from a specific subnet inside my network. Since my requests are handled by kube-keepalive-vip and also kube-proxy, the client IP in my requests is not the one of the actual client anymore. But as far as I got the documentation kube-proxy is setting the real ip in the X-Forwarded-For header. So my Middleware looks like this:
+
+internal-ip-whitelist:
+ ipWhiteList:
+ sourceRange:
+ - 10.0.0.0/8 # my subnet
+ - 60.120.180.240 # my public ip
+ ipStrategy:
+ depth: 2 # take second entry from X-Forwarded-For header
+
+Now each request to the ingresses this middleware is attached to is rejected. I checked the Traefik logs and saw, that the requests contain some X-Forwarded-* headers, but there is no X-Forwarded-For :(
+
+Has anyone any experience with this and can point me to my error? Is there probably something wrong with my Kubernetes setup? Or is there something missing in my kube-keepalive-vip config?
+
+Thanks in advance!
+
+[1] https://github.com/aledbf/kube-keepalived-vip","For everyone stumbling upon this, I managed to fix my problem in the meantime.
+
+The main problem is kube-proxy. By default all services are routed through it. And, depending on your CNI provider (I use flannel), the information of your calling client is lost there.
+
+K8s provides a way around that by setting the .spec.externalTrafficPolicy to Local (https://kubernetes.io/docs/concepts/services-networking/service/#aws-nlb-support). But this is not supported for ClusterIP services.
+
+So I got around that by using MetalLB (https://metallb.universe.tf/) which provides load balancing for bare metal clusters. After setting it up with my virtual IP that was assigned to the keepalived container before, I configured the traefik service with type LoadBalancer and requested the one IP I have in MetalLB.","To address the issue of not receiving the `X-Forwarded-For` header in your Traefik setup, you can consider two options mentioned:
+
+1. **Use Proxy Protocol**: This option requires that both HAProxy and Traefik are configured to use the proxy protocol. The recommendation is to implement ""send-proxy-v2"" to ensure that the client IP address is forwarded correctly to Traefik. However, this requires that all clients connecting to Traefik must also support the proxy protocol. If any client does not use this protocol, you may run into communication errors ().
+
+2. **Use X-Forwarded-For Header**: This approach is generally preferred as it allows connections from any HTTP(S) client. It requires that HAProxy is in HTTP mode and configured with additional parameters, such as using the `option forwardfor` directive. This will ensure that the client's real IP is sent in the `X-Forwarded-For` header ().
+
+Before making these changes, ensure that your current setup is correctly configured for either option. Since you are using `kube-keepalive-vip`, it would also be wise to check if there are additional configurations required in the `kube-keepalive-vip` setup that could impact how these headers are passed along.
+
+[catatan: informasi tidak tersedia] configuration specifics regarding your `kube-keepalive-vip` configuration or any potential issues related to it."
+P1-826420,"Question title: spell checker reccommendation
+Tags: c#, .net, winforms, spell-checking
+Question body: have been going through here and google looking for a spellcheck solution. I see there are LOTS of items, but most of them are a year or more old...so I'm bringing the subject up for a fresh perspective. The project is a vs2010 c# winforms with currently 18 windows and growing. So definately want something easy to implement. We currently have the program being used by clients, so I would want the upgrade from their perspective to be seemless.
+
+We currently don't require our clients to have MS Word, and we prefer to not require it. So, trying to stay away from this one.
+
+NetSpell was looking like the solution, but once I started looking at the project, it appears to be completely abandoned.
+
+The NHunspell was another possibility, but on their website the latest news was from Oct 2010.
+
+I see that the WPF has the spellchecker class, and while some say it's ok to integrate with the winforms, others (such as Jon Skeet whom I find very knowledgable) say don't do it. Has this changed, because most post I see like this are over a year old...
+
+Is there something else out there, free, that most likely won't be abandoned a week after I start using it?
+
+Thanks,
+Dave K.","I'm ""answering"" this just so that it doesn't remain an 'unanswered' question.
+
+Hans Passant gave the most viable solution to the problem ( Trying to use the C# SpellCheck class ), please one up him there if you find it helpful as well. There is just, as he put it, nagging problem with the Font. It appears blurry next to the winforms fonts, even with changing to his suggested Segoe UI font. other then the bluriness, i haven't noticed any other problems","To address your need for a spell-checking solution in your C# WinForms application, several options are available. 
+
+1. **NHunspell**: You can try using the NuGet package `NHunspell`. It is a suitable option for implementing spell checking. To integrate it, you can install it via NuGet, create a directory to store the required dictionary files (like `.aff` and `.dic`), and follow the instructions provided in the documentation. You can download the necessary files from a resource like [OpenOffice dictionaries](http://download.services.openoffice.org/contrib/dictionaries/). This approach seems relatively straightforward and provides a flexible solution for your needs.
+
+2. **NetSpell**: Although NetSpell appears to be an option, it might be abandoned, as one user expressed concerns about its viability. Therefore, caution is advised if you consider this library for your project. 
+
+3. **Win32 Spellcheck API**: There is a Win32 Spellcheck API that you can use, which may allow you to implement a custom spell-checking solution without relying on third-party libraries. However, it seems there isn't a direct.NET wrapper available for this API, which means you would need to create your own or find a community-contributed wrapper.
+
+4. **WPF SpellChecker Class**: While the WPF SpellChecker class is an option, integrating it with WinForms can be complicated and is generally discouraged by some experienced developers. If you are considering this approach, it may require additional work or lead to challenges in your project.
+
+5. **Community Support**: Since it appears you're looking for something with active community support or recent updates, the concern about finding a solution that won’t be abandoned is valid, but the specific context does not provide newer alternatives that are thriving and have been released after 2010.
+
+In summary, NHunspell is your best bet given its specific integration instructions, while caution with NetSpell and WPF integration is advised. The Win32 API could work as a more complex custom solution if you're willing to invest additional development effort. [catatan: informasi tidak tersedia] any newer or different options that may be available."
+P1-347781,"Question title: Illegally placed <form> makes table rows invisible ONLY when served via AJAX
+Tags: jquery, jquery-ui, jquery-layout
+Question body: OK, I'm asking for it, I know. Please bear with me.
+
+I have a <form> that is embedded in between some table row tags, something like this:
+
+<table>
+ <tr>
+ <td>foo</td>
+ </tr>
+ <form>
+ <tr>
+ <td>bar</td>
+ </tr>
+ </form>
+</table>
+
+I know that is illegal placement of the form tag, but all the browsers I've tried will allow it anyhow. I don't have control over the design of this code, so please bear with me.
+
+When I load this page with JQuery and the JQuery UI.Layout plugin (see http://layout.jquery-dev.net/index.cfm ), the table row(s) that are enclosed by the form tag are no longer rendered. I assume because forms don't have any display properties themselves that either JQuery or the UI.Layout plugin are forcing those rows to inherit that lack of display.
+
+Firebug shows those rows grayed out and indented one level below the form tag, which corresponds to their (lack of) display I think. Interestingly, when I don't use any of the JQuery stuff, Firebug shows those rows as NOT indented, but instead at the SAME level as the form tag that encloses them (and of course they are not grayed out) -- OH I also just noticed Firebug doesn't even show a closing form tag at all in this case.
+
+I'm unsure if it's JQuery, the UI.Layout plugin, or something I've done with JavaScript that has caused this, and I'm still digging around, but there's a lot of code in those libraries, so I'd really appreciate pointers if anyone has any.
+
+Is there a way to prevent this, or possibly force those table rows to have some display? Maybe the form tag needs some display property placed on it so those rows inherit it?
+
+I'm a big advocate of standards-compliant code, but sometimes the boss just won't listen. So please spare the ""fix your code"" comments if that's all you've got. I appreciate it, but that's not what I'm asking here.","It looks like this issue is caused by the fact that the page is being loaded via a XMLHttpRequest (""AJAX"") instead of being rendered statically (and this may or may not be a Firefox issue only). It seems to be the same as this:
+
+http://forums.mozillazine.org/viewtopic.php?f=25&t=645220&start=0&st=0&sk=t&sd=a
+
+That thread also didn't have any resolution beside resolving the malformed HTML. It's quite annoying that the browser will render it if it is passed via a ""normal"" browser page request, but not when requested asynchronously and fed into the DOM via script. 
+
+Ah well, buggy code begets buggy behavior, eh?
+
+For lack of anything else (well, there are a few JavaScript-based ideas floating around out there (such as http://federmanscripts.com/2010/01/12/form-and-table-row-nesting-workaround/ ), but these don't suit my context), I'm going with the solution proposed as a comment above by the user ""mu is too short"".","The issue you're encountering stems from the improper placement of the `<form>` tag within the `<table>`. According to HTML specifications, a `<form>` should not be nested directly within a `<table>` structure in that way, and while browsers may attempt to correct or render such HTML, behavior can vary, especially when using libraries like jQuery or jQuery UI.
+
+Since you are unable to change the HTML structure due to design constraints, here are a few potential solutions to work around the problem:
+
+### 1. **Use CSS to Force Display**
+You can use CSS to attempt to force the rows within the `<form>` to display properly. You might set the `display` property of the `<form>` or contained table rows directly.
+
+```css
+form {
+ display: block; /* or inline-block */
+}
+
+tr {
+ display: table-row; /* This should be default, but can be enforced */
+ visibility: visible; /* Ensure visibility */
+}
+```
+
+### 2. **Manipulate the DOM After AJAX Load**
+If you cannot modify the HTML, you can re-structure the DOM once the content has been loaded via AJAX. After your AJAX call, you could move the rows outside of the `<form>` tag dynamically using jQuery. Here’s how you can do it:
+
+```javascript
+$.ajax({
+ url: 'your-url',
+ method: 'GET',
+ success: function(data) {
+ $('#your-container').html(data); // Load the response
+
+ // Move the <tr> elements outside of the <form>
+ $('form tr').each(function() {
+ $(this).detach().insertAfter('form'); // Move each <tr> after the <form>
+ });
+ $('form').remove(); // Optionally, remove the <form> if you no longer need it
+ }
+});
+```
+
+### 3. **Modifying the AJAX Response**
+If possible, modify the server-side response to output valid HTML. You may create a workaround on the server-side that constructs the HTML in a standards-compliant way rather than leaving the fix solely in the front end.
+
+### 4. **Use a Container for the Form**
+Consider wrapping the `<form>` around other elements instead. This requires redesign of the existing HTML but solves the problem more cleanly if possible:
+
+Instead of:
+```html
+<table>
+ <tr>
+ <td>foo</td>
+ </tr>
+ <form>
+ <tr>
+ <td>bar</td>
+ </tr>
+ </form>
+</table>
+```
+
+Use:
+```html
+<form>
+ <table>
+ <tr>
+ <td>foo</td>
+ </tr>
+ <tr>
+ <td>bar</td>
+ </tr>
+ </table>
+</form>
+```
+
+### Conclusion
+While it's unfortunate you can't change the HTML structure, the above solutions should help mitigate the rendering issues you're facing. By using CSS, manipulating the DOM, or updating server-side responses, you can work within the confines of the existing design as best as possible."
+P1-165142,"Question title: Interactive Checkin Page with Popups
+Tags: javascript, html, css, popup, popupwindow
+Question body: So I’m trying to work on a platform for my church. Essentially, when youth come into our new media center, we want:
+
+youth to click one of the provided emotions based on how they’re feeling
+
+a scripture to popup associated with the emotion they selected
+
+I’m new to coding (have only been doing it for a few weeks outside of work) and I’m stumped as to where I’ve gone wrong.
+
+Originally I was using a hover feature, but now I want to upgrade to a popup as mentioned in bullet 2.
+
+Here’s my codepen: https://codepen.io/mj2913/pen/pXgxOz
+
+ <div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+ </div>
+
+ <script>
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ </script>","Try this. I've added jQuery modal popup. Replace your HTML page with below
+
+ <!DOCTYPE html>
+ <html lang=""en"">
+ <link href=""https://fonts.googleapis.com/css?family=Raleway&display=swap"" rel=""stylesheet"">
+ <!-- Remember to include jQuery :) -->
+ <script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery/3.0.0/jquery.min.js""></script>
+
+ <!-- jQuery Modal -->
+ <script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery-modal/0.9.1/jquery.modal.min.js""></script>
+ <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/jquery-modal/0.9.1/jquery.modal.min.css"" />
+ <head>
+ <h1>Welcome to Friendship Community Church's Youth Media Center</h1>
+ <h2>How Are You Feeling Today?</h2>
+ </head>
+
+ <div class=""col1"">
+ <button class=""happy-thumb popup"" onclick=""$('#happyPopup').modal();"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"" rel:""modal:open"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</>
+ </p>
+ </div>
+ <div class=""sad-thumb popup"">
+ <p>sad
+ <span class=""popup-thumb-span"" id=""sadPopup"">Therefore confess your sins to each other and pray for each other so that you may be healed. The prayer of a righteous man is powerful and effective. James 5:16</span>
+ </p>
+ </div>
+ <div class=""surprised-thumb popup"">
+ <p>surprised
+ <span class=""popup-thumb-span"" id=""surprisedPopup"">Trust in the Lord with all your heart and lean not on your own understanding; in all your ways submit to Him, and He will make your paths straight. Proverbs 3:5-6</span>
+ </p>
+ </div>
+ <div class=""anxious-thumb popup"">
+ <p>anxious
+ <span class=""popup-thumb-span"" id=""anxiousPopup"">Do not be anxious about anything, but in everything, by prayer and petition, with thanksgiving, present your requests to God. Phillipians 4:6</span>
+ </p>
+ </div>
+ </div>
+ <div class=""col2"">
+ <div class=""fearful-thumb popup"">
+ <p>fearful
+ <span class=""popup-thumb-span"" id=""fearfulPopup"">Surely God is my salvation; I will trust and not be afraid. The LORD himself is my strength and my defense; he has become my salvation. Isaiah 12:2</span>
+ </p>
+ </div>
+ <div class=""confident-thumb popup"">
+ <p>confident
+ <span class=""popup-thumb-span"" id=""confidentPopup"">I have told you these things, so that in me you may have peace. In this world you will have trouble. But take heart! I have overcome the world. John 16:33</span>
+ </p>
+ </div>
+ <div class=""tired-thumb popup"">
+ <p>tired
+ <span class=""popup-thumb-span"" id=""tiredPopup"">Come to me, all you who are weary and burdened, and I will give you rest. Matthew 11:28</span>
+ </p>
+ </div>
+ <div class=""joyful-thumb popup"">
+ <p>joyful
+ <span class=""popup-thumb-span"" id=""joyfulPopup"">Sing for joy, O heavens, and exult, O earth; break forth, O mountains, into singing! For the Lord has comforted his people and will have compassion on his afflicted. Isaiah 49:13</span>
+ </p>
+ </div>
+ </div>
+ <div class=""col3"">
+ <div class=""discouraged-thumb popup"">
+ <p>discouraged
+ <span class=""popup-thumb-span"" id=""discouragedPopup"">Have I not commanded you? Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go. Joshua 1:9</span>
+ </p>
+ </div>
+ <div class=""pitiful-thumb popup"">
+ <p>pitiful
+ <span class=""popup-thumb-span"" id=""pitifulPopup"">Humble yourselves, therefore, under God’s mighty hand, that He may lift you up in due time. Cast all your anxiety on Him because He cares for you. 1 Peter 5:6-7</span>
+ </p>
+ </div>
+ <div class=""impatient-thumb popup"">
+ <p>impatient
+ <span class=""popup-thumb-span"" id=""impatientPopup"">Jesus said, I am the way, the truth, and the life. No one comes to the Father except through Me. John 14:6</span>
+ </p>
+ </div>
+ <div class=""cautious-thumb popup"">
+ <p>cautious
+ <span class=""popup-thumb-span"" id=""cautiousPopup"">'For I know the plans I have for you', declares the LORD, 'plans to prosper you and not to harm you, plans to give you hope and a future'. Jeremiah 29:11</span>
+ </p>
+ </div>
+ </div>
+ < …[truncated]","To create a popup associated with the emotion the youth selects, adjusting your current implementation to ensure the popup functionality works correctly is necessary. Here’s how to go about it:
+
+1. **HTML Structure**: Your current HTML snippet shows how you've wrapped the popup text inside a `<span>` element with the id `happyPopup`. This approach is acceptable, as you can control visibility through CSS.
+
+2. **Popup Visibility**: You need to manage the visibility of the popup using CSS classes. Make sure you have a CSS class that properly styles the popup when it is shown. For instance:
+ ```css
+.popup-thumb-span {
+ display: none; /* Hidden by default */
+ }
+
+.popup-thumb-span.show {
+ display: block; /* Show when `show` class is added */
+ }
+ ```
+
+3. **Toggle Functionality**: Your JavaScript function `myFunction()` correctly selects the popup by ID and toggles the `show` class to display it. Ensure you have defined the `show` class in your CSS, as noted above:
+ ```javascript
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ ```
+
+4. **Using `onclick` for Interaction**: The way you have set up the `onclick` event to trigger the popup is appropriate. The current structure allows you to click the div to display the content from the popup span, which is a good approach to achieve the desired functionality according to the context of displaying content in a popup when an element is interacted with.
+
+Here’s how your overall implementation might look combined with the CSS for visibility:
+
+```html
+<div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+</div>
+
+<style>
+.popup-thumb-span {
+ display: none; /* Hidden by default */
+}
+
+.popup-thumb-span.show {
+ display: block; /* Show when `show` class is added */
+}
+</style>
+
+<script>
+Function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+}
+</script>
+```
+
+This code shows how to properly implement a popup feature that gets displayed upon clicking the associated emotional state. Make sure to provide additional styling as necessary to create the desired appearance for the popup. If you need more advanced window functionality such as opening in a new window, you could consider using `window.open`, as mentioned in. 
+
+If your goal is to display multiple emotions with different scriptures, you may need to refactor your code to handle multiple popups by using classes instead of ids, and modifying the JavaScript to manage the visibility accordingly. [catatan: informasi tidak tersedia] the specific implementation for multiple emotions and popup management, so further investigation might be needed on that."
+P1-800224,"Question title: Ionic v1 / Angular - Remove Previous ion-view from DOM
+Tags: javascript, jquery, angular, ionic-framework
+Question body: I am modifying an App written in Ionic v1. 
+
+There is a main View called 'Client's Profile' which has links to two other Views: Support Request and Complaints.
+
+Inside the Support Request views there is a TextArea with Id ""description"", there is also a function that it's called when a button is tapped which gets the content of this textarea with jQuery.
+
+var request_description = $(""#description"").val();
+
+After the execution of this function, you come back to the Main View (Client's Profile). 
+
+If then you open the 'Complaints' View, here there is also a textarea with id ""description"" and there is another function that does the same and get's the content of this textarea with the same code above using jQuery.
+
+The problem is that this code fails because the ion-view of the previously opened 'Support Request' is still present in the DOM -i.e. the first occurence of the element with id ""description"" is matched, which belongs to the previous view and not the currently visible-. I understand that probably the problem is using a selector to get a value directly from the DOM and that this is against what you are supposed to do, but since this is old code, and I don't have the time to change it around too much...
+
+1) My question is why is this happening, is this the normal behavior of Angular -to keep previous views in the DOM- or am I missing something? 
+
+2) Appart from giving each text area a different id, what can I do to either delete the previous ion-view from the DOM or prevent this behavior entirely.","After some digging, I found that inside my app.js I had the following code that triggered the switch between views:
+
+ .state('app.Complaints', {
+ url: '/Complaints',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/Complaints.html',
+ controller: 'ComplaintsCtrl'
+ }
+ }
+ });
+ .state('app.SupportRequest', {
+ url: '/SupportRequest',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/SupportRequest.html',
+ controller: 'SupportRequestCtrl'
+ }
+ }
+ });
+
+Here the controller is binded to an HTML template, and the Url of this view/Controller is declared. In here, you can add a new prop to the object that you pass to this initialization. This prop is called cache and it can be set to false in order to stop the view from staying in the DOM after you leave it. So after modifying my app.js the old ion-view containers dissapeared from the DOM after I left said view.
+
+.state('app.Complaints', {
+ cache: false,
+ url: '/Complaints',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/Complaints.html',
+ controller: 'ComplaintsCtrl'
+ }
+ }
+ });
+ .state('app.SupportRequest', {
+ cache: false,
+ url: '/SupportRequest',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/SupportRequest.html',
+ controller: 'SupportRequestCtrl'
+ }
+ }
+ });","[catatan: informasi tidak tersedia] the specific scenario of removing a previous `ion-view` from the DOM in Ionic v1 or Angular, nor does it address why this behavior occurs or the implications of keeping previous views in the DOM. 
+
+To summarize:
+1. [catatan: informasi tidak tersedia] if it is normal behavior for Angular to retain previous views in the DOM.
+2. [catatan: informasi tidak tersedia] how to remove previous `ion-view` elements or prevent them from being retained.
+
+Therefore, I cannot provide a solution to your problem."
+P1-223967,"Question title: Does TaskStackBuilder addParentStack work in Android 2.3
+Tags: android, navigation
+Question body: I am using the TaskStackBuilder and I followed the steps in Notifications to open an a Regular Activity. I also implemented both android:parentActivityName and the <meta-data android:name=""android.support.PARENT_ACTIVITY..."" in the Manifest.
+
+However, when I press back (after opening the Activity) everything works fine in my Galaxy Nexus (4.2) but it doesn't in my HTC Nexus One (2.3.6). The HTC phone closes the Activity and goes back to the home screen meanwhile the Galaxy Nexus constructs all the way back to the app main screen.
+
+I can't find a lot of information about this.. is this supported in Android 2.3?
+
+Thanks.","No, this isn't supported in 2.3. There is a compatibility library that you can use on devices which aren't at API level 16 (JellyBean), but the compatibility library works only on Android 3.0 and up.
+
+See http://developer.android.com/reference/android/support/v4/app/TaskStackBuilder.html","[catatan: informasi tidak tersedia] whether TaskStackBuilder's addParentStack works in Android 2.3 specifically. However, it is mentioned that if you're using TaskStackBuilder on API levels less than 16, you should add the `<meta-data>` tag to your activity in the manifest to ensure proper navigation behavior. Here is the relevant code snippet for that:
+
+```xml
+<meta-data
+ android:name=""android.support.PARENT_ACTIVITY""
+ android:value="".MainActivity""/>
+```
+
+This advice is supported by. For issues specifically related to functionality on Android 2.3, [catatan: informasi tidak tersedia] any additional information."
+P1-588002,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Tags: .net, windows-7, wmi, serial-port
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","I've discovered an answer suitable for our case, though not a generic one. Our USB converters are all FTDI, and FTDI provide a DLL that handles this. My code using the DLL is below:
+
+UInt32 count = 0;
+FTDI.FT_STATUS status = ftdi.GetNumberOfDevices(ref count);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+FTDI.FT_DEVICE_INFO_NODE[] list = new FTDI.FT_DEVICE_INFO_NODE[count];
+status = ftdi.GetDeviceList(list);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+foreach (FTDI.FT_DEVICE_INFO_NODE node in list)
+{
+ if ((status = ftdi.OpenByLocation(node.LocId)) == FTDI.FT_STATUS.FT_OK)
+ {
+ try
+ {
+ string comport;
+ ftdi.GetCOMPort(out comport);
+ ports.Add(new Port(comport, node.Description, node.SerialNumber));
+ }
+ finally
+ {
+ ftdi.Close();
+ }
+ }
+}","To find USB serial ports from a.NET application under Windows 7 without running into access issues with `root\WMI`, you can utilize the `Win32_PnPEntity` class from the `root\CIMV2` namespace. Here's how to proceed:
+
+1. **Use Win32_PnPEntity**: You can search for all devices and filter for instances related to serial ports. Specifically, look for devices with a `ClassGuid` that corresponds to serial ports. The relevant GUID is `{4D36E978-E325-11CE-BFC1-08002BE10318}`. This will help you avoid the access denied issue when attempting to access `root\WMI`.
+
+ Here is a sample code snippet:
+ ```csharp
+ using System.Management;
+
+ public static IEnumerable<SerialPortInfo> GetSerialPorts()
+ {
+ using var entity = new ManagementClass(""Win32_PnPEntity"");
+ foreach (var instance in entity.GetInstances().Cast<ManagementObject>())
+ {
+ var classGuid = instance.GetPropertyValue(""ClassGuid"");
+ if (classGuid?.ToString()?.ToUpper() == ""{4D36E978-E325-11CE-BFC1-08002BE10318}"")
+ {
+ yield return new SerialPortInfo(instance);
+ }
+ }
+ }
+ ```
+
+ This method gathers instances of `Win32_PnPEntity` and yields only those that belong to the serial port class, ensuring that your application will find relevant USB serial devices while running under standard user permissions.
+
+2. **SerialPortInfo Class**: You can create a class like `SerialPortInfo` to encapsulate the desired properties for the serial ports, as demonstrated in the provided examples. This class can gather properties such as `Availability`, `Caption`, `ClassGuid`, and any other properties that help discern your FTDI device.
+
+3. **Cross-reference**: Once you have the list of serial port information using the above approach, you can cross-reference it with the desired descriptors of your FTDI device based on criteria you established.
+
+[catatan: informasi tidak tersedia] any specific method to perform a complete PInvoke template for `SetupAPI`, so I can't provide guidance on that. However, following the method above should allow you to gather the necessary information regarding USB serial ports efficiently. 
+
+By utilizing WMI with `Win32_PnPEntity` instead of facing access restrictions in `root\WMI`, you ensure that your application maintains compatibility with standard user permissions in Windows 7."
+P1-421709,"Question title: Setting up CDN in a linux server
+Tags: nginx, cdn, digital-ocean, server-administration, content-delivery-network
+Question body: I'm trying to set up a CDN for my website. I've hosted it in my virtual server on Digital Ocean but I can't find an howto for configuring all the necessary. Have anyone some suggestions?","I'd suggest something like:
+
+nginx server (very fast for static assets and has a very low memory usage)
+
+varnish for cache (HTTP accelerator)
+
+Your most requested static assets like css, js or images will be cached and served 
+as fast as a lightning. I'd recommend having at least 1GB or 2GB of ram for better results.
+
+Here are some helpful links:
+
+How to install nginx: https://www.digitalocean.com/community/tutorials/how-to-install-nginx-on-ubuntu-12-04-lts-precise-pangolin
+
+Install varnish: https://www.digitalocean.com/community/tutorials/how-to-configure-a-clustered-web-server-with-varnish-and-nginx-on-ubuntu-13-10
+
+I guess this will serve your purpose.","[catatan: informasi tidak tersedia] specific steps for setting up a CDN on a Linux server hosted on Digital Ocean. However, I can provide some general advice regarding CDN usage.
+
+1. **Understand CDN Purpose**: A CDN, or Content Delivery Network, is designed to cache your static content (like images, CSS, and JavaScript) at edge servers around the globe. It primarily assists in improving loading times by serving cached content to users from the nearest edge server, rather than your origin server every time (SO-4713975).
+
+2. **Avoid Dynamic Content on CDN**: It's important to note that CDNs should not be used for hosting dynamic applications directly. They are better suited for static content delivery (SO-4713975).
+
+3. **Find a CDN Provider**: various CDN services that may be utilized, such as CloudFlare, which offers a free tier of service (SO-73379207).
+
+4. **Configuration Recommendations**: Depending on the CDN provider you choose, you'll typically need to set up a process to automatically cache your static files. For example, you might have to modify your DNS settings to point to your CDN provider (SO-73379207). 
+
+If you require detailed instructions specific to Digital Ocean or for a particular CDN service, [catatan: informasi tidak tersedia] that information."
+P1-267475,"Question title: How do I locate phones who have my app installed from inside the App? iOS 7
+Tags: ios, ios7, location
+Question body: I want to have my App find a locate ""nearby"" people.
+
+Sort of like how Venmo allows you to see nearby people and make payments them. I don't even know where to begin. My first though would be bluetooth but I feel that the process is sluggish and I doubt Venmo was utilizing bluetooth because I hadn't turned it on. Location seems to be my second instinct but that seems inefficient. 
+
+Any tips or suggestions are appreciated.","If I understood correctly, You want to locate nearby phones that download your app. 
+
+ 1. You will have to ask user with a popUp to turn on its location services, if its not already. For getting location of the user you will need to import CoreLocation framework into your project. 
+ There are many sources and links online for using apple location services (note not map framework). Apple Ref Link
+
+2.You will have to post that location cordinate/position data via Json/ Xml with preferably NSURLConnection to your backend webserver. (can be in php) There are many online services which offer backend support Google, parse,etc
+
+3.By using APNS
+your iOS device will be notified after that event. Now if you want only nearby users to be notified, you should calculate the distance between 2 devices , again using location services.CLLocationDistance distanceInMeters = [locationA distanceFromLocation:locationB]; 
+ If you plan to make only 1 such application, you will have to sort out the architecture for users and owner. Hope this helps. Link1","[catatan: informasi tidak tersedia] specific methods for locating phones with your app installed on iOS 7. However, I can provide some general guidance available.
+
+From the discussions, it appears that Bluetooth Low Energy (BLE) could be a viable solution, as it is mentioned that BLE allows devices to transmit their position and RSSI values, which can be used to estimate proximity (SO-54504095). This method is typically less efficient over larger distances compared to GPS but could be effective for nearby devices. 
+
+Additionally, the concept of using multilateration with cellular signals is mentioned as a way to triangulate a position without GPS, although this may require specific application support (SO-53506228). 
+
+On the other hand, utilizing QR codes for location tracking is also suggested, particularly in indoor environments though it does require user interaction (SO-4432602).
+
+In summary, while BLE offers a potential method for detecting nearby users, additional details specific to iOS 7 and how to implement such features are not covered."
+P1-525110,"Question title: Programmatically find how many fingers in multitouch Android device supports
+Tags: android, multi-touch
+Question body: On Android, it is possible to check programmatically if the device supports multitouch or not wth http://developer.android.com/reference/android/content/pm/PackageManager.html#FEATURE_TOUCHSCREEN_MULTITOUCH. 
+
+Is it also possible to check exactly how many fingers the device can recognize in multitouch? E.g. from what I know, a 2-finger multitouch is supported starting with 2.x, but 3-finger multitouch from 4.0. But our customer reports having some new devices with 4.x which still don't support 3 fingers, which makes a simple check against the version of Android OS useless.
+
+A possible solution would be to store in some dictionary for each device which number of fingers it supports max, but with 1k+ devices out there and new ones constantly appearing it's not viable.
+
+Any solution?
+
+EDIT: In fact I just found that the issue reported by the customer was a device issue on HTC One series. See http://www.mobiflip.de/htc-one-serie-multitouch-beschraenkung-aufheben-tipp/ The user has to turn the device-specific gestures recognition in settings to get 5+ fingers working. So, the device would probably even show 5+ fingers support. I guess we will just check for the device's model and show special popup for it telling the user to turn that HTC-specific setting off.","As far as I know, there is no way of obtaining the exact number of pointers supported by a device. I don't want to reinvent the wheel here, so I'd like to share a similar problem and a great answer here: Android multitouch in supported devices.
+
+To summarize, notable is the method PackageManager.hasSystemFeature() which allows you to find out in which multitouch-support category does current device belong. Useful feature codes include:
+
+FEATURE_TOUCHSCREEN_MULTITOUCH - basic support for 2 pointers
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT - support for 2+ independent pointers.
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND - support for 5+ independent pointers.","To programmatically find how many fingers a multitouch Android device supports, you can utilize the `PackageManager` to check for specific features. Here’s how you can approach the problem:
+
+1. **Check for Touchscreen Support**: First, ensure the device has a touchscreen. You can do this by using `PackageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)`, which should return `true`.
+
+2. **Check for Multitouch Support**: Use the following checks to determine multitouch capabilities:
+ - For basic two-finger gesture support, check `PackageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH)`.
+ - For distinct two or more finger touches, check `PackageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT)`.
+ - For five or more simultaneous independent touches, check `PackageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND)`.
+
+3. **Retrieve Pointer Count**: During a touch event, you can retrieve the current number of touches detected by the device using the `MotionEvent` object. The `getPointerCount()` method allows you to see how many fingers are currently on the screen:
+ ```java
+ new View.OnTouchListener() {
+ @Override
+ public boolean onTouch(View v, MotionEvent event) {
+ int pointersCount = event.getPointerCount();
+ // Use pointersCount as needed
+ return true; // or false depending on your handling
+ }
+ }
+ ```.
+
+By using these methods, you can effectively determine the multitouch capabilities of the Android device in question. Note that, while checks can provide a guideline, actual device limitations may vary and can sometimes require user adjustments (about HTC devices). [catatan: informasi tidak tersedia] further specifics on how to address these device-specific issues beyond checking capabilities programmatically."
+P1-819400,"Question title: RTL languages: comma-separated lists
+Tags: javascript, internationalization
+Question body: I'm using the ICU Message Format for i18n in an application.
+
+Some of the strings involve dynamic-length comma separated lists. For instance, the string:
+
+ ""There are three pets: a dog, a fish, a cat.""
+
+may be generated with this message:
+
+ ""There are {count} pets: {list}""
+
+Where count is the length of the list, and list are the individual strings themselves. (As an aside, were this a real string I'd be configuring ""pets"" per ""count,"" but let's keep it simple).
+
+In pseudocode, the list variable might be generated like so:
+
+pets.join(', ');
+
+That last bit is what I'm not a fan of. It seems to only make sense for LTR languages, and possibly just a subset of LTR languages.
+
+I have two questions:
+
+How should comma-separated lists be formatted in other languages, such as RTL languages?
+
+Does the ICU Message Format support that in any way, or does it require a system in addition to ICU to generate the lists?
+
+For what it's worth, this is a JavaScript webapp, although the answers to these questions are probably language-agnostic.","List formatting is locale sensitive. Not all languages use the ""ASCII comma"", or spaces.
+ICU has a ListFormatter:
+http://icu-project.org/apiref/icu4j/com/ibm/icu/text/ListFormatter.html
+
+For JavaScript Closure has an equivalent
+https://github.com/google/closure-library/blob/master/closure/goog/labs/i18n/listformat.js
+
+July 2019 update
+
+There is (finally) support for list formatting in ECMAScript: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ListFormat
+
+It is (still) not well supported, but give it some time","When dealing with internationalization (i18n) in JavaScript applications, especially for RTL (right-to-left) languages, it’s important to ensure that the formatting of lists respects the cultural norms of the target languages. Here’s how to approach both of your questions effectively.
+
+### 1. Formatting Comma-Separated Lists in RTL Languages
+
+In RTL languages, the way lists are presented can significantly differ from LTR (left-to-right) languages. It's common to separate items in a list with ""و"" (the Arabic conjunction ""and"") before the last item. Instead of just using commas, you'd format the list differently depending on the specific language. Here’s a common pattern for many RTL languages:
+
+- **English (LTR):** ""dog, fish, and cat.""
+- **Arabic (RTL):** ""سمكة, كلب وقط"" (fish, dog, and cat).
+
+To format a list appropriately in your application, you'd typically want to:
+
+- Join the elements of your list dynamically based on the language.
+- This might involve a custom function to handle the last item differently.
+
+#### Example Code for Dynamic List Formatting (Pseudocode):
+```javascript
+function formatList(pets, locale) {
+ if (locale === 'ar' || locale === 'he') { // For Arabic or Hebrew
+ if (pets.length === 1) return pets[0]; // Single item
+ const lastItem = pets.pop(); // Remove and store the last item
+ return pets.join(', ') + ' و ' + lastItem; // Join with 'and'
+ } else {
+ // For LTR languages
+ const lastItem = pets.pop(); // Remove and store the last item
+ return pets.join(', ') + ', and ' + lastItem; // Join with 'and'
+ }
+}
+
+const pets = ['dog', 'fish', 'cat'];
+const count = pets.length;
+const list = formatList(pets, 'ar'); // Assuming RTL language
+console.log(`There are ${count} pets: ${list}`);
+```
+
+### 2. Support in ICU Message Format
+
+The ICU Message Format does not inherently provide specific logic for handling list formatting. It is primarily about defining how messages should be structured and translated. Therefore, you will need to handle the formatting of lists yourself, as shown in the example above.
+
+However, ICU does have features for pluralization and gender-based variations, so you can handle those aspects of localization by leveraging ICU’s capabilities, but your custom list formatting will still be necessary.
+
+### Integration into a JavaScript Web App
+
+In the context of your JavaScript web app:
+
+1. **Determine the User’s Locale:** Before rendering messages, determine the language and writing direction. This is usually based on user preference or a browser setting.
+
+2. **Format and Render Messages:** Use the ICU Message Format for the primary strings, and then integrate your custom list formatting function to handle the lists before they get rendered.
+
+#### Example of Integrating with ICU:
+```javascript
+const messageTemplate = ""There are {count} pets: {list}"";
+// Assume we are using a library like intl-messageformat to format messages
+const formattedMessage = formatMessage(messageTemplate, {
+ count: pets.length,
+ list: formatList(pets, userLocale)
+});
+console.log(formattedMessage);
+```
+
+### Conclusion
+
+By implementing custom logic for list formatting based on the directionality of the target language, and combining this with the standard ICU Message Format for other message components, you can effectively manage internationalization in a way that respects the culture and language nuances of your users."
+P1-626930,"Question title: Pushing to Github from RStudio
+Tags: git, r, github, rstudio
+Question body: What's your git workflow look like when you're working with RStudio?
+
+I want to start using github for source control of my scripts. I know you can use the command line/terminal to push a repository, but have been unable to find a package for git. Any suggestion for one?
+
+Alternatively, I could use the system command: system(""git push"")
+
+Can anyone suggest a better/more elegant way to do this?","I seem to remember that the new development version of Rstudio has builtin support for git. If you do not want to use that I myself am perfectly fine with using the command line in a separate console to checkin code. You can also do this from within R using the system command.
+
+ps Daily builds of RStudio can be found here:
+
+http://www.rstudio.org/download/daily/desktop/","To push to GitHub from RStudio, a recommended approach would be to use the `git2r` package, which provides an interface to Git directly within R. This can allow for better integration and access to Git functionalities without relying on command line commands. [catatan: informasi tidak tersedia] a specific package for pushing directly from RStudio, it does indicate the usefulness of the `git2r` package in R programming. You could utilize it for various Git operations.
+
+For your specific need to push changes, you could follow the steps in the context of using R code effectively. However, the direct suggestion to use the command `system(""git push"")` is also a valid method if you prefer to stick with system calls for Git operations, but it is noted as less elegant compared to potentially using a dedicated R package, such as `git2r`. 
+
+[catatan: informasi tidak tersedia] specific workflows or detailed steps for pushing from RStudio, nor do they provide information on what other packages might be available for this task. Therefore, for detailed workflows, you might need to look for additional resources that specifically address integrating Git with RStudio."
+P1-837733,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Your ng-change is attempting to save a single string as a record. You can't arbitrarily pass any value into $save; it must be a row index or the row itself.
+
+Looking at the documentation for row editable, it looks like you can trigger an event each time a row ""saves"". I'd recommend giving that document a heavy poring over.
+
+Something similar to this should do the trick, since the saveRow observable will return whatever data object exists in that spreadsheet row (i.e. the record from $asArray):
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function(item) {
+ $scope.comments.$save(item);
+};","To achieve a 3-way binding between UI-Grid and Firebase in your Angular application, you can set up your controller in the following way:
+
+1. First, make sure to set up the grid options and capture the API for the UI-Grid. This will allow you to manage the interactions within the grid.
+
+2. Implement the `onRegisterApi` method to enable row editing and save functionality:
+
+ ```javascript
+ $scope.gridOptions.onRegisterApi = function(gridApi) {
+ // Set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+ };
+ ```
+
+3. Create the `saveRow` function to handle the saving of changes back to Firebase when a user edits a row in the grid:
+
+ ```javascript
+ $scope.saveRow = function(rowEntity) { 
+ // Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref) {
+ ref = $scope.comments; 
+ }); 
+
+ // Create a fake promise to satisfy UI-Grid
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise($scope.gridApi.grid, rowEntity, promise.promise);
+
+ // Fake a delay of 1 second for demonstration purposes
+ $interval(function() {
+ if (rowEntity === '') {
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+ };
+ ```
+
+In this setup, when a row is edited in the grid, the `saveRow` function is triggered which then attempts to save the changes back to Firebase using `$scope.comments.$save(rowEntity)`. The promise returned from Firebase can be used to control the state of the edit action within the UI-Grid, making sure that editing states reflect the data consistency.
+
+Please note that specific implementations of targeting UI-Grid and Firebase directly were not covered in detail. Therefore, make sure to adapt the above guidance as needed for your specific application context. The explanations and code snippets are based on common practices, but are not directly supported."
+P1-907236,"Question title: Uncaught ReferenceError: firebase is not defined in Flutter
+Tags: firebase, flutter, dart, firebase-authentication, flutter-web
+Question body: I am not able to initialize Firebase in my Flutter project I have tried importing the firebase-app.js ,firebase-auth.js and firebase-analytics.js but nothing worked I am currently using Firebase 9.0.1, I am tired of solving this error its not been solved from 1 week and I have tried everything on Stackoverflow and searched the documentation on Firebase and Flutter I have attached screenshot of the error check below which I get when build and run,
+
+Also I have enabled firebase functions in my firebase console so does it needs to be imported to my project as of now I ain't using it but is it mandatory to so?
+
+First time when run flutter run -d chrome the Error Output is,
+
+main.dart:
+
+import 'package:flutter/material.dart';
+import 'package:devcom/auth.dart';
+import 'package:devcom/auth_provider.dart';
+import 'package:devcom/root_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+void main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ await Firebase.initializeApp();
+ runApp(MyApp());
+}
+
+class MyApp extends StatelessWidget {
+ @override
+ Widget build(BuildContext context) {
+ return AuthProvider(
+ auth: Auth(),
+ child: MaterialApp(
+ title: 'Flutter login demo',
+ theme: ThemeData(
+ primarySwatch: Colors.blue,
+ ),
+ home: RootPage(),
+ ),
+ );
+ }
+}
+
+index.html:
+
+<!DOCTYPE html>
+ <html>
+ <head>
+ 
+ <meta charset=""UTF-8"">
+ <meta content=""IE=Edge"" http-equiv=""X-UA-Compatible"">
+ <meta name=""description"" content=""A new Flutter project."">
+ 
+ <!-- iOS meta tags & icons -->
+ <meta name=""apple-mobile-web-app-capable"" content=""yes"">
+ <meta name=""apple-mobile-web-app-status-bar-style"" content=""black"">
+ <meta name=""apple-mobile-web-app-title"" content=""devcom"">
+ <link rel=""apple-touch-icon"" href=""icons/Icon-192.png"">
+ 
+ <!-- Favicon -->
+ <link rel=""shortcut icon"" type=""image/png"" href=""favicon.png"" />
+ 
+ <title>Devcom</title>
+ <link rel=""manifest"" href=""manifest.json"">
+ </head>
+<body > 
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js"" type=""module""> </script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-firestore.js"" type=""module""></script>
+ <!-- The core Firebase JS SDK is always required and must be listed first --><script> var firebaseConfig = {
+ apiKey: ""..."",
+ authDomain: ""......"",
+ databaseURL: ""....."",
+ projectId: ""..."",
+ storageBucket: """",
+ messagingSenderId: """",
+ measurementId: """",
+ appId: ""1:.........:web:..........."",
+ };
+ firebase.initializeApp(firebaseConfig); // the error is pointing out this line for the cause 
+ firebase.analytics();
+</script><script>
+var serviceWorkerVersion = null;
+var scriptLoaded = false;
+function loadMainDartJs() {
+ if (scriptLoaded) {
+ return;
+ }
+ scriptLoaded = true;
+ var scriptTag = document.createElement('script');
+ scriptTag.src = 'main.dart.js';
+ scriptTag.type = 'application/javascript';
+ document.body.append(scriptTag);
+}
+
+if ('serviceWorker' in navigator) {
+ // Service workers are supported. Use them.
+ window.addEventListener('load', function () {
+ // Wait for registration to finish before dropping the <script> tag.
+ // Otherwise, the browser will load the script multiple times,
+ // potentially different versions.
+ var serviceWorkerUrl = 'flutter_service_worker.js?v=' + serviceWorkerVersion;
+ navigator.serviceWorker.register(serviceWorkerUrl)
+ .then((reg) => {
+ function waitForActivation(serviceWorker) {
+ serviceWorker.addEventListener('statechange', () => {
+ if (serviceWorker.state == 'activated') {
+ console.log('Installed new service worker.');
+ loadMainDartJs();
+ }
+ });
+ }
+ if (!reg.active && (reg.installing || reg.waiting)) {
+ // No active web worker and we have installed or are 
+ installing
+ // one for the first time. Simply wait for it to activate.
+ waitForActivation(reg.installing ?? reg.waiting);
+ } else if 
+ (!reg.active.scriptURL.endsW …[truncated]",The problem cause was Auth used in Myapp class in main.dart it works fine if we remove the AuthProvider widget from there and also the version needs to be changed from 9 to version 8.7.1 as Flutter bindings are built on that and the support for version 9 is yet to come.,"To resolve the ""Uncaught ReferenceError: firebase is not defined"" error in your Flutter project, you'll need to ensure that the Firebase scripts are included properly in your `index.html` and that you're not mixing different styles of Firebase SDK imports.
+
+1. **Avoid Mixing Import Styles**: You're currently importing Firebase using `<script type=""module"">`. In your case, you should use the recommended way without the module type for initializing Firebase. You can follow this structure for initializing Firebase in your `index.html`:
+
+ ```html
+ <script>
+ var firebaseConfig = {
+ apiKey: ""..."",
+ authDomain: ""......"",
+ databaseURL: ""....."",
+ projectId: ""..."",
+ storageBucket: """",
+ messagingSenderId: """",
+ measurementId: """",
+ appId: ""1:.........:web:...........""
+ };
+ firebase.initializeApp(firebaseConfig); // Important to ensure this runs after your Firebase scripts
+ firebase.analytics();
+ </script>
+ ```
+
+ You should place this script below the Firebase initialization scripts. This setup helps ensure that the Firebase configuration is defined after it has loaded the Firebase libraries ().
+
+2. **Check Script Tags for Errors**: Make sure that all Firebase libraries are properly loaded and that there are no errors in the console indicating that the Firebase libraries are unavailable or failed to load. This could be confirmed by adding the Firebase App and Auth script before the initialization script, formatted correctly ().
+
+ Example for including Firebase SDKs correctly:
+
+ ```html
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js""></script>
+ ```
+
+3. **Initialization Timing**: Make sure the Firebase initialization (`firebase.initializeApp(firebaseConfig)`) is executed after your Firebase scripts have been loaded. This resolves issues where Firebase functions are called before the library is fully loaded ().
+
+4. **Check Firebase Version Compatibility**: If you're using Firebase version 9.0.1, ensure that all Firebase libraries referenced in your `pubspec.yaml` are compatible with this version. Different versions may have different initialization requirements ().
+
+5. **Remove Unused Imports**: If you're not using Firebase functions, you do not need to include their scripts, which may also reduce potential conflicts ().
+
+By following these suggestions, you should be able to address the error effectively. If you encounter further issues, ensure all console errors are reviewed as they can provide additional insights into what might be misconfigured."
+P1-426084,"Question title: Query a specific value with Pivot Table mySQL
+Tags: php, mysql, wordpress, pivot-table, gravity-forms-plugin
+Question body: I have searched all over the internet and I have had no luck in finding the answer to my question. I hope this has not specifically been posted yet, but if you can point to where i can find the answer I would appreciate it. 
+
+I was able to take the following table data below:
+
+id lead_id form_id field_number value
+1 1 1 1 Hosker
+2 1 1 7 b**********@yahoo.com
+3 1 1 6 Hyundai Tournament of Champions
+4 1 1 3 Adam Scott
+5 1 1 4 Harris English
+6 1 1 5 2014-01-02 23:59:47
+7 1 1 8 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+And get the result below using this query string:
+
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` GROUP BY lead_id
+
+id lead_id form_id field_number value value value value value value value
+ 1 1 1 1 Hosker b**********@yahoo.com Hyundai Tournament of Champions Adam Scott Harris English 2014-01-02 23:59:47 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+I just want that query string to only pull the related data when the value of the tournament_id column equals a specific value. How would I do that?","try this query. I think you can use the HAVING clause.
+
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` GROUP BY lead_id
+HAVING tournament_id = '5b409692-e9ed-486e-8d77-7d734f1e023d'
+
+sqlFiddle In the sqlFiddle I have sample data for 2 different tournament_id and the HAVING clause is applied so that only values for that tournament_id would be returned, you can try removing the HAVING and see that it returns 2 rows.
+
+Your Group By is not standard since you're selecting id and form_id as well. I suggest you drop the the id or use MIN(id) or MAX(id) and GROUP BY lead_id,form_id","To modify your query to only pull the related data when the value of the `tournament_id` column equals a specific value, you can add a `WHERE` clause to your current SQL statement. Based on your provided example, you would want to filter by `tournament_id` after the `WHERE` keyword, using the appropriate value that you wish to match against.
+
+Your query would look something like this:
+
+```sql
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) as username, 
+MAX(case when field_number = 7 then value end) as email, 
+MAX(case when field_number = 6 then value end) as tournament_name, 
+MAX(case when field_number = 3 then value end) as primary_golfer, 
+MAX(case when field_number = 4 then value end) as backup_golfer, 
+MAX(case when field_number = 5 then value end) as date, 
+MAX(case when field_number = 8 then value end) as tournament_id 
+FROM `wp_rg_lead_detail`
+WHERE field_number = 8 AND value = 'specific_value' -- replace 'specific_value' with your desired tournament_id
+GROUP BY lead_id
+```
+
+In this case, replace `'specific_value'` with the actual tournament ID you want to filter by. This filtering ensures that only records with the specified `tournament_id` are considered, allowing you to isolate the data correctly.
+
+The retrieved sources don’t cover further specific details about constructing SQL queries with conditions in the WHERE clause or other optimizations. Thus, while I've provided a practical solution to your problem, details on related best practices or advanced techniques are not available."
+P1-823821,"Question title: Showing Json response in `RecyclerView` using `CardView` in Android Studio in Java
+Tags: android, android-recyclerview, android-volley
+Question body: I have to show my JSON response in a recycler view using card view with use of volley library .My JSON response is something like
+
+{
+""id"": 87,
+""parent_id"": 0,
+""shipping"": {
+ ""first_name"": ""JPbrajesh"",
+ ""last_name"": ""kumar"",
+ },
+""payment_method"": ""COD"",
+""line_items"": [
+ {
+ ""id"": 16,
+ ""name"": ""abc"",
+ ""price"": 85
+ },
+ {
+ ""id"": 17,
+ ""name"": ""zxc"",
+ ""price"": 38
+ },
+ {
+ ""id"": 18,
+ ""name"": ""asd"",
+ ""price"": 136
+ }
+ ],
+""tax_lines"": [],
+""shipping_lines"": [
+ {
+ ""id"": 19,
+ }
+],
+""fee_lines"": [],
+""_links"": {
+ ""self"": [
+ {
+ ""href"": ""https://example.com/wp-json/wc/v2/orders/87""
+ }
+ ],
+ ""collection"": [
+ {
+ ""href"": ""https://example.com/wp-json/wc/v2/orders""
+ }
+ ]
+}
+
+}
+
+`i have to show (Line_items) in a recycler view using volley Library.Please provide some related steps.Thankyou in advance for kind support.","You can first create a class LineItem as model for lineitems. 
+
+Then in the activity where you want the data to be used, create a list of line items and fill that list with data from you json object.
+
+create a layout for that lineitem
+
+create an adapter class
+
+declare the adapter and pass it the list and then attach the adapter to the recyclerview.
+
+Something like this: 
+ProductCategory class
+
+package com.pesabay.pesabay;
+
+/**
+ * Created by Valentin_Kavakure on 20-Jun-17.
+ */
+
+public class ProductCategory {
+ private int id,niveau,order,premier,nbrProduits;
+ private String name;
+ private String image;
+
+ public ProductCategory() {
+ }
+
+ public String getName() {
+ return name;
+ }
+
+ public void setName(String name) {
+ this.name = name;
+ }
+
+ public ProductCategory(int id) {
+ this.id = id;
+ }
+
+ public int getId() {
+ return id;
+ }
+
+ public String getImage() {
+ return image;
+ }
+
+ public void setImage(String image) {
+ this.image = image;
+ }
+}
+
+Then the layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.v7.widget.CardView xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_margin=""5dp""
+ app:cardElevation=""6dp"">
+
+ <LinearLayout
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:orientation=""vertical""
+ android:padding=""5dp"">
+
+ <ImageView
+ android:id=""@+id/image""
+ android:layout_width=""match_parent""
+ android:layout_height=""150dp""
+ app:srcCompat=""@drawable/bluebg"" />
+
+ <TextView
+ android:id=""@+id/title""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content"" />
+ </LinearLayout>
+</android.support.v7.widget.CardView>
+
+The adapter:
+
+public class CatGridAdapter extends RecyclerView.Adapter<CatGridAdapter.ViewHolder> {
+ private List<ProductCategory> categoryList;
+ private Context context;
+ private RecyclerViewClickListener recyclerViewClickListener;
+
+ public void setRecyclerViewClickListener(RecyclerViewClickListener recyclerViewClickListener) {
+ this.recyclerViewClickListener = recyclerViewClickListener;
+ }
+
+ public CatGridAdapter(List<ProductCategory> categoryList, Context context) {
+ this.categoryList = categoryList;
+ this.context = context;
+ }
+
+ @Override
+ public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+ View view= LayoutInflater.from(context).inflate(R.layout.category_grid_layout,parent,false);
+ return new ViewHolder(view);
+ }
+
+ @Override
+ public void onBindViewHolder(ViewHolder holder, int position) {
+ holder.title.setText(categoryList.get(position).getName());
+ }
+
+ @Override
+ public int getItemCount() {
+ return categoryList.size();
+ }
+
+ public class ViewHolder extends RecyclerView.ViewHolder {
+ ImageView imageView;TextView title;
+ public ViewHolder(final View itemView) {
+ super(itemView);
+ title=(TextView)itemView.findViewById(R.id.title);
+ imageView=(ImageView)itemView.findViewById(R.id.image);
+ itemView.setOnClickListener(new View.OnClickListener() {
+ @Override
+ public void onClick(View v) {
+ if (recyclerViewClickListener!=null) {
+ recyclerViewClickListener.recyclerViewItemClicked(v, getAdapterPosition());
+ }
+ }
+ });
+ }
+ }
+}
+
+And the in my activity:
+
+ recyclerView=(RecyclerView)findViewById(R.id.recycler_data);
+ categoryList=new ArrayList<>();
+ catGridAdapter=new CatGridAdapter(categoryList,CategoryGrid.this);
+ pg=(ProgressBar)findViewById(R.id.pg);
+ catGridAdapter.setRecyclerViewClickListener(new RecyclerViewClickListener() {
+ @Override
+ public void recyclerViewItemClicked(View view, int position) {
+ /* some code*/
+ });
+ gridLayoutManager=new GridLayoutManager(CategoryGrid.this,2);
+
+ recyclerView.setLayoutManager(gridLayoutManager);
+ recyclerView.setAdapter(catGridAdapter);","To display the JSON response (specifically the `line_items` array) in a `RecyclerView` using `CardView` and the Volley library in Android, you can follow these steps:
+
+1. **Set up the RecyclerView**: Initialize the `RecyclerView` in your fragment or activity, just like shown in the example. You need to create an instance of `RecyclerView`, set its layout manager, and prepare an adapter to handle the data.
+
+ You can refer to the setup shown in, where a `GridLayoutManager` is used to arrange the items in the `RecyclerView`.
+
+ ```java
+ recyclerView = view.findViewById(R.id.recyclerView);
+ recyclerView.setHasFixedSize(true);
+ gridLayoutManager = new GridLayoutManager(getActivity(), 2);
+ recyclerView.setLayoutManager(gridLayoutManager);
+ ```
+
+2. **Create a Model Class**: Create a model class representing the data structure for each item in your `line_items`. For example, you might create an `OrderItem` class with properties for `id`, `name`, and `price`.
+
+3. **Make a JSON Request with Volley**: Use Volley to make a network request to retrieve the JSON data. This can be done using `StringRequest` or `JsonObjectRequest`. Once the data is retrieved, parse the `line_items` array from the JSON response and populate your adapter with it. 
+
+ An example of how to process the response is presented in. Here’s a simplified way to do it:
+
+ ```java
+ StringRequest stringRequest = new StringRequest(Request.Method.GET, URL, 
+ new Response.Listener<String>() {
+ @Override
+ public void onResponse(String response) {
+ try {
+ JSONObject jsonObject = new JSONObject(response);
+ JSONArray lineItemsArray = jsonObject.getJSONArray(""line_items"");
+ for (int i = 0; i < lineItemsArray.length(); i++) {
+ JSONObject item = lineItemsArray.getJSONObject(i);
+ OrderItem orderItem = new OrderItem(
+ item.getInt(""id""), 
+ item.getString(""name""), 
+ item.getDouble(""price"")
+ );
+ orderItemList.add(orderItem); // orderItemList is a list to hold your items
+ }
+ adapter.notifyDataSetChanged(); // Update adapter to refresh RecyclerView
+ } catch (JSONException e) {
+ e.printStackTrace();
+ }
+ }
+ }, new Response.ErrorListener() {
+ @Override
+ public void onErrorResponse(VolleyError error) {
+ // Handle error
+ }
+ });
+
+ requestQueue.add(stringRequest);
+ ```
+
+4. **Set Up the Adapter**: Create an adapter for your `RecyclerView`. In the adapter, bind the data to the views. Make sure to call `notifyDataSetChanged()` to update the `RecyclerView` once the data has been populated, as shown in.
+
+5. **Display the Items in CardView**: In the adapter’s `onCreateViewHolder`, inflate a layout that contains a `CardView`, and bind the data in `onBindViewHolder`.
+
+Make sure to handle permissions for internet access in your `AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name=""android.permission.INTERNET""/>
+```
+
+Guidance on setting up a `RecyclerView`, making network calls with Volley, and populating data in the adapter. However, the specifics of creating the model and UI are not covered, so you will need to implement those based on your app's requirements."
+P1-223119,"Question title: Discord.py suggestion command that dm's user id/ bot devs
+Tags: python, discord.py
+Question body: So I wanted to make a suggestion command that send's a direct message to the bot owner like
+?suggestion Add 8ball command
+and the bot would react to that message and dm the bot owner that suggestion","To react to a message, use
+
+await message.add_reaction(emoji)
+
+as defined here.
+
+For a bot to send a DM, you will need to create or retrieve the required channel object.
+
+userForDM = client.get_user(userID)
+if userForDM.dm_channel is None:
+ await userForDM.create_dm()
+await userForDM.dm_channel.send(content)
+
+Guessing that you're using the on_message() event, it would be something like
+
+@client.event
+async def on_message(message):
+ # your code
+
+ # if command is suggestion:
+ await message.add_reaction("""")
+
+ userForDM = client.get_user(123456789)
+ if userForDM.dm_channel is None:
+ await userForDM.create_dm()
+ await userForDM.dm_channel.send(message.content)
+
+Where 123456789 obviously has to be replaced with your user ID.","To create a suggestion command in your Discord bot that sends a direct message to the bot owner (or the developer), you can follow the code examples provided:
+
+1. You should define a command using the `@client.command()` decorator and handle the incoming suggestion through a function. You can retrieve the bot owner's user ID using `client.get_user()` or `client.fetch_user()` if necessary. 
+
+2. Here is an example of how to implement that:
+
+```python
+From discord.ext import commands
+
+Client = commands.Bot(command_prefix='!')
+
+@client.command()
+Async def suggest(ctx, *, suggestion):
+ owner_id = 1234567890 # Replace this with your actual Discord ID
+ owner = client.get_user(owner_id) # Retrieve the User object for the owner
+ await owner.send(f""{ctx.author.mention} suggested: '{suggestion}'"") # Send the suggestion as a DM
+
+Client.run('your_token_here') # Remember to replace with your bot's token
+```
+
+- In this example, replace `1234567890` with your actual Discord user ID to ensure that recommendations are sent to the correct recipient ().
+- You can also use `fetch_user()` if you encounter issues with getting the user and if you have not enabled the necessary intents ().
+- It's important to make sure that the user has the ability to receive DMs from the bot, which is a common requirement ().
+
+You may also want to handle cases where no suggestion is provided by checking if the `suggestion` is `None` and sending an appropriate response back to the user who initiated the command (). 
+
+This code will effectively allow users to send suggestions, which will be forwarded to you, the bot owner, through direct messages."

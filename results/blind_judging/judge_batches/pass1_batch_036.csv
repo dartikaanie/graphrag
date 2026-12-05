@@ -1,0 +1,1870 @@
+row_id,question,reference_answer,generated_answer
+P1-827691,"Question title: webdriver wait for ajax request in python
+Tags: python, ajax, selenium, webdriver
+Question body: Currently I am writing webdriver test for search which uses ajax for suggestions. Test works well if I add explicit wait after typing the search content and before pressing enter.
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+time.sleep(2)
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+but
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+fails. I am running tests on ec2 with 1 virtual cpu. I am suspecting, I pressed enter even before GET requests related to search are sent and if I press enter before suggestions, it fails.
+
+Is there any better way that adding explicit waits?","You indeed can add an explicit wait for the presence of an element like
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait # available since 2.4.0
+from selenium.webdriver.support import expected_conditions as EC # available since 2.26.0
+
+ff = webdriver.Firefox()
+ff.get(""http://somedomain/url_that_delays_loading"")
+ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+
+try:
+ element = WebDriverWait(ff, 10).until(EC.presence_of_element_located((By.ID, ""keywordSuggestion"")))
+finally:
+ ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+ ff.quit()
+
+See: http://docs.seleniumhq.org/docs/04_webdriver_advanced.jsp#explicit-and-implicit-waits","Yes, relying on `time.sleep()` for waiting for AJAX requests is not the best approach because it can lead to flaky tests. A better way is to use Selenium's explicit waits to wait until a specific condition is met, such as the presence of the suggestions or a change in the DOM.
+
+In this instance, you want to wait for the AJAX suggestions to load after typing the search text but before hitting the Enter key. You can do this by utilizing `WebDriverWait` along with `expected_conditions`.
+
+Here’s how you can modify your code to wait for the suggestions to become visible before sending the Enter key:
+
+```python
+from selenium import webdriver
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+# Initialize WebDriver (make sure to specify the right path to your driver)
+wd = webdriver.Chrome()
+
+try:
+ wd.get(""URL_OF_YOUR_SEARCH_PAGE"") # Replace with your actual URL
+
+ # Find the search input and send keys
+ search_box = wd.find_element_by_xpath(""//div[@class='searchbox']/input"")
+ search_box.send_keys(""obama"")
+
+ # Wait for the suggestions to become visible
+ WebDriverWait(wd, 10).until(
+ EC.visibility_of_element_located((By.XPATH, ""//div[@class='suggestions']"")) # Adjust the XPath as necessary
+ )
+
+ # Now send the Enter key
+ search_box.send_keys(Keys.RETURN)
+ 
+ # Additional actions after search can be placed here
+
+finally:
+ wd.quit()
+```
+
+### Explanation:
+1. **WebDriverWait**: This creates a wait object where you can specify how long (in seconds) to wait.
+2. **Expected Conditions**: You can use `EC.visibility_of_element_located` to wait until the specified element (e.g., suggestions) is visible in the DOM.
+3. **XPath Adjustment**: Make sure to adjust the XPath (`//div[@class='suggestions']`) to match the element that appears as the AJAX suggestions. You need to ensure this XPath targets the correct element.
+
+By doing this, your test will only proceed to send the Enter key once the suggestions are visible, improving the reliability and robustness of your tests."
+P1-615060,"Question title: Programmatically find how many fingers in multitouch Android device supports
+Tags: android, multi-touch
+Question body: On Android, it is possible to check programmatically if the device supports multitouch or not wth http://developer.android.com/reference/android/content/pm/PackageManager.html#FEATURE_TOUCHSCREEN_MULTITOUCH. 
+
+Is it also possible to check exactly how many fingers the device can recognize in multitouch? E.g. from what I know, a 2-finger multitouch is supported starting with 2.x, but 3-finger multitouch from 4.0. But our customer reports having some new devices with 4.x which still don't support 3 fingers, which makes a simple check against the version of Android OS useless.
+
+A possible solution would be to store in some dictionary for each device which number of fingers it supports max, but with 1k+ devices out there and new ones constantly appearing it's not viable.
+
+Any solution?
+
+EDIT: In fact I just found that the issue reported by the customer was a device issue on HTC One series. See http://www.mobiflip.de/htc-one-serie-multitouch-beschraenkung-aufheben-tipp/ The user has to turn the device-specific gestures recognition in settings to get 5+ fingers working. So, the device would probably even show 5+ fingers support. I guess we will just check for the device's model and show special popup for it telling the user to turn that HTC-specific setting off.","As far as I know, there is no way of obtaining the exact number of pointers supported by a device. I don't want to reinvent the wheel here, so I'd like to share a similar problem and a great answer here: Android multitouch in supported devices.
+
+To summarize, notable is the method PackageManager.hasSystemFeature() which allows you to find out in which multitouch-support category does current device belong. Useful feature codes include:
+
+FEATURE_TOUCHSCREEN_MULTITOUCH - basic support for 2 pointers
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT - support for 2+ independent pointers.
+
+FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND - support for 5+ independent pointers.","To determine the number of fingers a multitouch Android device can recognize programmatically, you can utilize the `MotionEvent` class and check the capabilities of the touchscreen using the `GestureDetector`. Here’s a guide on how you can approach this problem, along with a possible solution for reporting devices with known issues:
+
+### Step 1: Check Multitouch Support
+
+First, you can check if the device supports multitouch using the `PackageManager`. Here’s a sample code snippet to check for multitouch support:
+
+```java
+PackageManager pm = context.getPackageManager();
+boolean hasMultitouch = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH);
+```
+
+### Step 2: Detecting Touch Points
+
+Next, you'll need to detect how many touch points are being registered. You can do this by overriding the `onTouchEvent` method in your `Activity` or `View`. Here's how you can do it:
+
+```java
+@Override
+public boolean onTouchEvent(MotionEvent event) {
+ int action = event.getActionMasked();
+ switch (action) {
+ case MotionEvent.ACTION_DOWN:
+ case MotionEvent.ACTION_POINTER_DOWN:
+ // New touch point detected
+ int pointerCount = event.getPointerCount();
+ Log.d(""MultiTouchTest"", ""Number of fingers: "" + pointerCount);
+ break;
+ }
+ return super.onTouchEvent(event);
+}
+```
+
+### Step 3: Handle Device-Specific Limitations
+
+Since your customers have reported devices with known multitouch support issues, you can maintain a simple mapping of devices and their multitouch capabilities. For example:
+
+```java
+Map<String, Integer> knownIssues = new HashMap<>();
+knownIssues.put(""HTC One"", 2); // Example device that only supports 2 fingers
+
+// Check for known issues
+String deviceModel = android.os.Build.MODEL;
+Integer maxSupportedFingers = knownIssues.get(deviceModel);
+if (maxSupportedFingers != null) {
+ // Notify user about known issue
+ showDialog(""Your device only supports "" + maxSupportedFingers + "" fingers. Please adjust your settings."");
+}
+```
+
+### Step 4: Encourage User to Change Settings
+
+For devices that have specific settings affecting the multitouch capability (e.g., HTC devices), it can be helpful to educate users about how to enable proper multitouch support:
+
+```java
+private void showDialog(String message) {
+ new AlertDialog.Builder(this)
+ .setTitle(""Multitouch Support"")
+ .setMessage(message)
+ .setPositiveButton(android.R.string.ok, null)
+ .show();
+}
+```
+
+### Conclusion
+
+While there is no foolproof way to determine the maximum number of touch points supported by an Android device programmatically across all devices, you can:
+
+1. Check for multitouch capability using the `PackageManager`.
+2. Detect the number of fingers in real-time using touch events.
+3. Maintain a map of known device limitations and inform users when their device is affected.
+
+By combining these strategies, you create a more robust solution that can adapt to various devices and their specific limitations."
+P1-309902,"Question title: dyld[2932]: Library not loaded
+Tags: ios, xcode, game-engine, dyld
+Question body: I am currently Programming a Game Engine with C++ and Xcode. It has iOS and Mac support! The Engine compiles into a .dylib file. My Program linked with the Engine works just fine on my Mac. It also works in the iOS Simulator. But when i try to execute it on my Device it crashes. The Output:
+
+dyld[2932]: Library not loaded: /usr/local/lib/libGameGears.dylib Referenced from: <DD6C5269-FC7E-34C0-98E6-4E57F8A3C98E> /private/var/containers/Bundle/Application/2EE68390-F98A-483B-B3DC-99680A1060A0/GameGears-iOS.app/GameGears-iOS Reason: tried: '/usr/lib/system/introspection/libGameGears.dylib' (errno=2, not in dyld cache), '/usr/local/lib/libGameGears.dylib' (errno=2), '/private/preboot/Cryptexes/OS/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/lib/libGameGears.dylib' (errno=2, not in dyld cache)
+
+Thank you for your Help.
+
+Things that have already tried:
+
+Setting the Library Search Path
+
+Setting the Runtime Path
+
+I checked Device compatibility",Alright. Turns out iOS and it's Child Platforms don't support standalone Dynamic Libraries. You must wrap them into a Framework. [Solved by eskimo on the Apple Developer Forum],"To address the issue of ""dyld: Library not loaded"" for your Game Engine on an iOS device, here are some potential resolutions:
+
+1. **Code Signing**: Ensure that your `.dylib` file (`libGameGears.dylib`) is properly code signed. Failing to do so can result in loading issues on iOS devices. If your dynamic libraries are not signed with the appropriate developer account, it could lead to a loading error. You can sign all your files with the following command:
+ ```bash
+ codesign -f -s ""Mac Developer: YOURDEVELOPEREMAIL"" /usr/local/lib/libGameGears.dylib
+ ```
+ This advice is derived from the solution of a cited Stack Overflow discussion ().
+
+2. **Ensure Correct Embedding**: In Xcode, verify that the `Always Embed Swift Standard Libraries` option is set to `YES` not just in your main app, but also in any frameworks you might be using, including your custom engine if it interacts with Swift. This detail can help resolve some issues related to library loading ().
+
+3. **Library Search Path**: While you mentioned that you checked the Library Search Path, ensure it includes the path where your `libGameGears.dylib` is present. It should generally be part of the project's configuration. If it is not, the dynamic linker (dyld) won't be able to locate it on the device ().
+
+4. **Dynamic Library Location**: If you are using a custom-built `.dylib`, ensure that it is included in your app bundle correctly, and that its location is referenced suitably in your app. If the `libGameGears.dylib` is expected to be found at a certain location on the device that it isn’t, you will need to adjust how and where you are packaging your app's resources ().
+
+[catatan: informasi tidak tersedia] further insight into specific steps to adjust the runtime paths or compatibility checks for the iOS device itself. You may need to refer to additional resources or documentation for that part of the problem."
+P1-228594,"Question title: Promise.race() multiple resolved promises
+Tags: javascript, promise
+Question body: The Promise.race() method returns a promise that fulfills or rejects as soon as one of the promises in an iterable fulfills or rejects, with the value or reason from that promise.
+
+Taken from MDN site.
+
+I have 5 promises and I need to know once any 2 promises are resolved, taking performance under consideration.
+
+const sleep = ms =>
+ new Promise(r => setTimeout(r, ms))
+
+async function swimmer (name) {
+ const start = Date.now()
+ console.log(`${name} started the race`)
+ await sleep(Math.random() * 5000)
+ console.log(`${name} finished the race`)
+ return { name, delta: Date.now() - start }
+}
+
+const swimmers =
+ [ swimmer(""Alice""), swimmer(""Bob""), swimmer(""Claire""), swimmer(""David""), swimmer(""Ed"") ];
+
+Promise.race(swimmers)
+ .then(({ name }) => console.log(`*** ${name} is the winner!!! ***`))
+ .catch(console.error)
+
+This will return the fastest swimmer but I would like to print once I get 2 promises resolved.
+
+How can I do it?","You could write a custom implementation of Promise.race that returns a promise that is resolved with the result of 2 promises that are resolved before others.
+
+Following code example shows an implementation:
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ // array to store the results of fulfilled promises
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ // push the promise fulfillment value to the ""results""
+ // array only if we aren't already finished
+ if (results.length < expectedCount) {
+ results.push(result);
+ 
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+Demo
+
+
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+const swimmers = [
+ swimmer('Alice'),
+ swimmer('Bob'),
+ swimmer('Claire'),
+ swimmer('David'),
+ swimmer('Ed'),
+];
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ if (results.length < expectedCount) {
+ results.push(result);
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+customPromiseRace(swimmers, 2).then(console.log).catch(console.error);","To solve the problem of wanting to know when **any two** promises out of multiple promises have resolved, you cannot directly achieve this with `Promise.race()` since it only returns the result of the first promise that resolves or rejects. Instead, you can modify your approach by using a counter that tracks how many promises have resolved.
+
+Here’s one way to implement it:
+
+1. Use a counter variable to keep track of the number of resolved promises.
+2. Create an array to hold the resolved values.
+3. Use `Promise.all()` alongside a modified handling method to keep this counter.
+
+Here’s an example that illustrates this approach:
+
+```javascript
+Const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+Async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+Const swimmers = [
+ swimmer(""Alice""), 
+ swimmer(""Bob""), 
+ swimmer(""Claire""), 
+ swimmer(""David""), 
+ swimmer(""Ed"")
+];
+
+Let resolvedCount = 0;
+Const needed = 2; // We need 2 resolved promises
+Const results = [];
+
+Swimmers.forEach(promise => {
+ promise.then(result => {
+ resolvedCount++;
+ results.push(result);
+ if (resolvedCount === needed) {
+ console.log(`First two finishers: ${results[0].name} and ${results[1]?.name}`);
+ }
+ });
+});
+```
+
+### Explanation of the Code:
+- Each promise resolves after a random delay simulating a race.
+- We increment `resolvedCount` each time a promise resolves and store the result.
+- Once `resolvedCount` reaches 2, we print the results for the first two finishers.
+
+This prevents the limitation of using `Promise.race()` which only responds to the first resolved promise. 
+
+[catatan: informasi tidak tersedia] a direct solution or relevant information specifically about handling promises to await two resolved states, so I have provided a practical solution based on common practices with Promises in JavaScript."
+P1-242321,"Question title: org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""
+Tags: selenium, webdriver
+Question body: The following code used to work a week ago, but now I'm getting an error:
+
+ org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""
+
+Please help. 
+
+ public analyticsLandingPage verifyReportingProfile() throws InterruptedException{
+ Select select = new Select(driver.findElement(By.xpath("".//* [@id='reporting_profile_id']"")));
+ select.selectByVisibleText(""Arria"");
+ Thread.sleep(1000L);
+ //reporting_profile.findElement(By.xpath(//[@id='s2id_reporting_profile_id']/a"")).isDisplayed();
+ //reporting_profile.sendKeys(""Arria"");
+ //reporting_profile.sendKeys(Keys.TAB);
+ reporting_profile.isDisplayed();
+
+Page HTML:
+
+ <div class=""form-group"">
+ <label class=""col-sm-2 control-label"" for=""reporting_profile_id"">Reporting profile</label>
+ <div class=""col-sm-10"">
+ <div id=""s2id_reporting_profile_id"" class=""select2-container select2-allowclear reporting_profile"" style=""width: 50%;"">
+ <a class=""select2-choice"" tabindex=""-1"" href=""javascript:void(0)"">
+ <span id=""select2-chosen-7"" class=""select2-chosen"">Agency B - No Adwords Cost or Conversions</span>
+ <abbr class=""select2-search-choice-close""></abbr>
+ <span class=""select2-arrow"" role=""presentation"">
+ </a>
+ <label class=""select2-offscreen"" for=""s2id_autogen7"">Reporting profile</label>
+ <input id=""s2id_autogen7"" class=""select2-focusser select2-offscreen"" type=""text"" role=""button"" aria-haspopup=""true"" aria-labelledby=""select2-chosen-7"">
+ </div>
+ <input id=""reporting_profile_id"" class=""reporting_profile"" 
+ type=""hidden"" name=""reporting_profile_id"" tabindex=""-1 
+ title=""Reporting profile"" style=""display: none;"" value=""12"">
+ </div>
+ </div>","The Select class in Selenium.Support.UTI supports only native select element which is
+
+<select>
+ <option>Item 1</option1>
+ <option>Item 2</option1>
+ ...
+
+But your application is using Select2 which is not select element. In this case, you have to click at <a class=""select2-choice"" then you have to find the option elements (which might be list of li or a). See example code below:
+
+driver.findElement(By.cssSelector(""#s2id_reporting_profile_id > a.select2-choice"")).click();
+driver.findElement(By.xpath(""//*[contains(text()='Arria')]"")).click();","The error `org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""` is occurring because you are trying to use the `Select` class with an element that is not a `<select>` HTML tag. The `Select` constructor expects a `SELECT` tag, and since your provided XPath is selecting an `<input>` element instead, it results in this exception.
+
+Based on your code snippet, the element you are trying to interact with is obtained with this line:
+
+```java
+Select select = new Select(driver.findElement(By.xpath("".//* [@id='reporting_profile_id']"")));
+```
+
+The `reporting_profile_id` ID corresponds to a hidden `<input>` element in your HTML, not a dropdown `<select>`, which is why you are encountering this error.
+
+To fix this issue, you need to interact with the select dropdown through the correct elements (likely the clickable part of the select2 component). You can simulate interacting with the select2 input element using the following steps:
+
+1. Click on the dropdown to open the select options.
+2. Select the desired option from the displayed list.
+
+Here’s an example of how you can revise your code:
+
+```java
+// Click the dropdown to open the options
+driver.findElement(By.id(""s2id_reporting_profile_id"")).click();
+
+// Wait for the options to be clickable and select the desired option
+new WebDriverWait(driver, 10).until(ExpectedConditions.elementToBeClickable(By.xpath(""//li[contains(text(), 'Arria')]""))).click();
+```
+
+By doing this, you are effectively bypassing the need to use the `Select` class and directly interacting with the dropdown's customized implementation (in this case, a select2 component), which would solve your problem of the `UnexpectedTagNameException`. 
+
+This approach is consistent with the fact that the `Select` class is only meant to work with `<select>` tags, as noted in several threads (, , )."
+P1-994253,"Question title: Autoplay media until time's up in google dialogflow
+Tags: node.js, dialogflow-es, actions-on-google
+Question body: I have working on google actions lately. I need to play an url of mp3 for x minute(this receive from user such as play abc for 30 minutes.). My problem is my mp3 url is only 1.30 minutes long. How can I play it until x minutes. I use dialogflow index.js file for code. Here is what I try
+
+app.intent('soundplay', (conv, {soundreq, duration}) => {
+ conv.ask(new Suggestions('Exit'));
+
+ conv.ask(new SimpleResponse({
+ speech: 'xxx',
+ text: 'xxx',
+ }));
+
+ conv.ask(sound);
+ var d = duration.milliseconds;
+ setTimeout(sound, d);
+
+}); 
+
+I try to use setTimeout but it also doesn't work.","There are a few issues you need to deal with.
+
+The first is that sound is pretty vague from your code sample. You're using it in setTimeout(), which suggests that it is a function, but you're also passing it to conv.ask() which suggests it is a MediaResponse or some other object.
+
+The second is that this code will run on your server, not on the user's device, and Actions work in a conversational back-and-forth model. So once you send something to the user, you need to wait until the user (or the user's device) sends you another message that you can reply with.
+
+The solution is to include a MediaObject as part of the response you build. This will include the URL of the audio you want to play, along with a title and some other information.
+
+When the audio finishes playing, your Dialogflow agent will get a message with an actions_intent_MEDIA_STATUS Event. You can create an Intent that handles this event and, in the Intent Handler for it in your webhook, check to see if the time has expired. If it has, you can prompt for what to do now or end the conversation or whatever is appropriate. If it has not expired, you can play the audio again using another MediaObject.","[catatan: informasi tidak tersedia] how to play an MP3 file in Google Dialogflow for a specific duration. They do discuss general JavaScript and HTML audio control mechanisms, such as stopping audio after a specified time using `setTimeout` or `setInterval`, but none of them provide specific guidance on using these methods within the context of Google Dialogflow actions or on how to handle cases when the audio has a shorter length than the requested playback time. 
+
+For example, in general JavaScript audio handling, you can use `setInterval` or `setTimeout` to manage playback duration, but these examples are outside the specific context of Dialogflow's API or interactions (, )."
+P1-177649,"Question title: Handle empty recycle viewr within fragments
+Tags: java, android, android-recyclerview, android-volley
+Question body: I am trying to make an application where using Recycle View and Volley to get data from server and also I used Navigation drawer and fragments,Everything working fine except When no data on recycle-view I want to show a notice like ""there is no data!""I searched over internet multiple times but haven't get a proper solution or I couldn't understand properly because I am totally beginner.
+
+bellow is my java files
+
+1.Adapter
+
+package com.eworld.myapplication;
+
+import android.content.Context;
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+
+import com.squareup.picasso.Picasso;
+
+import java.util.List;
+
+public class ExchangesAdapter extends RecyclerView.Adapter<ExchangesViewHolder> {
+
+ private List<ExchangesSetterGetter>exchangeList;
+ private Context context;
+
+ public ExchangesAdapter(List<ExchangesSetterGetter> exchangeList, Context context) {
+ this.exchangeList = exchangeList;
+ this.context = context;
+ }
+
+ @NonNull
+ @Override
+ public ExchangesViewHolder onCreateViewHolder(@NonNull ViewGroup viewGroup, int i) {
+ View view=LayoutInflater.from(viewGroup.getContext()).inflate(R.layout.cardlayout,viewGroup,false);
+ ExchangesViewHolder viewHolder=new ExchangesViewHolder(view);
+ return viewHolder;
+ }
+
+ @Override
+ public void onBindViewHolder(@NonNull ExchangesViewHolder exchangesViewHolder, int i) {
+ String status="""";
+
+ final ExchangesSetterGetter exchangesPosition=exchangeList.get(i);
+
+ if (exchangesPosition.getStatus().equals(""1"")) {
+ status = ""Awaiting Confirmation"";
+ } else if (exchangesPosition.getStatus().equals(""2"")) {
+ status = ""Awaiting Payment"";
+ } else if (exchangesPosition.getStatus().equals(""3"")) {
+ status = ""Processing"";
+ } else if (exchangesPosition.getStatus().equals(""4"")) {
+ status = ""proceed"";
+ } else if (exchangesPosition.getStatus().equals(""5"")) {
+ status = ""Timeout"";
+ } else if (exchangesPosition.getStatus().equals(""6"")) {
+ status = ""Denied"";
+ } else if (exchangesPosition.getStatus().equals(""7"")) {
+ status = ""Canceled"";
+ } else if (exchangesPosition.getStatus().equals(""8"")) {
+ status = ""Unknown"";
+ }
+ exchangesViewHolder.gatewayFrom.setText(exchangesPosition.getAmountFrom() + "" "" + exchangesPosition.getCurrencyFrom() + "" "" + exchangesPosition.getExchangeFrom());
+ exchangesViewHolder.gatewayTo.setText(exchangesPosition.getAmountTo() + "" "" + exchangesPosition.getCurrencyTo() + "" "" + exchangesPosition.getExchangeTo());
+ exchangesViewHolder.status.setText(status);
+
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgSend()).into(exchangesViewHolder.imgSendFrom);
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgReceived()).into(exchangesViewHolder.imgSendTo);
+
+ }
+
+ @Override
+ public int getItemCount() {
+ return exchangeList.size();
+ }
+}
+
+2.View Holder
+
+ package com.eworld.myapplication;
+
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+public class ExchangesViewHolder extends RecyclerView.ViewHolder {
+
+ ImageView imgSendFrom,imgSendTo;
+ TextView gatewayFrom,gatewayTo,status;
+ public ExchangesViewHolder(@NonNull View itemView) {
+ super(itemView);
+
+ imgSendFrom=itemView.findViewById(R.id.img1);
+ imgSendTo=itemView.findViewById(R.id.img2);
+ gatewayFrom=itemView.findViewById(R.id.tv1);
+ gatewayTo=itemView.findViewById(R.id.tv2);
+ status=itemView.findViewById(R.id.tv3);
+ }
+}
+
+3.Getter and Setter(Data model)
+
+package com.eworld.myapplication;
+
+public class ExchangesSetterGetter {
+
+ private String exchangeFrom,exchangeTo,status,imgSend,imgReceived,currencyFrom,currencyTo,amountFrom,amountTo;
+
+ public ExchangesSetterGetter(String exchangeFrom, String exchangeTo, String status, String imgSend, String imgReceived, String currencyFrom, String currencyTo, String amountFrom, String amountTo) {
+ this.exchangeFrom = exchangeFrom;
+ this.exch …[truncated]","Add an extra textview in your fragment xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<RelativeLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:orientation=""vertical"">
+
+ <TextView
+ android:id=""@+id/tv_no_data""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:layout_centerInParent=""true""
+ android:textSize=""22sp""
+ android:visibility=""gone"" />
+
+ <android.support.v7.widget.RecyclerView
+ android:id=""@+id/rv_ride_list""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+</RelativeLayout>
+
+And then in your activity
+
+JSONArray jsonArray = jsonObject.getJSONArray(""data"");
+if(jsonArray.length() > 0){
+//process data and initialize adapter
+}else{
+//Set Text view visible
+}","To handle the case of an empty `RecyclerView` and display a message like ""There is no data!"" when there are no items, you can follow these steps:
+
+1. **Add a TextView in Your Fragment Layout**: You need a TextView that will display the message when your data list is empty. Here’s a sample layout modification:
+ 
+ ```xml
+ <!-- exchanges_layout.xml --> 
+ <LinearLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:orientation=""vertical"">
+
+ <RecyclerView
+ android:id=""@+id/rview""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+ <TextView
+ android:id=""@+id/empty_view""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:text=""There is no data!""
+ android:gravity=""center""
+ android:visibility=""gone"" /> <!-- Initially hidden -->
+ </LinearLayout>
+ ```
+
+2. **Modify Your Fragment Code**: In your `ExchangesFrag` class, after loading data from the server, check if the `listItems` is empty and show or hide the `TextView` accordingly.
+
+ Here’s how you can update your `ExchangesFrag` class:
+
+ ```java
+ package com.eworld.myapplication;
+
+ import android.os.Bundle;
+ import android.support.annotation.NonNull;
+ import android.support.annotation.Nullable;
+ import android.support.v4.app.Fragment;
+ import android.support.v7.widget.LinearLayoutManager;
+ import android.support.v7.widget.RecyclerView;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.widget.TextView;
+ import android.widget.Toast;
+
+ import com.android.volley.Request;
+ import com.android.volley.RequestQueue;
+ import com.android.volley.Response;
+ import com.android.volley.VolleyError;
+ import com.android.volley.toolbox.StringRequest;
+ import com.android.volley.toolbox.Volley;
+
+ import org.json.JSONArray;
+ import org.json.JSONException;
+ import org.json.JSONObject;
+
+ import java.util.ArrayList;
+ import java.util.List;
+
+ public class ExchangesFrag extends Fragment {
+ RecyclerView recyclerView;
+ ExchangesAdapter adapter;
+ List<ExchangesSetterGetter> listItems;
+ SharedPrefManager sharedPreferences;
+ int uid;
+ TextView emptyView; // Declare a variable for the empty view
+
+ @Nullable
+ @Override
+ public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+ View exchanges = inflater.inflate(R.layout.exchanges_layout, container, false);
+ recyclerView = exchanges.findViewById(R.id.rview);
+ emptyView = exchanges.findViewById(R.id.empty_view); // Initialize the empty view
+ recyclerView.setHasFixedSize(true);
+ recyclerView.setLayoutManager(new LinearLayoutManager(getActivity()));
+ listItems = new ArrayList<>();
+ sharedPreferences = new SharedPrefManager(getActivity());
+ uid = sharedPreferences.getUser().getId();
+ loadData();
+ return exchanges;
+ }
+
+ public void loadData() {
+ StringRequest stringRequest = new StringRequest(Request.Method.GET, URLs.url + uid, new Response.Listener<String>() {
+ @Override
+ public void onResponse(String response) {
+ try {
+ JSONObject jsonObject = new JSONObject(response);
+ JSONArray jsonArray = jsonObject.getJSONArray(""data"");
+ for (int i = 0; i < jsonArray.length(); i++) {
+ JSONObject receive = jsonArray.getJSONObject(i);
+ ExchangesSetterGetter exchangesSetterGetter = new ExchangesSetterGetter(
+ receive.getString(""exchangeFrom""),
+ receive.getString(""exchangeTo""),
+ receive.getString(""status""),
+ receive.getString(""imgSend""),
+ receive.getString(""imgReceive""),
+ receive.getString(""sendCurrency""),
+ receive.getString(""receiveCurrency""),
+ receive.getString(""amount_send""),
+ receive.getString(""amount_receive"")
+ );
+ listItems.add(exchangesSetterGetter);
+ }
+ adapter = new ExchangesAdapter(listItems, getContext());
+ recyclerView.setAdapter(adapter);
+
+ // Check if the list is empty and show/hide views
+ if (listItems.isEmpty()) {
+ recyclerView.setVisibility(View.GONE); // Hide RecyclerView
+ emptyView.setVisibility(View.VISIBLE); // Show empty view
+ } else {
+ recyclerView.setVisibility(View.VISIBLE); // Show RecyclerView
+ emptyView.setVisibility(View.GONE); // Hide empty view
+ }
+ } catch (JSONException e) {
+ e.printStackTrace();
+ }
+ }
+ }, new Response.ErrorListener() {
+ @Override
+ public void onErrorResponse(VolleyError error) {
+ Toast.makeText(getContext(), ""error on volley"", Toast.LENGTH_LONG).show();
+ }
+ });
+ RequestQueue queue = Volley.newRequestQueue(getContext());
+ queue.add(stringRequest);
+ }
+ }
+ ```
+
+### Summary of Changes:
+- Added a `TextView` (`empty_view`) in your fragment layout to display the message when there is no data.
+- In the `loadData()` method, checked if `listItems` is empty after fetching the data. 
+- Changed visibility of the `RecyclerView` and `TextView` based on whether the data list is empty or not.
+
+Now, if your API doesn’t return any data, the message ""There is no data!"" will be displayed."
+P1-574001,"Question title: How to display icon on Image.network?
+Tags: flutter, dart
+Question body: How to display icon on Image.network? I used the Stack widget, it does not help, the icon is under the image and it is not visible. I want my IconButton to be displayed on the image in the top right corner, but the Stack widget is not working for me.
+
+SliverGrid(
+ gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(),
+ delegate: SliverChildBuilderDelegate(childCount: product.length,
+ (BuildContext context, int index) {
+ final media =
+ product[index].media?.map((e) => e.toJson()).toList();
+ final photo = media?[0]['links']['local']['thumbnails']['350'];
+ final productItem = product[index];
+ return GestureDetector(
+ onTap: () {
+ Navigator.push(
+ context,
+ MaterialPageRoute(
+ builder: (context) => ProductScreen(
+ name: productItem.name,
+ link: productItem.link,
+ )));
+ },
+ child: Container(
+ padding: REdgeInsets.only(left: 2, right: 2, top: 5),
+ decoration: BoxDecoration(
+ color: Colors.white,
+ borderRadius: BorderRadius.circular(8)),
+ child: Column(
+ children: <Widget>[
+ InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ IconButton(onPressed: () {}, icon: Icon(Icons.favorite),),
+ Image.network(),
+ ]
+ ),
+ ),
+ ),
+ SizedBox(
+ height: 10.h,
+ ),
+ Text(),
+ SizedBox(height: 8.h),
+ Text(),
+ SizedBox(height: 5.h),
+ buildButton(index, productItem.id),
+ ],
+ ),
+ ),
+ );
+ }),
+ ),","Try the following code:
+
+Stack(
+ children: [
+ Image.network(),
+ Align(
+ alignment: Alignment.topRight,
+ child: IconButton(
+ onPressed: () {},
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+),","To display an icon on top of an `Image.network`, you can effectively use the `Stack` widget. The `Stack` allows you to overlay widgets on top of each other, which is what you need in this case. Here is an approach:
+
+1. Use the `Stack` widget to layer the icon and the image.
+2. Place the `IconButton` inside the `Stack`, making sure the `Image.network` is added below it.
+
+Here’s an example modification to your code that follows these principles:
+
+```dart
+InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ Image.network(photo), // Replace with your image URL variable
+ Positioned(
+ top: 5, // Adjust these values to position the icon as you want
+ right: 5,
+ child: IconButton(
+ onPressed: () {
+ // Define the action when the icon is pressed
+ },
+ icon: Icon(Icons.favorite),
+ color: Colors.white, // Change this to match your design
+ ),
+ ),
+ ],
+ ),
+ ),
+),
+```
+
+In this example:
+- The `Image.network` is placed at the bottom of the `Stack`, and the `IconButton` is positioned using a `Positioned` widget, which lets you specify where it should appear on the screen (, ).
+
+This setup will ensure that the icon is displayed on top of the image in the top right corner. Adjust the `top` and `right` values in the `Positioned` widget to place the icon exactly where you want it on the image. 
+
+[catatan: informasi tidak tersedia] specific nuances of using `SliverGrid` or adjustments needed for your particular setup, so if you encounter any issues with placement or other aspects related to `SliverGrid`, you may need to refer to additional resources or context that addresses those specific cases."
+P1-281043,"Question title: Is garbage collection supported for iPhone applications?
+Tags: iphone, objective-c, cocoa-touch, ios, garbage-collection
+Question body: Does the iPhone support garbage collection? If it does, then what are the alternate ways to perform the operations that are performaed using +alloc and -init combination:
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+detailViewController = [[[DetailViewController alloc] initWithNibName:@""DetailView bundle:[NSBundle mainBundle]] autorelease];
+
+... and other commands. Thank you in advance for any help or direction that you can provide.","No. Garbage collection is too large an overhead for the limited battery life etc. on the device.
+
+You must program always with an alloc/release pattern in mind.
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+...
+[xmlParser release];
+
+or (not suitable for every situation)
+
+NSXMLParser *xmlParser [[[NSXMLParser alloc] initWithData:xmlData] autorelease];
+
+Hope this helps!","Garbage collection is not supported for iPhone applications. Instead, memory management is handled through Automatic Reference Counting (ARC) or manual reference counting using retain, release, and autorelease commands. On iOS, if there are no references to an object, that space in memory can be lost, leading to memory leaks. 
+
+To replace the operations typically performed using `+alloc` and `-init` with garbage collection, you should use ARC. For example, the following code:
+
+```objective-c
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+DetailViewController = [[[DetailViewController alloc] initWithNibName:@""DetailView"" bundle:[NSBundle mainBundle]] autorelease];
+```
+
+Would not work properly under garbage collection, as it is not available. Instead, with ARC, you would write:
+
+```objective-c
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+DetailViewController = [[DetailViewController alloc] initWithNibName:@""DetailView"" bundle:[NSBundle mainBundle]];
+```
+
+In ARC, you do not need to call `autorelease`, `release`, or `retain`, as memory management is automated."
+P1-848022,"Question title: Win32: Graphical debugger that supports symbol server?
+Tags: winapi, debugging
+Question body: i'm trying to debug a program, that i don't have the source code for: explorer.exe
+
+It's a native Win32 application from Microsoft, and symbols are avilable.
+
+All i need now is a (graphical) debugger that supports symbols.
+
+OllyDbg is a graphical debugger, but doesn't support symbols.
+
+Delphi is a graphical debugger, but doesn't support symbols.
+
+WinDbg is not a graphical debugger, which supports symbols.
+
+Visual C# Express Edition is not Win32 a debugger.
+
+Process Explorer supports symbols, but isn't a debugger
+
+Process Monitor supports symbols, but isn't a debugger
+
+Have any new graphical debuggers that support Microsoft's symbols server, been written in the last 6 months that i don't know about?
+
+A graphical debugger is one where you can see the disassembly, and can Step Into and Stop Over instructions, e.g.:
+
+Delphi
+
+OllyDebug:
+
+IDA Pro 
+
+alt text http://www.hex-rays.com/idapro/linux/remotedebugger2.gif
+
+WinDbg does not show you a series of instructions:
+
+alt text http://windowsitpro.com/Files/11/21217/Figure_01.gif","Well, compared to cdb, WinDbg is a graphical debugger, albeit not the most friendly one in the world!
+
+Visual Studio Pro is certainly a graphical debugger and supports symbol server, so you could try Visual Studio C++ Express.","[catatan: informasi tidak tersedia] the question of finding a graphical debugger that supports Microsoft's symbols server for a native Win32 application, specifically explorer.exe. They provide information about various debuggers and their capabilities but do not mention any new graphical debuggers that fit your criteria released in the last six months. 
+
+- Visual Studio is mentioned as a decent binary debugger for programs with PDB information and source code, but it is not specifically highlighted as a new graphical debugger that supports symbols for your scenario.
+- WinDbg is noted as a debugger that does support symbols but is not a graphical debugger, which is contrary to your request.
+- Other debuggers like OllyDbg and Delphi are identified as graphical but do not support symbols [your description].
+- The sources include only general capabilities but lack specific information on newly developed graphical debuggers designed for Win32 applications that support symbols.
+
+For a complete solution to your question, the information needed is not available."
+P1-566732,"Question title: Use of pattern for template suggestion doesn't work in hook_theme()
+Tags: drupal, drupal-6, drupal-theming
+Question body: I'm trying to implement pattern and template suggestion but It doesn't work.
+
+Here is the implementation of hook_theme() with my pattern:
+
+$theme['nm_home_page_zone'] = array(
+ 'pattern' => 'nm_home_page_zone__',
+ 'arguments' => array('nodes_content' => array(), 'nodes' => array()),
+ 'template' => 'zone-contenu',
+),
+
+And I call theme() with the following code:
+
+$output .= theme(array('nm_home_page_zone__'.$rowZone->model.'_'.$rowZone->weight, 'nm_home_page_zone__'.$rowZone->model, 'nm_home_page_zone'), array(), array());
+
+I got 2 template files (zone-contenu.tpl.php and zone-contenu--one.tpl.php) in my theme and my module (just to be sure).
+
+The pattern and template suggestion should use zone-contenu--one.tpl.php in my case, but it doesn't work. 
+
+What I'm missing here?","I got the answer (which is pretty simple though) : the template file must be named as the theme hook (key) 
+
+So the changes are in the hook_theme : 
+
+$theme['zone-contenu'] = array(
+ 'pattern' => 'zone-contenu__',
+ 'arguments' => array('nodes_content' => array(), 'nodes' => array()),
+ 'template' => 'zone-contenu',
+),
+
+And that's it ! You're good to play with pattern :)
+
+Keep in mind you can use dynamic template with theme() with a string like that :
+
+theme('zone_contenu__fun__here', $hello);
+
+In this example Drupal will automatically try to find zone-contenu--fun--here.tpl.php then zone-contenu--fun.tpl.php and finally zone-contenu.php
+
+If you want to control the order of suggestion, give an array like above (FIFO) :
+
+$output .= theme(array('nm_home_page_zone__'.$rowZone->model.'_'.$rowZone->weight, 'nm_home_page_zone__'.$rowZone->model, 'nm_home_page_zone'), array(), array());
+
+Hope this help !","[catatan: informasi tidak tersedia] the specifics of fixing the issue related to template suggestions in `hook_theme()` with the given pattern. Template suggestions in other contexts, such as the necessity of a corresponding template file existing for suggestions to work (), and the correct use of underscores and hyphens in template names (). However, they do not provide direct assistance or solutions for the particular problem you've described regarding your pattern implementation and the template not being recognized. 
+
+To resolve your issue, you may want to ensure that:
+1. The pattern defined in your `hook_theme()` correctly matches the naming conventions and existing files in the theme directory, as indicated in other examples.
+2. Verify that `zone-contenu--one.tpl.php` exists in the correct directory.
+3. Double-check for any typos in your calls to `theme()` which might prevent proper resolution to the template.
+
+You might also consider reaching out to the community or checking documentation for patterns in themes for further insights."
+P1-192055,"Question title: Version 1.8 of project facet java does not exist
+Tags: java, eclipse, maven, m2eclipse, java-8
+Question body: I'm trying to build a Dynamic Web Application in eclipse using Java 8 (and Wildfly appServer if that matters) but I'm unable to make Eclipse Luna M5 use Java 8 (I do have Java 8 BETA support installed and it works on JavaSE projects). 
+
+In my POM I set the level to Java 8:
+
+<plugin>
+ <artifactId>maven-compiler-plugin</artifactId>
+ <version>3.1</version>
+ <configuration>
+ <source>1.8</source>
+ <target>1.8</target>
+ </configuration>
+</plugin>
+
+But after I do maven -> update project I get the following error:
+
+Could not update project ExampleApp configuration
+Version 1.8 of project facet java does not exist.
+
+And indeed there is no java 1.8 project facet under project->preferences->project facets->java
+
+Can I manually create such facet and add It to to eclipse or I'll have to wait until java 8 is released and the eclipse guys decide to add it ?","There are additional patches available for Kepler SR2 officially.
+In ecliplse, go to ""Help"" --> ""Market Place"" --> Search for java 8 kepler.
+Then choose and install the following.
+
+install Java 8 support eclipse kepler sr2,
+
+Java 8 Facets for web tools eclipse kepler sr2
+
+Java 8 support for m2e for Eclipse Kepler SR2 (if required)
+
+Reference: http://www.eclipse.org/downloads/java8/
+
+After this, my multi-module maven project with java 8 is building fine without any error in eclipse kepler SR2.
+
+UPDATE: If you are using Spring Tool Suite (STS), then version 3.5.1 has included these features.","The error message you're encountering is related to project facets in Eclipse not recognizing Java 8, which is likely due to the version of Eclipse you are using (Luna M5) and the fact that it does not have built-in support for Java 8 yet. Here’s how to fix the problem:
+
+### Steps to Fix the Issue
+
+1. **Update Eclipse**:
+ - First, consider upgrading to a more recent version of Eclipse that has better support for Java 8. Eclipse Luna is quite outdated, and later versions (e.g., Eclipse Mars, Neon, or beyond) include better support for Java 8.
+
+2. **Install the Java 8 Development Kit (JDK)**:
+ - Ensure that you've installed the official Java 8 JDK on your machine. You can download it from Oracle's website or adopt OpenJDK alternatives depending on your needs.
+ - Set your JDK in Eclipse by going to **Window > Preferences > Java > Installed JREs**. Click on ""Add"" and choose ""Standard VM"", then browse to the JDK 8 installation directory.
+
+3. **Update Project Facets**:
+ - If you cannot upgrade your Eclipse version and need to add the Java 8 facet manually, follow these steps:
+ 1. Go to **Project > Properties > Project Facets**.
+ 2. If the Java 8 facet is not listed, you won’t be able to select it directly. However, you can sometimes check the installation of additional plugins that may provide the required facet.
+ 3. Under ""Project Facets"", check ""Java"" and also ensure it’s at least set to a version that is supported.
+
+4. **Manually edit `.settings/org.eclipse.wst.common.project.facet.core.prefs`**:
+ - Another option is to directly edit the facet configuration file. You can find this file in your project's `.settings` directory:
+ 1. Open the file `org.eclipse.wst.common.project.facet.core.prefs` with a text editor.
+ 2. Add or adjust the versions in the file to include something like:
+ ```plaintext
+ facet.Java=1.8
+ ```
+ 3. Save the file and refresh your project in Eclipse.
+
+5. **Using `m2e` plugin**:
+ - Since you are using Maven, make sure your `m2e` plugin is also updated and configured correctly within Eclipse. You may need to install or update specific m2e connectors for better compatibility with the Java version and your server settings.
+
+6. **Update the Maven Compiler Plugin**:
+ - Your `pom.xml` configuration seems fine, but if you're facing issues, consider updating to a more recent version of `maven-compiler-plugin`. Replace:
+ ```xml
+ <version>3.1</version>
+ ```
+ with:
+ ```xml
+ <version>3.8.1</version>
+ ```
+
+7. **Rebuild the Project**:
+ - Once you've made these changes, try to:
+ - Right-click on your project -> Maven -> Update Project.
+ - Clean and rebuild your project to see if the errors resolved.
+
+### Conclusion
+If you continue to have issues after all these steps, it may be best to upgrade your Eclipse version. Keeping your development environment up to date enhances compatibility with newer technologies and avoids these types of concerns."
+P1-949884,"Question title: Is there a way to remove partial postcodes from GoogleMaps autocomplete dropdown?
+Tags: javascript, google-places-api, jquery-ui-autocomplete, google-maps-api-2
+Question body: I need to remove the partial postcode (in the red box) from the suggestions dropdown on autocomplete, so that users can only select a full postcode.
+
+How do I achieve this or does anyone have a better suggestion?
+
+I think everything works as it should but my client thinks to be able to select a partial postcode is too confusing.
+
+This is my code:
+
+let autocomplete;
+let address1Field;
+let postalField;
+
+function initAutocomplete() {
+ address1Field = document.querySelector(""#ship-address"");
+ postalField = document.querySelector(""#postcode"");
+
+ autocomplete = new google.maps.places.Autocomplete(address1Field, {
+ componentRestrictions: {
+ country: [""gb""]
+ },
+ fields: [""address_components"", ""geometry""],
+ });
+ address1Field.focus();
+
+ autocomplete.addListener(""place_changed"", fillInAddress);
+}
+
+function fillInAddress() {
+ // Get the place details from the autocomplete object.
+ const place = autocomplete.getPlace();
+ let address1 = """";
+ let postcode = """";
+
+ 
+ for (const component of place.address_components) {
+ const componentType = component.types[0];
+ switch (componentType) {
+ case ""street_number"":
+ {
+ address1 = `${component.long_name} ${address1}`;
+ break;
+ }
+ case ""route"":
+ {
+ address1 += component.short_name;
+ break;
+ }
+ case ""sublocality_level_1"":
+ {
+ address1 += component.long_name;
+ break;
+ }
+ case ""postal_code"":
+ {
+ postcode = `${component.long_name}${postcode}`;
+ break;
+ }
+ case ""postal_code_suffix"":
+ {
+ postcode = `${postcode}-${component.long_name}`;
+ break;
+ }
+ case ""postal_town"":
+ document.querySelector(""#postal_town"").value = component.long_name;
+ break;
+ case ""locality"":
+ // document.querySelector(""#locality"").value = component.long_name;
+ break;
+ case ""administrative_area_level_1"":
+ {
+ // document.querySelector(""#state"").value = component.short_name;
+ break;
+ }
+ case ""administrative_area_level_2"":
+ document.querySelector(""#county"").value = component.long_name;
+ break;
+ }
+ }
+
+ address1Field.value = address1;
+ postalField.value = postcode;
+
+ document.getElementById('details').innerHTML = '<input name=""latitude"" type=""hidden"" id=""latitude"" value=""' + place.geometry.location.lat() + '""><input name=""longitude"" type=""hidden"" id=""longitude"" value=""' + place.geometry.location.lng() + '"">';
+}
+
+window.initAutocomplete = initAutocomplete;","There is no easy way to do this, because those partial postal codes kind of are postal codes; they are postal code prefixes which is kind of a postal code in the Places API.
+
+You can file a feature request for Place Autocomplete to support excluding certain types. Such a feature would allow you to request predictions including types=postal_code and excluding types=postal_code_prefix.
+
+Currently, requesting predictions with types=postal_code will include predictions with types: [""postal_code_prefix"", ""postal_code""].
+
+Without such a feature, the closest to the desired effect could be building your own widget, retrieve predictions using the Place Autocomplete Service and discarding those predictions withtypes: [""postal_code_prefix"", ""postal_code""]. There are 2 significant problems with this approach:
+
+Probably not compliant with clause 3.2.3.(j) of the Google Maps Platform Terms of Service: (j) No Modifying Search Results Integrity. Customer will not modify any of the Google Maps Core Services’ search results.. You would need to seek legal advice about this.
+
+The resulting user experience would be that typing rg1 produces only one prediction (RG1 8EQ), or possible no predictions at all.
+
+All the above might be too much hassle considering that as soon as a blank space is added to the input (e.g. ""rg1 "") most of the predictions will be for full precision postal codes, and as soon as an additional character is added (e.g. ""rg1 1"") all the predictions will be for full precision postal codes.
+
+This is the intended behavior, users are expected to disambiguate short inputs like rg1 by adding a character, a blank space can often make a big difference.","To address the issue of preventing partial postcodes from appearing in the Google Maps Autocomplete dropdown, you will need to employ a custom solution to filter out those suggestions. Unfortunately, the Google Places API does not directly provide an option to filter the autocomplete results based on full postcodes. However, you can implement a workaround using the `place_changed` event to validate the selected suggestion.
+
+Here’s a step-by-step guide to implement this:
+
+### Step 1: Filter Suggestions using `place_changed`
+
+You can modify the `fillInAddress` function to ensure that a full postcode is selected. One approach could be to add validation code to check if the `postcode` contains only complete postcodes after the user has selected an address.
+
+### Updated Code
+
+```javascript
+let autocomplete;
+let address1Field;
+let postalField;
+
+function initAutocomplete() {
+ address1Field = document.querySelector(""#ship-address"");
+ postalField = document.querySelector(""#postcode"");
+
+ autocomplete = new google.maps.places.Autocomplete(address1Field, {
+ componentRestrictions: {country: [""gb""]},
+ fields: [""address_components"", ""geometry""],
+ });
+ address1Field.focus();
+
+ autocomplete.addListener(""place_changed"", fillInAddress);
+}
+
+function fillInAddress() {
+ const place = autocomplete.getPlace();
+ let address1 = """";
+ let postcode = """";
+
+ // Initialize a variable to track if a full postcode was found
+ let fullPostcodeFound = false;
+
+ for (const component of place.address_components) {
+ const componentType = component.types[0];
+ switch (componentType) {
+ case ""street_number"":
+ address1 = `${component.long_name} ${address1}`;
+ break;
+ case ""route"":
+ address1 += component.short_name;
+ break;
+ case ""sublocality_level_1"":
+ address1 += component.long_name;
+ break;
+ case ""postal_code"":
+ postcode = `${component.long_name}${postcode}`;
+ fullPostcodeFound = true; // Mark that a full postcode was found
+ break;
+ case ""postal_code_suffix"":
+ postcode = `${postcode}-${component.long_name}`;
+ break;
+ case ""postal_town"":
+ document.querySelector(""#postal_town"").value = component.long_name;
+ break;
+ case ""locality"":
+ break;
+ case ""administrative_area_level_1"":
+ break;
+ case ""administrative_area_level_2"":
+ document.querySelector(""#county"").value = component.long_name;
+ break;
+ }
+ }
+
+ address1Field.value = address1;
+
+ // Check if a full postcode was found before setting it to the input field
+ if (fullPostcodeFound) {
+ postalField.value = postcode;
+ } else {
+ postalField.value = """"; // Clear the postcode field if no full postcode was found
+ alert(""Please select a full postcode from the dropdown.""); // Optional: Alert user
+ }
+
+ document.getElementById('details').innerHTML = `<input name=""latitude"" type=""hidden"" id=""latitude"" value=""${place.geometry.location.lat()}""><input name=""longitude"" type=""hidden"" id=""longitude"" value=""${place.geometry.location.lng()}"">`;
+}
+
+window.initAutocomplete = initAutocomplete;
+```
+
+### Explanation
+1. **Full Postcode Tracking**: I've added a boolean flag `fullPostcodeFound` set to `true` if a full postcode is selected.
+2. **Validation**: After looping through the address components, the code checks if `fullPostcodeFound` is `true`. If not, it clears the postcode input and optionally alerts the user.
+3. **User Feedback**: An alert is provided when an incomplete postcode is selected, ensuring the user understands why a postcode was not accepted.
+
+### Additional Suggestions
+- **User Experience**: You might consider implementing real-time filters or custom UI elements (e.g., displaying only valid postcodes). However, this could require a more complex implementation involving extra validation with a backend service.
+- **Custom Autocomplete Solutions**: If you're looking for more control over the data, consider creating a custom autocomplete from a backend service that validates postcodes before displaying them in the dropdown.
+
+This approach should adequately mitigate the client's concerns regarding partial postcodes while maintaining the overall functionality of your application."
+P1-815054,"Question title: Programmatically detect and convert “pixel format not supported” images
+Tags: c#, wpf
+Question body: When I debug WPF apps with first-chance exception on, I got a lot of NotSupportedException with message “pixel format not supported”. If I ignore the exception, the images work just fine but I want to fix them anyway so I get a chance to look at other first-chance exceptions.
+
+Currently I am looking into the callstack to figure out the file name, convert it manually using an image editor, and restart debugging to catch the next one. However, I wonder if I can automate this with a small console app to detect such images and convert them to the format that WPF is happy with. 
+
+I've read some references but with limited image knowledge I am unable to understand the exact problem WPF is having with these images, or how can I program it to detect these images as if they're loaded from XAML, or how to convert them programmatically to the format that WPF is happy with.","There are various file formats - PNG being one - where several different image formats are stored in the same file. In this case it's image depth (bits per pixel). So what .NET is probably doing is trying to open the file with the most common format first and when that fails it's trying different formats until it gets the one that works.
+
+As this is a rare event it's sensible to just try to open the file and then trap the resultant exception and try again.
+
+There's nothing you can really do about this as the exception is raised and (more importantly) handled within the image creation code.
+
+You have encountered one of the big dangers of turning ""first chance exception"" on. You will get a number of these ""false"" errors. This mode should only be used for real problems you are encountering when you have no idea where an exception is being raised. As the image is read successfully you haven't really got an error case.
+
+If .NET truly can't read the file format then you need need to trap the exception and do ""something sensible"" in the handler:
+
+foreach (string file in files)
+{
+ try
+ {
+ // Your code to process the image
+ var image = Image.Fromfile(file);
+ }
+ catch (NotSupportedException ex)
+ {
+ var process = new Process();
+ process.Exited += ExitedHandler;
+ // Call other app to convert file
+ string arguments = file + command line arguments necessary
+ process.Start(conversion program, arguments);
+ }
+
+ExitedHandler can call your code that processes the image so there's no need to loop over the converted files again.","[catatan: informasi tidak tersedia] the specific problem of detecting and converting “pixel format not supported” images programmatically in WPF. They do discuss various methods for handling image sources with converters and how to work with different image formats, but they do not provide information relevant to automating the detection or conversion process for unsupported pixel formats in WPF.
+
+If you want to handle images that may throw a `NotSupportedException`, you might consider using a try-catch block around your image loading logic to gracefully handle exceptions as suggested, but this approach was not specified. Thus, I cannot provide further specifics on how to automate the detection and conversion process."
+P1-986593,"Question title: Looking for a .NET Configuration Framework
+Tags: c#, .net, configuration, frameworks
+Question body: Due to my next project (much SOA stuff) I need a component based configuration and stored in a database to enable a central administration. app.config/web.config does not support any of those requirements (I know some hacks with app-domains, though). So does anybody of you know a configuration framework? It does not necessary have to be free of cost.
+
+I know how to google ;-) but I'd appreciate some experiences about a framework you already used.
+
+Thanks in advance!
+Flo","I also work on a big SOA project. We are using Nini and it is quite good.
+
+Here are some of the features :
+
+Multiple configuration types INI,
+XML, Registry, and command line
+
+Strong variable types String,
+int, float, etc. Eliminates casts
+
+Set and save Add, remove, edit,
+and save configs
+
+Lightweight and fast Small
+footprint, built for speed
+
+Merging Merge several configs
+into one
+
+100% free Free and open source
+code
+
+Value aliases Add aliases for
+unclear variables
+
+Key value replacement Replaces
+values with other key values
+
+Cross platform Run on .NET/Mono
+Linux/Mac/Windows
+
+INI parser Contains a 100%
+managed INI parser
+
+Fully documented See the Nini
+manual and API reference
+
+Unlimited files/sources Loads an
+unlimited number of files
+
+Compact Framework Supports the
+.NET Compact Framework
+
+Command line application Has a
+command-line configuration editor
+
+Mature and stable Over 140 unit
+tests
+
+Have a look at it.","For managing configuration in a component-based, service-oriented architecture (SOA) as you described, you will want to look beyond the traditional `app.config` and `web.config` files. Here are several options that can help you achieve centralized configuration management stored in a database:
+
+### 1. **Microsoft.Extensions.Configuration**
+- **Overview:** This library is part of the .NET Core ecosystem but can also be used with .NET Framework apps. It allows for configuration to be pulled from various sources, including JSON files, XML files, environment variables, and databases.
+- **Database Support:** You can create a custom configuration provider that retrieves settings from a database.
+- **Experience:** This is a widely used approach, especially in ASP.NET Core applications, and it integrates seamlessly with dependency injection.
+
+**Example:**
+To create a custom provider, you might need to implement the `IConfigurationSource` interface and define how settings are retrieved from the database.
+
+### 2. **NLog or Serilog with Config Files in DB**
+- **Overview:** While primarily logging frameworks, both NLog and Serilog offer configuration options and can be set up to read configurations from a database.
+- **Experience:** They allow for flexible configuration and are popular choices for enterprise applications.
+
+**Example Usage:**
+You can write code to retrieve logging configurations from the database and apply them during application startup.
+
+### 3. **Consul or etcd (Service Discovery and Configuration)**
+- **Overview:** Both Consul and etcd can be used for configuration management, service discovery, and health checking. They are particularly useful in microservices architectures.
+- **Experience:** Many organizations use these tools for centralized configuration. They allow easy management of configuration values and can handle dynamic changes at runtime.
+
+### 4. **configR**
+- **Overview:** configR is a lightweight configuration library for .NET applications that enables centralized management of configuration settings.
+- **Benefits:** You can store configuration in a database, and it supports various configuration sources.
+- **Experience:** It’s user-friendly and integrates well with .NET applications.
+
+### 5. **MySQL or SQL Server Configuration Store**
+- **Custom Implementation:** You can create a custom configuration framework using your choice of database like MySQL or SQL Server. Store key-value pairs for configuration settings and retrieve them at application startup.
+- **Experience:** This would give you full control over how configurations work but will require a bit more initial setup.
+
+### Steps to Implement a Custom Configuration Framework
+1. **Design your database schema** to store configuration settings (e.g., Key, Value, Description, ServiceId).
+2. **Create a data access layer** to fetch configuration from the database.
+3. **Implement an IConfigurationProvider** that pulls the configuration data and integrates it with the .NET configuration system.
+4. **Use dependency injection** to provide the configuration to components/services that need it.
+5. **Cache the configuration** locally (in memory) to optimize performance.
+
+### Conclusion
+Select the approach that best fits your project needs, architectural design, and team familiarity. For quick implementation, leveraging `Microsoft.Extensions.Configuration` with a custom database provider is recommended. For a more robust solution especially in a microservices architecture, consider using Consul or etcd. 
+
+By using one of these frameworks, you'll have a centralized configuration system that allows for dynamic changes and component-based configurations suitable for your SOA project."
+P1-435112,"Question title: Using calc() with tables
+Tags: css, html-table, fixed-width, css-calc
+Question body: I'm trying to get a table with fixed-width tds and variable-width tds.
+
+Im using the CSS calc() function, but somehow it seems like I can't use % in tables.
+
+So that is what I have so far:
+
+<table border=""0"" style=""width:100%;border-collapse:collapse;"">
+ <tr style=""width:100%"">
+ <td style=""width:30px;"">1</td> <!--Fixed width-->
+ <td style=""width: calc( (100% - 230px) / 100 * 40);"">Title</td> <!--Width should be 40% of the remaining space-->
+ <td style=""width: calc( (100% - 230px) / 100 * 40);"">Interpret</td> <!--Width should be 40% of the remaining space-->
+ <td style=""width: calc( (100% - 230px) / 100 * 20);"">Album</td> <!--Width should be 20% of the remaining space-->
+ <td style=""width:80px;"">Year</td><!--Fixed width-->
+ <td style=""width:180px;"">YouTube</td><!--Fixed width-->
+ </tr>
+</table>
+
+How I see it, it should work, but it isn't.
+
+Does anybody know how to solve this? Or maybe has an other suggestion how I could reach my goal?","Tables have difficult rules about distributing the space of the columns because they distribute space dependent on the content of the cells by default. Calc (atm) just wont work with that. 
+
+What you can do however is to set the table-layout attribute for the table to force the child td elements to get the exact width you declared. For this to work you also need a width (100% works) on the table.
+
+table{
+ table-layout:fixed; /* this keeps your columns with at the defined width */
+ width: 100%; /* a width must be specified */
+
+ display: table; /* required for table-layout to be used 
+ (since this is the default value it is normally not necessary;
+ just included for completeness) */
+}
+
+and then use plain percentages on the remaining columns.
+
+td.title, td.interpret{
+ width:40%;
+}
+td.album{
+ width:20%;
+}
+
+After using up the space for the fixed width columns, the remaining space is distributed between the columns with relative width.
+
+For this to work you need the default display type display: table (as opposed to say, display: block). This however means you can no longer have a height (including min-height and max-height) for the table.
+
+See your modified Example.","[catatan: informasi tidak tersedia] specific solutions for using `calc()` within table elements or fixing the problem of having fixed-width and variable-width `<td>` elements simultaneously in a table. However, I can provide some general insights based on related information:
+
+1. Using fixed widths in tables can lead to issues with space allocation for other cells if the total width exceeds 100%. It’s noted that the rendering of table cells does not allow two `<td>` elements to both have a width of `100%` because they cannot occupy the same space simultaneously. Utilizing `table-layout: fixed;` can help enforce equal widths across columns, provided their total width doesn't exceed the table's width. This allows table columns to be specified with specific widths rather than percentages alone, which can conflict with how the browser calculates available space for rendering tallies properly ().
+
+2. Examples of using percentages and fixed dimensions effectively in tables. For example, a structure using percentage widths for `<td>` elements does sometimes require careful management to avoid overflow, suggesting that a hybrid approach combining fixed widths and percentage widths should be constructed with the total width constraints in mind. However, detailed `calc()` use within a table doesn't have specific examples.
+
+Overall, while table behavior and fixed-width styles, they do not specifically cover the effective usage or resolution of issues related to the `calc()` function in this context. Thus, to achieve your goal, additional research or information on browser-specific behavior regarding `calc()` in table cells may be necessary."
+P1-800280,"Question title: UISplitViewController as child of custom tab bar controller
+Tags: ios, swift, uitabbarcontroller, uisplitviewcontroller
+Question body: I've been following this tutorial to create a custom tab bar controller for an iPad app as I would like to implement a vertical tab bar. However, I would like one of the tabs to present a UISplitViewController, whilst the others just present UIViewControllers. My questions are:
+
+1) Will this be accepted by the app store? Apple's documentation currently states adding UISplitViews as child views is not recommended but may be implemented with certain containers. Anyone had any experience with this?
+
+2) Here is an extract from my custom tab bar controller. If secondViewController is presenting the UISplitView, can I leave it as is? I mean, it seems to work find when I run it, but is it acceptable?
+
+class CustomTabBarController: UIViewController {
+
+ @IBOutlet weak var tabView: UIView!
+ @IBOutlet var tabButtons: [UIButton]!
+
+ var firstViewController: UIViewController!
+ var secondViewController: UISplitViewController!
+ var thirdViewController: UIViewController!
+ var viewControllerArray: [UIViewController]!
+ var selectedTabIndex: Int = 0
+
+ override func viewDidLoad() {
+ super.viewDidLoad()
+
+ let storyboard = UIStoryboard(name: ""Main"", bundle: nil)
+ firstViewController = storyboard.instantiateViewController(withIdentifier: ""firstVC"")
+ secondViewController = storyboard.instantiateViewController(withIdentifier: ""secondVC"") as! UISplitViewController
+ thirdViewController = storyboard.instantiateViewController(withIdentifier: ""thirdVC"")
+ viewControllerArray = [firstViewController, secondViewController, thirdViewController]
+
+ tabButtons[selectedTabIndex].isSelected = true
+ didPressTab(tabButtons[selectedTabIndex]) 
+ }
+
+3) I can't really get my head around what (if anything) needs to go in AppDelegate? Again seems to run fine but just wondering if its safe.
+
+Thanks.","1) I believe Apple is simply recommending against this as potentially bad design, since they refer you to the Human Interface Guidelines. You don't always have to agree with their recommendations and very rarely will your app get rejected for design choices- the only instances off the top of my head would be mimicking the App Store or other core OS functionality.
+
+2) If, as you say, this is working, I don't see any glaring issue.
+
+3) Again if it's working, you may not need to do anything. But here's how Apple sets up their template for a Master-Detail app:
+
+If your splitViewController is set up like this and you want the same functionality as this template, here's how you should be able to get it.
+
+First add this to the very bottom of AppDelegate.swift:
+
+extension AppDelegate: UISplitViewControllerDelegate {
+
+ func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController:UIViewController, onto primaryViewController:UIViewController) -> Bool {
+ guard let secondaryAsNavController = secondaryViewController as? UINavigationController else { return false }
+ guard let topAsDetailController = secondaryAsNavController.topViewController as? DetailViewController else { return false }
+ if topAsDetailController.detailItem == nil {
+ // Return true to indicate that we have handled the collapse by doing nothing; the secondary controller will be discarded.
+ return true
+ }
+ return false
+ }
+}
+
+Then, add this to the end of viewDidLoad in CustomTabBarController:
+
+guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else {return}
+
+let navigationController = secondViewController.viewControllers[secondViewController.viewControllers.count-1] as! UINavigationController
+navigationController.topViewController!.navigationItem.leftBarButtonItem = secondViewController.displayModeButtonItem
+
+secondViewController.delegate = appDelegate","To address your questions about implementing a `UISplitViewController` as a child of a custom tab bar controller, I will provide some guidance on each of your points.
+
+### 1. App Store Acceptance Concerns
+It's important to note that while Apple's documentation advises caution when embedding `UISplitViewController` within other controllers, it is not explicitly forbidden. Many developers have successfully done this in various applications. However, you should consider the following:
+
+- **Testing Your Implementation**: Make sure to test your app on different iPad sizes and orientations to ensure that the `UISplitViewController` behaves as expected when embedded. The split view should seamlessly adjust to its parent container's size.
+- **Consider User Experience**: Keeping the split view controller's functionality intact is essential. Make sure that the behavior aligns with standard iPad navigation practices.
+- **Submitting to App Store**: If you follow best practices and ensure your implementation is stable, there's a good chance it will be accepted. Apple tends to focus on user experience and stability when reviewing apps.
+
+### 2. Code Functionality
+Your implementation code looks good overall for instantiating the view controllers in your custom tab bar controller. However, here is some guidance on using `UISplitViewController`:
+
+- **Correct Handling of the Split View**: Make sure that you're managing the preferred display mode of the `UISplitViewController`. You might want to set the display mode depending on your app's context. For more flexibility, set the delegate and manage how it appears.
+
+ Here’s an improved version of `viewDidLoad` with proper initialization of the split view controller:
+ 
+ ```swift
+ override func viewDidLoad() {
+ super.viewDidLoad()
+
+ let storyboard = UIStoryboard(name: ""Main"", bundle: nil)
+ firstViewController = storyboard.instantiateViewController(withIdentifier: ""firstVC"")
+ secondViewController = storyboard.instantiateViewController(withIdentifier: ""secondVC"") as! UISplitViewController
+
+ // Set up UISplitViewController if necessary
+ secondViewController.preferredDisplayMode = .allVisible // Or whichever mode suits your needs
+
+ thirdViewController = storyboard.instantiateViewController(withIdentifier: ""thirdVC"")
+ viewControllerArray = [firstViewController, secondViewController, thirdViewController]
+
+ tabButtons[selectedTabIndex].isSelected = true
+ didPressTab(tabButtons[selectedTabIndex]) 
+ }
+ ```
+
+- **Handling Tab Interaction**: Ensure that when a tab is selected, the correct view is being displayed appropriately. This might involve updating your UI layout or child view controllers.
+
+### 3. AppDelegate Considerations
+For your use case, you typically don't need to make significant changes to your `AppDelegate` concerning the `UISplitViewController` unless you're configuring global settings. Here's a general outline:
+
+- **Setting Up the Window and Initial View Controller**: Ensure you have the correct initial view controller set in the `AppDelegate`. It should instantiate `CustomTabBarController`.
+
+ ```swift
+ func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+ window = UIWindow(frame: UIScreen.main.bounds)
+
+ let storyboard = UIStoryboard(name: ""Main"", bundle: nil)
+ let tabBarController = storyboard.instantiateViewController(withIdentifier: ""CustomTabBarController"") as! CustomTabBarController
+
+ window?.rootViewController = tabBarController
+ window?.makeKeyAndVisible()
+
+ return true
+ }
+ ```
+
+### Conclusion
+Your implementation is mostly in the right direction. Just ensure to consider user experience and stability when embedding a `UISplitViewController` and thoroughly test your app. You should be in a good position to submit your app to the App Store as long you follow these best practices."
+P1-464301,"Question title: Uncaught ReferenceError: firebase is not defined in Flutter
+Tags: firebase, flutter, dart, firebase-authentication, flutter-web
+Question body: I am not able to initialize Firebase in my Flutter project I have tried importing the firebase-app.js ,firebase-auth.js and firebase-analytics.js but nothing worked I am currently using Firebase 9.0.1, I am tired of solving this error its not been solved from 1 week and I have tried everything on Stackoverflow and searched the documentation on Firebase and Flutter I have attached screenshot of the error check below which I get when build and run,
+
+Also I have enabled firebase functions in my firebase console so does it needs to be imported to my project as of now I ain't using it but is it mandatory to so?
+
+First time when run flutter run -d chrome the Error Output is,
+
+main.dart:
+
+import 'package:flutter/material.dart';
+import 'package:devcom/auth.dart';
+import 'package:devcom/auth_provider.dart';
+import 'package:devcom/root_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+void main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ await Firebase.initializeApp();
+ runApp(MyApp());
+}
+
+class MyApp extends StatelessWidget {
+ @override
+ Widget build(BuildContext context) {
+ return AuthProvider(
+ auth: Auth(),
+ child: MaterialApp(
+ title: 'Flutter login demo',
+ theme: ThemeData(
+ primarySwatch: Colors.blue,
+ ),
+ home: RootPage(),
+ ),
+ );
+ }
+}
+
+index.html:
+
+<!DOCTYPE html>
+ <html>
+ <head>
+ 
+ <meta charset=""UTF-8"">
+ <meta content=""IE=Edge"" http-equiv=""X-UA-Compatible"">
+ <meta name=""description"" content=""A new Flutter project."">
+ 
+ <!-- iOS meta tags & icons -->
+ <meta name=""apple-mobile-web-app-capable"" content=""yes"">
+ <meta name=""apple-mobile-web-app-status-bar-style"" content=""black"">
+ <meta name=""apple-mobile-web-app-title"" content=""devcom"">
+ <link rel=""apple-touch-icon"" href=""icons/Icon-192.png"">
+ 
+ <!-- Favicon -->
+ <link rel=""shortcut icon"" type=""image/png"" href=""favicon.png"" />
+ 
+ <title>Devcom</title>
+ <link rel=""manifest"" href=""manifest.json"">
+ </head>
+<body > 
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js"" type=""module""> </script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-firestore.js"" type=""module""></script>
+ <!-- The core Firebase JS SDK is always required and must be listed first --><script> var firebaseConfig = {
+ apiKey: ""..."",
+ authDomain: ""......"",
+ databaseURL: ""....."",
+ projectId: ""..."",
+ storageBucket: """",
+ messagingSenderId: """",
+ measurementId: """",
+ appId: ""1:.........:web:..........."",
+ };
+ firebase.initializeApp(firebaseConfig); // the error is pointing out this line for the cause 
+ firebase.analytics();
+</script><script>
+var serviceWorkerVersion = null;
+var scriptLoaded = false;
+function loadMainDartJs() {
+ if (scriptLoaded) {
+ return;
+ }
+ scriptLoaded = true;
+ var scriptTag = document.createElement('script');
+ scriptTag.src = 'main.dart.js';
+ scriptTag.type = 'application/javascript';
+ document.body.append(scriptTag);
+}
+
+if ('serviceWorker' in navigator) {
+ // Service workers are supported. Use them.
+ window.addEventListener('load', function () {
+ // Wait for registration to finish before dropping the <script> tag.
+ // Otherwise, the browser will load the script multiple times,
+ // potentially different versions.
+ var serviceWorkerUrl = 'flutter_service_worker.js?v=' + serviceWorkerVersion;
+ navigator.serviceWorker.register(serviceWorkerUrl)
+ .then((reg) => {
+ function waitForActivation(serviceWorker) {
+ serviceWorker.addEventListener('statechange', () => {
+ if (serviceWorker.state == 'activated') {
+ console.log('Installed new service worker.');
+ loadMainDartJs();
+ }
+ });
+ }
+ if (!reg.active && (reg.installing || reg.waiting)) {
+ // No active web worker and we have installed or are 
+ installing
+ // one for the first time. Simply wait for it to activate.
+ waitForActivation(reg.installing ?? reg.waiting);
+ } else if 
+ (!reg.active.scriptURL.endsW …[truncated]",The problem cause was Auth used in Myapp class in main.dart it works fine if we remove the AuthProvider widget from there and also the version needs to be changed from 9 to version 8.7.1 as Flutter bindings are built on that and the support for version 9 is yet to come.,"To fix the ""Uncaught ReferenceError: firebase is not defined"" issue in your Flutter web project, follow these steps:
+
+1. **Include all required Firebase scripts**: Ensure that you have included all the necessary Firebase SDK scripts in your `index.html`. From your snippet, it looks like you're using Firebase 9.0.1, and you should ensure that the core Firebase SDK (`firebase-app.js`) is included first, along with the relevant other libraries like `firebase-auth.js` and potentially others based on your requirements. A common setup looks like this:
+
+ ```html
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js"" type=""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js"" type=""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js"" type=""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-firestore.js"" type=""module""></script>
+ ```
+
+ Additionally, you need to include your Firebase initialization code after you load these scripts to ensure that the `firebase` object is defined when you try to use it. Firebase scripts need to be loaded before calling `firebase.initializeApp()`, as this function requires the `firebase` object to be available.
+
+2. **Check Firebase configuration**: Ensure that your Firebase configuration object is correct. It must include valid `apiKey`, `authDomain`, `projectId`, `storageBucket`, etc. This configuration should be passed in after importing the Firebase scripts:
+
+ ```html
+ <script>
+ const firebaseConfig = {
+ apiKey: ""YOUR_API_KEY"",
+ authDomain: ""YOUR_DOMAIN"",
+ projectId: ""YOUR_PROJECT_ID"",
+ storageBucket: ""YOUR_STORAGE_BUCKET"",
+ messagingSenderId: ""YOUR_SENDER_ID"",
+ appId: ""YOUR_APP_ID"",
+ measurementId: ""YOUR_MEASUREMENT_ID""
+ };
+ firebase.initializeApp(firebaseConfig);
+ </script>
+ ```
+
+ Without proper configuration, the SDK won't function correctly.
+
+3. **Flutter Build Command**: Make sure you run the suitable build command for Flutter web projects before deploying. The command `flutter build web` should be executed to compile your app properly.
+
+4. **Script Loading Order**: Ensure you're loading your `main.dart.js` script after the Firebase initialization and only once the Firebase SDK has been loaded successfully. Your `index.html`'s loading mechanism must ensure that the correct script loading sequence is established to allow Firebase to initialize before running your app code.
+
+5. **Remove Unused SDKs if Not Required**: If there are any Firebase services that you are not using (like Firebase Functions), you do not need to import them; this will help reduce the complexity of your setup. However, if you intend to use them later, make sure you include them following the same principles. 
+
+Following these steps should help resolve the ""firebase is not defined"" issue you're encountering. If these adjustments do not resolve the issue, you might need to review the Firebase documentation or check for any additional errors in your console logs. [catatan: informasi tidak tersedia] specific details regarding importing Firebase Functions, so make sure to refer to the Firebase documentation for that."
+P1-844007,"Question title: Using window.confirm instead of onbeforeunload
+Tags: javascript, addeventlistener, onbeforeunload
+Question body: Instead of using the onbeforeunload event, is there a way I can listen for when a user tries to refresh the window or close the window, and interrupt that process with my own custom window.confirm message? It seems that onbeforeunload custom messages are no longer supported across browsers.","true that support for onbeforeunload is fading.
+
+https://developer.mozilla.org/en-US/docs/Web/API/WindowEventHandlers/onbeforeunload
+
+some browsers ignore the string passed in, and some ignore calls to window.alert(), window.confirm() and window.prompt().
+
+Many sites get around this by detecting an event that precedes window closure, such as mouseout before the user closes a tab. 
+
+Though it's popular these days, it feels slimy, imo. and it can be triggered when the use is doing another action (perhaps one you want, like ""bookmark this page""). Often I see an html5 modal used, which is less offensive than a truly blocking confirm box. It still disrupts reading.","The `onbeforeunload` event is commonly used to warn users when they try to refresh or close a window. However, as you mentioned, modern browsers have limited support for custom messages in the `onbeforeunload` dialog to improve user experience and combat potential abuse.
+
+Unfortunately, you cannot directly intercept the refresh or close action with a `window.confirm` dialog using an event listener like you might want. The `onbeforeunload` event is specifically designed for that purpose and is the only event that allows you to prompt the user before they leave the page.
+
+However, you can provide a user interface element (like a button) that gives them the option to confirm before leaving. This approach directly integrates a custom confirmation message but requires user interaction rather than responding to the page unload events. Below are a couple of ways to manage this:
+
+### Approach 1: Using `onbeforeunload` for Warning (Limited Custom Text)
+
+You can still use `onbeforeunload` for a basic warning without custom text:
+
+```javascript
+window.addEventListener('beforeunload', (event) => {
+ const confirmationMessage = 'Are you sure you want to leave? Your changes may not be saved.';
+ event.returnValue = confirmationMessage; // Chrome requires this to be set
+ return confirmationMessage; // Legacy support for earlier browsers
+});
+```
+
+### Approach 2: Custom Confirmation Before Leaving the Page
+
+If you want a fully custom confirmation message using `window.confirm`, you can create a navigation button or UI element that triggers the confirmation, rather than relying on `onbeforeunload`.
+
+Here’s an example of how you might implement this:
+
+```html
+<button id=""navigate"">Leave Page</button>
+
+<script>
+document.getElementById('navigate').addEventListener('click', function() {
+ const leaveConfirmation = window.confirm('Are you sure you want to leave this page? Any unsaved changes will be lost.');
+ if (leaveConfirmation) {
+ // proceed with navigation
+ window.location.href = 'https://www.example.com'; // Redirect to the desired URL
+ }
+});
+</script>
+```
+
+### Approach 3: Combining Both
+
+You could combine both strategies: Show a warning on page unload and also provide a custom prompt during an intentional navigation attempt.
+
+```javascript
+window.addEventListener('beforeunload', (event) => {
+ const confirmationMessage = 'Are you sure you want to leave? Your changes may not be saved.';
+ event.returnValue = confirmationMessage; // Required for most browsers
+});
+
+document.getElementById('navigate').addEventListener('click', function() {
+ const leaveConfirmation = window.confirm('Are you sure you want to leave this page? Any unsaved changes will be lost.');
+ if (leaveConfirmation) {
+ // allow the action, there's nothing more to do
+ } else {
+ // Prevent the link or action if necessary
+ event.preventDefault();
+ }
+});
+```
+
+### Important Considerations
+
+- **User Experience**: Overusing pop-up dialogs can lead to a negative user experience. It’s crucial to ensure that the confirmation is relevant and not annoying.
+- **Browser Behavior**: Be aware that browsers may handle the `onbeforeunload` event in varying ways, and custom messages may not appear as intended.
+- **Alternatives**: If users are often at risk of losing data, consider implementing features such as auto-saving or warnings for unsaved changes that can help mitigate the potential for data loss without over-reliance on dialog prompts.
+
+Using these approaches, you can create a more controlled navigation experience while keeping in mind the limitations and best practices for browser interactions."
+P1-168093,"Question title: Should Rich Client Arch be used in Multi Tier Enterprise Systems
+Tags: architecture
+Question body: We have a fairly large enterprise, multi-tier, multi-layer solution built on .Net 3.5. The system is a Service Oriented Architecture (WCF Services) with an ASP.Net MVC User interface fronting it all.
+
+Some of the guys in the team are working on Tooling for the system, and are implementing these as WPF Rich Client Architectures that connect directly to the database (or other data sources).
+
+Somehow this just does not feel right to me for the following reasons:
+
+This would require that the SQL Server would need to be accessible by a number of machines (who are running the tools) directly. Isn't it best practise to only ever allow your application Tier to connect to the database tier? Pass-through authentication will be used anyway for auditability so the overhead of managing multiple login accounts is not an issue.
+
+Duplication (or at least distribution) of the business logic would have to occur. Instead of hosting the business logic on the server to be reused, it would have to reside on each of the client machines.
+
+Maintenance of multiple client installations: Now all these machines have to be updated separately every time a new version of the tool is released. Okay, you could still use something like one-click to keep it automatically updated.
+
+etc., etc.
+
+I suggested a Rich Internet Architecture for the tools so that we could make use of the extended functionality that the client machines can then supply (which the browser may not be able to do or would just be that much harder on the browser). At least in this scenario the main business logic would still be held in the services layer on the application servers, and there would be no need for any direct connections to the SQL Servers.
+
+I can understand using Rich Clients for applications like word or excel, but if you already have a complete multi-tier solution, surely it's not the best way to do it?!?
+
+I'd like to get a good discussion on the topic going since I don't think this is one of those things that can easily be answered by one line responses (I may be wrong ;-).
+
+What do you think? What have you guys experienced in the past? Where can I find resources to prove or disprove my points above?
+
+See also: Google Earth - Rich Client or Rich Internet Architecture?","Yes they could/should be used!. To comment on your reasons:
+
+No, that was the original role of SQL
+server. Multiple applications
+connecting to the same database.
+This was very common in the 90s with
+intranets where multiple standalone
+apps used the same db. Databases
+support this very well and this is
+the reason they have so much
+security granularity for user
+accounts (and also views,
+constraints e.t.c). The ""only app
+server talks to DB"" is a newer
+pattern started in the last 9-10
+years 
+
+Yes you are right. The recommended
+way to solve this is that standalone
+clients hit the business logic
+components of the server application
+and not the db directly. I don't
+know about .NET but in J2EE this
+would mean hitting the EJB or using
+RMI/Web services.This way business logic code exists only once (in the server).
+
+Again you are right but again this
+is solvable. In the J2EE world this
+is solved with Java Web Start so I
+guess that something similar works
+in .NET.
+
+I have used this pattern (Web Application + multiple standalone applications that hit the application server with web services) in real world applications and it works just fine.","Your concerns about the use of Rich Client Architecture (RCA) in a multi-tier enterprise system are well-founded, and you've hit upon several key issues. Let’s break down the concerns and provide suggestions along with the rationale behind them.
+
+### 1. Direct Database Access
+**Concern:** Granting direct access to the SQL Server from multiple client machines goes against the principle of strict separation of concerns. Ideally, the application tier should handle all database interactions.
+
+**Recommendation:** 
+- **Keep a Single Access Point:** Ensure that all interactions with the database occur through your service layer (WCF Services). This enhances security by limiting SQL Server exposure to the application tier only. 
+- **Implement Security Measures:** Enforce robust authentication and authorization at the service level. Utilize practices like connection pooling and ensure that your database credentials are managed securely.
+
+### 2. Business Logic Duplication
+**Concern:** Using WPF clients would lead to the duplication of business logic across client machines, leading to inconsistencies and bugs.
+
+**Recommendation:** 
+- **Centralize Business Logic:** Maintain all business logic within the service layer. Clients should serve primarily as presentation layers that interact with these services. This centralizes updates and reduces the risk of discrepancies in business logic implementations.
+- **Service-Oriented Design:** Utilize service contracts effectively such that clients can invoke the needed functionalities through well-defined service interfaces, thus promoting reuse of existing business logic.
+
+### 3. Maintenance of Client Installations
+**Concern:** Managing and updating multiple installations of client applications can become burdensome, especially with new releases.
+
+**Recommendation:** 
+- **Consider Web-Based Interfaces:** Transition toward a Rich Internet Application (RIA) using modern web technologies (e.g., ASP.NET MVC, SPA frameworks like Angular or React). By doing so, updates can be deployed server-side, eliminating the need for client-side updates.
+- **Automation Tools:** If a desktop client must be used, consider tools like ClickOnce or Windows Installer to streamline deployment and update processes.
+
+### Conclusion
+Given your existing infrastructure built around WCF services and an ASP.NET MVC front-end, it makes sense to maintain consistency by sticking with these technologies for your tooling as well. By adopting a web-based approach for your tools, you not only enhance maintainability but also contribute to a more secure and robust architecture.
+
+### Resources for Further Reading
+Here are some resources to solidify the points made and provide a framework for your argumentation:
+- **Martin Fowler's writings on Microservices and SOA:** He discusses centralized business logic and the importance of service boundaries.
+- **Clean Architecture by Robert C. Martin:** This book elaborates on the separation of concerns in enterprise applications.
+- **Security Best Practices in Distributed Systems:** Focus on securing data access layers, utilizing practices such as API Gateways and Identity Management.
+
+### Discussion Points
+Engage your team with the following questions to stimulate further discussion:
+- How do we ensure security without exposing our database directly?
+- What strategies can we implement to manage and update our application interfaces efficiently?
+- Can we leverage existing tools and services in our architecture to reduce duplication and streamline our development processes?
+
+The transition from a Rich Client Architecture to a more service-oriented model not only addresses your concerns but can also future-proof your application as technologies evolve."

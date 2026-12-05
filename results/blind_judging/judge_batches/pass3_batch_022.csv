@@ -1,0 +1,1055 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-710989,"Question title: Clearcase: make baseline, but donot recommend, Can it cause error for others
+Tags: clearcase
+Question body: This is regarding, IBM Rational Clearcase Explorer application. If we deliver some files, and take the step of ""make baseline"". After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream?","Q: UCM Clearcase: Feature stream and Recommend Baseline
+A: <p>Unless ClearCase (multisite) comes up with an error message when you try and recommend a baseline on <code>MainStream</code> (in order to initialize automatically <code>FeatureStream</code> with the right baseline), you should be able to define one recommended baseline after creating those streams.</p>
+
+<p>If it is really impossible, then deleting / recreating those stream is only possible if there is no view and no activity attached to said streams, so don't leave that situation unattended too long.</p>
+
+<p>(and don't forget the CCRC alternative to multisite ;) <a href=""http://www-304.ibm.com/support/docview.wss?uid=swg21233090&amp;aid=1"" rel=""nofollow"">you can recommend baseline with a remote client</a>)</p>
+","Q: Files getting removed on stream recommendation for a baseline
+A: <p>That message should occurs when there is a composite component present in the stream.</p>
+
+<p>Check ""right-click on the stream"" + ""Edit baseline dependencies"": if you see a component with a '+' (which can be unfolded), then you have a composite component (for defining <strong><a href=""https://stackoverflow.com/a/9613986/6309"">composite baseline</a></strong>)</p>
+
+<p>Its list of dependent components must match the list of the components present on the stream, or any ""recommended baseline"" will drop the components of the streams which are not listed in the dependencies of that ""composite component"".</p>
+","Q: How to force rebase before each delivery?
+A: <p>It is recommended to rebase before delivering, and it usually is based on the ""recommended baseline"" mechanism.</p>
+
+<p>So even if you said ""irrespective of baseline is recommended or not"", I would still suggest you look at ""<a href=""http://publib.boulder.ibm.com/infocenter/cchelp/v7r0m0/index.jsp?topic=/com.ibm.rational.clearcase.cc_proj.doc/c_u_pol_rbs_befdlvr.htm"" rel=""nofollow noreferrer"">this deliver policy: 'Rebase before delivery'</a>"".</p>
+
+<blockquote>
+  <p>This policy (<strong><code>Require development stream to be based on the project's recommended baseline(s) prior to delivery</code></strong>) requires developers to rebase their source streams to the target stream current recommended baselines before they deliver work to the target stream.<br>
+  The policy can be set per project or per stream, for interproject and intraproject deliver operations.</p>
+  
+  <p>The goal of this policy is to have developers build and test their work in their development work areas against the work included in the most recent stable baselines before they deliver to the target stream. This practice minimizes the amount of merging that developers must do when they perform deliver operations.</p>
+</blockquote>
+
+<p>From <a href=""http://publib.boulder.ibm.com/infocenter/cchelp/v7r0m1/index.jsp?topic=/com.ibm.rational.clearcase.tutorial.doc/a_ucmproj_policies.htm"" rel=""nofollow noreferrer"">UCM policies</a>:</p>
+
+<p><img src=""https://i.sstatic.net/tLCCD.gif"" alt=""deliver policies""></p>
+
+<hr>
+
+<p>If you don't recommend baselines on the parent stream, then you need to define a preop deliver trigger (as","Q: Clearcase issue while ""add file to source control""
+A: <p>You will find all the know cases for this error message in <a href=""http://www-01.ibm.com/support/docview.wss?uid=swg21259086"" rel=""nofollow noreferrer"">this technote &quot;Knowledge Collection: Type manager <code>&lt;text_file_delta&gt;</code> failed create_version operation&quot;</a></p>
+<ul>
+<li>Type manager size limitation - File too large</li>
+<li>Text files that contain binary data - Contains a '\000'</li>
+<li>Line exceeding 8000 bytes</li>
+<li>Corrupt source container - not the highest on its branch</li>
+</ul>
+<p>The main cause is a content incompatible with a text file (line too long, or binary content).</p>
+<hr />
+<p>The <a href=""https://stackoverflow.com/users/399145/samselvaprabu"">OP Samselvaprabu</a> adds:</p>
+<blockquote>
+<p>Our IT guys used the following command &quot;<code>chtype Compressed_file</code>&quot;.<br />
+After that it allowed to check-in.</p>
+<p>As they did it in my collegue system, I was not able to ask what does this mean and how it solved the issue?</p>
+</blockquote>
+<p>It does solve the issue (and it has nothing to do with UCM): since the text_manager doesn't recognized the content of the file as text (as illustrated, for instance, <a href=""http://www-01.ibm.com/support/docview.wss?&amp;rs=984&amp;uid=swg21146932"" rel=""nofollow noreferrer"">in this technote</a>), you need to instruct ClearCase to treat it as binary content.</p>
+<pre><code>cleartool chtype compressed_file &","Q: ClearCase command to deliver baselines from one stream to another stream
+A: <p>A deliver (intra or <a href=""https://stackoverflow.com/a/10005469/6309"">inter-project, which might need the right policy to be enabled first</a>) needs to use the <a href=""https://www.ibm.com/support/knowledgecenter/en/SSSH27_9.0.0/com.ibm.rational.clearcase.cc_ref.doc/topics/ct_deliver.htm"" rel=""nofollow noreferrer""><code>cleartool deliver</code> command</a>.</p>
+
+<p>You need an UCM view on the destination stream (the stream to which you are delivering)</p>
+
+<p>And you need the latest foundation baseline produced on the source stream (otherwise, it would deliver by default all activities in the stream that have changed since the last deliver operation from the stream).<br>
+That also means you know which UCM component you want to deliver.</p>
+
+<p>See ""<a href=""https://stackoverflow.com/a/8132683/6309"">List the latest baseline of a component in a UCM stream one by one</a>"".<br>
+For a given component:</p>
+
+<pre><code>bl=cleartool lsbl -comp C -stream stream:aSourceStream@/aPVob|tail -1
+cleartool deliver -baseline ${bl}@/apvob -to aViewOnDestinationStream@/apvob
+</code></pre>
+
+<p>Or, <a href=""https://stackoverflow.com/questions/46280213/clearcase-command-to-deliver-baselines-from-one-stream-to-another-stream/46285474?noredirect=1#comment79559232_46285474"">as commented</a> by the <a href=""https://stackoverflow.com/users/7592111/a-learn"">OP A.Learn</a>, you can use"
+P3-998257,"Question title: Correct way to query Firebase and filter FDataSnapshot
+Tags: ios, objective-c, macos, firebase
+Question body: In my application a user makes a project, each project has title and posted_by. When a user logs into my application I want to display the titles of the projects they made. Whats the proper way to query this using the Firebase iOS SDK? 
+
+I am currently trying to get to https://rocketshiptest.firebaseio.com/projects/$PROJID and grab each project. This is code that I using to do this: 
+
+Firebase *ref = [[Firebase alloc] initWithUrl: @""https://rocketshiptest.firebaseio.com/projects""];
+[[ref queryOrderedByValue] observeEventType:FEventTypeChildAdded withBlock:^(FDataSnapshot *snapshot) {
+ NSString *projPath = [NSString stringWithFormat:@""https://rocketshiptest.firebaseio.com/projects/%@"", snapshot.key];
+ Firebase *refProj =[[Firebase alloc] initWithUrl:projPath];
+ [[refProj queryOrderedByValue] observeEventType:FEventTypeChildAdded withBlock:^(FDataSnapshot *snapshotProj) {
+ NSDictionary *arr = snapshotProj.value;
+ //What should I do to filter the NSDictionary? 
+ }];
+}];
+
+But after I grab this data I am unsure what to do. Should I make an NSDictionary and store all of the projects and then use NSPredicate to filter the projects that my current user made? Or is there support in the Firebase SDK to only grab the projects that my current user made?","Q: How to perform AND query in Firebase?
+A: <p>Unfortunately Firebase doesn't support it. What you can do, is create a new attribute <code>friendshipUser</code> with the mix of those two values.</p>
+
+<p><code>friendshipUser = ""friendshipStatusRequested_currentUserId""</code> </p>
+","Q: Firebase/Android Studio: How do I check for a substring in firebase data?
+A: <p>I would create a 'jobsOfType' db node containing all job types. Under each job type I would list the jobs that are of that type. It is then easy to retrieve all jobs of a specific type. </p>
+
+<p>An alternative to this would be to use job type as the first part of the Job key eg. 'Pet CareJob1', you can then use startAt endAt on the key to get all jobs per job type. However using spaces in the key is not recommended. If you go this route then I would use specific codes to identify job types, rather then 'free text' strings. This applies as a general comment, so you should probably implement codes for job type identifiers.</p>
+
+<p>On the 'User' node I would store the job types, that the user is interested in, as a list/array. Then when you read the user record, you iterate through the array and for each entry you read the 'jobsOfType' node to retrieve the list of jobs of that type. </p>
+","Q: How to query the document which contains the given values in Firestore document?
+A: <p>I don't think it's possible to perform something like <code>'array-contains-all'</code> in Firestore yet. @Doug had an <a href=""https://stackoverflow.com/a/54987884/13130697"">answer</a> for a similar case.</p>
+<blockquote>
+<p>You can use at most one array-contains clause per query.</p>
+</blockquote>
+<p>The best way for now would be using maps and using multiple <code>whereEqualTo</code> methods:</p>
+<pre><code>db.collection(&quot;dungeon&quot;)
+    .whereEqualTo(&quot;textMap.3P&quot;, true)
+    .whereEqualTo(&quot;textMap.urgent&quot;, true)
+    .whereEqualTo(&quot;textMap.mission_challenge&quot;, true)
+    .get()
+</code></pre>
+<p>The document:</p>
+<pre><code>{
+  ...otherFields,
+  textMap: {
+    &quot;urgent&quot;: true,
+    ...otherMapFields
+  }
+}
+</code></pre>
+","Q: How to Retrieve list of attributes from multiple Firebase nodes
+A: <p>I suggest reading the documentation on <a href=""https://firebase.google.com/docs/database/rest/retrieve-data#section-rest-filtering"" rel=""nofollow noreferrer"">filtering data</a>.  It sounds like you want to filter by a child key:</p>
+
+<pre><code>https://xyz.firebaseio.com/users.json?orderBy=""username""&amp;equalTo=""abcdef""
+</code></pre>
+
+<p>You will only be able to specify one username at a time.</p>
+","Q: Firestore query document's field ID
+A: <p>I'll be very very blunt: you are using not only Firestore wrong, but ANY data base wrong.</p>
+<p>As mentioned, Firestore does not offer any queries that check for the existence of a field.  BUT that doesn't mean you can't query for documents that DO have a field.</p>
+<p>Firestore also doesn't have &quot;wildcards&quot;, but that doesn't mean you can't query for all values...</p>
+<p>So: when you query on a field, Firestore will <em><strong>ONLY</strong></em> return documents that <em>have</em> the field.</p>
+<p>Also: you can use a &quot;greater than&quot; query with the value of NULL - <em><strong>any</strong></em> value at all is great than NULL.</p>
+<p>So to get all the documents that <em><strong>have</strong></em> the field &quot;Retard&quot;</p>
+<pre><code>db.collection(&quot;assistencia&quot;).where(&quot;Retard&quot;, &quot;&gt;&quot;, /000)
+</code></pre>
+<p>This will return literally <em><strong>all</strong></em> documents in that collection that <em>have</em> a &quot;Retard&quot; field with a non-null value.  Use of this technique is <em><strong>VERY VERY HIGHLY NOT RECOMMENDED</strong></em>.  It will not scale.  I <em>have</em> done such a thing for a one-time extremely hacky transfer from one data structure to another - never for client-facing.</p>
+<p>To get all the documents with a specific value for &quot;Retard&quot;</p>
+<pre><code>db.collection(&quot;assistencia&quot;).where(&quot"
+P3-471915,"Question title: multi-region deployment in Azure using ARM
+Tags: azure, azure-resource-manager
+Question body: I am performing multi-region deployment in Azure using ARM. The only approach I could find so far is by using copy operation as explained here
+However, in the beginning of the post author wrote that some of you might think that it’s not such great idea, and I can appreciate that.
+
+Why is that? What could be alternative to copy function? What is ‘official’ recommendation from MSFT to implement multi-region deployment in ARM?","Q: Azure Bicep comparison with ARM template
+A: <p>I think the <a href=""https://github.com/Azure/bicep"" rel=""nofollow noreferrer"">official GitHub repository</a> for Bicep has pretty much all the answers you mention in your question.</p>
+<p>Some extracts:</p>
+<blockquote>
+<p>Bicep is a Domain Specific Language (DSL) for deploying Azure resources declaratively. It aims to drastically simplify the authoring experience with a cleaner syntax, improved type safety, and better support for modularity and code re-use. Bicep is a transparent abstraction over ARM and ARM templates</p>
+<h3>How is life better with Bicep?</h3>
+<ul>
+<li>Simpler syntax when compared to equivalent JSON</li>
+<li>[...]</li>
+</ul>
+<h3>Known limitations</h3>
+<ul>
+<li>No support for single-line object and arrays (i.e. ['a', 'b', 'c'])</li>
+<li>[...]</li>
+</ul>
+<h3>FAQ</h3>
+<p><strong>Is this ready for production use?</strong> Yes. As of v0.3, Bicep is now supported by Microsoft Support Plans and Bicep has 100% parity with what can be accomplished with ARM Templates. As of this writing, there are no breaking changes currently planned, but it is still possible they will need to be made in the future.</p>
+</blockquote>
+<p>Update: Updated extracts because it is now production ready.</p>
+","Q: Azure AADDS multi region
+A: <p>Azure AADDS Multi-Region Support is already a <a href=""https://feedback.azure.com/forums/169401-azure-active-directory/suggestions/30981619-span-aadds-domain-across-multi-regions#%7Btoggle_previous_statuses%7D"" rel=""nofollow noreferrer"">requested feature</a> and is under works currently. However, there is no ETA to share at the moment. You can follow <a href=""https://learn.microsoft.com/en-us/azure/active-directory/fundamentals/whats-new"" rel=""nofollow noreferrer"">What's new in Azure Active Directory?</a> for updates. </p>
+
+<p>The only option to achieve Geo-redundancy is by deploying ADDS across multiple regions via IaaS VMs, Vnet pairing, and VPN gateways.</p>
+
+<p>Also, for <a href=""https://learn.microsoft.com/en-us/azure/active-directory-domain-services/faqs#does-azure-ad-domain-services-include-high-availability-options"" rel=""nofollow noreferrer"">high availability</a>, each Azure AD Domain Services managed domain includes two domain controllers. You don't manage or connect to these domain controllers, they're part of the managed service. If you deploy Azure AD Domain Services into a region that supports Availability Zones, the domain controllers are distributed across zones. In regions that don't support Availability Zones, the domain controllers are distributed across Availability Sets. You have no configuration options or management control over this distribution.</p>
+","Q: Move resource from one region to another region
+A: <blockquote>
+<p>Move resource from one region to another region:</p>
+</blockquote>
+<p>Moving a resource from one region to another region is supported for few Azure resources such as VM's and function apps.</p>
+<p>Refer MS Doc to verify <a href=""https://learn.microsoft.com/en-us/azure/resource-mover/overview#what-resources-can-i-move-across-regions"" rel=""nofollow noreferrer"">what are all the resources can be moved across the regions</a> globally.</p>
+<p>If it is applicable for resource movement, you can be able to view it beside the location tab under Azure resource as shown below.</p>
+<p><img src=""https://i.imgur.com/uKa1jmy.png"" alt=""enter image description here"" /></p>
+<p>As mentioned in the <a href=""https://www.rebeladmin.com/2020/10/step-by-step-guide-move-azure-resources-from-one-azure-region-to-another-by-using-azure-resource-mover/"" rel=""nofollow noreferrer"">blog</a> by @rebeladm, Azure resource mover supports the below resource types for regional movement.</p>
+<blockquote>
+<p>• Azure VMs and associated disks<br />
+• NICs<br />
+• Availability sets<br />
+• Azure virtual networks<br />
+• Public IP addresses<br />
+• Network security groups (NSGs)<br />
+• Internal and public load balancers<br />
+• Azure SQL databases and elastic pools</p>
+</blockquote>
+<p>As a workaround, the resources which are not supported to move from one to another region can be marked as a <code>zone redundant</code> when creating and deploying it.</p>
+<p><code>Enable zone redundancy</code></p>
+<p>Check here for <a href=""https://learn.microsoft.com/en-us/azure/reliability/availability-zones-migration-overview""","Q: How to deploy WAR files on different Deployment slots within a single App Service on Azure portal without dividing the traffic
+A: <blockquote>
+<p>Can anyone suggest me What should I do in order to achieve this? My
+goal is to create some deployment slots or something like that in one
+single app service so that I can manage Dev, Test &amp; Stage environment
+related stuff in one App service and therefore I can save the cost.</p>
+</blockquote>
+<p><strong>Yes</strong>, we can achieve the above requirement . To make sure that you have selected the correct target deployment slot which need to be trigger.</p>
+<p>For example:-</p>
+<p><a href=""https://i.sstatic.net/Dt8vd.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/Dt8vd.png"" alt=""enter image description here"" /></a></p>
+<p>Also make sure that ,</p>
+<blockquote>
+<p><em><strong>production is your target slot and that all settings in the source slot are setup exactly as you want them in production before swapping
+an app from a deployment slot to production.</strong></em></p>
+</blockquote>
+<p>For complete configuration please refer this <a href=""https://learn.microsoft.com/en-us/azure/app-service/deploy-staging-slots"" rel=""nofollow noreferrer""><em><strong>MICROSOFT DOCUMENTATION|Set up staging environments in Azure App Service</strong></em></a></p>
+<p>For more information please refer this <a href=""https://learn.microsoft.com/en-us/answers/questions/110805/timertriggered-azure-webjob-in-different-deploymen.html"" rel=""nofollow noreferrer""><em><strong>MS Q&amp;A</strong></em></a> as suggested by @<em>ajkuma-MSFT</em>.</p>
+","Q: Azure DevOps - Deploy One Build Artifact To Multiple Web Sites
+A: <p>I have a similar situation, where I deploy one build to many environments. As @jessehouwing is suggesting you can use <a href=""https://learn.microsoft.com/en-us/azure/devops/pipelines/release/deployment-groups/?view=azure-devops"" rel=""nofollow noreferrer"">Deployment Groups</a> but this is not working for me since I don't have VMs but Azure Webapp Services.</p>
+<p>What works for me:</p>
+<ul>
+<li><strong>1 release pipeline per client</strong> - you can easily perform deployments in batches (or trigger automatic release), and when you want to deploy only to one client, it's not a problem. For me, it's better than 1 release pipeline with many stages - one per client, because very quickly you will have a lot of update releases, which are mixing with deployments to all clients and it will create a mess.</li>
+<li><strong>triggers</strong> - you can tag your build and then use this tag to automatically create releases to all of the release pipelines. On a release pipeline stage level your can decide about automatic release creation/execution based on build branch and tag. See my post on how to <a href=""https://piotr.gg/dev-ops/add-tag-to-you-build-in-azure-devops.html"" rel=""nofollow noreferrer"">add tag to your build and use it in release pipeline in Azure DevOps</a>.</li>
+</ul>
+<p>To ease the process around release pipeline creation (for new environments/clients) you can use:</p>
+<ul>
+<li><strong>cloning</strong> - you can just clone existing pipeline and just change the config</li>
+<li><strong>export/import</strong> - you use this process to export pipeline definition, then modify it in some script and then import as a new pipeline</li"
+P3-753265,"Question title: Simple explanation of <$> and <*> operators
+Tags: haskell, yesod
+Question body: I have to give a (simple) talk about Yesod. And yes,.. i've never or really really rarely used haskell as well.
+University lecturer.....huh.
+
+So i read a book about yesod and in some chapters the author is using some operators like <$> and <*>.
+Can someone explain in easy words, what this operators do? Its pretty hard to google for that chars and if tried to read the documentation of Control.Applicative but to be honest, its hard to get for an haskell beginner.
+
+so i hope anyone have a simple answer for me :)
+
+an example of the book where these operators are used:
+
+......
+personForm :: Html -> MForm Handler (FormResult Person, Widget)
+personForm = renderDivs $ Person
+ <$> areq textField ""Name"" Nothing
+ <*> areq (jqueryDayField def
+ { jdsChangeYear = True -- give a year dropdown
+ , jdsYearRange = ""1900:-5"" -- 1900 till five years ago
+ }) ""Birthday"" Nothing
+ <*> aopt textField ""Favorite color"" Nothing
+ <*> areq emailField ""Email address"" Nothing
+ <*> aopt urlField ""Website"" Nothing
+data Person = Person
+ { personName :: Text
+ , personBirthday :: Day
+ , personFavoriteColor :: Maybe Text
+ , personEmail :: Text
+ , personWebsite :: Maybe Text
+ }
+ deriving Show
+.....
+
+.....................................
+
+Hey,
+
+Thanks a lot and amazingly most of the answers are useful. Sadly a only can hit ""solved"" on one answer.
+Thanks a lot, the tutorial (that I really didn't find on Google) is pretty good","Q: Pre-defined infix operator list in Haskell?
+A: <p>You don't see a list of Haskell built-in operators for the same reason you don't see a list of all built-in functions. They're everywhere. Some are in <code>Prelude</code>, some are in <code>Control.Monad</code>, etc., etc. Operators aren't special in Haskell; they're ordinary functions with neat syntax. And Haskellers are generally pretty operator-happy in general. Spend any time inside your favorite lens library and you'll find plenty of <a href=""https://hackage.haskell.org/package/lens-5.1/docs/Control-Lens-Lens.html#v:-60--37--64--126-"" rel=""noreferrer"">amusing-looking operators</a>.</p>
+<p>In terms of <code>(#)</code>, it might be best to avoid. I don't know of any built-in operators called that, but <code>#</code> can be <a href=""https://ghc.gitlab.haskell.org/ghc/doc/users_guide/exts/magic_hash.html"" rel=""noreferrer"">a bit special</a> when it comes to parsing. Specifically, a compiler extension enables <code>#</code> at the end of ordinary identifiers, and GHC defines a lot of built-in (primitive) types following this practice. For instance, <code>Int</code> is the usual (boxed) integer type, whereas <code>Int#</code> is a primitive integer. Most people don't need to interface with this directly, but it is a use that <code>#</code> has in Haskell that would be confused slightly by the addition of your operator.</p>
+<p>Your <code>(#)</code> operator is called <a href=""https://hackage.haskell.org/package/base-4.16.0.0/docs/Control-Arrow.html#v:-62--62--","Q: Why is function `bracket` called bracket in Haskell
+A: <blockquote>
+<p><strong>bracket</strong> v. To bound on both sides, to surround, as enclosing with brackets<br />
+    — <a href=""https://en.wiktionary.org/wiki/bracket#Verb"" rel=""noreferrer"">wiktionary</a></p>
+</blockquote>
+<p>The thing that <code>bracket</code> does is it wraps some operation that uses a resource with the actions that allocate and deallocate that resource (with some care taken to ensure that deallocation happens even when exceptions are thrown). So the (de)allocation actions surround – or <em>bracket</em> – the main operation.</p>
+<p>The file example you mention is especially suggestive. Like &quot;open bracket&quot; for <code>[</code> or <code>(</code> and &quot;close bracket&quot; for <code>]</code> or <code>)</code>, the bracketing actions are &quot;open file&quot; and &quot;close file&quot; (well, &quot;close handle&quot;). This parallel is fairly common; e.g. with databases, one opens and closes a connection, with network stuff, one opens and closes a session, with subprocesses, one opens and closes a program, etc.</p>
+","Q: handling Haskell operators as values
+A: <p>Before presenting a solution, let me quickly explain why your compiler is complaining about your current code. To illustrate this, let's look at the type signatures of some operators:</p>
+
+<pre><code>(+) :: Num a =&gt; a -&gt; a -&gt; a
+(/) :: Fractional a =&gt; a -&gt; a -&gt; a
+(mod) :: Integral a =&gt; a -&gt; a -&gt; a
+</code></pre>
+
+<p>As you can see, Haskell has several different types of numbers and it classifies them using type classes: <code>Num</code> is something you can add, subtract, multiply and so on, <code>Fractional</code>s are numbers with well-defined division, <code>Integral</code> are integer-like numbers. Moreover, <code>Fractional</code> and <code>Integral</code> are both subclasses of <code>Num</code>. This is why both of these work:</p>
+
+<pre><code>[(+), (mod)] :: Integral a =&gt; [a -&gt; a -&gt; a]
+[(+), (/)] :: Fractional a =&gt; [a -&gt; a -&gt; a]
+</code></pre>
+
+<p>It just uses the ""greatest common type"", so to speak, for the type of the functions in the list. You can <em>not</em> simply mix functions on <code>Fractional</code>s with functions on <code>Integral</code>s in the same list, though!</p>
+
+<p>You state that you want to work with ""whatever lex returns"", but that's just an untyped string, and you actually want to work with numbers. However, since you want to be able to use floating point number and integers,","Q: Inventing a suitable infix operator symbol for liftM
+A: <p>Since <code>liftM == fmap</code> and <code>(.) == fmap</code> for functions (the <code>((-&gt;) r)</code> instance of <code>Functor</code>), I suggest hiding <code>(.)</code> from <code>Prelude</code> and defining:</p>
+
+<pre><code>import Prelude hiding ((.))
+import Control.Monad.Instances () -- import Functor instance for functions
+
+infixr 9 .    
+(.) :: (Functor f) =&gt; (a -&gt; b) -&gt; (f a -&gt; f b)
+(.) = fmap
+</code></pre>
+
+<p>Examples:</p>
+
+<pre><code>foo = (\x -&gt; x ^ 2) . (\x -&gt; x + 1)
+(+1) . [1, 2, 3]
+someIO =&lt;&lt; read . getLine -- more useful in do notation because of following
+someIO . read =&lt;&lt; getLine -- equivalent to above but uses different instance
+</code></pre>
+","Q: Overload built in function in Haskell
+A: <p>In Haskell, nearly all operators are library-defined.  Many of the ones you use the most are defined in the 'standard library' of the Prelude module that is imported by default. Gabriel's answer shows how to avoid importing some of those definitions so you can make your own.</p>
+
+<p>That's not <em>overloading</em> though, because the operator still just means one thing; the new meaning you define for it. The primary method that Haskell provides for overloading, i.e. using an operator in such a way that it has different implementations for different types, is the <em>type class</em> mechanism.</p>
+
+<p>A type class identifies a group of types that support some common functions. When you use those functions with a type, Haskell figures out the correct <em>instance</em> of the type class that applies to your usage and makes sure the correct implementation of the functions is used. Most type classes have just a few functions, some just one or two, that need to be implemented to make a new instance. Many of them offer a lot of secondary functions implemented in terms of the core ones as well, and you can use all of them with a type you make an instance of the class.</p>
+
+<p>It so happens that others have made types that behave quite a bit like lists, and so there's already a type class called <code>ListLike</code>. I'm not sure exactly how close your type is to a list, so it may not be a perfect fit for ListLike, but you should look at it as it will give you a lot of capability if you can make your type a ListLike instance.</p>
+"
+P3-391240,"Question title: Inserting new rows to dataframe without losing format
+Tags: r, dataframe, insertion
+Question body: I am trying to create a large empty data.frame and insert a groups of row. I have seen a few similar questions on numerous forums, however I have been unable to apply any of them successfully to the specific formatting issue I am having. 
+
+I started with rbind(df,allic) # allic is the data frame I would like to insert into df # however, given the size of my dataset the operation takes 5 1/2 minutes to complete. I understand that creating the data frame at the beginning and replacing rows improves efficiency, however I have been unable to make it work for my problem. Code is as follows:
+
+Initial data:
+
+ Order.ID Product
+1 193505 Onion Rings
+2 193505 Pineapple Cheddar Burger
+3 193623 Fountain Soda
+4 193623 French Fries
+5 193623 Hamburger
+6 193623 Hot Dog
+7 193631 French Fries
+8 193631 Hamburger
+9 193631 Milkshake 
+
+The products won't match to below, however this being a formatting issue I figured it best to show the formatting that brought me to where I am now.
+
+nb$Order.ID <- as.factor(nb$Order.ID)
+plist <- aggregate(nb$Product,list(nb$Order.ID),list)
+allp <- unique(unlist(plist$x))
+allic <- expand.grid(plist$x[[1]], Var2=plist$x[[1]], Var3=1)
+
+ Var1 Var2 Var3
+1 Onion Rings Onion Rings 1
+2 Pineapple Cheddar Burger Onion Rings 1
+3 Onion Rings Pineapple Cheddar Burger 1
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger 1
+
+Now I create an empty dataframe (df) using:
+
+df <- data.frame(factor=rep(NA, rcnt), factor=rep(NA,rcnt), stringsAsFactors=FALSE)
+
+rcnt being a large, arbitrary number which I plan to trim once the operation is complete. My issue comes when I try to insert these lines using:
+
+df[1:4,] <- allic
+head(df, n=10)
+
+ factor factor.1
+1 47 47
+2 51 47
+3 47 51
+4 51 51
+5 NA NA
+6 NA NA
+7 NA NA
+8 NA NA
+
+How can I insert rows in a dataframe without losing the format of my values? I would greatly appreciate any help I can get at this point.
+
+EDIT Per comment below:
+
+>df[i] <- for(i in 1:nrow(plist)) {
+> allic <- expand.grid(plist$x[[i]], Var2=plist$x[[i]], Var3=1) 
+> df[i:nrow(allic),] <- sapply(allic, as.character)
+
+I'm still very new with R, however this was working when I was using df <- rbind(df,allic). nrow(df) is 4096.","Q: How to append rows to an R data frame
+A: <h3>Update</h3>
+
+<p>Not knowing what you are trying to do, I'll share one more suggestion: Preallocate vectors of the type you want for each column, insert values into those vectors, and then, at the end, create your <code>data.frame</code>.</p>
+
+<p>Continuing with Julian's <code>f3</code> (a preallocated <code>data.frame</code>) as the fastest option so far, defined as:</p>
+
+<pre><code># pre-allocate space
+f3 &lt;- function(n){
+  df &lt;- data.frame(x = numeric(n), y = character(n), stringsAsFactors = FALSE)
+  for(i in 1:n){
+    df$x[i] &lt;- i
+    df$y[i] &lt;- toString(i)
+  }
+  df
+}
+</code></pre>
+
+<p>Here's a similar approach, but one where the <code>data.frame</code> is created as the last step.</p>
+
+<pre><code># Use preallocated vectors
+f4 &lt;- function(n) {
+  x &lt;- numeric(n)
+  y &lt;- character(n)
+  for (i in 1:n) {
+    x[i] &lt;- i
+    y[i] &lt;- i
+  }
+  data.frame(x, y, stringsAsFactors=FALSE)
+}
+</code></pre>
+
+<p><code>microbenchmark</code> from the ""microbenchmark"" package will give us more comprehensive insight than <code>system.time</code>:</p>
+
+<pre><code>library(microbenchmark)
+microbenchmark(f1(1000), f3(1000), f4(1000), times = 5)
+# Unit: milliseconds
+#      expr         min          lq      median         uq         max neval
+#","Q: rbind not giving expected output in r
+A: <p><strong><em>this is not an answer for a way to efficiently build a <code>data.frame</code></em></strong>, this is just to ""correct"" your loop in a way you'll get what you want:</p>
+
+<p>you can do:</p>
+
+<pre><code>df &lt;- data.frame(col1=character(), col2=numeric(), stringsAsFactors=FALSE)
+for(i in 1:10)
+{
+    entry = data.frame(col1=""hello"",col2=i,stringsAsFactors=F)
+    df = rbind(df,entry)
+}
+</code></pre>
+
+<p>and you'll get:</p>
+
+<pre><code>head(df)
+#    col1 col2
+#1  hello    1
+#2  hello    2
+#3  hello    3
+#4  hello    4
+#5  hello    5
+#6  hello    6
+</code></pre>
+
+<p><strong><em>However</em></strong>, depending on what you want to do, you can, as @Gregor suggested:  </p>
+
+<ul>
+<li>create <code>col1</code> and <code>col2</code> separatly and then either <code>cbind</code> them or create your <code>data.frame</code> with <code>df &lt;- data.frame(col1=col1, col2=col2, stringsAsFactors=F)</code>  </li>
+<li>create your <code>data.frame</code> with desired dimensions with <code>df &lt;- data.frame(matrix(, nrow=10, ncol=2, dimnames=list(NULL, paste0(""col"", 1:2))),stringsAsFactors=F)</code> and fill it the way you want afterwards (e","Q: R/tidyr- Creating New Data Frame Rows Based On Column Values
+A: <p>You can stack the df in long format, <code>replace</code> extra item as order item,
+<code>pivot_wider</code> and <code>unnest</code></p>
+<p>Your example data doesn't provide date</p>
+<pre><code>library(tidyr)
+
+cbind(orders[1], stack(orders[-1])) |&gt; 
+  transform(ind = replace(ind, values != &quot;&quot;, &quot;order_item&quot;)) |&gt; 
+  pivot_wider(id_cols = order_nbr, names_from = ind, values_from = values, values_fn = list) |&gt; 
+  unnest(cols = 2:4) |&gt; 
+  type.convert(as.is = TRUE)
+</code></pre>
+<pre><code>  order_nbr order_item extra_item1 extra_item2
+       &lt;int&gt; &lt;chr&gt;      &lt;lgl&gt;       &lt;lgl&gt;      
+ 1         1 Burger     NA          NA         
+ 2         1 Fries      NA          NA         
+ 3         1 Shake      NA          NA         
+ 4         2 Steak      NA          NA         
+ 5         2 Fries      NA          NA         
+ 6         2 Wine       NA          NA         
+ 7         3 Lobster    NA          NA         
+ 8         3 Roll       NA          NA         
+ 9         4 Pasta      NA          NA         
+10         5 Salmon     NA          NA 
+</code></pre>
+","Q: How to add rows to an empty column in R
+A: <p>looks to me like you should be creating a data frame here rather than binding the values. In your code above</p>
+
+<pre><code>newrow &lt;- c(i, count1)
+data1 &lt;- rbind(c(data1, newrow))
+</code></pre>
+
+<p>newrow is essential just a vector of numbers (i.e. a group of values of the same type). The c() operator creates vectors in this way. When you go to write the next group to data1 you used c() again within the rbind statement and thus you are just lengthening the original vector and not creating a new row (as your output example would suggest you'd like), and rbind() isn't doing what you want it to. </p>
+
+<p>Example:</p>
+
+<pre><code>newrow &lt;- c(1,10)
+newrow2 &lt;- c(2,20)
+c(newrow, newrow2)
+rbind(newrow, newrow2)
+</code></pre>
+
+<p>Notice the difference in how the c() and rbind() function work above; c() adds the newrow2 values to the end of newrow and rbind creates a second row of data. You could probably just remove the c() within the rbind() function to get your desired result, but I'm more inclined to use a data frame like the example below:</p>
+
+<pre><code>newrow &lt;- data.frame(id = i, nobs = count1)
+data1 &lt;- rbind(data1, newrow)
+</code></pre>
+
+<p>Now your output is a data frame with two columns one named 'id' and one named 'nobs'</p>
+","Q: Grouping data frame by specific column value
+A: <p>You can do a <code>groupby().agg</code> with <code>to_dict</code>:</p>
+<pre><code>(df.drop('City', axis=1).groupby(df['City'])
+   .apply(lambda x: x.to_dict(orient='records'))
+   .reset_index(name='Restaurants')
+)
+</code></pre>
+<p>Output:</p>
+<pre><code>       City                                        Restaurants
+0    London  [{'Name': 'Buggy Burgers', 'Menu': 'Insect Bur...
+1    Munich            [{'Name': 'Beermania', 'Menu': 'Beer'}]
+2  New York  [{'Name': 'Foo Burgers', 'Menu': 'Burgers and ...
+</code></pre>
+"
+P3-294629,"Question title: Interactive Checkin Page with Popups
+Tags: javascript, html, css, popup, popupwindow
+Question body: So I’m trying to work on a platform for my church. Essentially, when youth come into our new media center, we want:
+
+youth to click one of the provided emotions based on how they’re feeling
+
+a scripture to popup associated with the emotion they selected
+
+I’m new to coding (have only been doing it for a few weeks outside of work) and I’m stumped as to where I’ve gone wrong.
+
+Originally I was using a hover feature, but now I want to upgrade to a popup as mentioned in bullet 2.
+
+Here’s my codepen: https://codepen.io/mj2913/pen/pXgxOz
+
+ <div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+ </div>
+
+ <script>
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ </script>","Q: On hover popup, with a menu
+A: <p>My experience with UX elements like this is that it will lead to user frustration; so you may want to re-consider your approach altogether so that there's another way of displaying your two buttons that doesn't depend on hovering over an element.  The other argument in favor of refactoring your design is that it won't work on a touch device like a tablet or a phone, since there's no concept of ""hover"".</p>
+
+<p>However, if you do want to do it, using a timer is your best option, I think.  Alex's solution works by removing the gap between the button and the container, but that can lead to frustration too: for example, if the user's mouse was over the button and then went diagonally up to the now-visible container, passing over the background first, the container would disappear.  Also, it may not be desirable from a design perspective to remove the visual gap between the two elements.</p>
+
+<p>It's not a simple matter of just using <code>setTimeout</code>, however, because if you hover over the button, then go up to the popup, it'll still disappear if you're not quick enough at pressing any buttons.  So you have to also use <code>clearTimeout</code> when they enter the popup and, presumably, hide the popup when they leave it.  So, here's what you need:</p>
+
+<p>First, declare a variable to hold the timeout ID (I used a global variable for simplicity's sake, but you may want to use a property on one of your elements instead):</p>
+
+<pre><code>var hidePopupTimeoutId;
+</code></pre>
+
+<p>Then modify your <code>.choose</code> events like so:</p>
+
+<pre><code>$("".choose"").live(""mouseover"", function () {
+    // no need to check if hidePopupTimeout","Q: Hide Pop up onclick Outside
+A: <p><strong>EDIT:</strong><br>
+In response to comments, one further suggestion, specific to the code posted in the question, is to try:</p>
+
+<pre><code>document.addEventListener(""input"", closePopup);
+function closePopup(event){
+  if(event.target == document.getElementById(""font"")){
+    console.log(""font changed"");
+    popup.style.display = ""none""; // `popup` must have a reference to the popup 
+  }
+}
+</code></pre>
+
+<p>When the hidden <code>input</code> element with the id <code>font</code> receives input (presumably from the user making a selection in one of the ""dropdowns""), the popup should close -- although I have not been able to test this.
+<hr />
+<strong>Edit 2:</strong><br>
+And another, if the problem is that <code>dropdown</code> only exists in a template element and you need a local copy that you can use in the document, is to make a copy with <a href=""https://developer.mozilla.org/en-US/docs/Web/API/Node/cloneNode"" rel=""nofollow noreferrer"">Node.cloneNode</a>:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>// Copy the template's content
+const templateElement = document.getElementById(""templateForDropdown""),
+      originalDropdown = templateElement.content, // It's in the .content property
+      copyOfDropdown = originalDropdown.cloneNode(true); // `true` clones descendants
+copyOfDropdown.id = ""dropdown1""; // Don't use the same `id` twice
+
+// Add the copy to the DOM
+const container = document.getElementById(""container"");
+container.appendChild(copyOfDropdown);
+
+console.log(""(You have to click '","Q: Hover popup plugins preferably for Wordpress
+A: <p>I would recommend creating a short code to use in post authoring (i.e. <code>[toggle heading=""Preview Link""]Hidden Content[/toggle]</code>. This content will be wrapped in a span with a class you determine when it appears on your site. Then just include a little jQuery to pick up that class and reveal the hidden content on <code>click</code> or <code>mouseover</code> or whatever.</p>
+
+<p>Sample shortcode function for <code>functions.php</code></p>
+
+<pre><code>function toggle_content( $atts, $content = null ) {
+    extract(shortcode_atts(array(
+        'heading'      =&gt; '',
+    ), $atts));
+
+    $out .= '&lt;span class=""toggle""&gt;&lt;a href=""#""&gt;' .$heading. '&lt;/a&gt;&lt;/span&gt;';
+    $out .= '&lt;div class=""toggle_content"" style=""display: none;""&gt;';
+    $out .= '&lt;div class=""toggleinside""&gt;';
+    $out .= do_shortcode($content);
+    $out .= '&lt;/div&gt;';
+    $out .= '&lt;/div&gt;';
+
+   return $out;
+}
+add_shortcode('toggle', 'toggle_content');
+?&gt;
+</code></pre>
+
+<p>jQuery might look like this (e.g. for <code>click</code>):</p>
+
+<pre><code>function sys_toggle() {
+    jQuery("".toggle_content"").hide(); 
+
+    jQuery("".toggle"").toggle(function(){
+        jQuery(this).addClass(""active"");
+        }, function () {
+        jQuery(this).removeClass(""active"");
+    });
+
+    jQuery("".toggle"").click(function(){
+        jQuery(this).next("".toggle_content"").slideToggle();
+    });
+}
+
+jQuery(function(){
+    sys_toggle();
+});
+</code></pre>
+","Q: Partial Pop up display if we use overflow : hidden
+A: <p>Updated answer with drag function:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>//  Close text pop up onclick outside
+
+$(document).mouseup(function(e) {
+    var container = $('.white_content, .font-select');
+
+    // if the target of the click isn't the container nor a descendant of the container
+    if (!container.is(e.target) &amp;&amp; container.has(e.target).length === 0) {
+        container.hide();
+        $('.font-select').css('display', 'none');
+    }
+});
+
+// end
+
+var className;
+
+// Display pop up next to text
+
+function closePopUp(el) {
+    el.style.display = 'none';
+    $('.font-select').css('display', 'none');
+    openID = null
+}
+
+function openPopUp(el) {
+    // console.log(el);
+    if (openID != null) {
+        closePopUp(openID)
+    }
+
+    $('.font-select:first').css({
+        display: 'block'
+    });
+
+    el.style.display = 'block';
+    openID = el;
+}
+
+
+
+let openID = null;
+
+var target;
+const imageUrl = ""https://i.imgur.com/RzEm1WK.png"";
+
+let jsonData = {   
+    
+    ""layers"": [{
+        ""x"": 0,
+        ""height"": 300,
+        ""layers"": [                      
+            {
+                ""justification"": ""center"",
+                ""font"": ""Coustard-Black"",
+                ""x"": 0,
+                ""y"": 0,
+                ""src"": ""0a7fb3015bb19745da114bc581e96947_Font248.ttf"",
+                ""width"": 72,
+",
+P3-761288,"Question title: inverse of EnumConstant as u32
+Tags: rust
+Question body: Say I have
+
+enum Grades { A, B, C, D, E, F }
+
+Then I can easily use the associated value for each grade with
+
+Grades::C as u32
+
+However, there seems to be no opposite way. I understand that, in general, this would be a partial function, as, for example
+
+42 as Grades
+
+makes no sense. However, what is the idiomatic way to do this? Is it
+
+impl From<u32> for Grades { ... }
+
+with a panic! if the argument is invalid? Or even
+
+impl From<u32> for Option<Grades> { ... }
+
+A related question, is there something like an Enum trait? As the need to convert between integer and enumerations often arises because (to my bloody beginner knowledge) there is apparently nothing that provides the functionality of Haskells Enum and Bounded typeclasses. Hence, if I need a range of Grades B..E, or the next Grade (succ B) or the previous Grade (pred E) I feel out of luck.
+
+(The suggested question doesn't answer my question fully, since it occured to me that the deeper reason I need this functionality in the first place is most often ""missing"" enum functionality - that is, ""missing"" from the standpoint of a Haskell programmer. This is what the second part is all about.)","Q: Compiler Support for Enum Values
+A: <p>Yes, if compiler supports standard. </p>
+
+<pre><code>enum { a, b, c=0 };
+enum { d, e, f=e+2 };
+</code></pre>
+
+<p>defines <code>a</code>, <code>c</code>, and <code>d</code> to be zero, <code>b</code> and <code>e</code> to be 1, and <code>f</code> to be 3. </p>
+","Q: C++ How to reuse code blocks with multiple returns (exit points)?
+A: <p>Not an actual answer, but something I think is relevant:</p>
+
+<p>I'm somewhat opposed to using macros without a real need. Especially when tying them to C-style return flags. Might I suggest one of the following:</p>
+
+<ul>
+<li>Create a proper error hierarchy and throw an error</li>
+<li>Use assert, like <code>assert(setVelocity(vel) != 0);</code> (by the way, why is this one called <em>set</em>? Wouldn't combine assignment and error handling here, if that is the case.)</li>
+<li>Use at least something that is not simply an integer, like an enum class (don't like that solution myself, but better than a macro value)</li>
+<li>Use at least a <code>constexpr</code> instead of the macro value</li>
+</ul>
+
+<p>But I'd really recommend one of the first two. In most parts of the code, aside from the main, I'd interpret a return as successful. Everything else should be handled by proper errors or asserts.</p>
+
+<p>(I assumed that those are actually errors, if those are indeed the result that some other part uses, then by all means, go with a return value. But again, think about using an enum class.)</p>
+","Q: Have enum value be equivalent to many others
+A: <p>I'd advise against overloading <code>==</code> to have that meaning.  <code>==</code> is usually transitive (if A==B and B==C, then A==C), and if it fails to be transitive otherwise ""sane"" code will break.</p>
+
+<p>Start with your enum:</p>
+
+<pre><code>enum class EPiece: uint8 {
+  Ceiling,
+  Table,
+  Door,
+  WestWall,
+  NorthWall,
+  SouthWall,
+  EastWall,
+  Wall,
+  Floor
+};
+</code></pre>
+
+<p>Now define an <code>can_be_used_as_a</code> relationship.</p>
+
+<pre><code>bool can_be_used_as_a( EPiece x, EPiece used_as_a_y ) {
+  if (x==y) return true;
+  switch(x) {
+    case Wall: {
+      switch(used_as_a_y) {
+        case WestWall:
+        case EastWall:
+        case NorthWall:
+        case EastWall:
+          return true;
+        default: break;
+      }
+    }
+    default: break;
+  }
+  switch(used_as_a_y) {
+    case Wall: {
+      switch(x) {
+        case WestWall:
+        case EastWall:
+        case NorthWall:
+        case EastWall:
+          return true;
+        default: break;
+      }
+    }
+    default: break;
+  }
+  return false;
+}
+</code></pre>
+
+<p>now <code>can_be_used_as_a( WestWall, Wall )</code> is <code>true</code> because a <code>WestWall</code> can be used as a <code>Wall</code>.  And similarly, <code>Wall</code> can be used as a <code>WestWall</code>.  But a <code>WestWall</","Q: How to achieve code reuse with nested enums
+A: <p>The compiler is right: although the enumerations <code>Base::MyEnum</code> and <code>Derived::MyEnum</code> are defined in classes connected through inheritance, the enumerations themselves are not considered related. They just happen to have the same <em>unqualified</em> name, which means nothing to the compiler: as far as the compiler is concerned, the two enum types are unrelated.</p>
+
+<p>If you think about the way the enums are implemented under the hood, this makes sense: despite being strongly typed, the enums remain small integral constants. Since the two are unrelated, <code>Base::MyEnum::A</code> would have the same value as <code>Derived::MyEnum::C</code>, and there would be nothing at runtime letting you distinguish between the two values.</p>
+
+<p>Besides dumping all enumeration values into the <code>enum</code> of the base class (which kills opportunities to extend outside your own library) there is little you can do: <a href=""https://stackoverflow.com/q/644629/335858"">C++ enumerations do not support inheritance</a>, and are generally not very flexible.</p>
+","Q: Compiler Support for Enum Values
+A: <p>The rule you cite is not new in C++11. It's part of C++03, C++98, C11, C99, and C89. This rule existed <em>before</em> these languages were ever standardized. Java and C# both inherited this behavior with their enums.</p>
+
+<p>Yes, compilers support this part of the langauge. Just like they support <code>if</code>, <code>switch</code>, <code>#define</code>, <code>int</code>s and other <em>basic language constructs</em>.</p>
+
+<p>We're not talking about r-value references or lambdas or something. This is core stuff from before many programmers today <em>were even born</em>.</p>
+"
+P3-176333,"Question title: MyISAM vs InnoDB for BI / batch query performance (ie, _NOT_ OLTP)
+Tags: mysql, performance, innodb, myisam
+Question body: Sure, for a transactional database InnoDB is a slam dunk. MyISAM doesn't support transactions or row-level locking.
+
+But what if I want to do big nasty batch queries that touch hundreds of millions of rows?
+
+Are there areas where MyISAM has relative advantage over InnoDB??
+
+eg, one (minor) one that I know of ... ""select count(*) from my_table;"" MyISAM knows the answer to this instantly whereas InnoDB may take a minute or more to make up its mind.
+
+--- Dave","Q: MyISAM versus InnoDB
+A: <p>InnoDB offers:</p>
+
+<pre><code>ACID transactions
+row-level locking
+foreign key constraints
+automatic crash recovery
+table compression (read/write)
+spatial data types (no spatial indexes)
+</code></pre>
+
+<p>In InnoDB all data in a row except for TEXT and BLOB can occupy 8,000 bytes at most. No full text indexing is available for InnoDB. In InnoDB the COUNT(*)s (when WHERE, GROUP BY, or JOIN is not used) execute slower than in MyISAM because the row count is not stored internally. InnoDB stores both data and indexes in one file. InnoDB uses a buffer pool to cache both data and indexes.</p>
+
+<p>MyISAM offers:</p>
+
+<pre><code>fast COUNT(*)s (when WHERE, GROUP BY, or JOIN is not used)
+full text indexing
+smaller disk footprint
+very high table compression (read only)
+spatial data types and indexes (R-tree)
+</code></pre>
+
+<p>MyISAM has table-level locking, but no row-level locking. No transactions. No automatic crash recovery, but it does offer repair table functionality. No foreign key constraints. MyISAM tables are generally more compact in size on disk when compared to InnoDB tables. MyISAM tables could be further highly reduced in size by compressing with myisampack if needed, but become read-only. MyISAM stores indexes in one file and data in another. MyISAM uses key buffers for caching indexes and leaves the data caching management to the operating system.</p>
+
+<p>Overall I would recommend InnoDB for most purposes and MyISAM for specialized uses only. InnoDB is now the default engine in new MySQL versions.</p>
+","Q: InnoDB or MyISAM - Why not both?
+A: <p>You can have both MyISAM and InnoDB tables in the same database. What you'll find though, when having very large tables is, MyISAM would cause table-lock issues. What this ultimately does is, it locks the whole table for a single transaction, which is very bad if you have many users using your website. e.g If you have a user searching for something on your site and the query takes minutes to complete, no other users could use your site during that period because the whole table is locked. </p>
+
+<p>InnoDB on the other hand uses row-level locking, meaning, that row is the only row locked from the table during a transaction. InnoDB can be slower at searches because it doesn't offer full text search like MyISAM, but that isn't a big problem when you compare it to table-level locking of MyISAM. If you use InnoDB, like many large sites, then you could use a server side search engine like <a href=""http://sphinxsearch.com"" rel=""noreferrer"">Sphinx</a> for full text searches. Or you could even use a MyISAM table to do the searching like <code>f00</code> suggested. I'd personally recommended InnoDB mainly because of the row-level locking feature, but also because you can implement full text searching in many other ways.</p>
+
+<p>Basically, if you have a message board application with lots of selects, inserts as well as updates, InnoDB is probably the generally appropriate choice.
+But if you're not building something like that (or any other thing with registered users) and your working mostly with static content (or more reads than writes), then you could use MyISAM.</p>
+","Q: MyISAM versus InnoDB
+A: <p>To add to the wide selection of responses here covering the mechanical differences between the two engines, I present an empirical speed comparison study.</p>
+<p>In terms of pure speed, it is not always the case that MyISAM is faster than InnoDB but in my experience it tends to be faster for PURE READ working environments by a factor of about 2.0-2.5 times. Clearly this isn't appropriate for all environments - as others have written, MyISAM lacks such things as transactions and foreign keys.</p>
+<p>I've done a bit of benchmarking below - I've used python for looping and the timeit library for timing comparisons. For interest I've also included the memory engine, this gives the best performance across the board although it is only suitable for smaller tables (you continually encounter <code>The table 'tbl' is full</code> when you exceed the MySQL memory limit). The four types of select I look at are:</p>
+<ol>
+<li>vanilla SELECTs</li>
+<li>counts</li>
+<li>conditional SELECTs</li>
+<li>indexed and non-indexed sub-selects</li>
+</ol>
+<p>Firstly, I created three tables using the following SQL</p>
+<pre><code>CREATE TABLE
+    data_interrogation.test_table_myisam
+    (
+        index_col BIGINT NOT NULL AUTO_INCREMENT,
+        value1 DOUBLE,
+        value2 DOUBLE,
+        value3 DOUBLE,
+        value4 DOUBLE,
+        PRIMARY KEY (index_col)
+    )
+    ENGINE=MyISAM DEFAULT CHARSET=utf8
+</code></pre>
+<p>with 'MyISAM' substituted for 'InnoDB' and 'memory' in the second and third tables.</p>
+<p> </p>
+<h1>1) Vanilla selects</h1>
+<p>Query: <code>SELECT * FROM tbl WHERE index_col =","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM doesn't support transactions (and the other things mentioned) so it can work faster. MyISAM is a way to achieve higher performance in those situations when you do not need these features.</p>
+","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM has a very simple structure, when compared with InnoDB. There is no row versioning, there's one file per table and rows are stored sequentially. However, while it supports concurrent inserts (SELECTs and 1 INSERT can run together), it also has table-level locks (if there are 2 INSERTs on the same table, 1 has to wait). Also, UPDATEs and DELETEs are slow because of the structure of the data files.</p>
+
+<p>MyISAM doesn't support transactions or foreign keys.</p>
+
+<p>Generally, MyISAM <strong>should</strong> be better if you work on general trends (so you don't care about the correctness of individual rows) and data is updated by night or never. Also, it allows to move individual tables from one server to another, via the filesystem.</p>
+
+<p>InnoDB supports very well concurrency and transactions. Has a decent support for fulltext and an almost-decent support for foreign keys.</p>
+"
+P3-400190,"Question title: Heroku push rejected failed: npm ERR! 404 Not Found: event-stream@3.3.6. This causes a build fail
+Tags: mongodb, express, heroku, handlebars.js
+Question body: I am getting the error:
+
+ Heroku push rejected failed to define node.js node not defined in package.json
+
+My app works locally, this is an Express MongoDB using handlebars. My gitignore has node_modules in it and the strange part is I am using nodemon and not node.
+
+package.json:
+
+{
+""name"": ""Jukebox"",
+""version"": ""1.1.0"",
+""engines"": {
+ ""node"": ""11.3.0"",
+ ""npm"": ""6.4.1""
+},
+""private"": true,
+""scripts"": {
+""start"": ""node ./bin/www"",
+""dev"": ""nodemon ./bin/www""
+},
+""dependencies"": {
+""cookie-parser"": ""~1.4.3"",
+""debug"": ""~2.6.9"",
+""dotenv"": ""^6.1.0"",
+""express"": ""~4.16.0"",
+""hbs"": ""~4.0.1"",
+""http-errors"": ""~1.6.2"",
+""method-override"": ""^3.0.0"",
+""mongoose"": ""^5.3.6"",
+""morgan"": ""~1.9.0"",
+""nodemon"": ""^1.18.4""
+},
+""description"": ""Jukebox is an app where users can add their favorite songs for others to discover. There will be a maximum number of 32 songs that can be added. When user selects genre the artists of that genre will populate the grid and a button will appear to add artist."",
+""main"": ""app.js"",
+""repository"": {
+ ""type"": ""git"",
+ ""url"": ""git+https://github.com/chuckderosier/Jukebox.git""
+},
+""author"": """",
+""license"": ""ISC"",
+""bugs"": {
+ ""url"": ""https://github.com/chuckderosier/Jukebox/issues""
+},
+""homepage"": ""https://github.com/chuckderosier/Jukebox#readme""
+
+}","Q: Heroku: Push rejected, failed to compile Node.js app
+A: <p>Add this to your package.json file. Also note that if you are using node version 16.14.0 Heroku doesn’t support this version. You can use 16.16.0 or higher.</p>
+<pre><code>&quot;engines&quot;: {
+  &quot;node&quot;: &quot;16.x&quot; // in my case it was 16.x
+},
+</code></pre>
+","Q: Node.js app failed to build when pushing to Heroku
+A: <p>According to the logs, you're missing a closing html div tag.</p>
+
+<p>Solutions:</p>
+
+<ol>
+<li>delete the  on line 32, OR</li>
+<li>Add  after line 32 or where you deem that the  should end.</li>
+</ol>
+
+<p>Then follow the commands @Nino wrote:</p>
+
+<pre><code>git add .
+git commit -m ""fix closing tag""
+git push heroku master
+</code></pre>
+
+<p>That's it. :) </p>
+
+<p>It's also recommended you include /node_modules in your .gitignore. Also, include your version here in your package json. Some modules like heroku work best with node 8.0 +</p>
+","Q: heroku push rejected, failed to compile Node.js app
+A: <p>You're not telling Heroku which versions of Node.js and NPM to use, so it's defaulting to the newest available:</p>
+
+<pre><code>remote: -----&gt; Installing binaries
+remote:        engines.node (package.json):  unspecified
+remote:        engines.npm (package.json):   unspecified (use default)
+remote:
+remote:        Resolving node version (latest stable) via semver.io...
+remote:        Downloading and installing node 12.4.0...
+remote:        Using default npm version: 6.9.0
+</code></pre>
+
+<p>For some reason, Node.js version mismatches are often linked to <code>node-pre-gyp</code> errors. Try telling Heroku to use Node.js version 10, like you're using locally, by <a href=""https://devcenter.heroku.com/articles/nodejs-support#specifying-a-node-js-version"" rel=""nofollow noreferrer"">adding an <code>engines</code> section to your <code>package.json</code></a>:</p>
+
+<pre><code>""engines"": {
+  ""node"": ""10.x""
+}
+</code></pre>
+","Q: heroku, node, express generator (error: Push rejected, failed to detect set buildpack ...)
+A: <p>The answer given by Heroku's support staff when I created a ticket:
+All those files should be in the repository's root directory of the application, by the sounds of it, it's one level deeper. The buildpack will only pick up the package.json file located in the root directory, and not in any sub-directory.</p>
+
+<p>I re-ran the express app_name command,  did a cd command into the directory, did an npm install and then git init, followed <a href=""https://devcenter.heroku.com/articles/getting-started-with-nodejs#define-a-procfile"" rel=""nofollow"">Heroku's node getting started guide</a> and it's all good.</p>
+","Q: Heroku Deploy - ""Push rejected, failed to compile Node.js app""
+A: <p>redo a </p>
+
+<pre><code>git add .
+git commit -a -m'comment' 
+git push 
+</code></pre>
+
+<p>plz ref</p>
+
+<p><a href=""https://stackoverflow.com/questions/16425628/heroku-push-rejected-failed-to-compile-node-js-app"">heroku push rejected failed to compile node.js app</a></p>
+
+<p><a href=""https://stackoverflow.com/questions/18660474/push-rejected-failed-to-compile-node-js-app-heroku"">Push rejected, failed to compile Node.js app heroku</a></p>
+"
+P3-556927,"Question title: Take a full scrolling screenshot of a different page using Vanilla JavaScript
+Tags: javascript, html, screenshot
+Question body: How can I take a scrolling screenshot of a webpage with a different domain name using Vanilla JavaScript. The website should ask the user to enter a webpage URL. The website should then display a scrolling screenshot of that webpage.
+
+I have an input tag and a button in my HTML code:
+
+<input type=""url"" id=""input-URL"">
+<button id=""get-screenshot"">Get scrolling image</button>
+
+I have a div which should contain the scrolling screenshot of the webpage:
+
+<div id=""show-webpage""></div>
+
+When the user enters a URL into the input box and presses the button, a scrolling screenshot should be shown in the div with the id show-webpage.
+
+I have tried using the html2canvas module to do this. However, when I try to access a different webpage using this module, I receive the error:
+
+Access to script at 'file:///file-path' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: http, data, isolated-app, chrome-extension, chrome, https, chrome-untrusted.
+
+Through research, I have found that this is because of the CORS policy in other websites which stops my website from viewing the webpage.
+
+How can I fix this error and correctly take a scrolling screenshot of the webpage.
+
+I want to be able to take screenshots without needing to upload my website to a web server. The website should be able to run on my local machine.","Q: How to get screen shot of webpage using javascript or jquery?
+A: <p><code>excanvas.js</code> can be used in html to support canvas.Even though you can't solve it for html2canvas in IE8.</p>
+","Q: How could I take screenshot & upload images with with js?
+A: <p>My favorite screenshot taking and manipulation extension for Chrome <a href=""https://chrome.google.com/webstore/detail/alelhddbbhepgpmgidjdcjakblofbmce"" rel=""nofollow""><strong>Awesome Screenshot</strong></a>.</p>
+","Q: how to call chrome extension(Full Page Screen Capture) or 360browser’s screenshot
+A: <p>You can use <a href=""https://chrome.google.com/webstore/detail/full-page-screen-capture/fdpohaocaechififmbbbbbknoalclacl"" rel=""nofollow noreferrer""><strong>Full Page Screen Capture</strong></a> extension.</p>
+
+<p>Regarding calling this extension by javascript:
+As far as I know the <strong><code>externally_connectable</code></strong> is the only official way to call an extension or send messages (maybe with data) from a web page (using javascript) as mentioned <a href=""https://developer.chrome.com/extensions/messaging#external-webpage"" rel=""nofollow noreferrer""><strong>here</strong></a>.</p>
+
+<p>If extension not support being <strong><code>externally_connectable</code></strong>, this requires editing the extension and add predefined values for every single domain you wish to integrate with.</p>
+
+<p>If this is the case we can play with a workaround to integrate with any website (and not to define any domains)</p>
+
+<p>If you just want to notify the other side (extension) about some thing, you can use the native <strong><code>JS Event</code></strong> dispatching it on the document from one side(web page) and listening to it at document also from the other side(extension) as the document is shared between the extension content script pages and the web page.</p>
+
+<p>You can't use <strong><code>JS CustomEvent</code></strong> to send data as every time you send data, you receive it empty as a result of <strong><code>sandbox effect</code></strong> of any extension.</p>
+
+<p>If you want to share data (may be the limit of scrolling when taking the screenshot) so the only workaround I know so far is to have a combination between some","Q: Take Screenshot of Browser via JavaScript (or something else)
+A: <p>I understand this post is 5 years old, but for the sake of future visits I'll add my own solution here which I think solves the original post's question without any third-party libraries apart from jQuery.</p>
+
+<pre class=""lang-js prettyprint-override""><code>pageClone = $('html').clone();
+
+// Make sure that CSS and images load correctly when opening this clone
+pageClone.find('head').append(""&lt;base href='"" + location.href + ""' /&gt;"");
+
+// OPTIONAL: Remove potentially interfering scripts so the page is totally static
+pageClone.find('script').remove();
+
+htmlString = pageClone.html();
+</code></pre>
+
+<p>You could remove other parts of the DOM you think are unnecessary, such as the support form if it is in a modal window. Or you could choose not to remove scripts if you prefer to maintain some interaction with dynamic controls.</p>
+
+<p>Send that string to the server, either in a hidden field or by AJAX, and then on the server side just attach the whole lot as an HTML file to the support email.</p>
+
+<p>The benefits of this are that you'll get not just a screenshot but the entire scrollable page in its current form, plus you can even inspect and debug the DOM.</p>
+","Q: Take Screenshot of Browser via JavaScript (or something else)
+A: <p>Seems to me that support needs (at least) the answers for two questions:</p>
+
+<ol>
+<li>What does the screen look like? and</li>
+<li>Why does it look that way?</li>
+</ol>
+
+<p>A screenshot -- a visual -- is very necessary and answers the first question, but it can't answer the second. </p>
+
+<p>As a first attempt, I'd try to send the entire page up to support. The support tech could display that page in his browser (answers the first question); and could also see the current state of the customer's html (helps to answer the second question). </p>
+
+<p>I'd try to send as much of the page as is available to the client JS by way of AJAX or as the payload of a form. I'd also send info not on the page: anything that affects the state of the page, like cookies or session IDs or whatever.</p>
+
+<p>The cust might have a submit-like button to start the process.</p>
+
+<p>I think that would work. Let's see: it needs some CGI somewhere on the server that catches the incoming user page and makes it available to support, maybe by writing a disk file. Then the support person can load (or have loaded automatically) that same page. All the other info (cookies and so on) can be put into the page that support sees.</p>
+
+<p>PLUS: the client JS that handles the submit-button onclick( ) could also include any useful JS variable values!</p>
+
+<p>Hey, this can work! I'm getting psyched :-)</p>
+
+<p>HTH</p>
+
+<p>-- pete </p>
+"

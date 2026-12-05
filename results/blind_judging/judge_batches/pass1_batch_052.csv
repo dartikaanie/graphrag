@@ -1,0 +1,1579 @@
+row_id,question,reference_answer,generated_answer
+P1-712056,"Question title: Shipping SSL certificate in Mac OS X app
+Tags: macos, ssl, https, dns
+Question body: I'm writing a utility Mac OS X app that basically acts as a web server accepting incoming HTTP requests (think of it as a mock REST API server). I want to be able to support HTTPS, but ideally I'd like to remove the requirement for my users to have to purchase their own SSL certificates. 
+
+I've been thinking a little on how I might achieve this. Let's say I register a domain called myapp.com. I then purchase an SSL cert for myserver.myapp.com that is signed by a registered CA. I ship my app with those SSL cert details embedded within it. All my users have to do is update their /etc/hosts file to point myserver.myapp.com to whatever IP address my app is installed and running on.
+
+In fact, by far, the most common scenario would be my app running on the same machine as the client, so I'm considering updating the main DNS entry for myserver.myapp.com to point to 127.0.0.1, and most users wouldn't have to change anything.
+
+So, that's the basic theory. What have I missed that would make this an unworkable plan? A couple of things that have crossed my mind:
+
+I could use a self-signed cert. However, many SSL clients barf (or throw up warnings) if the cert doesn't have a valid CA chain. I'm happy to pay the money for a real cert to alleviate this inconvenience for my users.
+
+I would be embedding the private key for my SSL cert into my app. In theory, someone could extract that and use it to impersonate my app. I guess my reaction is ""so what?"" My app is a small productivity app, it isn't an e-commerce site. It doesn't collect sensitive info. It literally just simulates web server responses so devs can test their apps.
+
+Any advice/feedback would be greatly appreciated. Thanks.","This won't work - but for nontechnical reasons.
+
+Distributing an SSL certificate to your users along with its associated key will violate the issuance terms of your SSL certificate provider, and they will revoke the certificate when they discover what you have done. (This happened, for example, when Pivotal tried to offer SSL service for developers through sslip.io.) This will, of course, cause your application to stop working.
+
+If your users have administrative access to their machines, they can create and trust their own self-signed CA using Keychain Access. Once they have done so, they could create a certificate (again, using Keychain Access) and insert that into your application to enable SSL.","Your plan to ship SSL certificates with your Mac OS X app has some solid ideas, but there are a few key points to consider for making it more secure and user-friendly:
+
+### 1. **Validity of SSL Certificate:**
+ - You correctly noted that using a self-signed certificate would result in warnings from browsers and clients. Your approach to buy a valid certificate from a Certificate Authority (CA) is sound because it enhances trust and eliminates warnings. Shipping a certificate for `myserver.myapp.com` is a good idea, given that it will be recognized as valid by SSL clients.
+
+### 2. **Private Key Security:**
+ - While you might think that not collecting sensitive information mitigates the need for robust protection of your private key, it's still a significant security consideration. If someone extracts the private key, they can impersonate your server. Consider encrypting the private key and implementing a way to load and decrypt it at runtime securely. Furthermore, you could obfuscate your code to make the extraction process harder for potential attackers.
+
+### 3. **Local DNS Resolution:**
+ - Updating the `/etc/hosts` file is a common approach for local development, but it may not be ideal for all users, and it's something they may forget to do. Consider adding functionality in your app to automatically update the `hosts` file during installation or prompt users with clear instructions if you decide not to automate it.
+ 
+### 4. **Handling Multiple Users:**
+ - Keep in mind that if the app allows running on multiple instances or multiple users on the same machine, you need to manage those bindings correctly. If two users try to bind to the same port or domain, it can lead to conflicts. You might want to allow users to choose a unique subdomain or use a different port.
+
+### 5. **Local Network Security:**
+ - Even though your app is designed for local use, make sure to consider local network security issues. Ensure that your app does not allow unintended access from other devices on the network unless explicitly required.
+
+### 6. **User Documentation:**
+ - Providing ample documentation about how to configure the app for HTTPS will be crucial for user satisfaction. Clear instructions, troubleshooting steps, and potentially a FAQ section in your app can make a big difference.
+
+### 7. **Consider Using Let’s Encrypt:**
+ - If you want to offer SSL certificates without an associated cost for the user, consider integrating with Let’s Encrypt. This associates the domain with a free, trusted SSL certificate that is automatically renewed. You could provide instructions or automate the process for users.
+
+### 8. **Testing and Compatibility:**
+ - Testing your server against various clients (browsers, API clients, etc.) is crucial to verify that everything goes smoothly without SSL warnings. Make sure your server is compatible with the types of requests and headers commonly sent by clients.
+
+### Conclusion:
+While your approach is feasible, refining it with above considerations will enhance the security and user experience of your application!"
+P1-422623,"Question title: Is garbage collection supported for iPhone applications?
+Tags: iphone, objective-c, cocoa-touch, ios, garbage-collection
+Question body: Does the iPhone support garbage collection? If it does, then what are the alternate ways to perform the operations that are performaed using +alloc and -init combination:
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+detailViewController = [[[DetailViewController alloc] initWithNibName:@""DetailView bundle:[NSBundle mainBundle]] autorelease];
+
+... and other commands. Thank you in advance for any help or direction that you can provide.","No. Garbage collection is too large an overhead for the limited battery life etc. on the device.
+
+You must program always with an alloc/release pattern in mind.
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+...
+[xmlParser release];
+
+or (not suitable for every situation)
+
+NSXMLParser *xmlParser [[[NSXMLParser alloc] initWithData:xmlData] autorelease];
+
+Hope this helps!","Garbage collection is **not supported** for iPhone applications. Instead, iOS uses Automatic Reference Counting (ARC) starting from iOS 5. If your application is targeting an earlier version of iOS, you would have to manage memory manually using retain and release, similar to the way you're currently doing with `+alloc`, `-init`, and `autorelease`.
+
+When using ARC, you don't have to explicitly call retain, release, or autorelease. Instead, ARC automatically manages the memory of your objects for you. Here’s how to convert your code to work under ARC:
+
+1. **Remove all `retain`, `release`, and `autorelease` calls**: ARC handles the memory management automatically. So instead of `autorelease`, you can simply create the object normally.
+
+2. **Redefine your object creation code**: Here’s how to modify your code snippets:
+
+Instead of:
+```objective-c
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+detailViewController = [[[DetailViewController alloc] initWithNibName:@""DetailView"" bundle:[NSBundle mainBundle]] autorelease];
+```
+
+**With ARC, it would look like this:**
+```objective-c
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+detailViewController = [[DetailViewController alloc] initWithNibName:@""DetailView"" bundle:[NSBundle mainBundle]];
+```
+
+### Key Points:
+- **Memory Management**: Under ARC, the compiler inserts the necessary retain/release calls at compile time.
+- **iOS Version**: Ensure you are developing for a version that supports ARC (iOS 5 and later).
+- **Project Settings**: To enable ARC in an existing project, you can set the “Objective-C Automatic Reference Counting” setting to ""Yes"" in your build settings.
+
+### Transitioning to ARC:
+If you're working in an existing codebase that uses manual reference counting, you can transition to ARC by:
+- Setting the appropriate project settings to enable ARC.
+- Using the transition tool provided by Xcode which can help convert your code.
+
+### Conclusion:
+Moving to ARC simplifies your code, reduces the risk of memory leaks, and allows you to focus more on the logic of your application rather than memory management. If you're maintaining legacy iOS applications that still use manual reference counting, it's advisable to migrate to ARC to leverage its benefits."
+P1-935457,"Question title: Why Javascript Singleton is written like this?
+Tags: javascript, design-patterns
+Question body: Everywhere I saw an implementation of singleton in javascript in a such manner:
+
+var Singleton = (function () {
+ var instance;
+
+ function createInstance() {
+ var object = new Object(""I am the instance"");
+ return object;
+ }
+
+ return {
+ getInstance: function () {
+ if (!instance) {
+ instance = createInstance();
+ }
+ return instance;
+ }
+ };
+})();
+
+Here we can see that it returns a function which we must call in order to get an object. Question: Why we can't just write like this:
+
+var Singleton = (function () {
+
+ function privateMethod() {
+ ...
+ }
+
+ return {
+ publicMethod1: function() { },
+ publicMethod2: function() { },
+ };
+})();
+
+Somebody will say that reason is for inheritance support. However, I don't see a difference. Anyway Singleton is an object now.","Interesting question, and I'll try a guess. 
+
+I see a few reasons: 
+
+first is pointed by @Steffomio in the comments.
+
+First version will be instanciated only at the first usage, while second will be instanciated immediately, which could lead to CPU pressure on page load (often an unwanted effect)
+
+second is here: 
+
+ if (!instance) {
+ instance = createInstance();
+ }
+ return instance;
+
+part of the code. 
+
+With your version of the code (simple closure evaluation), it could fail if the singleton's script is embedded several times in the webpage.
+
+The first time the singletong will be created, then some line of code modifies it, then another recreates the singleton, and prior modifications are lost. 
+
+third reason is that many languages can't express auto evaluated functions as easily as in JavaScript. If you look at how to implement a singleton in C#, you'll find a similar pattern, which is probably often translated as is in JavaScript. 
+
+final reason is inheritance support, as you stated yourself.","The implementation of the Singleton pattern in JavaScript as provided ensures that only one instance of an object is created. The common approach involves using an immediately invoked function expression (IIFE) that encapsulates the instance and exposes a method to retrieve it. This design helps to control instantiation and access to the private instance while keeping the global namespace clean.
+
+In the provided implementation:
+```javascript
+Var Singleton = (function () {
+ var instance;
+
+ function createInstance() {
+ var object = new Object(""I am the instance"");
+ return object;
+ }
+
+ return {
+ getInstance: function () {
+ if (!instance) {
+ instance = createInstance();
+ }
+ return instance;
+ }
+ };
+})();
+```
+- The `createInstance` function is defined within the IIFE, allowing it to create the instance only once, which is stored in the `instance` variable. The `getInstance` method checks if `instance` is already created; if not, it creates it.
+
+In contrast, your alternate approach:
+```javascript
+Var Singleton = (function () {
+ function privateMethod() {
+...
+ }
+
+ return {
+ publicMethod1: function() { },
+ publicMethod2: function() { },
+ };
+})();
+```
+Does not follow the Singleton pattern because it does not manage instance creation. Simply returning an object with methods does not ensure that there is only one instance of the object. Each call to the containing function returns the same object, but this does not guard against the potential for multiple calls to create multiple independent objects if the pattern allows for that.
+
+The reasoning behind using such an approach (the first one with `getInstance`) aligns with what is followed in Singleton patterns across various programming languages:
+- A singleton helps control concurrent access, and using it as a single source simplifies maintaining a single instance under different circumstances, such as for global states (this point is referenced in the discussion on singletons).
+
+[catatan: informasi tidak tersedia] any additional reasons addressing potential concerns with your alternate implementation, such as inheritance support or specific drawbacks of your approach that may arise in practical scenarios."
+P1-860557,"Question title: cannot build with compatibility above 20
+Tags: cuda, compatibility
+Question body: I am using vs2010, cuda6.5. When I specify 
+
+compute_20,sm_20
+
+in project Properties -> CUDA C/C++ ->Device, the code builds with no problem.
+However, when I designate two more compatibility like following:
+
+compute_20,sm_20
+compute_35,sm_35
+compute_52,sm_52
+
+The build fails, and gives following error message:
+
+1>C:\Program Files (x86)\MSBuild\Microsoft.Cpp\v4.0\BuildCustomizations\CUDA 6.5.targets(593,9): error MSB3721: The command """"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\bin\nvcc.exe"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" --use-local-env --cl-version 2010 -ccbin ""C:\Program Files (x86)\Microsoft Visual Studio 10.0\VC\bin\x86_amd64"" -IC:\FAWKESBASE\Release\INC -IC:\FAWKESBASE\Release\INC -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" --keep-dir x64\Release -maxrregcount=0 --machine 64 --compile -cudart static -D_WINDLL -D_MBCS -Xcompiler ""/EHsc /W3 /nologo /O2 /Zi /MD "" -o x64\Release\FilterSino.cu.obj ""D:\SW_ImageChan_64Slice\RecCWinLibAxial64\FilterSino.cu"""" exited with code 1.
+1>
+
+I tried 35 and 52, both failed. It seems as long as the compatibility is higher than 20, it fails. Anyone has a pointer? Thanks a lot.
+
+UPDATE:
+
+Looks like it says:
+
+nvcc fatal : Unsupported gpu architecture 'compute_52'
+
+So can I support 52 at this time? Is this a vs2010 problem or a cuda6.5 problem? I have a card that is compatible with 52, that is why I added this option in my build.","The first release of CUDA 6.5 doesn't support compute capability 5.2 or newer devices. NVIDIA released an updated version of 6.5 with support for the GT9xx family of GPUs (sm_52 architecture) which you could try, otherwise you need to install CUDA 7.0 or newer to compile for that architecture.","The issue you’re encountering is likely due to the incompatibility of CUDA 6.5 with the compute capability you are trying to use.:
+
+1. CUDA 6.5 may not support architectures higher than compute_52, which is indicated in the error you received: `nvcc fatal: Unsupported gpu architecture 'compute_52'`. This suggests that your version of CUDA does not recognize `compute_52` as a valid architecture option for your build, which is a limitation of CUDA 6.5 itself. The specific details about architecture flags and their support across different CUDA versions were not included so it's difficult to confirm the exact limitations for CUDA 6.5 directly.
+
+2. Additionally, the determination of whether your GPU architecture can be supported depends not only on your CUDA version but also on your specific hardware. If the hardware is compatible, you may still run into the fact that CUDA 6.5 explicitly has limitations regarding which architectures are supported.
+
+In summary, for building projects with compatibility above compute_20 using CUDA 6.5, you may need to upgrade your CUDA toolkit to a newer version that supports higher compute capabilities, as CUDA 6.5 likely has limitations that do not support them based on the errors you've encountered. [catatan: informasi tidak tersedia] further specifics about hardware compatibility or the exact capabilities of the CUDA 6.5 toolkit."
+P1-821466,"Question title: Login Failed Error Message Django Based Views
+Tags: python, django, django-models, django-views, django-templates
+Question body: I have a project made with function based views. I need to show an error message when the user enters the wrong password, but in every forum I've seen so far there is a suggestion to use a Form. There is no way to show an error message with the project done this way?
+
+view.py:
+
+def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ return redirect('login')
+
+html:
+
+<div class=""col-sm-12 col-md-7 login-dir"">
+ <h2 class=""login-titulo"">Faça seu login!</h2>
+ <form class=""login-form"" action=""{% url 'login'%}"" method=""POST""> 
+ {% csrf_token %}
+
+ <div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ </div>
+
+ <div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ </div>
+
+ <button href=""/Exemplo"" type=""submit"" class=""btn btn-primary login-btn_dir"">
+ <i class=""fa-solid fa-right-to-bracket""></i> Acessar
+ </button>
+ </form>
+</div>
+
+model:
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+class User(AbstractUser):
+ NomeUsuario = models.TextField(blank=True)
+ Endereco = models.TextField(blank=True)
+ Celular = models.TextField(blank=True)
+ Cidade = models.TextField(blank=True)
+ Estado = models.TextField(blank=True)
+ Cep = models.TextField(blank=True)
+ Bairro = models.TextField(blank=True)","While it seems using a django form is more efficient, yes there is a way you could do it from what you have by just adding a few lines of code.
+
+But here's my first recommendation... Rename your defined method called login to loginDjango. By doing that you could use the django login method without having any potential issues.
+
+You can use the code below to solve your problem:
+
+from django.contrib.auth import login, get_user_model
+from django.shortcuts import get_object_or_404
+
+def loginDjango(request):
+ context = {} 
+
+ if request.method == ""GET"":
+ return render(request, 'users/login.html', context)
+ else:
+ found = False
+
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ 
+ # Try retrieving the user object from the get_user_model method
+ user = get_object_or_404(get_user_model(), email=Email) # Assuming the email field is unique.
+
+ # If a user object was returned then you can use the check_password method on the user object.
+ if user:
+ if user.check_password(Senha): # If the passwords matched
+ found = True
+ else:
+ context['password_error'] = 'You have entered an incorrect password!'
+ else:
+ context['email_error'] = ""Sorry, this email address doesn't exist!""
+ 
+ # If the email exists and the password match then found is true...
+ # Can use the authenticate within this if statement
+ if found:
+ # From the user object, using user.username -> username=user.username
+ user = authenticate(username=user.username, password=Senha)
+ 
+ # This if statement is not really necessary again but you can have it as a fail-safe
+ if user:
+ # Use the django login method to log the user in.
+ login(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ 
+ return render(request, 'users/login.html', context)
+
+Then within your template, you can check for the errors you sent via the context dictionary.
+
+<div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ {% if email_error %}<span>{{ email_error }}</span>{% endif %}
+</div>
+
+<div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ {% if password_error %}<span>{{ password_error }}</span>{% endif %}
+</div>
+
+But I do recommend that you give doc a read for the djano forms as well though.","To show an error message when a user enters the wrong password in your Django view, you can modify your `login` function to handle unsuccessful authentication. Instead of redirecting the user back to the login page after a failed login attempt, you can render the login page again with an error message.
+
+Here's how you can adjust your `login` view function:
+
+```python
+Def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ # Prepare an error message when login fails
+ error_message = 'Invalid username or password.'
+ return render(request, 'users/login.html', {'error': error_message})
+```
+
+In your `login.html` template, you can then display this error message if it exists:
+
+```html
+{% if error %}
+ <div class=""alert alert-danger"">
+ {{ error }}
+ </div>
+{% endif %}
+```
+
+The above modifications will show an error message for invalid login attempts without having to use a Django form. This approach is consistent with handling login failures directly in function-based views, as indicated by discussions around regular error handling. 
+
+[catatan: informasi tidak tersedia] additional specific information or examples involving error handling in Django-based views. For further guidance on displaying messages or handling forms in Django, additional context or sources would be required."
+P1-759827,"Question title: Does Asp.net core 1.0 RC2 support compilation preprocess?
+Tags: c#, asp.net, asp.net-core-mvc
+Question body: As we know, Asp.net 5 RC1 supports meta programming. It means we can write some classes that implement ICompileModule under ./compiler/preprocess folder.The classes will be called in build time, runtime and design time.
+
+In Asp.net core RC2, I don't see the counterpart. Does Asp.net core 1.0 RC2 support compilation preprocess? Or is there a workaround?",Razor pre-compilation was dropped from ASP.NET Core 1.0 RC2 according to Muhammad Rehan Saeed in a followon answer to this question Does MVC6 support Precompiled Views?,"[catatan: informasi tidak tersedia] whether ASP.NET Core 1.0 RC2 supports compilation preprocess or if there is a workaround for it. Thus, I'm unable to provide an answer to that specific question."
+P1-127941,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Tags: c#, xml, unicode, mono, escaping
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","You need to pass settings to XmlReader.Create(Stream, XmlReaderSEttings) function if you want to customize settings.
+
+The Create function you use will use default settings as covered in Remarks section:
+
+ An XmlReaderSettings object with default settings is used to create the reader. If you wish to specify the features to support on the created reader, use the overload that takes an XmlReaderSettings object as one of its arguments, and pass in an XmlReaderSettings object with the correct settings.","The issue you're encountering with `XmlReader` in your Unity3D project using Mono is related to the handling of illegal characters in XML according to the XML specification.
+
+1. **Character Legality in XML**: The XML 1.0 specification prohibits certain characters, including high and low Unicode surrogates, which are not valid characters. Specifically, XML 1.0 does not allow a range of control characters (which can include surrogate pairs). This means that even if you've set `CheckCharacters` to false, the presence of these illegal characters still results in an exception because the XML itself is invalid.
+
+2. **CheckCharacters Setting**: You attempted to set `CheckCharacters` to false, but the error message still indicates `checkCharacters = True`. This can sometimes occur due to how the `XmlReader` or the `XDocument` is implemented in Mono, which may not fully respect this setting in certain contexts, or there may be additional internal validation being performed that is overriding your setting. [catatan: informasi tidak tersedia] specifics about the behavior of `CheckCharacters` in the Mono implementation.
+
+3. **Recommended Solution**: Since your XML contains invalid characters for XML 1.0, you should consider normalizing the data before processing it with the `XmlReader`. This could involve removing or substituting the illegal characters or encoding binary data using Base64 encoding as a workaround for handling any non-XML compliant data representations. 
+
+In summary, the core of the problem is that the XML format you're working with has invalid characters according to XML 1.0 rules, and even though you set `CheckCharacters` to false, the reader may still enforce character validity checks due to how it is configured or implemented in your environment. You should look into preprocessing your XML data to ensure it complies with the XML 1.0 standard or switch to using Base64 encoding for invalid entries."
+P1-725905,"Question title: Jpanel resize on repaint
+Tags: java, swing, bufferedimage, jslider
+Question body: i am having a scaling operation performed in the below code. The two sliders in the form are X and Y parameters for an scaling affine transformation. My ask here is when i change the slider the image is getting scaled, how do i dynamically resize my jpanel in which this image is getting painted.
+
+/*
+ * To change this template, choose Tools | Templates
+ * and open the template in the editor.
+ */
+ package newpackage;
+
+ import java.awt.Graphics;
+ import java.awt.Image;
+ import java.awt.geom.AffineTransform;
+ import java.awt.image.AffineTransformOp;
+ import java.awt.image.BufferedImage;
+ import java.io.File;
+ import java.io.IOException;
+ import java.util.logging.Level;
+ import java.util.logging.Logger;
+ import javax.imageio.ImageIO;
+
+ /**
+ *
+ * @author ABC
+ */
+ public class Swon extends javax.swing.JFrame {
+
+ final BufferedImage img;
+ /**
+ * Creates new form Swon
+ */
+ public Swon() throws IOException{
+ BufferedImage im=ImageIO.read(new File(""C:/Users/ABC/Desktop/I-RIX2012_Final_logo_out.jpg""));
+ this.img=new BufferedImage(im.getWidth(),im.getWidth(),BufferedImage.TYPE_BYTE_GRAY);
+ this.img.getGraphics().drawImage(im, 0, 0, null);
+ initComponents();
+ }
+
+ /**
+ * This method is called from within the constructor to initialize the form.
+ * WARNING: Do NOT modify this code. The content of this method is always
+ * regenerated by the Form Editor.
+ */
+ @SuppressWarnings(""unchecked"")
+ // <editor-fold defaultstate=""collapsed"" desc=""Generated Code"">
+ private void initComponents() {
+
+ jPanel1 = new javax.swing.JPanel(){
+
+ // @Override
+
+ // public void paint(Graphics g)
+ // {
+ // super.paint(g);
+ // g.drawImage(img.getScaledInstance(this.getWidth(), this.getHeight(), Image.SCALE_FAST),0,0,null);
+ // }
+
+ };
+ jSlider1 = new javax.swing.JSlider();
+ jSlider2 = new javax.swing.JSlider();
+
+ setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+ jPanel1.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
+ jPanel1.addComponentListener(new java.awt.event.ComponentAdapter() {
+ public void componentResized(java.awt.event.ComponentEvent evt) {
+ jPanel1ComponentResized(evt);
+ }
+ });
+
+ javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
+ jPanel1.setLayout(jPanel1Layout);
+ jPanel1Layout.setHorizontalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 268, Short.MAX_VALUE)
+ );
+ jPanel1Layout.setVerticalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 209, Short.MAX_VALUE)
+ );
+
+ jSlider1.setMaximum(5);
+ jSlider1.setValue(1);
+ jSlider1.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider1StateChanged(evt);
+ }
+ });
+
+ jSlider2.setMaximum(5);
+ jSlider2.setValue(1);
+ jSlider2.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider2StateChanged(evt);
+ }
+ });
+
+ javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+ getContentPane().setLayout(layout);
+ layout.setHorizontalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(45, 45, 45)
+ .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addComponent(jSlider2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jSlider1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+ .addContainerGap(242, Short.MAX_VALUE))
+ );
+ layout.setVerticalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(36, 36, 36)
+ .addComponent(jPanel1, javax.swing. …[truncated]","Alright, firstly, don't do this.img.getGraphics().drawImage(im, 0, 0, null), when the panel is repainted, the image would not be updated. You need to override the paintComponent method of a JComponent (prefer JPanel) and repaint the image at the appropriate scale.
+
+Secondly, you need to place the image panel onto a layout that is capable of actually caring about the size of the panel (such as GridBagLayout). To do this, override the getPreferredSize method and return the size of the scaled image...
+
+public class ResizableImagePane {
+
+ public static void main(String[] args) {
+ new ResizableImagePane();
+ }
+
+ public ResizableImagePane() {
+ EventQueue.invokeLater(new Runnable() {
+ @Override
+ public void run() {
+ try {
+ UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+ } catch (ClassNotFoundException ex) {
+ } catch (InstantiationException ex) {
+ } catch (IllegalAccessException ex) {
+ } catch (UnsupportedLookAndFeelException ex) {
+ }
+
+ JFrame frame = new JFrame();
+ frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ frame.setLayout(new BorderLayout());
+ frame.add(new ScalerPane());
+ frame.pack();
+ frame.setLocationRelativeTo(null);
+ frame.setVisible(true);
+ }
+ });
+ }
+
+ protected class ScalerPane extends JPanel {
+ private JSlider slider;
+ private ImagePane imagePane;
+ public ScalerPane() {
+
+ setLayout(new GridBagLayout());
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.gridx = 0;
+ gbc.gridy = 0;
+
+ imagePane = new ImagePane();
+
+ add(imagePane, gbc);
+
+ gbc.gridy = 1;
+ gbc.weightx = 0;
+ gbc.weighty = 0;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+ slider = new JSlider();
+ slider.setMinimum(1);
+ slider.setMaximum(100);
+ gbc.weightx = 1;
+ gbc.weighty = 1;
+ gbc.anchor = GridBagConstraints.SOUTH;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+ add(slider, gbc);
+
+ slider.addChangeListener(new ChangeListener() {
+ @Override
+ public void stateChanged(ChangeEvent ce) {
+ imagePane.setZoom(slider.getValue() / 100f);
+ }
+ });
+ slider.setValue(100);
+ }
+ }
+
+ protected class ImagePane extends JPanel {
+ private BufferedImage background;
+ private Image scaled;
+ private float zoom;
+ public ImagePane() {
+ try {
+ background = ImageIO.read(new File(""path/to/your/image""));
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+
+ setZoom(1f);
+ setBorder(new LineBorder(Color.RED));
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(scaled.getWidth(this), scaled.getHeight(this));
+ }
+
+ public void setZoom(float zoom) {
+ this.zoom = zoom;
+ int width = Math.round(background.getWidth() * zoom);
+ scaled = background.getScaledInstance(width, -1, Image.SCALE_SMOOTH);
+
+ invalidate();
+ revalidate();
+ repaint();
+ }
+
+ public float getZoom() {
+ return zoom;
+ }
+
+ @Override
+ protected void paintComponent(Graphics grphcs) {
+ super.paintComponent(grphcs);
+
+ int x = (getWidth() - scaled.getWidth(this)) / 2;
+ int y = (getHeight() - scaled.getHeight(this)) / 2;
+
+ grphcs.drawImage(scaled, x, y, this);
+ }
+ }
+}","To dynamically resize your `JPanel` when adjusting the scaling via `JSlider`, you need to perform the following actions based on the provided code and existing guidance:
+
+1. **Override `paintComponent` Method**: Instead of directly using `getGraphics()` to draw images, you should override the `paintComponent(Graphics g)` method for custom painting. This is more consistent with Swing's repaint mechanism and ensures your image is drawn correctly whenever the panel repaints, including when it is resized. This technique is mentioned as good practice.
+
+ Update `jPanel1` to look like this:
+
+ ```java
+ jPanel1 = new javax.swing.JPanel() {
+ @Override
+ protected void paintComponent(Graphics g) {
+ super.paintComponent(g);
+ if (img!= null) {
+ // Scale image based on its new dimensions
+ Image scaledImage = img.getScaledInstance(getWidth(), getHeight(), Image.SCALE_FAST);
+ g.drawImage(scaledImage, 0, 0, this);
+ }
+ }
+ };
+ ```
+
+2. **Repaint on Slider Change**: Whenever the sliders change, you should call `repaint()` on `jPanel1`. The `paintComponent` method will be called automatically, allowing your scaled image to be displayed correctly each time the sliders are adjusted. Here’s how you might modify the slider state change methods:
+
+ ```java
+ private void jSlider1StateChanged(javax.swing.event.ChangeEvent evt) {
+ // Trigger repaint to update the scaled image
+ jPanel1.repaint();
+ }
+
+ private void jSlider2StateChanged(javax.swing.event.ChangeEvent evt) {
+ // Trigger repaint to update the scaled image
+ jPanel1.repaint();
+ }
+ ```
+
+3. **Dynamic Resizing of JPanel**: If you need to change the size of `jPanel1` dynamically based on the scaling factors from the sliders, you can adjust the size of the panel in the slider state change methods, then call `revalidate()` and `repaint()`. Adjust the dimensions of the panel like so:
+
+ ```java
+ private void jSlider1StateChanged(javax.swing.event.ChangeEvent evt) {
+ jPanel1.setPreferredSize(new Dimension(initialWidth * jSlider1.getValue(), initialHeight * jSlider2.getValue()));
+ jPanel1.revalidate(); // Applies the new preferred size
+ jPanel1.repaint(); // Repaint the panel
+ }
+
+ private void jSlider2StateChanged(javax.swing.event.ChangeEvent evt) {
+ jPanel1.setPreferredSize(new Dimension(initialWidth * jSlider1.getValue(), initialHeight * jSlider2.getValue()));
+ jPanel1.revalidate(); // Applies the new preferred size
+ jPanel1.repaint(); // Repaint the panel
+ }
+ ```
+
+ Ensure you have `initialWidth` and `initialHeight` defined based on your original image size or a starting point.
+
+This approach ensures that the image scales properly on `JPanel` resize events and slider value changes by relying on the Swing painting mechanism for rendering, thereby avoiding direct graphics manipulations that can lead to issues like `NullPointerExceptions` if not handled properly."
+P1-597643,"Question title: Scriban Template Engine Multi loop Supports
+Tags: c#, .net, .net-core, template-engine, scriban
+Question body: I am trying to use Scriban Template Engine for multiple loop support.
+For Example
+
+string bodyTextSub = ""{{ for service in services }} ServiceName: {{ service }} {{ end }}"" +
+ ""{{ for subservice in subServiceList }} SubServiceName: {{ subservice }} {{ end }}"";
+List<string> subServiceList = new List<string>
+ {
+ ""PingSubService"",
+ ""UrlSubService""
+ };
+ Dictionary<string, List<string>> serviceDictionary = new Dictionary<string, List<string>>()
+ {
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+ };
+
+ var template2 = Template.Parse(bodyTextSub);
+ var result2 = template2.Render(new { services = serviceDictionary });
+ Console.WriteLine(result2.ToString());
+
+I am getting the output like
+
+ServiceName: {key: emailContent, value: [PingSubService, UrlSubService]}
+
+I want that based on the key we should loop in the subservices but it is not happening.
+Can anyone help me in this ?
+
+My second question does Scriban Template Engine Supports nested looping ?
+Thanks in Advance","Scriban does support nested looping. I've updated your code to show how you would do this. I've updated the code and the results per your request.
+
+var bodyTextSub = @""{{ for service in services }} 
+ServiceName: {{ service.key }} {{$counter = 1}}
+SubServices: {{ for subService in service.value }}{{ `
+ `; $counter + `. `; $counter = $counter + 1 ; }}{{ subService }}{{ end }}
+{{ end }}"";
+var subServiceList = new List<string>
+{
+ ""PingSubService"",
+ ""UrlSubService""
+};
+var serviceDictionary = new Dictionary<string, List<string>>()
+{
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+};
+
+var template2 = Template.Parse(bodyTextSub);
+var result2 = template2.Render(new {services = serviceDictionary});
+Console.WriteLine(result2.ToString());
+
+This will result in the following output:
+
+ServiceName: emailContent 
+SubServices: 
+ 1. PingSubService
+ 2. UrlSubService
+ 
+ServiceName: mailContent 
+SubServices: 
+ 1. PingSubService
+ 2. UrlSubService","[catatan: informasi tidak tersedia] the specific issue of how to use the Scriban Template Engine for multiple loop support with nested looping. However, I can highlight that Scriban supports iteration through collections using the `for` loop, but [catatan: informasi tidak tersedia] example code or detailed guidance on how to handle nested collections or access nested properties effectively in Scriban templates. Therefore, it's recommended to look into the official Scriban documentation for more precise examples of nested looping, which are not included."
+P1-378428,"Question title: How to extend core data entity classes
+Tags: ios, core-data, nsmanagedobject
+Question body: I have some subclasses of NSManagedObject generated using Xcode. I wrote some validation codes (validateForInsert:) to those classes, but every time I update the data model and regenerate the subclasses, all those validation codes disappear. Some people suggest me to use categories to extend these classes instead of writing codes in it, but according to apple's document, overriding methods with categories is a very bad practice and can lead to undefined behaviour. 
+
+I also tried to subclass those generated classes. I have a generated class called DBEntityOne and its subclass is called EntityOne. EntityOne has an one-to-one relationship with EntityTwo, which is represented by DBEntityTwo(generated) and EntityTwo. However, whenever I try to get the EntityTwo associated with an EntityOne instance, what I get is a DBEntityTwo instead of EntityTwo. 
+
+So what should I do? Should I give up the automatic code generation and write all the entity classes by myself?","Some suggestions...
+
+You can extend the entity classes using categories (Objective-C) or extensions (Swift). Despite Apple's warnings, this is generally safe. At least, I've worked with extensions to entity classes with no issues.
+
+Once you have the generated classes, it's pretty easy to add properties to them manually for the new entity fields. You don't need to regenerate the class files just to get that little bit of code.
+
+If you are using a source control system, you can regenerate the classes, then merge the regenerated classes with your versioned classes. This easily allows you to keep your custom code, while getting the benefit of the generated code.","To extend Core Data entity classes without losing your modifications during regeneration, you should follow these guidelines:
+
+1. **Use Categories for Custom Logic**: Although it’s suggested to use categories for adding custom logic to your generated NSManagedObject subclasses, you should do so with caution. While Apple has mentioned that overriding methods using categories can lead to undefined behavior, it is a common practice among developers to use categories to extend the functionality of these generated classes without altering the generated files directly. This way, your additional logic stays intact even after regeneration of the subclasses ().
+
+2. **Maintain a Separate Model Class**: Instead of putting logic directly into your NSManagedObject subclass, consider moving the validation and other methods into a separate Model class. This approach helps you maintain custom logic without being affected by changes in the data model, thereby keeping your logic persistent across updates ().
+
+3. **Manual Updates on Model Changes**: If you choose to keep using the auto-generated classes, ensure that you update your custom logic in those class files manually after regeneration, but only when attribute types or names change. Avoid letting Xcode regenerate your class files automatically to keep your changes safe ().
+
+4. **Subclassing NSManagedObject**: If you want to subclass the generated classes (like having `DBEntityOne` and `EntityOne`), ensure you handle the relationships correctly. When you create a subclass, it should properly override the necessary initializers to refer back to the correct superclass. However, simply subclassing might not resolve the issue of retrieving the associated entities as expected; make sure your custom subclass's relationships are mapped correctly in the Core Data model ().
+
+In summary, while you can customize NSManagedObject subclasses either through categories or by creating separate Model classes, you need to be mindful of the risks associated with auto-generating these classes. The approach that works best for you will depend on how extensively you need to customize your entities and the complexity of your data model. [catatan: informasi tidak tersedia] any specific need to write all entity classes manually, so that choice is left to your discretion based on your project requirements."
+P1-787436,"Question title: Video Specs across iOS Platforms
+Tags: iphone, ios, ipad, video
+Question body: I've been scouring the web for video specs along the lines of the iOS Human Interface Guidelines for graphics and icons (https://developer.apple.com/library/ios/#documentation/UserExperience/Conceptual/MobileHIG/IconsImages/IconsImages.html#//apple_ref/doc/uid/TP40006556-CH14-SW1) but the most I can find is a mention in the section on ""Media Layer"" under ""Video Technologies"" (http://developer.apple.com/library/ios/#documentation/miscellaneous/conceptual/iphoneostechoverview/MediaLayer/MediaLayer.html).
+
+Specifically:
+
+The video technologies in iOS support the playback of movie files with the .mov, .mp4, .m4v, and .3gp filename extensions and using the following compression standards:
+
+H.264 video, up to 1.5 Mbps, 640 by 480 pixels, 30 frames per second, Low-Complexity version of the H.264 Baseline Profile with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+H.264 video, up to 768 Kbps, 320 by 240 pixels, 30 frames per second, Baseline Profile up to Level 1.3 with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+MPEG-4 video, up to 2.5 Mbps, 640 by 480 pixels, 30 frames per second, Simple Profile with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+My question: are these the only options across all platforms? So an H.264 video at 640x480 and 30fps is going to have the same quality on an iPhone with retina or an iPad with non-retina or an iPad mini? Or should we use, say, a 640x1136 video for iPhone 5, a 320x480 video for iPhone 4 (non-retina), and a 2048x1536 video for iPad with retina?","That info is out of date. The exact specs depend on the hardware, for example the iPad3 technical specs are here. You have to lookup info for the specific device and see what h.264 profile is supported. The 640x480 baseline was for very old hardware like a iPhone 3G.","The issue you're facing relates to ensuring video playback quality across various iOS devices, each with different screen resolutions and processing capabilities. Let's break down the core of your question regarding the specifications and how to improve video quality across various iOS devices.
+
+### Understanding Video Specifications
+
+The specs you've listed from Apple's documentation indicate that iOS supports certain video formats and compression standards. Here’s a summary of key considerations:
+
+1. **File Formats Supported**:
+ - The primary formats that you can use include `.mov`, `.mp4`, `.m4v`, and `.3gp`.
+ 
+2. **Video Compression Standards**:
+ - **H.264 and MPEG-4**: Both formats have certain constraints as specified. H.264 supports different resolutions and bitrates, while MPEG-4 generally has a higher bitrate capacity.
+
+3. **Device Variability**:
+ - Although one video file might play on different devices, the video will be scaled based on the device's display capabilities.
+ - For instance, a 640x480 video will not look as sharp on a Retina display compared to its native resolution.
+
+### Recommendations for Video Playback Across iOS Devices
+
+To ensure optimal experience across different devices, consider the following best practices:
+
+1. **Target Multiple Resolutions**:
+ - Serve different versions of your video for different devices:
+ - Use **640x1136** resolution for iPhone 5.
+ - Use **640x480** for older iPhones like 4.
+ - For iPad Retina, target a resolution of **2048x1536**.
+ - This prevents stretching or pixelation on devices with higher-resolution displays.
+
+2. **Adaptive Streaming**:
+ - Implement protocols like **HLS (HTTP Live Streaming)**. This allows you to serve adaptive bitrate streams, where the appropriate video quality is selected based on network conditions and device capabilities.
+ - HLS also automatically adjusts video resolution and bitrate based on the user's internet speed and device screen size.
+
+3. **Using a Video CDN**:
+ - Utilize a Content Delivery Network (CDN) optimized for video to deliver high-quality videos with low latency.
+
+4. **Quality Control Preparation**:
+ - Test the videos across various devices, ensuring that users on different devices get the best experience possible.
+
+5. **Read Apple's Media Guidelines**:
+ - Apple’s documentation on video should be reviewed for any updates, as specifications might evolve with newer iOS releases.
+
+### Conclusion
+
+While the specs you found offer a robust starting point, providing tailored content for specific devices is key to achieving the best playback quality. Utilizing adaptive streaming technology and ensuring resolution optimization for different display capabilities will help improve the video experience across all iOS platforms."
+P1-920934,"Question title: Synchronization between SQL Server Express and any light-weight database
+Tags: c#, sql-server, wcf, entity-framework, database-replication
+Question body: We are developing a windows desktop application, that requires local caching (synchronization) of a remote SQL Server Express database. We are accessing this database over WCF.
+
+So, we need to synchronize the remote database with a local, light-weight database, that is supported by Entity Framework, like SQLCE or SQLLite.
+
+We know that Sync Framework does not support SQLCE 4.0 and we wish to avoid Sync Framework (because it looks like a dead technology) and SQLCE 3.5 (because it's old).
+
+Is there any other way to perform the desired synchronization between SQL Server Express and any light-weight database supported by Entity Framework?","Yes, you can use Zumero for SQL Server, supports all your requirements - uses SQLite","To synchronize a remote SQL Server Express database with a local lightweight database like SQLite or SQL Server Compact Edition (SQL CE) 4.0 without using Sync Framework, you can implement a custom synchronization solution. Below are steps and considerations to help you design and implement this synchronization mechanism:
+
+### 1. **Define Your Data Schema**
+ - Ensure that both the SQL Server Express and the local lightweight database have the same structure for the tables you want to synchronize.
+ - Use Entity Framework to create a model that reflects this schema.
+
+### 2. **Set Up Your Local Database**
+ - Use Entity Framework to create your lightweight database (SQLite or SQL CE) and define your DbContext and DbSet classes accordingly.
+
+### 3. **Identify Changes in Data**
+ - You need a mechanism to determine which records have changed since the last synchronization.
+ - This can be achieved using:
+ - **Timestamps**: Add a last modified timestamp column to your tables.
+ - **Change Tracking**: SQL Server provides change tracking features that can be enabled on tables to track changes.
+ - **Hashing**: Store a hash of row data to quickly identify changes.
+
+### 4. **Implement Synchronization Logic**
+ - Create methods to perform the synchronization process:
+ - **Initial Load**: When the application runs for the first time, load all data from the SQL Server database into the local lightweight database.
+ - **Incremental Updates**: Periodically check for changes and sync just those changes.
+ - **Fetch Modified Records**: Write a WCF service method that fetches records from SQL Server based on the last synchronized timestamp or identifier.
+ - **Insert/Update/Remove Logic**: Compare local and remote data. Insert new records, update changed records, and remove deleted records based on your defined strategy.
+
+### 5. **Conflict Resolution**
+ - Define how to handle conflicts (e.g., if a record has been updated in both databases). Common strategies include:
+ - Last Write Wins.
+ - Prompt User for Resolution.
+ - Custom Logic Based on Business Rules.
+
+### 6. **Network Considerations**
+ - Design your WCF service to be efficient, potentially implementing pagination or batching if the datasets are large.
+ - Consider error handling and retries for transient network issues.
+
+### 7. **Test Your Synchronization**
+ - Implement extensive unit tests to ensure that the sync logic handles various scenarios, including data conflicts, network failures, and data integrity.
+
+### Sample Code Outline
+```csharp
+public async Task SyncDatabaseAsync()
+{
+ var remoteData = await FetchRemoteDataAsync(lastSyncTime);
+ var localData = await LoadLocalDataAsync();
+
+ foreach (var remoteItem in remoteData)
+ {
+ var localItem = localData.FirstOrDefault(x => x.Id == remoteItem.Id);
+ 
+ if (localItem == null) // New record
+ {
+ await InsertLocalAsync(remoteItem);
+ }
+ else if (remoteItem.LastModified > localItem.LastModified) // Update record
+ {
+ await UpdateLocalAsync(remoteItem);
+ }
+ }
+
+ // Handle deletions in local database if needed
+ foreach (var localItem in localData)
+ {
+ var remoteExists = remoteData.Any(x => x.Id == localItem.Id);
+ if (!remoteExists)
+ {
+ await DeleteLocalAsync(localItem);
+ }
+ }
+}
+```
+
+### 8. **Scheduling Synchronization**
+ - You may want to set up a timer to automatically trigger synchronization at regular intervals or provide a manual sync option in your application’s UI.
+
+### Conclusion
+By following these steps, you can successfully sync your remote SQL Server Express database with a local lightweight database without using Sync Framework. The key lies in a robust design of the synchronization logic and proper conflict resolution to ensure data integrity between the two data stores."
+P1-913864,"Question title: Entity Framework ChangeTracker Stream and Save to Query Afterwards
+Tags: c#, .net, entity-framework, .net-core, entity-framework-core
+Question body: I want to validate when certain Entity is Modified/Updated/Inserted/Deleted in Entity Framework (with database). (eg ProductType Entity table)
+
+** Would like Change Tracker to be saved and queried later, as 'the track changes are lost if they are not saved before the DbContext object is destroyed.' Only need ChangeTracker to be retained for couple hours most to analyze, and be saved in MessageQueue if needed. MemoryCache can also work.
+
+1) 
+Someone recommend using LoggerFactory:
+
+optionsBuilder.UseLoggerFactory(loggerFactory) 
+
+https://www.entityframeworktutorial.net/efcore/logging-in-entityframework-core.aspx
+
+However, it can be hard to parse as updates, modifications, deletes can be done with a Join, aliases, brackets, with intricate SQL statements often generated by EF. So text parsing may not be accurate.
+
+INSERT INTO [Students] ([DateOfBirth], [GradeId], [Height], [Photo], [Stud
+entName], [Weight])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5);
+SELECT [StudentID]
+FROM [Students]
+WHERE @@ROWCOUNT = 1 AND [StudentID] = scope_identity();
+info: Microsoft.EntityFrameworkCore.Database.Command[200101]
+Executed DbCommand (68ms) [Parameters=[@p0='' (DbType = DateTime2), @p1=''
+(DbType = Int32), @p2='0', @p3='' (Size = 8000) (DbType = Binary), @p4='Steve'
+(Size = 4000), @p5='0'], CommandType='Text', CommandTimeout='30']
+SET NOCOUNT ON;
+INSERT INTO [Students] ([DateOfBirth], [GradeId], [Height], [Photo], [Stud
+entName], [Weight])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5);
+SELECT [StudentID]
+FROM [Students]
+WHERE @@ROWCOUNT = 1 AND [StudentID] = scope_identity();
+A data reader was disposed.
+dbug: Microsoft.EntityFrameworkCore.Database.Transaction[2002
+
+2) Option 2 is ChangeTracker, 
+Others recommended using ChangeTracker before SaveChanges statement, because its much cleaner (see below query). However executing this before every SaveChanges statement, considering we have 500 transactions /per second affects application performance speed.
+
+So is there any method to stream and retain ChangeTracker history to a log after save changes, where one can query easier what entities changed? Its optimal to find out after transaction is complete, without blocking transactions.
+
+var Entries = context.ChangeTracker
+ .Entries()
+ .Where(x => x.State == EntityState.Modified || x.State == EntityState.Deleted|| x.State == EntityState.Added)
+ .Select(x =>x.Entity)
+ .ToList();
+
+https://entityframework.net/change-tracker","@DerrikRodgers, time required to check if Entity is an instance of a certain type is not comparable to a transaction time. 500 transactions/second will work absolutely fine having code you provided.
+
+public void ReportChanges()
+{
+ var entities=ChangeTracker
+ .Entries()
+ .Where(x => x.Entity is Product)
+ .Where(x => x.State == EntityState.Modified || x.State == EntityState.Deleted || x.State == EntityState.Added)
+ .GroupBy(x=>x.State, x => x.Entity as Product)
+ .ToList();
+ ... // Producer/Consumer to do not block current thread and control concurrency
+}
+
+Get performance baseline with a synthetic test, something like this:
+
+var cc = new ApplicationDbContext();
+for (int i = 0; i < 100; i++)
+ cc.Users.Add(new ApplicationUser() { Id = i });
+
+var sw = Stopwatch.StartNew();
+for (int i = 0; i < 1000; i++)
+ cc.ReportChanges();
+sw.Stop();
+Console.WriteLine($""1000 times to report 100 entities took {sw.ElapsedMilliseconds}ms. Rate {1000*100/(sw.ElapsedMilliseconds/1000.0)} items/s"");
+Console.ReadKey();
+
+// 1000 times to report 100 entities took 461ms. Rate 216919.739696312 items/s
+
+Another question is what you are going to do with the filtered entities. That thing might be slow. For example if you'll try to log them all and you don't use asynchronous sinks/targets in your logger, this will be slow. In this case you can implement Producer/Consumer pattern and pipe filtered entities to another consumer which will dispatch them in a different thread and do something long. Rx.NET might be very helpful in this case. 
+
+Instead of producer/consumer you can just start a Task, but that might lead to thread pool starvation and I'd recommend explicitly control parallelism of your 'slow' operations.","[catatan: informasi tidak tersedia] how to specifically retain ChangeTracker history after a transaction is complete or how to query changed entities later without blocking transactions. 
+
+However, there are some insights that may help guide your approach:
+
+1. Although the ChangeTracker can track changes to your entities, its state and data are lost after the DbContext is disposed. This means if you want to retain the ChangeTracker information temporarily, you'll need to implement custom logging or a caching mechanism that captures the changes before disposing of the DbContext. You could consider using a logging system or in-memory caching to store these changes for later analysis.
+
+2. One approach mentioned is to capture the state of the ChangeTracker before calling `SaveChanges()`. For example, using the following code captures entries that have been added, modified, or deleted:
+
+ ```csharp
+ var Entries = context.ChangeTracker
+.Entries()
+.Where(x => x.State == EntityState.Modified || x.State == EntityState.Deleted || x.State == EntityState.Added)
+.Select(x => x.Entity)
+.ToList();
+ ```
+ This method should ideally be called before each `SaveChanges`, but as you noted, doing so for a high transaction volume may impact performance.
+
+3. For efficient logging after each transaction, consider delegating the logging to a background process or a message queue to minimize the performance hit on your main application logic. By pushing change records asynchronously, you would allow your application to continue processing user requests without delay.
+
+Unfortunately, the specifics on implementing a streaming or historical retention mechanism directly in ChangeTracker, or how to analyze it without performance degradation, are not covered."
+P1-706574,"Question title: Which syntax to use for better performance and resource utilisation
+Tags: java, android, performance, coding-style
+Question body: After reading several articles on how to fine-tuning my code, I found out that the way we are declaring objects and variables could drasticatly impact the performance of our application. This is more and more important as time constraint is now an integral part of some aspects of the Android platform (e.g. result must be provided within 5 sec for some operations).
+
+Now, I found the following code in one of my fragment class (perfectly functional):
+
+Activity myA = getActivity();
+if(myA instanceof MainActivity) {
+((MainActivity) myA).doNext();
+}
+
+Knowing that objects creation/destruction and ressources allocation are some of the factors contributing to drain-out the device’s batteries, I had in mind to rewrite my code to:
+
+if(getActivity() instanceof MainActivity) {
+((MainActivity ) getActivity()).doNext();
+}
+
+From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? I’m asking because I see pros and cons to both approach and I’m unable to find the appropriate way to evaluate the performance and I’m also not clear on which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+Thanks for your contribution in advance.","Guessing what could be a performance bottleneck is a very common waste of time. You have to measure what makes a difference to your whole program instead of guessing.
+
+ Knowing that objects creation/destruction is one of the factors 
+
+Creating a few objects doesn't matter. Creating too many object matters. How much is too much and which objects are created most is something you should use a profiler to determine.
+
+ From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? 
+
+Whatever you feel is the simplest. I believe that adding the method doNext to the class which getActivity() returns would be best so you can write the following is clearest.
+
+getActivity().doNext();
+
+ I’m unable to find the appropriate way to evaluate the performance 
+
+Use a CPU and memory profiler, or write a performance test for different components of your system.
+
+ which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+If you can't use a profiler, I would start simple with elapse time. i.e. System.nanoTime(). This is usually all you need.","[catatan: informasi tidak tersedia] specific syntax recommendations for improving performance in the context of the provided code snippets. However, I can offer the following insights:
+
+1. **Performance and Object Allocation:** The perspective on optimizing object creation and resource allocation is indeed important for Android applications, as excessive object creation can lead to drained device batteries. This aligns with some general principles of Android development.
+
+2. **Using Context Appropriately:** It's advisable to manage context carefully since using the wrong type of context can lead to memory leaks. Using `getApplicationContext()` should be approached with caution and only when specifically needed. While your examples do not directly reference context usage, it’s good practice to think about how context is managed in your fragments and activities.
+
+3. **Avoiding Static Implementations:** Be wary of using static methods or variables as it can complicate testing and lead to higher memory usage. In your case, your approach of checking the activity type does not involve static elements; hence, you're adhering to good practices regarding state management between activities.
+
+Ultimately, the choice between your two code snippets for calling the method does not have a clear performance winner. Both are functionally correct, but efficiency in terms of resource management would generally benefit from understanding broader Android coding practices related to context and state. [catatan: informasi tidak tersedia] a performance comparison or the metrics to evaluate this scenario."
+P1-705693,"Question title: Return resultset from oracle 11g stored procedure using classic asp
+Tags: stored-procedures, asp-classic, oracle11g
+Question body: We recently upgraded from Oracle 10g to 11g and now the microsoft provider MSDAORA.1 won't work. I've changed to using the OraOLEDB.Oracle provider but now one of my stored procedures that is returning a resultset isn't going to work either.
+
+Old Call:
+ strSQL = ""{call SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?,{resultset 100, lss_media_cd, lss_page_num})}""
+
+So I've been trying to change it to return parameter values but I keep getting the following error: Error: -2147217900 - ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PL/SQL: Statement ignored
+
+I'm guessing that it's because of the data type of my output parameters but can't seem to find the right type to use. 
+
+Here is the code I'm using:
+
+dim con, rst1, prm1, prm2, prm3, prm4
+
+set cmCmd = Server.CreateObject(""ADODB.Command"")
+set con = Server.CreateObject(""ADODB.Connection"")
+Set Rst1 = Server.CreateObject(""ADODB.Recordset"")
+
+Con.Provider = ""OraOLEDB.Oracle""
+Con.ConnectionString = ""Data Source=XXXXXX;Password=XXXXXX;User ID=XXXXX;Persist Security Info=True""
+Con.Open
+
+cmCmd.ActiveConnection = Con
+cmCmd.CommandType = adCmdText
+
+Set Prm1 = cmCmd.CreateParameter(""PRODUCT_ID"", adVarChar, adParamInput, 20, strTempProductID)
+cmCmd.Parameters.Append Prm1 
+
+Set Prm2 = cmCmd.CreateParameter(""LSS_MEDIA_XX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm2 
+
+Set Prm3 = cmCmd.CreateParameter(""LSS_PAGE_XXX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm3 
+
+strSql = ""{ CALL SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?, ?, ?) }"" 
+
+cmCmd.CommandText = strSql
+cmCmd.Execute 
+
+I have other straight SQL and other stored procedure calls that return data just fine it's just this one stored procedure that isn't working properly.
+
+Edit:
+I was asked about the type declaration inside the Oracle stored procedure: 
+
+TYPE t_lss_media_XXX is TABLE of ps_lss_cat_XXXX.lss_XXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+TYPE t_lss_page_XXX is TABLE of ps_lss_cat_XXXX.lss_XXXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+If there is more information necessary from the store procedure let me know and I can post it.
+
+Any suggestions would be greatly appreciated.
+
+Thanks Robert",From a suggestion by @searchAnResQ in the comments I had our oracle team redo the stored procedure to return a Ref Cursor and that seemed to do the trick. I found that returning a table wasn't supported by the ODAC version we were working with.,"[catatan: informasi tidak tersedia] specific guidance on returning a result set from an Oracle 11g stored procedure using Classic ASP, particularly regarding the error you are experiencing with the `PLS-00306` issue. 
+
+However, based on general principles inferred here are a few potential troubleshooting steps to consider:
+
+1. **Parameter Ambiguity**: Check if the output parameters you are defining (`LSS_MEDIA_XX` and `LSS_PAGE_XXX`) in your ASP code match the expected types in your stored procedure. The error message `PLS-00306` often indicates that the number or types of arguments passed to the stored procedure do not match what is expected. Make sure that the parameters correspond to the correct types that your Oracle stored procedure is expecting.
+
+2. **Using ResultSets**: From, when executing a stored procedure with ADO, you must set the `CommandType` property to `CommandType.StoredProcedure`. Although your example seems to set `cmCmd.CommandType` to `adCmdText`, it might be beneficial to ensure the value is set to execute as a stored procedure, particularly if your procedure is designed to return a result set.
+
+3. **Output Parameter Types**: According to general understanding, if you're working with Oracle's object types or collections (such as `TYPE t_lss_media_XXX` and `TYPE t_lss_page_XXX`), you might need to consider how these types and collections are handled in ADO and ensure the parameters declared align with the Oracle definitions.
+
+4. **Probing for Errors**: You can debug the command by removing the output parameters one at a time, or by changing the query to only return one output, and see if the command executes successfully. If the command works without one of the output parameters, it may clarify which parameter's type is mismatched.
+
+For more specific fixes or code examples, [catatan: informasi tidak tersedia] troubleshooting steps or code examples relating directly to returning result sets or addressing specific data type errors in Oracle stored procedures through Classic ASP."
+P1-338596,"Question title: mongodb indexing embedded fields (dot notation)
+Tags: mongodb
+Question body: Let's assume this is a document representing a customer.
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+}
+
+I wanted to define a unique index for pocs.email
+So I issued the following command:
+
+db.things.ensureIndex({""pocs.email"": 1}, {unique: true})
+
+The strange thing is that when trying to add another company with a poc having an email already exists in another company, mongo rejects that, respecting the unique index constraint.
+
+that is, the following cannot exists:
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+},
+{
+ company_name: 'contoso llc',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ ]
+}
+
+Which is fine. However, having duplicate poc within the same doc is possible, e.g.
+
+{
+ company_name: 'corporate ltd.',
+ pocs: [
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Paul', email: 'paul@corporate.com'},
+ {name: 'Jessica', email: 'jessica@corporate.com'}
+ ]
+},
+
+see my cli commands sequence below:
+
+> version()
+version: 2.0.2
+>
+> use test
+switched to db test
+> db.test.ensureIndex({""poc.email"": 1}, {unique: true})
+> 
+> db.test.insert({company: ""contoso"", poc: [{email: 'me@comapny.com'}]})
+> db.test.insert({company: ""contoso"", poc: [{email: 'me@comapny.com'}]})
+E11000 duplicate key error index: test.test.$poc.email_1 dup key: { : ""me@comapny.com"" }
+> ({company: ""contoso"", poc: [{email: 'me.too@comapny.com'}, {email: 'me.too@company.com'}]})
+> 
+> 
+> db.test.find()
+{ ""_id"" : ObjectId(""4f44949685926af0ecf9295d""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me@comapny.com"" } ] }
+{ ""_id"" : ObjectId(""4f4494b885926af0ecf9295f""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me.too@comapny.com"" }, { ""email"" : ""me.too@company.com"" } ] }
+
+Moreover, this happens either at insert or at update.
+
+> db.test.update({""_id"" : ObjectId(""4f44949685926af0ecf9295d"")}, {$push: { poc: {email: 'me@company.com'}}})
+> db.test.find()
+{ ""_id"" : ObjectId(""4f4494b885926af0ecf9295f""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me.too@comapny.com"" }, { ""email"" : ""me.too@company.com"" } ] }
+{ ""_id"" : ObjectId(""4f44949685926af0ecf9295d""), ""company"" : ""contoso"", ""poc"" : [ { ""email"" : ""me@comapny.com"" }, { ""email"" : ""me@company.com"" }, { ""email"" : ""me@company.com"" } ] }
+> 
+
+Is this a bug or a by-design-feature I missed spotting in the documentation?","There is an open issue regarding the same problem unique indexes not enforced within array of single document . You can vote for it.
+
+Also there is a nice workaround suggested by Kyle Banker in this similar post Unique indexes on embedded documents
+
+Update
+
+This is not only related to the embedded fields, we can reproduce the same for array fields too.
+
+>db.uniqqueTest.insert({a:[1],x:1})
+>db.uniqqueTest.createIndex({a:1}, {unique: true})
+> db.uniqqueTest.find()
+{ ""_id"" : ObjectId(""4f44c6252434860b44986b02""), ""a"" : [ 1 ],""x"":1 }
+
+and it throws an error if we try to create a new document with the same value (correct behavior )
+
+> db.uniqqueTest.insert({a:[1],x:3})
+E11000 duplicate key error index: stack.uniqqueTest.$a_1 dup key: { : 1.0 }
+
+But this works fine if we put the same value inside the array (no errors, silently accepts the duplicate value inside the array)
+
+> db.uniqqueTest.insert({a:[2],x:2})
+> db.uniqqueTest.update({x:2},{$push:{a:2}})
+{ ""_id"" : ObjectId(""4f44c65f2434860b44986b05""), ""a"" : [ 2, 2 ], ""x"" : 2 }
+
+But not for this
+
+> db.uniqqueTest.update({x:2},{$push:{a:1}])
+E11000 duplicate key error index: stack.uniqqueTest.$a_1 dup key: { : 1.0 }","The issue you're encountering is due to how MongoDB treats unique indexes for arrays. When you create a unique index on an array field, MongoDB ensures that each distinct value in that array is unique across all documents. 
+
+In your case, you defined a unique index on `pocs.email`. This means that any `email` value must be unique across all documents in the collection, but it does not enforce uniqueness within the same document’s array of `pocs`. Therefore, you can have duplicate `email` entries within the same `pocs` array for a single document, which is why your second example allowed the insertion of repeated email addresses.
+
+Here's a potential solution to enforce unique emails within each `pocs` array as well:
+
+1. **Use a Unique Constraint on Document Level**: You cannot directly enforce unique constraints within an array's constraints on a document in MongoDB. To ensure that emails are unique even within the same document’s array, you can consider restructuring your data. For example, instead of having an array of objects, consider using a separate collection for `pocs` that references the company. This way, you can enforce a unique index on emails.
+
+2. **Partial Index for Use Cases**: If your goal is only to prevent duplicates at the top level and not within separate entries of a company, continuing with your current design and ensuring you add a customized validation check in your application logic could work (the partial index use case as explained in ).
+
+These adjustments can help you achieve the desired uniqueness without encountering issues related to how MongoDB handles unique indexes on array fields. [catatan: informasi tidak tersedia] your specific concern about enforcing uniqueness within embedded arrays directly, nor do they provide a concrete solution to your bug versus design feature inquiry specifically for your case."
+P1-856442,"Question title: How to display icon on Image.network?
+Tags: flutter, dart
+Question body: How to display icon on Image.network? I used the Stack widget, it does not help, the icon is under the image and it is not visible. I want my IconButton to be displayed on the image in the top right corner, but the Stack widget is not working for me.
+
+SliverGrid(
+ gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(),
+ delegate: SliverChildBuilderDelegate(childCount: product.length,
+ (BuildContext context, int index) {
+ final media =
+ product[index].media?.map((e) => e.toJson()).toList();
+ final photo = media?[0]['links']['local']['thumbnails']['350'];
+ final productItem = product[index];
+ return GestureDetector(
+ onTap: () {
+ Navigator.push(
+ context,
+ MaterialPageRoute(
+ builder: (context) => ProductScreen(
+ name: productItem.name,
+ link: productItem.link,
+ )));
+ },
+ child: Container(
+ padding: REdgeInsets.only(left: 2, right: 2, top: 5),
+ decoration: BoxDecoration(
+ color: Colors.white,
+ borderRadius: BorderRadius.circular(8)),
+ child: Column(
+ children: <Widget>[
+ InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ IconButton(onPressed: () {}, icon: Icon(Icons.favorite),),
+ Image.network(),
+ ]
+ ),
+ ),
+ ),
+ SizedBox(
+ height: 10.h,
+ ),
+ Text(),
+ SizedBox(height: 8.h),
+ Text(),
+ SizedBox(height: 5.h),
+ buildButton(index, productItem.id),
+ ],
+ ),
+ ),
+ );
+ }),
+ ),","Try the following code:
+
+Stack(
+ children: [
+ Image.network(),
+ Align(
+ alignment: Alignment.topRight,
+ child: IconButton(
+ onPressed: () {},
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+),","To display an icon on top of an image using `Image.network` within a `Stack` widget in Flutter, you can utilize the `Positioned` widget to control the placement of the icon. Here’s how you can modify your code accordingly:
+
+1. Ensure that the `Image.network` widget is the first child of the `Stack`.
+2. Place the `IconButton` or `Icon` as a second child in the `Stack`, using the `Positioned` widget to place it in the desired location.
+
+Here’s an example:
+
+```dart
+Stack(
+ children: [
+ Image.network(photo), // reference your image URL
+ Positioned(
+ top: 8, // adjust this value for vertical position
+ right: 8, // adjust this value for horizontal position
+ child: IconButton(
+ onPressed: () {
+ // handle your onPressed event here
+ },
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+)
+```
+
+This modification uses the `Positioned` widget to place the `IconButton` in the top right corner of the image, which should help with displaying the icon correctly on top of the image, addressing the issue you encountered where the icon was not visible and was underneath the image. Using a `Positioned` widget is recommended for precise control over the icon's location within the `Stack` (). 
+
+If your existing `Stack` implementation still does not work, ensure the image loading is functioning correctly and check other layout constraints that might affect visibility. [catatan: informasi tidak tersedia] potential issues that may arise from incorrect image URLs or other layout configurations beyond the stack setup."
+P1-153849,"Question title: How to create tiny PE (Win32) executables using MinGW
+Tags: c, winapi, mingw, portable-executable
+Question body: I have the following C program:
+
+#include <windows.h>
+void __cdecl mainCRTStartup() {
+ DWORD bw;
+ HANDLE hfile = GetStdHandle(STD_OUTPUT_HANDLE);
+ WriteFile(hfile, ""Hello, World!\r\n"", 15, &bw, 0);
+ ExitProcess(0); /* Needed for successful (0) exit. */
+}
+
+I compile it with GCC 4.8.2, using the following command line:
+
+i686-w64-mingw32-gcc -s -Os -fno-ident -fno-stack-protector -fomit-frame-pointer -fno-unwind-tables -fno-asynchronous-unwind-tables -falign-functions=1 -mpreferred-stack-boundary=2 -falign-jumps=1 -falign-loops=1 -mconsole -nostdlib -nodefaultlibs -nostartfiles -o h.exe h.c -lkernel32
+
+The generated .exe file is 2048 bytes long. How can I make it smaller using MinGW, preferably at most 1024 bytes, or (even better) at most 512 bytes?
+
+I'd prefer a solution without writing assembly code, but I'm also interested in assembly solutions.
+
+I've tried -Wl,-N to decrease the number of sections (segments), but that caused a segfault when running the .exe in Wine.
+
+This article suggests that 480 bytes is possible. It uses the following settings:
+
+#pragma comment(linker, ""/FILEALIGN:16"")
+#pragma comment(linker, ""/ALIGN:16"")// Merge sections
+#pragma comment(linker, ""/MERGE:.rdata=.data"")
+#pragma comment(linker, ""/MERGE:.text=.data"")
+#pragma comment(linker, ""/MERGE:.reloc=.data"")
+#pragma optimize(""gsy"", on)
+
+Unfortunately these #pragmas don't work with MinGW GCC. Are there equivalents?
+
+In here I was able to find the GCC flags
+-Wl,--section-alignment,16,--file-alignment,16 which bring down the .exe size to 752 bytes. The .exe seems to work in Wine.
+
+By modifying the linker script I was able to merge .data and .rdata, and go down to 736 bytes. I'm using these GCC flags in addition to those above: -Wl,--section-alignment,16,--file-alignment,16,-T,tinygccpe.scr.
+
+I'm still looking for the MinGW equivalent of /MERGE.
+
+This question is similar, but it doesn't attempt to go below 9000 bytes.
+
+I'm also looking for a strip tool (the strip command in MinGW doesn't reduce the .exe size any further) which can remove the DOS stub (which is between offsets 0x40 and 0x80, it contains This program cannot be run in DOS mode., we could save 64 bytes). This code can remove it, but it also breaks all the absolute offsets in the .exe. Unfortunately the linker ld in MinGW isn't able to remove the DOS stub, it's hardcoded in the file bfd/peXXigen.c, just above the NT_SIGNATURE.
+
+Is it possible to strip more headers from the .exe, i.e. headers which the loader doesn't use?","This question has extensive online literature, starting from about 1995.
+
+Each version of 32-bit and 64-bit Windows has a different set of rules on what header values they accept in PE .exe executables. For example, Windows 7 accepts .exe files with 0 sections, section alignment 4, file alignment 4, and other versions of Windows (e.g. Windows XP and the most recent Windows 10 in 2020) reject these files.
+
+It's possible to create working .exe files smaller than 2048 bytes though. Example:
+
+hh6d.golden.exe (584 bytes) is portable: it works on all Win32 implementations released by Microsoft and also on Wine. (Tested on Windows NT 3.1, Windows 95, Windows XP and Windows 10, Wine 1.6.2, Wine 5.0.)
+
+hh2d.golden.exe (408 bytes) works on Windows 95 and up. (Tested on Windows 95, Windows XP, Windows 7 and Windows 10).
+
+hh1.golden.exe (268 bytes) doesn't work on Windows XP, it works on Windows 7, it doesn't work on Windows 10.
+
+Assembly source code included in the pts-tinype repo.
+
+Here is why it is unlikely that a portable Win32 PE .exe hello-world shorter than 584 bytes will be released:
+
+Program code must be put to an executable section, and the earliest file byte offset for that is 512 because SectionAlignment must be at least 512, and the section can't start at the beginning of the file.
+
+Minimum hello-world printer i386 Win32 machine code size is 36 bytes. (This excludes the message size, because the message can be stored in the header, within the first 512 bytes.)
+
+Minimum size of IMAGE_IMPORT_DESCRIPTORS is 20 bytes, for KERNEL32.DLL. Windows 95 doesn't allow this inside the header, so it must be put after file byte offset 512.
+
+Minimum size of IAT (import address table) is 16 bytes: 4 bytes for GetStdHandle, 4 bytes for WriteFile, 4 bytes for ExitProcess, 4 bytes for end-of-list. Since the loader modifies these addresses, they can't be put to the header (which is read-only), so they must be put after file byte offset 512.
+
+If we add these up, we get 512 + 36 + 20 + 16 = 584 bytes.
+
+The .exe files smaller than 268 bytes work only on Windows versions earlier than Windows XP, and they don't work on 64-bit Windows systems.
+
+Related literature:
+
+https://www.codejuggle.dj/creating-the-smallest-possible-windows-executable-using-assembly-language/
+
+http://pferrie.host22.com/misc/tiny/pehdr.htm
+
+https://drakopensulo.wordpress.com/2017/08/06/smallest-pe-executable-x64-with-every-byte-executed/
+
+http://www.phreedom.org/research/tinype/
+
+http://www.pouet.net/topic.php?which=9565
+
+http://www.crinkler.net/
+
+https://code.google.com/archive/p/corkami/wikis/PE.wiki","[catatan: informasi tidak tersedia] specific techniques to further reduce the size of a portable executable (PE) file beyond the GCC flags and methods already mentioned in your message. However, here are some general suggestions based on the details you provided:
+
+1. **GCC Flags**: You are already using several flags that optimize the size of your executable (`-s`, `-Os`, `-fno-ident`, `-fno-stack-protector`, etc.). To further reduce executable size, you might consider adding or adjusting:
+ - **`-Wl,--section-alignment,16,--file-alignment,16`**: These flags control section and file alignment as you've already noted.
+ - **Using `-T` with a linker script**: Utilizing a custom linker script (in your case, `tinygccpe.scr`) may allow for further optimization by merging sections as you are already trying to do.
+
+2. **Merging Sections**: In your exploratory work, you've mentioned using flags for merging sections. [catatan: informasi tidak tersedia] an equivalent for the `/MERGE` linker option available in other compilers. This is a limitation in MinGW as.
+
+3. **Removing the DOS stub**: the MinGW linker (`ld`) is not capable of removing the DOS stub as it's hardcoded in its implementation. Thus, to remove the DOS stub and potentially shrink the executable size further, you might need to explore different build tools or methods outside of MinGW itself.
+
+4. **Stripping the Executable**: You mentioned using the `strip` command, which hasn't helped in reducing size further. It may be beneficial to explore other tools or methods for PE manipulation that might strip additional headers or data not used by the Windows loader.
+
+5. **Assembly Code**: While you prefer not to write assembly code, doing so could allow for further optimization and reduction in size that is often not feasible with C code alone.
+
+Overall, achieving an executable size of 512 bytes or less will likely require specialized tools or methods that go beyond standard practices with MinGW, as well as potentially using assembly language for critical sections of the code to attain extreme optimization.
+
+[catatan: informasi tidak tersedia] any additional details on methods to reduce the size further to achieve specific byte targets or any external tools to replace the removed sections of the PE file."
+P1-711868,"Question title: Backwards compatibility on iOS 8 with an app that uses NETunnelProviderManager
+Tags: ios, ios8, vpn, networkextension
+Question body: I have an app that is currently works fine on iOS 8, and we are adding support for a device-level VPN via NETunnelProviderManager. The app with the VPN extension works fine with iOS 9 and 10, but now no longer installs in iOS 8 with the following error:
+
+[Error :appex bundle at /private/var/mobile/Library/Caches/com.apple.mobile.installd.staging/temp.tdt5DO/extracted/MYAPP.app/PlugIns/NetworkExtension.appex with id myapp.ID specifies a value (com.apple.networkextension.packet-tunnel) for the NSExtensionPointIdentifier key in the NSExtension dictionary in its Info.plist that does not correspond to a known extension point] 
+
+I was planning on checking the iOS version at runtime and just not calling these APIs, but because of this failure the app doesn't even get to runtime.
+
+Is there anyway I can get this to install and deal with it at runtime? It isn't really feasible for me to make a separate app just for iOS 8.
+
+While my app uses the VPN extension, it can do some things w/o it so I want to keep iOS 8 support going forward, at least for a little while.","The solution was simply to choose the right iOS target for my plugin project, so it wouldn't get installed on OSes that don't support it.","[catatan: informasi tidak tersedia] a direct solution to the problem of installing an app with a NETunnelProviderManager on iOS 8. However, some relevant context is provided:
+
+1. The issue you are facing relates to the value specified for the NSExtensionPointIdentifier key in the Info.plist of your app. The error indicates that iOS 8 does not recognize `com.apple.networkextension.packet-tunnel` as a valid extension point identifier, which is likely the core of why the app cannot be installed on that version.
+
+2. It's clear that to successfully deploy to a device, the correct value for this key in iOS 8 would be `packet-tunnel-provider`, as cited. Therefore, you should ensure that your app’s configuration aligns with this requirement if you want it to be compatible with iOS 8.
+
+[catatan: informasi tidak tersedia] how to manage or bypass this requirement at runtime if you want to retain functionality on iOS 8 while also including the VPN functionality in newer iOS versions. Thus, it's advised to reconsider your approach for compatibility given the constraints mentioned."
+P1-603787,"Question title: install cairo and libcairo2 on CentOS
+Tags: r, cairo
+Question body: I searched and could not really find an answer for this. I have a CentOS server that does not have and RHN connectivity. I need to install cairo and libcairo2 to make rapache work. I did find the cairo tar file, and installed it sucessfully. When I attempted to install R cairo package, it failed with this error:
+
+ R CMD INSTALL -l /usr/local/lib64/R/library Cairo_1.5-1.tar.gz
+ error: checking whether Cairo programs can be compiled... configure: error: Cannot compile a simple Cairo program. See config.log for details.
+
+Someone suggested that I'm missing libcairo2 package. I searched all over the place and cannot find this package for centos. Any ideas? P.S. I tried to install the R cairo package within R, the same exact error.
+
+locate libcairo output:
+
+ /usr/lib/libcairo.so.2
+ /usr/lib/libcairo.so.2.9.2
+ /usr/lib64/libcairo.a
+ /usr/lib64/libcairo.so
+ /usr/lib64/libcairo.so.2
+ /usr/lib64/libcairo.so.2.9.2
+ /usr/local/lib/libcairo-script-interpreter.a
+ /usr/local/lib/libcairo-script-interpreter.la
+ /usr/local/lib/libcairo-script-interpreter.so
+ /usr/local/lib/libcairo-script-interpreter.so.2
+ /usr/local/lib/libcairo-script-interpreter.so.2.11000.0
+ /usr/local/lib/libcairo.a
+ /usr/local/lib/libcairo.la
+ /usr/local/lib/libcairo.so
+ /usr/local/lib/libcairo.so.2
+ /usr/local/lib/libcairo.so.2.11000.0
+ /usr/local/lib/cairo/libcairo-trace.a
+ /usr/local/lib/cairo/libcairo-trace.la
+ /usr/local/lib/cairo/libcairo-trace.so
+ /usr/local/lib/cairo/libcairo-trace.so.0
+ /usr/local/lib/cairo/libcairo-trace.so.0.0.0
+
+I see these type of errors in config.log file:
+
+configure:3631: checking whether Cairo programs can be compiled
+configure:3645: gcc -std=gnu99 -o conftest -g -O2 -I/usr/local/include/cairo conftest.c -L/usr/local/lib -lcairo >&5
+
+/usr/local/lib/libcairo.so: undefined reference to `png_create_read_struct'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_write_user_transform_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_bKGD'
+/usr/local/lib/libcairo.so: undefined reference to `png_get_valid'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_write_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_get_error_ptr'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_filler'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_update_info'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_read_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_create_info_struct'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_packing'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_strip_16'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_tRNS_to_alpha'
+/usr/local/lib/libcairo.so: undefined reference to `png_error'
+/usr/local/lib/libcairo.so: undefined reference to `png_write_image'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_interlace_handling'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_end'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_expand_gray_1_2_4_to_8'
+/usr/local/lib/libcairo.so: undefined reference to `png_set_longjmp_fn'
+/usr/local/lib/libcairo.so: undefined reference to `png_read_image'","The fact that locate can find the library suggests that it was installed succesfully. A problem could be that although it is installed, R cannot find it. Check if the location of libcairo.so is in your LD_LIBRARY_PATH. 
+
+And to see what goes wrong, what does the file config.log say?","To address the installation issue of Cairo and libcairo2 on CentOS, particularly in the context of needing support for the R Cairo package, you might follow these steps:
+
+1. **Install Required Dependencies**: Ensure that the necessary libraries and packages are installed. `cairo` and additional libraries are essential for compiling R with Cairo support. You may need to install `libpng`, `libtiff`, and `libjpeg` as well. You can do this by executing:
+ ```bash
+ yum install cairo pango libpng libtiff libjpeg
+ ```
+ This may not specifically mention `libcairo2`, but it implies that having Cairo installed with the proper dependencies is crucial for R's Cairo package to compile successfully ().
+
+2. **Check Library Paths**: The error messages indicate that your `libcairo.so` has undefined references related to the PNG library. This suggests that either the `libpng` library is not installed or is not correctly linked. Confirm that `libpng` is installed and accessible. You might also want to check your library paths to ensure they include the directories where these libraries are installed.
+
+3. **Configuration Command**: When you compile R, use the following configure command to ensure Cairo support is correctly included.
+ ```bash
+./configure --with-recommended-packages=no --without-x --with-cairo --with-libpng --with-libtiff --with-jpeglib --enable-R-shlib
+ ```
+ This command helps to set up the correct dependencies needed during the installation process ().
+
+4. **Compile and Install**: Once the dependencies are installed, try to reinstall the R Cairo package with:
+ ```bash
+ R CMD INSTALL -l /usr/local/lib64/R/library Cairo_1.5-1.tar.gz
+ ```
+ This should now work, provided all dependencies are satisfied.
+
+5. **Package Management**: If you're unable to find the required packages via `yum`, or if your system lacks RHN connectivity, consider downloading the RPMs for these packages manually from a CentOS repository website and installing them using `rpm` commands.
+
+It's worth noting that some of the specific errors about undefined references could indicate a version mismatch between installed libraries or a missing library. You may need to examine `config.log` for more details on why the compile process for Cairo is failing ().
+
+[catatan: informasi tidak tersedia] specific installation commands for libcairo2 on CentOS directly; they focus more on needing cairo and its dependencies in general."

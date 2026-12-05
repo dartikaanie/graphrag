@@ -1,0 +1,1689 @@
+row_id,question,reference_answer,generated_answer
+P1-525942,"Question title: Scaling Tigase XMPP server on Amazon EC2
+Tags: amazon-ec2, xmpp, tigase
+Question body: Does anyone have an experience running clustered Tigase XMPP servers on Amazon's EC2, primarily I wish to know about anything that might trip me up that is non-obvious. (For example apparently running Ejabberd on EC2 can cause issues due to Mnesia.)
+
+Or if you have any general advice to installing and running Tigase on Ubuntu.
+
+Extra information:
+
+The system I’m developing uses XMPP just to communicate (in near real-time) between a mobile app and the server(s). 
+
+The number of users will initially be small, but hopefully will grow. This is why the system needs to be scalable. Presumably for a just a few thousand users you wouldn’t need a cc1.4xlarge EC2 instance? (Otherwise this is going to be very expensive to run!)
+
+I plan on using a MySQL database hosted in Amazon RDS for the XMPP server database.
+
+I also plan on creating an external XMPP component written in Python, using SleekXMPP. It will be this external component that does all the ‘work’ of the server, as the application I’m making is quite different from instant messaging. For this part I have not worked out how to connect an external XMPP component written in Python to a Tigase server. The documentation seems to suggest that components are written specifically for Tigase - and not for a general XMPP server, using XEP-0114: Jabber Component Protocol, as I expected.
+
+With this extra information, if you can think of anything else I should know about I’d be glad to know.
+
+Thank you :)","I have lots of experience. I think there is a load of non-obvious problems. Like the only reliable instance to run application like Tigase is cc1.4xlarge. Others cause problems with CPU availability and this is just a lottery whether you are lucky enough to run your service on a server which is not busy with others people work.
+
+Also you need an instance with the highest possible I/O to make sure it can cope with network traffic. The high I/O applies especially to database instance.
+
+Not sure if this is obvious or not, but there is this problem with hostnames on EC2, every time you start instance the hostname changes and IP address changes. Tigase cluster is quite sensitive to hostnames. There is a way to force/change the hostname for the instance, so this might be a way around the problem.
+
+Of course I am talking about a cluster for millions of online users and really high traffic 100k XMPP packets per second or more. Generally for large installation it is way cheaper and more efficient to have a dedicated servers.
+
+Generally Tigase runs very well on Amazon EC2 but you really need the latest SVN code as it has lots of optimizations added especially after tests on the cloud. If you provide some more details about your service I may have some more suggestions.
+
+More comments:
+
+If it comes to costs, a dedicated server is always cheaper option for constantly running service. Unless you plan to switch servers on/off on hourly basis I would recommend going for some dedicated service. Costs are lower and performance is way more predictable.
+
+However, if you really want/need to stick to Amazon EC2 let me give you some concrete numbers, below is a list of instances and how many online users the cluster was able to reliably handle:
+
+5*cc1.4xlarge - 1mln 700k online users
+
+1*c1.xlarge - 118k online users
+
+2*c1.xlarge - 127k online users
+
+2*m2.4xlarge (with 5GB RAM for Tigase) - 236k online users
+
+2*m2.4xlarge (with 20GB RAM for Tigase) - 315k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 400k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 312k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 327k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 280k online users
+
+A few more comments: 
+
+Why amount of memory matters that much? This is because CPU power is very unreliable and inconsistent on all but cc1.4xlarge instances. You have 8 virtual CPUs but if you look at the top command you often see one CPU is working and the rest is not. This insufficient CPU power leads to internal queues grow in the Tigase. When the CPU power is back Tigase can process waiting packets. The more memory Tigase has the more packets can be queued and it better handles CPU deficiencies.
+
+Why there is 5*m2.4xlarge 4 times? This is because I repeated tests many times at different days and time of the day. As you can see depending on the time and date the system could handle different load. I guess this is because Tigase instance shared CPU power with some other services. If they were busy Tigase suffered from CPU under power.
+
+That said I think with installation of up to 10k online users you should be fine. However, other factors like roster size greatly matter as they affect traffic, and load. Also if you have other elements which generate a significant traffic this will put load on your system.
+
+In any case, without some tests it is impossible to tell how really your system behaves or whether it can handle the load.
+
+And the last question regarding component:
+
+Of course Tigase does support XEP-0114 and XEP-0225 for connecting external components. So this should not be a problem with components written in different languages. On the other hand I recommend using Tigase's API for writing component. They can be deployed either as internal Tigase components or as external components and this is transparent for the developer, you do not have to worry about this at development time. This is part of the API and framework.
+Also, you can use …[truncated]","[catatan: informasi tidak tersedia] specific advice for scaling a Tigase XMPP server on Amazon EC2. They primarily discuss ejabberd and OpenFire, including issues related to Mnesia in ejabberd,, and general scalability insights for ejabberd on AWS. 
+
+Therefore, I cannot provide detailed guidance regarding running clustered Tigase servers or specific installation advice for Tigase on Ubuntu."
+P1-480959,"Question title: Does Login With Amazon (LWA) service produce a JWT token?
+Tags: authentication, oauth-2.0, jwt, bearer-token, login-with-amazon
+Question body: The access token produced by Login with Amazon (LWA) service produces a bearer token which doesn't seem to be a valid JWT token according to https://jwt.io/ and http://jwt.calebb.net decoders:
+
+Atza|IwEBIB2nUez1mH8PBGvzX5FbKb7zKdMJJd_isubqRPZub***sT7ubOV_IFiS-isAvrd-tIV4-1FkH8nZ3q8pjAsQ8bSpm812VdzJ2KLdHgRDRDd1F8b0oO4gYiVoW_2ROOysAT5DvEz7MzlVMVSwFgrOPLwYA_naa6qV0osBrAz4VM_rIXYWj*********_40DDEwNcz27myJvXJUTObwiG02P6jbcqqNZy1AlGG2spaz0WfIWbuX1b5XFmroB1lPavu8l0PIq3QNn5J38PdqCYqpOuZqIKvLkSVVB9YonX6E33Z4wR9cpQWGUWrEuXwcUdxVEaN0PtzbdDfXXXXXX10XsR7tgjSjBahyn40vzfSWe_P-jkuKN-7Bxy5vARughxeKSZ0el0kFeoYXdJlNR5qE8VQQpQHBe7Y-JrmA4VyGo6MyqgJvrAvFtvee5Pn8bTSV**********0t4sOQH1FzN2Rsdikp26sGnSWwPmGiD_VNvubIHCnXtkKPq62TnFMHsptl-va1I_4gVZgYt6dBylCA08-s9lKwq8orWcWvcnUtw
+
+I just wanted to verify that the above statement is a correct assertion. As well as get some clarification on the following:
+
+What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+Is it possible to convert from one format to another?
+
+Are they interchangealbe?
+
+Is LWA OpenID Connect compliant?
+
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?","What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+JWT is just a format. I don’t know what you mean by bearer token, but if you refer to the RFC6750, a JWT token can be used in this case as well as any other token that fulfill with the syntax for bearer credentials.
+
+The comparison between a format and a protocol have no sense.
+
+Is it possible to convert from one format to another?
+Are they interchangealbe?
+
+As the token you provided looks opaque, it will be difficult to convert it from this format to another. It could be possible to do it with a detailed documentation.
+
+Is LWA OpenID Connect compliant?
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?
+
+No. In an OAuth2/OIDC context and contrary to the access token that can have any format you want, the ID token must be a JWT (signed and possibly encrypted). No other format is allowed by the specification.","[catatan: informasi tidak tersedia] whether the Login With Amazon (LWA) service produces a JWT token or the specifics of the relationship between bearer tokens and JWTs. 
+
+However, I can confirm that:
+
+1. The access token produced by LWA is indeed a bearer token, regarding its definition ().
+
+2. The specific JWT standards or characteristics are not discussed. 
+
+Regarding your requests for clarification:
+- [catatan: informasi tidak tersedia] the relationship or differences between bearer tokens and JWTs, nor do they cover whether they can be converted, if they are interchangeable, if LWA is OpenID Connect compliant, or if an OpenID Connect compliant IdP is required to produce an ID token in the JWT format.
+
+Please refer to additional documentation or sources for those specific inquiries."
+P1-638009,"Question title: JQuery: Combine multiple pages into one
+Tags: javascript, jquery, ajax, cordova
+Question body: I am developing an application by using phonegap and jQuery Mobile. Phonegap recommends a single document structure. As 5 divs or more in a document are pretty unclear, I'm trying to split up my pages (the div's) into multiple documents. As soon as phonegap loads the app, I want to insert these documents into the index.html.
+
+function loadPage(external_document) {
+ var docname=external_document+"".html"";
+ $.get(docname, function(data) {
+ console.log(docname+"" loading"");
+ $(""body"").append($(data).find(""body""));
+ $(""head"").append($(data).find(""head""));
+ console.log(docname+"" loaded"");
+ });
+
+}
+
+document.addEventListener(""deviceready"", function(){
+ loadPage(""DialogCredentials"");
+}, false);
+
+DialogCredentials.html
+
+<html>
+<head>
+ <script type=""text/javascript"" src=""js/DialogCredentials.js""></script>
+</head>
+<body> 
+ <div data-role=""page"" id=""dlg_credentials"">
+ <div data-role=""header""><h1>Login</h1></div>
+ <div data-role=""content"">
+ ... 
+</div>
+</div><!-- /page -->
+</body>
+</html>
+
+As soon as the loadPage gets executed there should be a <div id=""dlg_credentials""… and the corresponding javascript tag in the dom of my main document. But it isn't. There are no errors shown in the web inspector.
+So what am I doing wrong here?","Without setting up a test case for you, if you really want to separate your pages to make your coding easier I would recommend to load the pages the standard way for jQuery Mobile i.e. 
+
+$.mobile.changePage( ""about/us.html"", { transition: ""slideup""} );
+
+This way you aren't reinventing the wheel and it satisfies your request. The overhead will be negligible compared to your proposed solution in any case let alone taking into account you want the first page to render quickly rather than to be blocked by inserting many pages before any html is rendered in any case. Since they will be local on the device in any case Phonegap will be able to serve them very quickly.
+
+One thing to remember when loading pages through jQuery Mobile is that it strips out anything in the target page outside of the 
+
+data-role=""page|dialog|popup""
+
+tag and therefore to load custom page-specific javascript I would recommend you include the script tag directly below the 
+
+data-role=""page""
+
+opening tag and set any page initialization to occur on ""pageinit""
+
+<div data-role=""page"" id=""options"" data-theme=""a"">
+<script type=""text/javascript"">
+ $(document).bind('pageinit', initializeOptions());
+ function initializeOptions() {
+ // do your page initialization here . . . 
+ }
+</script>
+<!-- rest of page continues here . . . . -->
+
+and then continue with the rest of your page as needed. That way it will be parsed when the page is loaded via the $.mobile.changePage method.
+
+Hope that helps.","The issue you're experiencing may stem from a couple of factors related to how jQuery Mobile and PhoneGap work together. Here are some suggestions:
+
+1. **Don't Append Entire <head> Tag**: When you are loading external pages, you shouldn't append the entire `<head>` tag from those documents to your main document. Instead, only load the necessary scripts or styles separately to avoid conflicts or issues with multiple definitions. This might not directly let you see the `#dlg_credentials` div instantiation immediately, as the required scripts might not be executed after appending..
+
+2. **Use AJAX to Load Content**: For better performance and to avoid the aforementioned issues, consider using AJAX to load content into the current page's DOM instead of manually appending it to the body. This can help ensure that transitions and page loads happen smoothly. You can reference the suggested approach of calling a function to load and insert content into a specific `<div>`. This also fits better with jQuery Mobile's recommended single-page approach..
+
+3. **Check for Correct HTML Structure**: Ensure that the HTML structure of the `DialogCredentials.html` file matches what jQuery Mobile expects. For instance, the page should have a `<div data-role=""page"">` at the root level. Only the contents of the `<div>` with data-role=""page"" should be moved to your main document—using `$(data).find(""body"").children()` should be more precise than appending the entire body..
+
+4. **Device Ready Event**: Make sure that you're loading your pages only once the device is fully ready. The `deviceready` event is crucial for this. It looks like you're handling this correctly, but ensure that any scripts required within the loaded HTML file are being executed properly. If the scripts in the loaded document are tied to events in the DOM, they may not trigger as expected after being appended. You could call `$.getScript` for loading any additional scripts required..
+
+With these tips, you should be able to better load and manage external documents within your jQuery Mobile application using PhoneGap. If [catatan: informasi tidak tersedia] a specific question about your implementation, that aspect remains uncovered."
+P1-940010,"Question title: Which syntax to use for better performance and resource utilisation
+Tags: java, android, performance, coding-style
+Question body: After reading several articles on how to fine-tuning my code, I found out that the way we are declaring objects and variables could drasticatly impact the performance of our application. This is more and more important as time constraint is now an integral part of some aspects of the Android platform (e.g. result must be provided within 5 sec for some operations).
+
+Now, I found the following code in one of my fragment class (perfectly functional):
+
+Activity myA = getActivity();
+if(myA instanceof MainActivity) {
+((MainActivity) myA).doNext();
+}
+
+Knowing that objects creation/destruction and ressources allocation are some of the factors contributing to drain-out the device’s batteries, I had in mind to rewrite my code to:
+
+if(getActivity() instanceof MainActivity) {
+((MainActivity ) getActivity()).doNext();
+}
+
+From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? I’m asking because I see pros and cons to both approach and I’m unable to find the appropriate way to evaluate the performance and I’m also not clear on which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+Thanks for your contribution in advance.","Guessing what could be a performance bottleneck is a very common waste of time. You have to measure what makes a difference to your whole program instead of guessing.
+
+ Knowing that objects creation/destruction is one of the factors 
+
+Creating a few objects doesn't matter. Creating too many object matters. How much is too much and which objects are created most is something you should use a profiler to determine.
+
+ From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? 
+
+Whatever you feel is the simplest. I believe that adding the method doNext to the class which getActivity() returns would be best so you can write the following is clearest.
+
+getActivity().doNext();
+
+ I’m unable to find the appropriate way to evaluate the performance 
+
+Use a CPU and memory profiler, or write a performance test for different components of your system.
+
+ which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+If you can't use a profiler, I would start simple with elapse time. i.e. System.nanoTime(). This is usually all you need.","[catatan: informasi tidak tersedia] performance evaluation criteria such as memory usage, function speed, or used CPU cycles. However, I can provide insights about the approach you've taken in your fragment class and discuss the implications in terms of coding practice for better performance and resource utilization.
+
+Using the first approach, where you declare `Activity myA = getActivity();`, is generally more favorable for several reasons:
+
+1. **Readability and Maintainability**: Assigning `getActivity()` to a variable improves code readability, especially in more complex implementations. It clearly indicates that you might be calling the same method multiple times within the same scope. In your case, it makes the intention more apparent that you're working with the same `Activity` instance throughout the block of code. This is consistent with the advice to prioritize readability over trivial optimizations when the difference in performance is negligible.
+
+2. **Optimization**: The compiler is capable of performing a variety of optimizations, and calling `getActivity()` more than once, as in the second approach, may not yield a significant performance boost. The performance implications are minimal, and the local variable `myA` effectively caches the result of `getActivity()`, which can be beneficial if the method has side effects or additional overhead in more complex cases.
+
+3. **Avoid Premature Optimization**: It’s advised to avoid premature optimization in methods unless there's clear evidence that a bottleneck exists in your application. In typical Android applications, readability and maintainability should be prioritized unless profiling indicates that a specific area requires optimization.
+
+In conclusion, while both approaches yield functional results, I recommend using the first syntax for better performance in terms of code readability and maintainability, especially since the performance gain from not storing `getActivity()` in a variable is likely negligible given typical use cases in Android. The retrieved sources all emphasize the importance of readability and the overall efficiency of the code over micro-optimizations."
+P1-886325,"Question title: I would like comments on an approch to wrap widgets in jQuery
+Tags: jquery, jquery-ui, widget, wrapper
+Question body: When using jQueryUi widgets (dialog, datepicker etc) I always wonder if there would be better to wrap the widgets in some kind of wrapper class. Here is one way to do this, but I'm not sure if this is good practice. 
+
+Please comment
+
+CODE
+
+Small plugin for $ that wraps 'dialog'.
+
+//Widget Wrapper plugin POC.
+//Should be extended to support all Methods on all Widgets in jQueryUI 
+(function ($) {
+ $.fn.ww = function (uiWidgetName, options) {
+ if (this.length == 1) {
+ return new wrappers[uiWidgetName](this[0], options);
+ }
+}
+
+var wrappers= {};
+
+wrappers.dialog = function (element, options) {
+ var theWidget = $(element);
+ theWidget.dialog(options);
+
+ this.open = function () {
+ theWidget.dialog('open');
+ }
+ this.close = function () {
+ theWidget.dialog('close');
+ }
+ }
+
+} (jQuery))
+
+This could be used like this
+
+var a = $(""#WrapperTest"").ww('dialog',{ autoOpen: false }); 
+a.open();","Well, actually, the functions added to the $.fn namespace by jQuery UI ($.fn.dialog() in your case) are already wrappers around each widget's methods.
+
+It looks like you want to implement some kind of ""reverse-wrapper"" around the existing dialog() wrapper in order to be able to access the widget's methods directly. Adding another layer of overhead is not necessary, as you only have to invoke the widget's constructor directly, specifying the widget options and the target element:
+
+var dialogWidget = new $.ui.dialog({
+ autoOpen: false
+}, $(""#WrapperTest"")[0]);
+
+Then you can do things like:
+
+dialogWidget.open();
+dialogWidget.close();
+dialogWidget.option(""autoOpen"", !dialogWidget.option(""autoOpen""));
+// and so on.
+
+If you have created a dialog the ""usual"" way (through $.fn.dialog()) and you want to to obtain a reference to its widget instance further down the line, you can fetch it from the element's data using the widget's name as the key:
+
+$(""#WrapperTest"").dialog({
+ autoOpen: false
+});
+
+var dialogWidget = $(""#WrapperTest"").data(""dialog"");
+dialogWidget.open();
+
+You can test the code above in this fiddle.
+
+Update: From jQuery UI 1.9 onwards, the data() key becomes the widget's fully qualified name, with dots replaced by dashes. Therefore, the code above becomes:
+
+var dialogWidget = $(""#WrapperTest"").data(""ui-dialog"");
+dialogWidget.open();
+
+Using the unqualified name is still supported in 1.9 but is deprecated, and support will be dropped in 1.10.","Your approach to wrapping jQuery UI widgets using a jQuery plugin wrapper is a valid one, and it can offer several benefits for code organization, reusability, and abstraction. However, there are several aspects to consider and improvements to be made. Here's an outline of the pros and cons of your approach, along with suggestions for enhancements.
+
+### Benefits
+1. **Encapsulation**: By wrapping jQuery UI widgets, you encapsulate the details of widget initialization and provide a cleaner API for their use.
+2. **Custom Methods**: You can easily add custom methods to the wrapper, allowing you to extend the functionality of the jQuery UI widgets without modifying the original library.
+3. **Improved Readability**: Using a wrapper can improve the readability of code, as users of your wrapper won't need to remember the specifics of jQuery UI method names.
+
+### Suggestions for Improvement
+1. **Support Multiple Elements**: Your current implementation only supports one element at a time. It would be good to extend it to handle multiple elements, allowing for batch operations.
+ 
+2. **Better Persistence of Methods**: Currently, your wrapper methods (`open` and `close`) are only available on the instance of the wrapper created. Consider adding a structure that allows the object to have public methods without losing the context of the individual widget.
+
+3. **Event Handling**: Consider including features to handle events more neatly. jQuery UI widgets often trigger events that might be useful for the user of your wrapper.
+
+4. **Error Handling**: It might be beneficial to include some error handling or logging, especially if the widget name isn’t recognized or if initialization fails.
+
+5. **Use `this` for Context**: Your current method returns a new instance but can be made more jQuery-like by returning `this`, allowing for chaining.
+
+### Revised Implementation Example
+Here’s an example of how you might rewrite your code to include some of these improvements:
+
+```javascript
+(function($) {
+ $.fn.ww = function(uiWidgetName, options) {
+ var results = [];
+
+ this.each(function() {
+ if (typeof wrappers[uiWidgetName] === 'function') {
+ var wrapper = new wrappers[uiWidgetName](this, options);
+ results.push(wrapper);
+ } else {
+ console.error('Unknown widget name: ' + uiWidgetName);
+ }
+ });
+
+ return results.length > 1 ? results : results[0]; // Return an array if multiple, otherwise just the single instance.
+ }
+
+ var wrappers = {};
+
+ wrappers.dialog = function(element, options) {
+ var $element = $(element);
+ $element.dialog(options);
+
+ this.open = function() {
+ $element.dialog('open');
+ };
+ 
+ this.close = function() {
+ $element.dialog('close');
+ };
+
+ // Example: More customization for event handling
+ // You could add an event handler like this:
+ $element.on('dialogopen', function() {
+ console.log('Dialog opened');
+ });
+ };
+
+}(jQuery));
+
+// Example usage
+var a = $(""#WrapperTest"").ww('dialog', { autoOpen: false });
+a.open();
+```
+
+### Conclusion
+Wrapping jQuery UI widgets can certainly lead to better code practices regarding reusability and abstraction. Just ensure that your wrapper maintains the usability features of jQuery while also being extendable and robust. Each of these improvements can enhance your plugin, making it more versatile and user-friendly."
+P1-812413,"Question title: multi-region deployment in Azure using ARM
+Tags: azure, azure-resource-manager
+Question body: I am performing multi-region deployment in Azure using ARM. The only approach I could find so far is by using copy operation as explained here
+However, in the beginning of the post author wrote that some of you might think that it’s not such great idea, and I can appreciate that.
+
+Why is that? What could be alternative to copy function? What is ‘official’ recommendation from MSFT to implement multi-region deployment in ARM?","I don't know of a single best practice recommendation here but there are a few other things you can think about for the scenario. If you think of a resource group as a management boundary, then having everything in the same resource group may not be ideal. For example if you wanted to tear down one region and rebuild it, this is much more complicated within a single resource group. If you wanted to simply add a new region, while you could do this with the same template and an incremental deployment, it's faster and maybe cleaner in a separate deployment. If you wanted to assign permissions based on region, again more complicated. 
+
+OTOH, if you deploy each region into it's own resource group, this becomes much easier to manage. The only difference is then that the copy loops aren't needed in the template and you do multiple deployments of the same template (to each region).
+
+Again, no hard/fast rule, but some ways to think about it...","[catatan: informasi tidak tersedia] specific guidance on how to implement multi-region deployments in Azure using ARM templates or what the 'official' recommendation from Microsoft for such deployments is. Therefore, I cannot provide an explanation on fixing the problem related to multi-region deployments with ARM based on the information provided. 
+
+However, based on related discussions on deployment methods, it is noted that while the ARM template can be used to deploy resources to Azure, it does not inherently support multi-region deployments, and other methods or services may be considered for this use case. No specific alternatives to the `copy` function or official recommendations for multi-region deployment were provided."
+P1-267758,"Question title: Does Apache Camel support Fabric?
+Tags: jboss, apache-camel, fuseesb
+Question body: I am a beginner to Camel, and only recently I have become familiar with Camel EIPs.
+
+So far all my test projects use sockets or HTTP endpoints; each client wishing to communicate with another server (or service) needs to know all the available network addresses of each implementation (e.g. a list of protocols, host name & ports).
+
+To fix this, I remembered a suggestion made by a user here, that pointed me to Camel Fabric. According to the Fuse documentation, it 
+
+ (...) provides a way to reuse Fabric's discovery mechanism to expose physical socket & HTTP endpoints into the runtime registry using a logical name (...)
+
+Quote Source
+
+However, I have not found any living examples on how to use this in the Camel in Action book, nor on the Internet. Everything I find requires JBoss tools and Fuse.
+
+Consequently I have a question:
+
+Does Camel support this feature? If yes, where can I find an example in Java DSL to study?","Fuse Fabric is an open source project
+
+http://fuse.fusesource.org/fabric/
+
+And the source code is at github:
+
+https://github.com/jboss-fuse/fuse
+
+Fuse Fabric is part of the JBoss Fuse product, and Fabric supports Camel, as it has some Camel components and extensions. 
+
+There is some Fabric Camel documentation at:
+
+http://fuse.fusesource.org/fabric/docs/overview.html#Camel_Fabric
+
+And some examples in the source code:
+
+https://github.com/jboss-fuse/fuse/tree/master/fabric/fabric-examples
+
+Though to get the benefit from Fabric is really for end users of JBoss Fuse. You can compile the source code and use as you want - its ASL2 licensed. Though we package and include it in our JBoss Fuse product(s).
+
+Fabric is much more than a number of Camel components / extensions. For example James Strachan did a video demo of Camel in the cloud with Fabric at CamelOne 2013 conference earlier this year. The video is here: http://vimeo.com/68442425
+
+The web consule used for the video demo, is hawtio
+
+http://hawt.io/
+
+Which is another ASL2 licensed open source project, that is also out of the box in JBoss Fuse (6.1 onwards).
+
+So the answer is yes. Its Fabric which supports Camel. 
+Apache Camel from ASF does not have Fabric, as Fabric is not an ASF project.","[catatan: informasi tidak tersedia] specific information regarding the support of Apache Camel for Fabric or examples of how to use Camel Fabric with Java DSL. Therefore, I cannot confirm whether Camel supports this feature or provide examples as requested."
+P1-132653,"Question title: Configured default locale not taken into account?
+Tags: java, jsf, locale
+Question body: I configured a default locale, and set up a text.properties + text_de.properties.
+
+<application>
+ <locale-config>
+ <default-locale>en</default-locale>
+ </locale-config>
+ <resource-bundle>
+ <base-name>text</base-name>
+ <var>text</var>
+ </resource-bundle>
+</application>
+
+Now, if I go to the website with german locale settings, the text is taken from text_de! Even though it is not configured as supported language!?
+
+It that intended by jsf?","Here is the precedence list of JSF local sources:
+
+Search for a match between request locales (Header Accept-Language) and supported locales
+
+Application default locale of the faces config file
+
+JVM default locale
+
+(From here: http://www.i-coding.de/www/en/jsf/application/locale.html)
+
+Note that request local has a highere precedence than default locale, and - as it seems - there is no need to put it into the support locales node.","This behavior may seem unexpected, but it aligns with how JSF (JavaServer Faces) manages locales and resource bundles. When you specify a default locale in the application's configuration, that locale is used only when there is no existing user locale or when no language resources are available for the user's locale.
+
+Here's how to understand and possibly fix the situation:
+
+### Understanding Locale Resolution in JSF
+
+1. **Default Locale**: The `<default-locale>` tag in the `faces-config.xml` file establishes the locale that should be used if no other locale is set or supported.
+ 
+2. **Client-Side Locale**: When a user visits the application, JSF attempts to resolve and utilize the user's locale based on the request. It can extract this information from various sources like:
+ - HTTP headers (`Accept-Language`)
+ - Session attributes
+ - Cookies
+
+3. **Fallback Mechanism**: If a resource bundle for the user's locale can be found, JSF will use it. If not, it can potentially fall back to the default locale.
+
+### Why Is This Happening?
+
+In your case, when accessing your application with German locale settings, JSF looks for the `text_de.properties` file. If your application is set to serve content in German (via headers or user settings), it will not respect the unsupported language directive in this specific instance because the request already identifies the client's preferred language.
+
+### Possible Solutions
+
+#### 1. Restrict Locale through Custom LocaleResolver
+
+You can implement a custom `LocaleResolver` to enforce the supported languages. By overriding the `getLocale()` method, you can control which locales are acknowledged:
+
+```java
+import javax.faces.context.FacesContext;
+import javax.faces.application.ResourceBundle;
+import javax.faces.application.NavigationHandler;
+import javax.faces.application.ViewHandler;
+import javax.faces.component.UIViewRoot;
+import javax.faces.context.ExternalContext;
+import javax.faces.context.ExternalContextWrapper;
+import java.util.Locale; // import necessary libraries
+
+public class CustomLocaleResolver extends LocaleResolver {
+
+ @Override
+ public Locale resolveLocale(FacesContext context) {
+ Locale locale = context.getExternalContext().getRequestLocale();
+ 
+ // Check if the locale is supported
+ if (isSupported(locale)) {
+ return locale;
+ } else {
+ // Return default locale if not supported
+ return Locale.ENGLISH; 
+ }
+ }
+
+ private boolean isSupported(Locale locale) {
+ // Check supported locales (e.g. supportedLocales is a List<Locale>)
+ return supportedLocales.contains(locale);
+ }
+}
+```
+
+#### 2. Intercept Locale on UI
+
+You can also refrain from changing locale settings until the user selects one. Implement locale switching through a dropdown, or toggle button in your UI allowing the user to choose their intended language.
+
+#### 3. Check Configuration
+
+Ensure that your locale settings are correctly set and that there are no unexpected header configurations on the client-side (browser settings or proxy configurations) that may lead to `text_de.properties` being favored.
+
+### Conclusion
+
+JSF locale resolution logic defaults to the user's locale if it exists, even if it’s not listed as a supported locale in your configuration. Based on your use case, customizing locale handling and providing a clear mechanism for users to select their desired language can help address issues stemming from getting resource bundles unexpectedly."
+P1-249715,"Question title: jquery picklist where select option values are not numeric
+Tags: jquery-plugins
+Question body: The jquery picklist plugin only seems to work if the value of the options in the select are numeric e.g.
+
+<select>
+ <option value=""1"">Value 1</option>
+ <option value=""2"">Value 2</option>
+</select>
+
+as opposed to:
+
+<select>
+ <option value=""one"">Value 1</option>
+ <option value=""two"">Value 2</option>
+</select>
+
+Is there an alternative or workaround to this that doesn't involve changing the objects populated in the list to have a numeric property?","This was a known bug that has been fixed. As of version 0.9.0, the jquery-picklist widget supports non-numeric option values. Update to the latest version for the fix.
+
+See the Non-Numeric Values Test for a demonstration of non-numeric values.","[catatan: informasi tidak tersedia] the specific issue regarding a jQuery picklist plugin that only works with numeric option values. Therefore, I cannot provide a solution."
+P1-989894,"Question title: Get the string id of a button
+Tags: java, android, eclipse, radio-button
+Question body: my button has a string id 
+
+<RadioButton 
+android:id=""@+id/Dirty"" 
+android:text=""Very Dirty"" 
+
+and I would like to use the name Dirty in my code but I cant use get Text since the display name of the radio button is different from what I need and get Id returns an integer.
+
+Any suggestions on how to get the ""Dirty"" from my selected radio button?
+
+Thanks.
+
+Code (from comments)
+
+RadioButton rb = (RadioButton) findViewById(selectedId); 
+String sel = (String) rb.getText();","Try this:
+
+int selectedRdBtnId = radioGroup.getCheckedRadioButtonId();
+radioButton = (RadioButton) findViewById(selectedRdBtnId);
+String rbText = radioButton.getText();
+
+Edit:
+
+For getting id, I would suggest implementing onCheckedChangeListener.
+
+radioGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+
+ @Override
+ public void onCheckedChanged(RadioGroup radioGroup, int radioButtonID) {
+ //radioButtonID contains selected radio button's ID.
+
+ case R.id.dirty:
+ //do something
+ break;
+ case R.id.clean:
+ //something else
+ break;
+ default:
+ //default action
+ break;
+ }
+});
+
+Hope this helps.","To retrieve the string ""Dirty"" for the selected `RadioButton`, you can use the `getText()` method on the `RadioButton` object. Here's a step-by-step approach:
+
+1. First, ensure that you have the ID of the selected `RadioButton`. You may get this using the `getCheckedRadioButtonId()` method from the `RadioGroup`.
+ 
+2. Once you have the ID, use `findViewById()` to get the `RadioButton` instance.
+
+3. Finally, call `getText()` on the `RadioButton` instance to retrieve the text associated with it.
+
+Here's an example of how you could implement this:
+
+```java
+Int selectedId = ApproveorReject.getCheckedRadioButtonId();
+RadioButton rb = (RadioButton) findViewById(selectedId);
+String sel = rb.getText().toString(); // This will store the display name as a String
+```
+
+This code snippet is drawn from the example that discusses obtaining the text from a `RadioButton`: ""Try this... RadioButton btn=(RadioButton)findViewById(ApproveorReject.getCheckedRadioButtonId()); String selectedText=btn.getText().toString();"". 
+
+However, if you require an alternative method to directly get ""Dirty"" from the ID of the button rather than its display name, [catatan: informasi tidak tersedia] that part."
+P1-737086,"Question title: why the timestamp comparison in 'if' statement not working as per the logic applied in my python program?
+Tags: python, automation, python-3.6
+Question body: On my prod server, I will be executing a python prog through a cron tab that'll monitor a cloud location and if there is any new file available, it will be pulled and install on the server from where the python prog is running. However, there are possibilities that the cloud repo might not get the new file for days. So, in that case, the last updated file would remain the latest file for the python program until a new file comes. So, one way is to keep comparing the timestamp of a file with some flag in the code, i.e. if the timestamp of a Debian file doesn't change then the python program compares the timestamp of a file with the flag and then exit/pass, or else execute the business logic. Below is the code snippet that I am trying to work with:
+
+import os 
+import subprocess 
+import glob 
+
+src_path = glob.iglob('path_to/*.deb')
+trgt_path = '<Path>' 
+
+try:
+ for i in src_path:
+ ltst_file = max(i, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ flag = 0
+ while True:
+ if flag == time_stamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = time_stamp
+ break
+except (ValueError, Exception, FileNotFoundError) as foo:
+ print(""Program couldn't bring the file from ab20"", foo)
+
+1) First time program will always go to the ""else"" block because the value of the flag and the time_stamp would be different.However, it should go to ""if"" block the 2nd time if the source location doesn't get updated with any new file. But it never goes to the ""if"" block in my case. 
+
+2)To further troubleshoot I ran the prog without 'break'. This time it again went to the 'else' block and updated the target location with the same file that came to the source location couple of days back, but for a change, it went to the ""if"" block after doing it and remains there forever. So, ideally, it fulfills the partial requirement but not completely as it should directly go to the 'if' block and exit/pass instead of going to 'else' block to copy the file to the target location in the first place as the file is same days old. I have used try and except block to catch any error, 
+
+3) With the 'break' statement in the program, the code just gives below message.
+
+Program couldn't bring the file from ab20 [Errno 2] No such file or directory: 'g'
+Process finished with exit code 0
+
+I am not sure what is the logic I am missing on, please suggest.
+
+Error:
+
+Traceback (most recent call last):
+ File ""x20.py"", line 7, in <module>
+ ltst_file = max(src_path, key=os.path.getmtime)
+ValueError: max() arg is an empty sequence
+
+Adding empty list error:
+
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+
+I am able to cd to the cloud location through CLI,and can confirm that there are 5 debian files.
+
+Couple of concerns:
+
+1) Our plan is to execute the code through cron job. So, if my understanding right, then each time cron job executes, the value of ""latest_timestamp_processed"" will always default to None. So, in case the cloud location is not updated even for couple of hours, then the code will always consider the already available file as latest file, and it would continue working on the same file again and again. Please correct me if I am wrong. Is there anyway, we can address this issue by modifing the existing code somehow? or if you have some alternate suggestion do let me know.
+
+2) I am planning to execute the code in the background and generate logs through python logging module. I have modified the code to use the logging module, as logs are required. So, yes executing the code continuously in the background will generate huge logs, which I can definitely run a cron to delete them at certain interval. This part I just wanted to let you know.
+
+Otherwise, your code is working as desired.","I cannot comment so far - if I understand correctly, you need a script that
+
+runs endless 
+
+looks periodically for the newest files in the given source path
+
+if a new file exists that is younger than the last file you've copied,
+then copy that file once, afterwards wait again for newer files
+
+Correct? Here is a suggestion how to solve it. Instead of your copy I've just used a
+print, it was easier to test. Insert what you need.
+
+import os
+import time
+import glob
+
+latest_timestamp_processed = None # no one yet
+
+while True:
+
+ source_files = list(glob.iglob('*.deb'))
+
+ if len(source_files) > 0: # only do sth. if there are files
+
+ latest_file = max(source_files, key=os.path.getmtime)
+ latest_timestamp = os.path.getmtime(latest_file)
+
+ if (latest_timestamp_processed is None) or (latest_timestamp>latest_timestamp_processed):
+
+ try:
+ print(""Processing latest file '{}'.."".format(latest_file))
+ # subprocess.Popen(['cp', '-r', latest_file, target_path])
+ latest_timestamp_processed = latest_timestamp
+ except Exception as exc:
+ print(""Errors processing latest file '{}': {}"".format(latest_file, exc))
+ else:
+ print(""No newer files found."")
+ else:
+ print(""No files found at all."")
+
+ time.sleep(1) # wait a second (maybe specify more)
+
+I've inserted the time.sleep(1) in order to preserve CPU power.
+
+In order to test the script, you could run it in one terminal, then open a second terminal and create new (empty) files using
+
+touch test.deb
+
+or if you want to use a specific date in order to simulate too old files
+
+touch test.deb -d ""2019-01-03""
+
+Good luck.","Let's break down your problem and address the issues step by step.
+
+### Main Issues Identified:
+1. **Timestamp Comparison Logic**: The way you check for changes in the timestamp is flawed and leads to unexpected behavior.
+2. **Empty Sequence Error**: The `ValueError` occurs because `max()` is called on an empty sequence when there are no `.deb` files present.
+3. **Cron Job Behavior**: Every time the cron job executes, it starts fresh without retaining any information about the last processed file.
+
+### Suggested Improvements:
+
+1. **Fixing the Timestamp Comparison**:
+ To correctly compare the timestamp, you need to store the last known timestamp outside the immediate scope of your while loop. This can be done using a persistent storage method such as a temporary file or a database.
+
+ Here’s a version of the code that fixes the timestamp comparison logic:
+ 
+ ```python
+ import os
+ import subprocess
+ import glob
+ import time
+
+ # You might change this to a location where you can store files persistently
+ timestamp_file_path = 'last_timestamp.txt'
+
+ def get_last_timestamp():
+ if os.path.exists(timestamp_file_path):
+ with open(timestamp_file_path, 'r') as f:
+ return float(f.read().strip())
+ return None
+
+ def update_last_timestamp(timestamp):
+ with open(timestamp_file_path, 'w') as f:
+ f.write(str(timestamp))
+
+ src_path = glob.glob('path_to/*.deb') # Use glob.glob() instead of iglob
+ trgt_path = '<Path>' 
+
+ try:
+ if not src_path:
+ print(""No files found at all."")
+ exit(0)
+
+ ltst_file = max(src_path, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ last_timestamp = get_last_timestamp()
+
+ if last_timestamp is None or last_timestamp != time_stamp:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ update_last_timestamp(time_stamp)
+ print(""File copied:"", ltst_file)
+ else:
+ print(""No new file found. Last processed timestamp:"", last_timestamp)
+
+ except Exception as e:
+ print(""Program couldn't bring the file from ab20:"", e)
+ ```
+
+2. **Fixing Empty Sequence Error**:
+ Before calling `max()`, ensure `src_path` isn’t empty, as shown in the code. If there are no files, exit the program early.
+
+3. **General Improvements**:
+ - You may want to implement logging as you mentioned. For example, you can use Python's `logging` module to create log files instead of using `print`.
+ - Instead of using `Popen` for copying operations, you might want to use `shutil.copy` which is more straightforward for file operations.
+
+4. **Cron Job Considerations**:
+ - Every time the cron job runs, it starts without persistent memory unless you save the `last_timestamp` as shown.
+ - Ensure that `path_to` is a valid path and that the cron job has permission to access it.
+
+### Additional Considerations:
+- **Log Management**: Since the logs could become large, consider implementing a log rotation strategy through the `logging` module.
+- **Error Handling**: It’s advisable to log exceptions instead of printing them, to capture details of issues when running in a non-interactive environment like cron.
+
+With these changes, your program should work as expected regarding timestamp comparisons and handling new files. Each run of your cron job should be able to handle repeated executions more gracefully without unnecessary file copies."
+P1-811027,"Question title: Object into Array conversion
+Tags: javascript, arrays, reactjs, object, ecmascript-6
+Question body: I have this state Object in a class: 
+
+state = {
+ ingredients: {
+ salad: 1,
+ bacon: 5, 
+ cheese: 2, 
+ meat: 2
+ }
+}
+
+and want to convert it into an array that gets also the value number, like this: 
+
+const burger = (props) => {
+const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+ });
+
+ console.log(transformedIngredients)
+ return(
+ <div className={classes.Burger}> 
+ <BurgerIngredient type=""bread-top"" />
+ <BurgerIngredient type=""cheese"" />
+ <BurgerIngredient type=""meat"" />
+ <BurgerIngredient type=""bread-bottom"" />
+ </div>
+ );
+};
+export default burger;
+
+I succeeded in doing it following a tutorial and to be honest I do not completely understand what is happening here. especially this part: 
+
+return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+
+any help would be greatly appreciated! Thank you!","igKey is one of the keys of your ingredients, bacon for example. Now that is looked up in the ingredients with
+
+ props.ingredients[igKey]
+
+which then results in the amount, 5 in this case. Now that is used to build up an array with that length:
+
+ Array(5) // { length: 5 }
+
+Now that array is a sparse array, it has nothing in it. To be able to iterate over it with map, it has to be filled with not defined values, therefore that sparse array is spread into a new array, which turns it into a filled array:
+
+ [...Array(5)] // { length: 5, 0: undefined, 1: undefined, 2: ... }
+
+Now that empty array with 5 entries will be mapped to an array with 5 Burger ingredients.
+
+By the way more elegant IMO:
+
+ Array.from(
+ { length: props.infredients[igKey] },
+ (_, i) => <BurgerIngredient key={igKey + i} type={igKey}/>
+ )","To convert the `ingredients` object in your state into an array of `BurgerIngredient` components, you can follow these steps:
+
+1. **Retrieve the keys from the `ingredients` object** using `Object.keys(props.ingredients)`, which will give you an array of ingredient names (e.g., `['salad', 'bacon', 'cheese', 'meat']`). This operation is supported by .
+
+2. **Map over the array of keys** to transform each key into the desired array of `BurgerIngredient` components. You can use the following approach:
+
+ ```javascript
+ const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ });
+ ```
+
+ In this snippet, for each ingredient key, you create an array of length equal to the ingredient amount (e.g., if `props.ingredients[igKey]` is `2`, it creates an array with two entries). This is effectively done by using the spread operator with `Array()` as shown in and . The inner `map` then returns a `BurgerIngredient` component for each entry in that inner array.
+
+3. **Flatten the array**: After mapping, you may end up with a multidimensional array, since for every ingredient, you are creating an array of components. If you want a single array of components, you can use `reduce` to flatten it:
+
+ ```javascript
+ const flattenedIngredients = transformedIngredients.reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);
+ ```
+
+ This approach combines all the inner arrays into one, which is elaborated in .
+
+4. **Render the components**: Finally, you can render these ingredients inside your return statement.
+
+Here’s what your complete `burger` function might look like:
+
+```javascript
+const burger = (props) => {
+ const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ });
+
+ const flattenedIngredients = transformedIngredients.reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);
+
+ return (
+ <div className={classes.Burger}>
+ <BurgerIngredient type=""bread-top"" />
+ {flattenedIngredients}
+ <BurgerIngredient type=""bread-bottom"" />
+ </div>
+ );
+};
+export default burger;
+```
+
+This should effectively convert your `ingredients` object into an array of `BurgerIngredient` components as you desired."
+P1-919264,"Question title: does Wifi direct require 802.11n supported device?
+Tags: wireless, drivers, wifi-direct, wifi
+Question body: My laptop has a wireless pci (Atheros AR242x / AR252x) that doesn't seem to support 802.11n. By default it uses the ath5k kernel drivers.From 'iw list' command I can see that it doesn't support P2P-GO/CLIENT interfaces.I know that ath9k drivers support P2P-GO/CLIENT interfaces, but ath9k is compatible with 802.11n devices only.
+
+My question is: Do I require a 802.11n supported wireless card in order to use Wifi-Direct? If it is no,then how do I get my wireless card(Atheros AR242x / AR252x) to support wifi-direct? or Is there a way where I can make it use ath9k(which support wifi-direct) instead of ath5k?",As far as I know 802.11n support is mandated for wifi direct.I have also faced the same situation and I shifted to a hardware that supports 802.11n,"To address your question, Wi-Fi Direct does indeed have certain requirements that you need to meet in order to use it effectively. Here’s a breakdown of the situation and guidance on how to proceed:
+
+### Understanding Your Wireless Card
+
+1. **Wireless Standard**: The Atheros AR242x/AR252x series typically supports up to 802.11g or earlier standards, which means it does not inherently support the advanced features of 802.11n, such as MIMO (Multiple Input Multiple Output) or wider channels.
+ 
+2. **Driver Limitations**: The ath5k driver, which is likely what you are using by default, is designed for these older chipsets and does not support the P2P-GO (Group Owner) and P2P-Client interfaces that Wi-Fi Direct requires.
+
+3. **ath9k Driver**: The ath9k driver is indeed better for newer Atheros chipsets and supports Wi-Fi Direct, but it is specifically tailored for 802.11n or newer devices.
+
+### Do You Need 802.11n Support for Wi-Fi Direct?
+
+The short answer is **yes**, in practice, because Wi-Fi Direct is generally supported on devices that implement 802.11n features or beyond. While there may technically be ways to implement basic P2P features on earlier standards, full Wi-Fi Direct functionality with a proper experience will usually require 802.11n or better.
+
+### Options to Move Forward
+
+1. **Upgrade Your Wireless Card**: The most straightforward solution would be to upgrade your wireless card to a model that explicitly supports 802.11n and comes with the ath9k driver or similar. This will guarantee compatibility with Wi-Fi Direct.
+
+2. **Driver Switch**: Trying to use the ath9k driver with your current Atheros AR242x/AR252x card is likely not feasible because this driver is not compatible with your chipset. You cannot switch drivers without the proper hardware support.
+
+3. **Alternative Connectivity**: If upgrading the wireless card is not viable, consider alternative methods for connectivity, such as:
+ - Using USB Wi-Fi dongles that support Wi-Fi Direct and 802.11n.
+ - Utilizing traditional Wi-Fi connections or Bluetooth for peer-to-peer data transfer as a workaround.
+
+### Conclusion
+
+Unfortunately, with your current hardware, you are limited by the capabilities of the Atheros AR242x/AR252x card and the ath5k driver. Upgrading to a newer wireless adapter that supports 802.11n and is compatible with the ath9k driver is the most effective way to enable Wi-Fi Direct functionality on your device."
+P1-559457,"Question title: EBUSY error trying to delete database file
+Tags: node.js, sqlite
+Question body: I'm trying to create then delete an SQLite database using the before/after Mocha hooks. Using the Node.js SQLite library I'm getting 'Error: EBUSY: resource busy or locked...' when calling fs.unlinkSync(DB_PATH).
+
+I'm able to delete the file afterwards, so has to do with the Node.js SQLite library not releasing the file descriptor. How to create then close a database connection and delete the database file in the same program, or does the program have to exit before deleting the file? The code (Windows 10, Node.js v6.10.0):
+
+var sqlite3 = require('sqlite3');
+
+var fs = require('fs');
+var childProc = require('child_process');
+
+before(function() {
+ childProc.execSync(""sqlite3 ./test_db_data/test_db.sqlite3 < ./load_data/sql/init_model.sql"").toString()
+});
+
+after(function() {
+ fs.unlinkSync(DB_PATH);
+});
+
+describe('tests', function() {
+ var db;
+ before(function(done) {
+
+ // set up database
+ new Promise(function(resolve, reject) {
+ console.log(""Running promise"");
+
+ db = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, function(err) {
+ if (err) {
+ throw new Error(""Couldn't create test database."");
+ }
+ resolve();
+ });
+
+ }).then(function() {
+ server = app.start(DB_PATH, done);
+ }, function(err) {
+ console.log(""Error opening database"");
+ done(err);
+ });
+ });
+
+ after(function(done) {
+
+ //stop server
+ server.close();
+
+ // delete database
+ db.close(function(err) {
+ if (!err) {
+ done();
+ } else {
+ console.log(err);
+ throw new Error(""Couldn't close database connection."");
+ }
+ });
+ });","While .close() guarantees the database itself is ""closed"" for read/write purposes on callback, the OS cannot be guaranteed to immediately release the file lock.
+
+The easiest way to deal with this is to just cycle your unlink until it succeeds:
+
+const fs = require(""fs/promises"");
+
+...
+
+/**
+ * Because we're going to have to ""wait for a timeout loop""
+ * we can't mark this function as an async function, but it is.
+ * It instead explicitly returns the promise that ""async"" normally
+ * takes care of for you.
+ */
+function deleteDatabaseFile(db, filepath, maxRetries = 10) {
+ return new Promise((resolve, reject) => {
+ const deleteDB = async (retry = 0) => {
+
+ // Make sure we have a safety net: if ten unlink attempts
+ // fail in a row, something has *actually* going wrong.
+ if (retry > maxRetries)
+ return reject(new Error(`Could not delete ${filepath}`));
+
+ if (db) await db.close();
+ db = false;
+
+ // Try to delete the file. If we can't, schedule a retry ""very soon"".
+ try {
+ await fs.unlink(filepath);
+ resolve();
+ } catch (e) {
+ setTimeout(() => deleteDB(retry + 1), 100);
+ }
+ };
+
+ // and off we go.
+ deleteDB();
+ });
+}","The `EBUSY` error occurs when the SQLite database file is still in use (locked) when you attempt to delete it with `fs.unlinkSync()`. This can happen because the Node.js SQLite library might not have released its file descriptor or the database connection hasn't been fully closed before the deletion is attempted.
+
+To fix this problem, you need to ensure that the database connection is completely closed before proceeding to delete the file. Here's how you can modify your `after` hook to handle this appropriately:
+
+1. Wait for the server to close.
+2. Ensure that the database is closed correctly before attempting to delete the file.
+3. Make sure that you are managing asynchronous operations properly with callbacks or promises.
+
+Here is a revised version of your `after` hook to achieve this:
+
+```javascript
+after(function(done) {
+ // Stop server
+ server.close(function(err) {
+ if (err) {
+ console.log(""Error stopping server:"", err);
+ return done(err);
+ }
+
+ // Close database
+ db.close(function(err) {
+ if (err) {
+ console.log(""Error closing database:"", err);
+ return done(err);
+ }
+
+ // Delete database file
+ fs.unlink(DB_PATH, function(err) {
+ if (err) {
+ console.log(""Error deleting database file:"", err);
+ return done(err);
+ }
+ done(); // Call done when everything is complete
+ });
+ });
+ });
+});
+```
+
+### Key Changes:
+1. **Server Close Callbacks:** Ensure that closing the server is done with a callback so that you only attempt to close the database afterward.
+ 
+2. **Using Asynchronous File Deletion:** Instead of using `fs.unlinkSync()`, switch to `fs.unlink()` which is asynchronous. This allows you to handle events more gracefully and prevent any blocking of the event loop.
+
+### Additional Considerations:
+- **Error Handling:** Ensure you handle errors properly in all callbacks to prevent any unhandled promise rejections or failures.
+- **Right Version of Node.js:** Since you're using a relatively old version of Node.js (v6.10.0), be aware that it might lack some modern features and improved error handling. If possible, consider upgrading to a newer version to avoid compatibility issues and benefit from performance improvements.
+
+Make sure you test the changes to confirm that the `EBUSY` error is resolved when deleting the SQLite database file."
+P1-136489,"Question title: The POST method is not supported for this route. Supported methods: GET, HEAD, How to solve this error ? Im using vue js and laravel 7
+Tags: laravel
+Question body: This is my my vue component
+
+export default {
+ data(){
+ return{
+ form:new Form({
+ district: '',
+ province: '',
+ name: '',
+ })
+ }
+ },
+ methods: {
+ createHousehold(){
+ this.form.post('api/household');
+
+ }
+ },
+ mounted() {
+ console.log('Component mounted.')
+ }
+}
+
+This is the api route.
+
+Route::apiResource('household','APIController/HouseholdController');
+
+When I check the route list 'api/household' has get for index and post for storing, but I get this error and not able to figure out where do I specify the post method other than in the vue method. Also I tried adding csrf in the head section of my master blade","Explanation
+You will need to set the Access-Control-Allow-Methods header the specifies the method or methods allowed when accessing the resource in response to a preflight request.
+
+Ref URL - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Methods
+
+you can add cors package in server-side by using the following package(in laravel or PHP)
+
+URL - https://packagist.org/packages/barryvdh/laravel-cors
+
+ composer require barryvdh/laravel-cors
+
+Add in the middleware group under the app/Http/Kernel.php file.
+
+protected $middlewareGroups = [
+ ...
+ 'api' => [
+ 'throttle:60,1',
+ 'bindings',
+ \Barryvdh\Cors\HandleCors::class,
+ ],
+ ...
+]
+
+and run the following command.
+
+php artisan vendor:publish --tag=""cors""
+
+update the config with the following content(config/cors.php)
+
+return [
+ 'supportsCredentials' => false,
+ 'allowedOrigins' => ['*'],
+ 'allowedOriginsPatterns' => [],
+ 'allowedHeaders' => ['*'],
+ 'allowedMethods' => ['*'], // this is the solution of your problem
+ 'exposedHeaders' => [],
+ 'maxAge' => 0,
+]","The error message ""The POST method is not supported for this route"" typically indicates that your Laravel application is not recognizing the POST request for the defined route. Given your Vue.js component and Laravel route configuration, there are a few steps you can take to troubleshoot and fix this issue.
+
+### Step 1: Check Your Route Definition
+
+Based on your provided route definition, it seems correct if `HouseholdController` has the necessary methods. Ensure that your `HouseholdController` has a method to handle the `store` functionality, as this will be responsible for handling POST requests:
+
+```php
+public function store(Request $request)
+{
+ // Validate and save your household data
+}
+```
+
+### Step 2: Use the Correct Route
+
+Make sure that the URL you are using corresponds to the route defined. When using `Route::apiResource`, Laravel generates routes for the resource including a POST route for storage. Since your component is calling:
+
+```javascript
+this.form.post('api/household');
+```
+
+Ensure that `api/household` is correct and matches your route. Depending on your configuration, it might be:
+
+- `/api/household` (relative to the base URL)
+- Make sure your Vue.js app has the correct base URL setup to match Laravel.
+
+### Step 3: Check Route Method
+
+You can verify your routes by running this command in the terminal:
+
+```bash
+php artisan route:list
+```
+
+This will show you a list of all the available routes and their corresponding methods. Ensure that there is a `POST` entry for `api/household`.
+
+### Step 4: CSRF Token
+
+For the API routes, ensure that you are not applying CSRF protection if you are using token-based authentication (like `Bearer` tokens). If you want to use CSRF tokens, you need to either:
+
+1. Ensure that your API routes live in the `web` middleware group (not recommended for APIs).
+2. Use the correct headers when making requests.
+
+For example, if you have CSRF protection active, include the token in your request:
+
+```javascript
+axios.defaults.headers.common['X-CSRF-TOKEN'] = document.querySelector('meta[name=""csrf-token""]').getAttribute('content');
+```
+
+### Step 5: Check for JavaScript Errors
+
+Sometimes, the issue could also be related to JavaScript errors halting the execution of your requests. Check the browser’s console for any errors when you call the `createHousehold` method.
+
+### Step 6: Debugging
+
+You can also debug the issue further by inspecting the network requests in your browser's developer tools. Look for the request to `api/household`, and check the following:
+
+1. Status code
+2. Request method (it should be POST)
+3. Request headers and payload (to ensure everything is being sent as expected)
+
+### Example of Full Configuration
+
+Here's how you might ensure the full integration between Vue.js and Laravel works:
+
+**Vue Component:**
+
+```javascript
+<template>
+<div>
+ <form @submit.prevent=""createHousehold"">
+ <input v-model=""form.district"" placeholder=""District""/>
+ <input v-model=""form.province"" placeholder=""Province""/>
+ <input v-model=""form.name"" placeholder=""Name""/>
+ <button type=""submit"">Create Household</button>
+ </form>
+</div>
+</template>
+
+<script>
+export default {
+ data() {
+ return {
+ form: new Form({
+ district: '',
+ province: '',
+ name: '',
+ })
+ };
+ },
+ methods: {
+ createHousehold() {
+ this.form.post('/api/household'); // Ensure path is correct
+ }
+ },
+ mounted() {
+ console.log('Component mounted.');
+ }
+};
+
+class Form {
+ constructor(data) {
+ this.data = data;
+ this.errors = {};
+ }
+
+ post(url) {
+ return axios.post(url, this.data)
+ .then(response => {
+ // Handle success
+ })
+ .catch(error => {
+ // Handle error
+ this.errors = error.response.data.errors;
+ });
+ }
+}
+</script>
+```
+
+By following these debugging steps, you should be able to identify the issue and ensure that your POST requests are correctly handled by your Laravel backend. If you still encounter issues, consider checking logs in `storage/logs/laravel.log` for any underlying error messages."
+P1-232361,"Question title: ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/java-8-openjdk-amd64
+Tags: java, docker, dockerfile
+Question body: I'm fairly new to Docker and am struggling with JAVA_HOME not being seen in a Dockerfile. I get the titular error; which includes Please set the JAVA_HOME variable in your environment to match the location of your Java installation. & executor failed running [/bin/sh -c /opt/Android/cmdline-tools/latest/bin/sdkmanager --update]: exit code: 1 when it runs RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update.
+
+I feel like I'm at a loss but I think my issue is not knowing where the JDK is being installed to or knowing how to find it from a Dockerfile; I've tried echoing JAVA_HOME thinking I could see it while the image built but, again, no luck. Any help with this would be greatly appreciated. I've been pulling my hair out Googling & trying things. Thank you.
+
+FROM node:12.12.0
+
+ARG CMDLINE_TOOLS_VERSION=7583922
+ARG ANDROID_BUILD_TOOLS=30.0.3
+
+RUN apt-get -qqy update && apt-get -qqy install python-dev --no-install-recommends
+
+RUN apt-get install -y software-properties-common gcc
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip3 install awscli
+RUN apt-get install -y jq
+RUN mkdir -p /usr/share/man/man1 /usr/share/man/man2
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-8-jdk && apt-get clean;
+
+ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ENV PATH=$PATH:$JAVA_HOME/bin
+
+RUN wget -q https://services.gradle.org/distributions/gradle-4.5.1-bin.zip && unzip gradle-4.5.1-bin.zip -d /opt && rm gradle-4.5.1-bin.zip
+
+ENV GRADLE_HOME=/opt/gradle-4.5.1
+ENV PATH=$PATH:/opt/gradle-4.5.1/bin
+
+RUN wget https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip
+RUN mkdir -p /opt/Android/cmdline-tools
+RUN unzip commandlinetools-linux-7583922_latest.zip -d /opt/Android/cmdline-tools
+RUN mv /opt/Android/cmdline-tools/cmdline-tools /opt/Android/cmdline-tools/latest
+
+ENV ANDROID_HOME=/opt/Android
+ENV PATH=""$ANDROID_HOME/emulator:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin :$ANDROID_HOME/cmdline-tools/latest:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH""
+
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list | grep build-tools
+RUN echo y | /opt/Android/cmdline-tools/latest/bin/sdkmanager ""build-tools;${ANDROID_BUILD_TOOLS}"" ""platform-tools"" ""platforms;android-30"" ""tools"" >/dev/null
+RUN yes | /opt/Android/cmdline-tools/latest/bin/sdkmanager --licenses
+
+CMD [""yarn"", ""start""]","In a comment, you mentioned:
+
+when I run [RUN ls -lart /usr/lib/jvm/java-8-openjdk-amd64], I get cannot access '/usr/lib/jvm/java-8-openjdk-amd64': No such file or directory
+
+Maybe I'm missing something, but... doesn't that mean that the directory does not exist?
+
+Either you got the path wrong, or (as another answer suggested) there's something in your Dockerfile, probably line endings, that's mangling your lines.
+
+To discard the bit about line endings, try the same command but switching the parameters, i.e.:
+
+RUN ls /usr/lib/jvm/java-8-openjdk-amd64 -lart
+
+If now it whines about unrecognized options, then it's probably a line ending issue (which now affects the t option instead of the directory path).
+
+However, if it still says No such file or directory, then you definitely should check your Java installation path.","To address the issue with the `JAVA_HOME` variable being set to an invalid directory in your Dockerfile, follow these steps:
+
+1. **Check Java Installation Directory**: Ensure that the directory you are setting in `JAVA_HOME` (`/usr/lib/jvm/java-8-openjdk-amd64`) is indeed the correct location for the Java installation within your Docker container. You can verify the location after the installation by adding a `RUN` command in your Dockerfile to check the installed Java version:
+
+ ```dockerfile
+ RUN java -version
+ ```
+
+ This command will display the Java version and confirm the installation path.
+
+2. **Environment Variable Case Sensitivity**: Ensure that the `JAVA_HOME` environment variable is correctly set with the proper case, as Linux is case-sensitive. The variable should be defined as `JAVA_HOME` instead of `JAVA_Home` or any other variation that may lead to it not being recognized.
+
+3. **Set Correct JAVA_HOME**: Update your Dockerfile with the appropriate path to the Java installation. Assuming the installation completes successfully, you would set `JAVA_HOME` as follows:
+
+ ```dockerfile
+ ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ ENV PATH=$PATH:$JAVA_HOME/bin
+ ```
+
+4. **Update SDK Manager Command**: Make sure that the `sdkmanager` command is invoked after setting the `JAVA_HOME`. If you encounter issues with finding Java when running `sdkmanager`, you may try to patch the script as needed. This might involve adding specific executable paths, which can be seen in similar scenarios such as modifying the `sdkmanager` script in other contexts.
+
+5. **Test in the Dockerfile**: If problems still persist, you can echo the `JAVA_HOME` value during the Docker build process to confirm it is correctly set:
+
+ ```dockerfile
+ RUN echo $JAVA_HOME
+ ```
+
+6. **Consistency in Commands**: Ensure all commands that rely on Java are executed after the `JAVA_HOME` is set and that the path used is the one where Java is actually installed. Adjust your Dockerfile accordingly based on successful outputs from your echo and java commands.
+
+These steps should help you troubleshoot the issue with the invalid `JAVA_HOME` configuration in your Dockerfile setup. [catatan: informasi tidak tersedia] the exact mechanism of installation from Docker files or additional troubleshooting steps for specific `sdkmanager` errors related to JAVA_HOME."
+P1-170499,"Question title: notification , Server to Client
+Tags: android, cakephp
+Question body: I was developing an android app and a server that serve this apps. The server was coded in cakePHP. I want the app to have a notification from the server when there is an update on whatever things. Is this notification function a Server to client connection ? For example the facebook , whatapps and other social app in smart phone that could receive notification when someone send you a message, tagged you etc.
+
+What is the proper way of doing this? I just need an idea to start. I see someone suggesting to open a long establish connection from client to check whether there is an update, but this would drain the phone battery.
+
+If it's a Server to client connection, how would the server know where to find the client?","Google cloud messaging would seem to be the best option here; https://developer.android.com/google/gcm/index.html
+
+As it says on the tin; ""Google Cloud Messaging for Android (GCM) is a service that allows you to send data from your server to your users' Android-powered device, and also to receive messages from devices on the same connection""
+
+xtify seems to also support what you are asking but I've no experience with it. 
+
+Although depending on your particular requirements there are other options available. 
+
+If the client only needs to get notifications when active you could have it check the server every X number of seconds for updates when it is not asleep or even when the user does a particular action. Of course this all depends on what you want to happen. 
+
+edit: Heres a good article/tutorial with code samples https://blog.serverdensity.com/android-push-notifications-tutorial/","To implement a notification system in your Android app that communicates with a CakePHP server, you are indeed looking at a Server-to-Client connection. This is commonly achieved through push notifications, which efficiently inform the client when there are updates on the server without constantly polling, thus saving battery life.
+
+For your application, you can use Google Cloud Messaging (GCM), which has evolved into Firebase Cloud Messaging (FCM). This allows your server to send notifications to the Android device. Here’s a general outline of how to implement this:
+
+1. **Set Up FCM**: You would need to integrate FCM into your Android app. This involves registering your app with Firebase and obtaining an API key. This key will be used on your server to authenticate requests to the FCM API when you send notifications.
+
+2. **Server-Side Setup**: Your CakePHP server will need to manage the registration of devices. When the app is installed, it should send its unique token (provided by FCM after registration) to your server, so the server knows where to send notifications. You can use a database to store this token along with user information.
+
+3. **Sending Notifications**: When there are updates that warrant a notification (like a new message), your server will make a POST request to FCM's API with the device token and the message you want to send. Here is an example function that demonstrates how to send a notification using PHP:
+
+ ```php
+ private function sendPushNotification($fields) {
+ // Implementation as demonstrated context 
+ }
+ ```
+
+4. **Client Handling**: On the Android side, you will need to handle the notification once it arrives, which may involve overriding the default behavior to display a notification to the user.
+
+Using push notifications significantly minimizes the battery drain associated with maintaining a long-running connection by eliminating the need for the app to frequently poll the server for updates.
+
+Remember that setting up notifications would also require ensuring that you handle the client/server keys properly and manage any user permissions for notifications on the device. 
+
+A good starting point, but some aspects like deeper integration specifics may need further clarification beyond what."
+P1-347459,"Question title: Descriptor in nodeJS google-protobuf
+Tags: javascript, node.js, typescript, grpc
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","google-protobuf for javascript/typescript does not support reflection for code size and information leakage reasons.
+
+https://github.com/protocolbuffers/protobuf-javascript/issues/184#issuecomment-1885260397","The issue you are encountering is related to the lack of support for message descriptors in the Node.js version of Google Protobuf. Specifically, it's mentioned that:
+
+1. Other languages, such as Go and Python, embed a ""descriptor"" for the proto file in the generated code, which provides detailed information about a message and its fields. This feature is not supported in the JavaScript generated code used with Node.js.
+
+2. A suggested workaround involves using `protoc` to dump a `FileDescriptorSet` for your `.proto` file using the `--descriptor_set_out` option. This would allow you to read the binary message with JavaScript using `proto.google.protobuf.FileDescriptorSet` from Google Protobuf, navigate to your message, and extract the necessary information.
+
+[catatan: informasi tidak tersedia] direct solutions or code snippets for dynamically obtaining message type names in Node.js as you might find in Go or Python. Instead, they imply that you may need to implement this workaround to achieve similar functionality."
+P1-916332,"Question title: Playing audio stream using html5
+Tags: javascript, html, streaming, rtsp, wowza
+Question body: How can i play RTSP streams with HTML5 audio tag, I already check streaming links from wowza http and RTSP both work perfectly on VLC but when I embed these links in html5 audio tag, nothing seems to work any help would be appreciated. Here is my HTML5 code 
+
+<!DOCTYPE html>
+<html>
+ <body>
+ <audio controls>
+ <source src=""http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8"" type=""audio/mpeg"">
+ Audio not supported 
+ </audio>
+ </body>
+</html>
+
+Edit: Stream works on smartphones perfectly, but doesn't work on PC browsers","HLS (m3u8 files) will play on iOS (and some Android but support can be clunky) and Mac OS Safari in an HTML5 audio tag:
+<video width=""640"" height=""360"" preload=""auto"" controls src=""http://[ServerIP]:1935/vod/test.mp4/playlist.m3u8""></video>
+
+RTSP can be played on Android via an a tag in Chrome:
+
+<div id=""myElement"">
+<a href=""rtsp://[ServerIP]:1935/vod/mp4:test.mp4"">watch this stream over RTSP</a>
+</div> 
+
+RTSP should work in a HTML5 video tag on Android but only on the native browser (well that is my experience of it I normally use the a tag as Chrome is now the default browser in Android 4+): <video width=""640"" height=""360"" preload=""auto"" controls src=""rtsp://[ServerIP]:1935/vod/sample.mp4"">
+</video>
+
+To support desktop PC, either provide a download link to the video tag src (mp3, ogg, wav ..) or if you have to use a streaming protocol you will need to resort to a plugin like Flash (and feed it a RTMP or HDS feed). 
+
+There is the VLC plugin for web browsers that can allow playback of RTSP streams but that is in an embed tag:
+<embed TYPE=""application/x-vlc-plugin"" autoplay=""no"" loop=""no"" width=""640"" height=""360"" target=""rtsp://[ServerIP]:1935/vod/sample.mp4""></embed>
+
+Though HTML5 video is protocol agnostic it is dependent on the web browser/OS manufacturer implementation and that can vary along time and manufacturers.","Playing audio streams using the HTML5 `<audio>` tag can sometimes be tricky, especially when it comes to RTSP (Real-Time Streaming Protocol) streams. The issue you're encountering is common, particularly with desktop browsers, as they have varying support for different streaming protocols.
+
+Here are some steps and considerations to fix your issue:
+
+### 1. **Use an HLS Stream Instead of RTSP**
+
+Given that your stream works on mobile but not on desktop, it’s likely that the desktop browsers you are testing do not support direct RTSP streams. Instead, you should use HLS (HTTP Live Streaming) or another browser-compatible stream format.
+
+It seems you are already using an HLS link:
+
+```html
+<audio controls>
+ <source src=""http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8"" type=""audio/mpeg"">
+ Audio not supported.
+</audio>
+```
+
+### 2. **Check Browser Compatibility**
+
+Ensure that the browser you are using supports HLS. Modern browsers like Safari and Chrome (with certain versions) should support it, but some browsers like Firefox might not natively support HLS without a third-party library, such as hls.js.
+
+### 3. **Use hls.js for HLS Support**
+
+If you're looking to ensure HLS support across major browsers, consider using **hls.js**, which allows you to play HLS streams in browsers that do not support it natively (like Firefox and some versions of Chrome). Here’s how you can integrate it:
+
+1. Include hls.js in your HTML file:
+
+```html
+<script src=""https://cdn.jsdelivr.net/npm/hls.js@latest""></script>
+```
+
+2. Use JavaScript to load the HLS stream:
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+ <title>Audio Stream</title>
+ <script src=""https://cdn.jsdelivr.net/npm/hls.js@latest""></script>
+</head>
+<body>
+ <audio id=""audio"" controls>
+ Audio not supported.
+ </audio>
+
+ <script>
+ var audio = document.getElementById('audio');
+ var audioSrc = ""http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8"";
+
+ if (Hls.isSupported()) {
+ var hls = new Hls();
+ hls.loadSource(audioSrc);
+ hls.attachMedia(audio);
+ hls.on(Hls.Events.MANIFEST_PARSED, function () {
+ audio.play();
+ });
+ } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+ // This is for Safari
+ audio.src = audioSrc;
+ audio.addEventListener('loadedmetadata', function () {
+ audio.play();
+ });
+ }
+ </script>
+</body>
+</html>
+```
+
+### 4. **Check CORS Settings**
+
+If you’re serving your content from a server, ensure that your server has adequate CORS (Cross-Origin Resource Sharing) settings. Make sure your server allows requests from the origins that you are accessing your HTML page from.
+
+### 5. **Testing in Different Browsers**
+
+After implementing the above solution, test in different browsers to ensure compatibility. Chrome, Firefox, and Edge will give you a good spread of compatibility checking.
+
+### Conclusion
+
+In summary, using `hls.js` to handle HLS streams can help you achieve cross-browser compatibility for your audio streaming needs. By addressing CORS issues and ensuring the stream is formatted correctly, you should be able to resolve the playback problem in desktop browsers."
+P1-776502,"Question title: Does Apache Camel support Fabric?
+Tags: jboss, apache-camel, fuseesb
+Question body: I am a beginner to Camel, and only recently I have become familiar with Camel EIPs.
+
+So far all my test projects use sockets or HTTP endpoints; each client wishing to communicate with another server (or service) needs to know all the available network addresses of each implementation (e.g. a list of protocols, host name & ports).
+
+To fix this, I remembered a suggestion made by a user here, that pointed me to Camel Fabric. According to the Fuse documentation, it 
+
+ (...) provides a way to reuse Fabric's discovery mechanism to expose physical socket & HTTP endpoints into the runtime registry using a logical name (...)
+
+Quote Source
+
+However, I have not found any living examples on how to use this in the Camel in Action book, nor on the Internet. Everything I find requires JBoss tools and Fuse.
+
+Consequently I have a question:
+
+Does Camel support this feature? If yes, where can I find an example in Java DSL to study?","Fuse Fabric is an open source project
+
+http://fuse.fusesource.org/fabric/
+
+And the source code is at github:
+
+https://github.com/jboss-fuse/fuse
+
+Fuse Fabric is part of the JBoss Fuse product, and Fabric supports Camel, as it has some Camel components and extensions. 
+
+There is some Fabric Camel documentation at:
+
+http://fuse.fusesource.org/fabric/docs/overview.html#Camel_Fabric
+
+And some examples in the source code:
+
+https://github.com/jboss-fuse/fuse/tree/master/fabric/fabric-examples
+
+Though to get the benefit from Fabric is really for end users of JBoss Fuse. You can compile the source code and use as you want - its ASL2 licensed. Though we package and include it in our JBoss Fuse product(s).
+
+Fabric is much more than a number of Camel components / extensions. For example James Strachan did a video demo of Camel in the cloud with Fabric at CamelOne 2013 conference earlier this year. The video is here: http://vimeo.com/68442425
+
+The web consule used for the video demo, is hawtio
+
+http://hawt.io/
+
+Which is another ASL2 licensed open source project, that is also out of the box in JBoss Fuse (6.1 onwards).
+
+So the answer is yes. Its Fabric which supports Camel. 
+Apache Camel from ASF does not have Fabric, as Fabric is not an ASF project.","Apache Camel indeed has integration with Fabric (specifically in the context of Red Hat Fuse, previously known as Fuse ESB). Fabric provides a way to easily manage and deploy applications in a distributed manner, supporting service discovery. Here’s how to approach your question:
+
+### 1. Does Camel Support This Feature?
+
+Yes, Apache Camel supports the use of Fabric for service discovery. By using Camel’s Fabric integration, you can register and discover services without requiring the client to hard-code endpoints. Fabric simplifies this process by using a logical name for services, allowing clients to retrieve the correct physical endpoints at runtime.
+
+### 2. Finding Examples and Resources
+
+While specific examples in Java DSL may not be abundantly available, you can refer to the Fuse documentation and community resources for guidance. Here’s a high-level approach and a simple example to get you started with Camel Fabric:
+
+#### Step-by-Step Guide to Use Camel with Fabric
+
+1. **Set Up Your Fuse Fabric Environment:**
+ Make sure you have access to a Fuse Fabric environment. This includes setting up Fabric which is usually done via the Fuse command-line interface.
+
+2. **Define Your Fabric Profile:**
+ Create a profile that will define the services and configurations you want to expose. This includes the logical names you'll use to refer to each service.
+
+3. **Registering Endpoints:**
+ You would typically do this in your Camel routes using the Fabric component. For example, in your Camel route, you could specify your endpoint using the Fabric logical name:
+
+ ```java
+ from(""fabric:myLogicalServiceName"")
+ .to(""direct:anotherService"");
+ ```
+
+4. **Using Service Discovery:**
+ With Fabric, you can define your services in a way that they are discoverable. Your clients can refer to a service by its logical name rather than a hard-coded IP address or port, allowing Fabric to resolve the correct endpoints at runtime.
+
+### Example Code Snippet
+
+Here’s how you might set up a simple route using Camel Fabric in Java DSL:
+
+```java
+import org.apache.camel.builder.RouteBuilder;
+
+public class MyCamelRoute extends RouteBuilder {
+ @Override
+ public void configure() throws Exception {
+ // This route listens to a service registered in Fabric
+ from(""fabric:myLogicalService"") // Using Fabric logical name
+ .log(""Received message: ${body}"")
+ .to(""http://another-service-endpoint""); // Process message as needed
+ }
+}
+```
+
+### Documentation and Community Resources
+
+- **Fuse Documentation:** The [Red Hat Fuse documentation](https://access.redhat.com/documentation/en-us/red_hat_fuse/) provides essential guides on Fabric and Camel integration.
+- **Camel Community:** Engaging with the [Apache Camel community](https://camel.apache.org/manual/latest/index.html) can be invaluable. Often, you may find other users sharing their experiences on mailing lists, Slack, or other forums.
+- **Books and Tutorials:** While ""Camel in Action"" is a great resource, consider exploring other books focused on Fuse or Fabric for more targeted examples, or tutorials on blogs where other developers discuss their experiences.
+
+### Additional Notes
+
+If you are encountering challenges with configuring or using these technologies, consider:
+
+- Checking your Fuse version compatibility with Camel.
+- Exploring the Fabric CLI to manage profiles and services extensively.
+- Using tools like JBoss Developer Studio, which can simplify development and deployment workflows with Camel.
+
+If you have specific issues or further questions as you implement, feel free to ask!"

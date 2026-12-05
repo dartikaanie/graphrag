@@ -1,0 +1,1329 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-888504,"Question title: How to Load a Quantized Fine-tuned LLaMA 3-8B Model in vLLM for Faster Inference?
+Tags: python, deployment, large-language-model, llama, vllm
+Question body: I am working on deploying a quantized fine-tuned LLaMA 3-8B model and I aim to use vLLM to achieve faster inference. I am currently using the following Python code to load the model:
+
+import torch
+import transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+import bitsandbytes as bnb
+import accelerate
+
+# model_id = ""meta-llama/Meta-Llama-3-8B"" #""mistralai/Mistral-7B-Instruct-v0.1""
+model_id = ""meta-llama/Meta-Llama-3-8B-Instruct""
+quantization_config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
+
+base_model = AutoModelForCausalLM.from_pretrained(
+ model_id,
+ trust_remote_code=True,
+ quantization_config=quantization_config, #load_in_8bit=True,#
+ device_map='auto',
+ token=MYTOKEN
+)
+peft_model = ""BojanaBas/Meta-Llama-3-8B-Instruct-pqa-10""
+model = PeftModel.from_pretrained(base_model, peft_model)
+
+The code successfully loads the model, but I am not sure how to integrate this with vLLM to optimize for faster inference. I read that it is not possible to load a model using PEFT in vLLM; instead, the PEFT model needs to be merged and loaded on Hugging Face.
+
+I have merged and loaded the model on Hugging Face as described in the
+article, after that, I am trying to use the model pushed to Hugging Face to load it on vLLM with the following code:
+
+from vllm import LLM
+
+merged_peft_model_name=""lcass00/Meta-Llama-3-8B-Instruct-pqa-10-merged-peft""
+model_id = ""meta-llama/Meta-Llama-3-8B-Instruct""
+
+llm = LLM(model=merged_peft_model_name, tokenizer=model_id)
+
+but when I try to load the model on vLLM I get the following error:
+
+---------------------------------------------------------------------------
+ValueError Traceback (most recent call last)
+<ipython-input-14-c306a36d9c21> in <cell line: 3>()
+ 1 from vllm import LLM
+ 2 
+----> 3 llm = LLM(model=merged_peft_model_name, tokenizer=model_id)
+
+4 frames
+/usr/local/lib/python3.10/dist-packages/vllm/entrypoints/llm.py in __init__(self, model, tokenizer, tokenizer_mode, skip_tokenizer_init, trust_remote_code, tensor_parallel_size, dtype, quantization, revision, tokenizer_revision, seed, gpu_memory_utilization, swap_space, enforce_eager, max_context_len_to_capture, max_seq_len_to_capture, disable_custom_all_reduce, **kwargs)
+ 142 **kwargs,
+ 143 )
+--> 144 self.llm_engine = LLMEngine.from_engine_args(
+ 145 engine_args, usage_context=UsageContext.LLM_CLASS)
+ 146 self.request_counter = Counter()
+
+/usr/local/lib/python3.10/dist-packages/vllm/engine/llm_engine.py in from_engine_args(cls, engine_args, usage_context)
+ 333 """"""Creates an LLM engine from the engine arguments.""""""
+ 334 # Create the engine configs.
+--> 335 engine_config = engine_args.create_engine_config()
+ 336 distributed_executor_backend = (
+ 337 engine_config.parallel_config.distributed_executor_backend)
+
+/usr/local/lib/python3.10/dist-packages/vllm/engine/arg_utils.py in create_engine_config(self)
+ 557 def create_engine_config(self, ) -> EngineConfig:
+ 558 device_config = DeviceConfig(self.device)
+--> 559 model_config = ModelConfig(
+ 560 self.model, self.tokenizer, self.tokenizer_mode,
+ 561 self.trust_remote_code, self.dtype, self.seed, self.revision,
+
+/usr/local/lib/python3.10/dist-packages/vllm/config.py in __init__(self, model, tokenizer, tokenizer_mode, trust_remote_code, dtype, seed, revision, code_revision, rope_scaling, tokenizer_revision, max_model_len, quantization, quantization_param_path, enforce_eager, max_context_len_to_capture, max_seq_len_to_capture, max_logprobs, disable_sliding_window, skip_tokenizer_init, served_model_name)
+ 141 self._verify_tokenizer_mode()
+ 142 self._verify_embedding_mode()
+--> 143 self._verify_quantization()
+ 144 self._verify_cuda_graph()
+ 145 
+
+/usr/local/lib/python3.10/dist-packages/vllm/config.py in _verify_quantization(self)
+ 201 if self.quantization is not None:
+ 202 if self.quantization not in supported_quantization:
+--> 203 raise ValueError(
+ 204 f""Unknown quantization method: {self.quantization}. Must ""
+ 205 f""be one of {supporte …[truncated]","Q: AttributeError: module 'torch' has no attribute 'version'
+A: <p>According to the information given in your post, you have two requirements:</p>
+<ul>
+<li><p>the <code>transformers</code> package you are trying to use requires a PyTorch version of <code>&gt;= 1.13.0</code></p>
+</li>
+<li><p>the maximum CUDA version supported by your GPU is <code>11.4</code>, so the CUDA toolkit  installed via PyTorch must be <code>&lt;= 11.4</code></p>
+</li>
+</ul>
+<p>That CUDA version was decommissioned on the release of PyTorch <code>1.13</code>, <a href=""https://pytorch.org/blog/PyTorch-1.13-release/#introduction-of-cuda-116-and-117-and-deprecation-of-cuda-102-and-113"" rel=""nofollow noreferrer"">see release notes</a>. So a viable solution for you would be to see whether you can update your CUDA driver to <code>11.6</code> or <code>11.7</code>. With that version, you will be able to install PyTorch <code>1.13</code> with the <a href=""https://pytorch.org/get-started/previous-versions/#linux-and-windows-14"" rel=""nofollow noreferrer""><code>appropriate CUDA toolkit</code></a>.</p>
+","Q: PyTorch to ONNX export, ATen operators not supported, onnxruntime hangs out
+A: <p>Have you tried to export after defining the operator for onnx? Something along the lines of the following <a href=""https://support.huawei.com/enterprise/en/doc/EDOC1100191776/546085bf/exporting-a-custom-operator"" rel=""nofollow noreferrer"">code by Huawei</a>.</p>
+<p>On another note, when loading a model, you can technically override anything you want. Putting a specific layer to equal your modified class that inherits the original, keeps the same behavior (input and output) but execution of it can be modified.
+You can try to use this to save the model with changed problematic operators, transform it in onnx, and fine tune in such form (or even in pytorch).</p>
+<p>This generally seems best solved by the onnx team, so long term solution might be to post a request for that specific operator on the <a href=""https://github.com/onnx/onnx/issues"" rel=""nofollow noreferrer"">github issues page</a> (but probably slow).</p>
+","Q: Finetuning Open LLMs
+A: <p><strong>1) Match you prompts to the dataset</strong></p>
+<p>Is what you are entering into the generation prompt look like what is being fine-tuned with?</p>
+<p>Generally the LLM will generate the desired output when you use the same format the fine-tuning dataset is formatted in.  This formatting helps  &quot;steer&quot; or &quot;contextualize&quot; the generation text.</p>
+<p>The <a href=""https://crfm.stanford.edu/2023/03/13/alpaca.html"" rel=""nofollow noreferrer"">Alpaca</a> datasets generally follow the following format:</p>
+<pre><code>### Instruction:
+(Instruction Text)
+
+### Input:
+(Auxiliary Input Text)
+
+### Response:
+(Desired Response Text)
+</code></pre>
+<p><a href=""https://lmsys.org/blog/2023-03-30-vicuna/"" rel=""nofollow noreferrer"">Vicuna</a> datasets generally follow the following format:</p>
+<pre><code>A chat between a human and an assistant.
+
+### Human:
+(Question Text)
+### Assistant:
+(Response Text)
+</code></pre>
+<p>Another format formally described recently in the <a href=""https://arxiv.org/pdf/2306.02707.pdf"" rel=""nofollow noreferrer"">Microsoft Orca paper</a>:</p>
+<pre><code>&lt;System&gt;: (You are a helpful &lt;role&gt; ai assistant)
+&lt;Instruction&gt;: (Instruction Text Goes Here)
+&lt;Input&gt;: (Other input goes here)
+&lt;Response&gt;: (The desired response goes here)
+</code></pre>
+<p>Be mindful of line breaks <strong>(</strong> <em>also end of text symbols if the LLM model has any in pretraining</em> <","Q: Simplescalar support on LLVM
+A: <p>If Simplescalar supports ARM and x86 ELF binaries, it can be used with LLVM-compiled programs.</p>
+
+<p>But if you want to do simple profiling (what time takes each part of program when running on real CPU), you can check more known profilers like:</p>
+
+<ul>
+<li>google-perftools or </li>
+<li>callgrind/cachegrind or </li>
+<li>oprofile.</li>
+</ul>
+
+<p>You can't just run a LLVM IR, because IR of LLVM is not supported in SimpleScalar or in usual profilers. IR is supported by lli and other llvm tools.</p>
+
+<p>If you want to profile which branches are used and how often, there is LLVM profiling for PGO (profile-guided optimizations). There are  <a href=""http://llvm.org/cmds/llvm-prof.html"" rel=""nofollow"">llvm-prof utility</a> and <code>utils/profile.pl</code> script to profile  LLVM IR programs.</p>
+
+<p>Howto from <a href=""http://www.opensource.apple.com/source/llvmCore/llvmCore-2358.3/utils/profile.pl"" rel=""nofollow""><code>utils/profile.pl</code> source:</a></p>
+
+<pre><code># Program:  profile.pl
+#
+# Synopsis: Insert instrumentation code into a program, run it with the JIT,
+#           then print out a profile report.
+#
+# Syntax:   profile.pl [OPTIONS] bytecodefile &lt;arguments&gt;
+#
+# OPTIONS may include one or more of the following:
+#     -block    - Enable basicblock profiling
+#     -edge     - Enable edge profiling
+#     -function - Enable function profiling
+#     -o &lt;filename&gt; - Emit profiling information to the specified file, instead
+#                     of llvmprof.out
+#
+# Any unrecognized","Q: Torch installation results in not supported wheel on this platform
+A: <blockquote>
+  <p>using 64 Python 3.8</p>
+</blockquote>
+
+<p>but you downloaded the <code>cp37</code> whl which is for python <strong>3.7</strong>. There is currently no whl file available for python 3.8. So either install from source (probably not recommended), install a different python version or create a virtual environment with python 3.7</p>
+
+<p><strong>Update</strong></p>
+
+<p>There is now: <a href=""https://download.pytorch.org/whl/cpu/torch-1.4.0%2Bcpu-cp38-cp38-win_amd64.whl"" rel=""noreferrer"">https://download.pytorch.org/whl/cpu/torch-1.4.0%2Bcpu-cp38-cp38-win_amd64.whl</a></p>
+"
+P3-956347,"Question title: How to add multi colored percentage bar that changes colors according to its progress?
+Tags: jquery, html, css
+Question body: Jquery that i use to get the progress and add the percentage!
+
+/* getting the percentage of the multi step verification */
+
+$('.track').change(function(e) {
+ update_percentage();
+});
+// supports any number of inputs and calculates done as %
+function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+
+ $('.meter').width(done + ""%"");
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+
+This is where the progress meter is shown in a bar as well as in percentage
+
+<div class=""progress-meter"">
+ <h5>Profile Strength <span class='perc'>0</span>%</h5>
+ <span class=""meter""></span>
+ <br>
+ </div>
+
+CSS
+
+.meter {
+ display: inline-block;
+ width: 0;
+ height: 20px;
+ margin-bottom: 10px;
+ background-color:green;
+}
+
+I am getting the percentage of the number of input that are filled in a form! i have put the value i take into a progress bar .. but now what need the to change the colors of the progress bar once they reach certain values.
+
+And sorry if i am unclear!","Q: multiple colors on progress bar with css or jquery based on width percentage
+A: <p>How about using HTML canvas? Refer <a href=""https://jsfiddle.net/y8m8pk1m/"" rel=""nofollow noreferrer"">https://jsfiddle.net/y8m8pk1m/</a> for an example.</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;body&gt;
+
+&lt;canvas id=""myCanvas"" width=""300"" height=""150"" style=""border:1px solid #d3d3d3;""&gt;
+Your browser does not support the HTML5 canvas tag.&lt;/canvas&gt;
+
+&lt;script&gt;
+
+var c = document.getElementById(""myCanvas"");
+var ctx = c.getContext(""2d"");
+ctx.fillStyle = ""blue"";
+ctx.fillRect(20, 20, 70, 20);
+ctx.stroke();
+
+ctx.fillStyle = ""red"";
+ctx.fillRect(90, 20, 50, 20);
+ctx.stroke();
+
+ctx.fillStyle = ""black"";
+ctx.fillRect(140, 20, 50, 20);
+ctx.stroke();
+
+&lt;/script&gt; 
+
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+</div>
+</div>
+</p>
+
+<p>If you are looking for a slightly complex example on this refer, <a href=""https://github.com/anurag-sinha/utils/tree/master/widgets/Gauges/analog"" rel=""nofollow noreferrer"">https://github.com/anurag-sinha/utils/tree/master/widgets/Gauges/analog</a> which is an Analog gauge to represent a scalar quantity (you can download and just run Analog.html in Chrome). You basically just need the","Q: Progress bar in HTML/CSS
+A: <p>I suggest layering another bar over it and shifting it left/right as needed.</p>
+
+<p>If the bars aren't supposed to stretch the length of the viewport, you could put them in a div with overflow:hidden to keep the illusion intact.</p>
+
+<p><strong>Edit:</strong></p>
+
+<p>I just figured out why I wanted to do it that way and not follow what you'd started.  When I did something similar before, it was using images, where changing the width of course have mangled the overlaying image.</p>
+
+<p>With just plain colors, I'm sure you could get away with just using the size.  But I'd still use CSS to layer one over the other.</p>
+","Q: What limit value I need set to stop my function?
+A: <p>I am not sure if I am following the issue you are experiencing. I see your code can be improved and would solve some problems. Here what I suggest:</p>
+
+<pre><code>function update() { 
+  let element = document.querySelector("".progress-bar"");    
+  let counter = document.querySelector("".text"");
+  let width = 1; 
+  setTimeout(scene, 1); 
+  function scene() { 
+    if (width &lt; 100) {
+      width++;  
+      element.style.width = width + '%';  
+      counter.innerHTML = width * 1  + '%'; 
+      setTimeout(scene, 1); 
+    } else {
+      //Complete action here
+    } 
+  } 
+}
+</code></pre>
+","Q: update progress indicator within javascript function
+A: <p>How about this?</p>
+
+<pre><code>var height = 300;
+var width = 1000;
+var totalpixels = height * width; //used for calculating loading percentages;
+var currentpixel = 0; //used for calculating loading percentages;
+
+incrementAndUpdate(currentpixel, totalpixels);
+
+function incrementAndUpdate(currentValue, totalPixels) {
+    $(""#log"").html((currentValue / totalPixels) * 100 + ""%"");
+    if (currentValue &lt; totalPixels) {
+        setTimeout(function () { incrementAndUpdate(currentValue + 1, totalPixels); }, 1);
+    }
+}
+</code></pre>
+
+<p>​</p>
+
+<p>Given the slow speed of this, I suggest that you maybe call this with less frequency and do more work units with each attempt at a setTimeout/html update call.  Maybe create a queue of work to do, and in your <code>incrementAndUpdate</code> function, choose to either call the function directly, or via setTimeout.</p>
+
+<p>Something like so...</p>
+
+<pre><code>function incrementAndUpdate(currentValue, totalPixels) {
+    $(""#log"").html((currentValue / totalPixels) * 100 + ""%"");
+
+    // do a bit of work.
+
+    if (currentValue &lt; totalPixels) {
+        var workFunction = function () { incrementAndUpdate(currentValue + 1, totalPixels); }
+        if (currentValue % 100 == 0)
+            setTimeout(workFunction, 1);
+        else
+            workFunction();
+    }
+}
+</code></pre>
+
+<p>This does the same amount of work, but it does it faster with fewer <code>setTimeout</code> calls.  You could tweak the frequency with which the setTimeout is called in order to optimize the user experience as much as possible.</p>
+
+<p>Here's an update to your fiddle: <a href=""","Q: update progress indicator within javascript function
+A: <p>The best solution is to use Web Workers. This lets you run your processing in a completely different thread to the UI updates. If you need to support browsers without web workers you need to use setTimeout to give the GUI update a chance to run.</p>
+
+<p>If using the timeout method you'll get the best experience by setting a max time you'll let it run before breaking out of your loop and calling setTimeout. This will let the GUI repaint.</p>
+
+<p>An example is here : <a href=""http://jsfiddle.net/kPRky/6/"" rel=""nofollow"">http://jsfiddle.net/kPRky/6/</a></p>
+
+<p>You can speed it up/slow it down by adding/removing zeros in the somethingSlow method.</p>
+"
+P3-511200,"Question title: Should I use my open-source hosting platform's domain name for my packages?
+Tags: java, package
+Question body: I'm currently in the process of moving my project from Google Code to Github. When I initially created my project I used com.googlecode.* for my package names. Now I'm moving to Github so switching my packages to com.github.* seems appropriate.
+
+However, others have pointed out to me that having to change my packages each time I move hosting platforms (which could change a lot given all the recent hosting fads) could be a problem. They suggest I should use my own domain name, but I'm sceptical about this approach: domain names can expire and the overheads for maintaining a domain name, although not arduous, aren't minimal either.
+
+What are the pros and cons to following approaches:
+
+Keeping the packages as-is (com.googlecode.*) even though it's misleading?
+
+Move to com.github.* as planned even though I might to switch?
+
+Pay to register my own domain name for stability, despite the additional overhead?
+
+Borrow a friends domain name?
+
+Even though the domain name package naming convention is just a convention, I know the central Maven repository won't let you upload under domain name packages unless you can demonstrate you've registered the DNS entry, so it is important.","Q: Advantages of GitHub over Bitbucket for Git Repositories
+A: <p>This should probably be community wiki, since it's subjective but ultimately I think of use to the community.</p>
+
+<p>GitHub's greatest strength is that it's widely in use, and also supported by more 3rd parties. For example, continuous integration services like <a href=""http://travis-ci.org"" rel=""nofollow"">Travis CI</a> or <a href=""https://buildhive.cloudbees.com/"" rel=""nofollow"">BuildHive</a> feature transparent integration with GitHub.</p>
+
+<p>Personally, I use GitHub for public code because it's pretty widely used and supported and use <a href=""http://codeplane.com"" rel=""nofollow"">Codeplane</a> for my private code, because $9 a month for unlimited repos is pretty good.</p>
+","Q: Custom domain for GitHub project pages
+A: <p><strong>1/23/19 UPDATE:</strong></p>
+<p>Things have changed quite a bit (for the better) since my last answer.  This updated answer will show you how to configure:</p>
+<ol>
+<li>Root apex (example.com)</li>
+<li>Sub-domain (<a href=""http://www.example.com"" rel=""nofollow noreferrer"">www.example.com</a>)</li>
+<li>HTTPS (optional but strongly encouraged)</li>
+</ol>
+<p>In the end, all requests to <code>example.com</code> will be re-directed to <a href=""https://www.example.com"" rel=""nofollow noreferrer"">https://www.example.com</a> (or http:// if you choose NOT to use HTTPS).  I always use <code>www</code> as my final landing.  Why(<a href=""https://help.github.com/articles/about-supported-custom-domains/#www-subdomains"" rel=""nofollow noreferrer"">1</a>), is for another discussion.</p>
+<p>This answer is long but it is <strong>not</strong> complicated.  I was verbose for clarity as the GitHub docs on this topic are not clear or linear.</p>
+<h1>Step 1: Enable GitHub pages in GitHub settings</h1>
+<ol>
+<li>From your repo, click on the <strong>⚙ Settings</strong> tab</li>
+<li>Scroll down to the <code>GitHub Pages</code> section.  You have two options:
+<ul>
+<li>master branch</li>
+<li>master branch /docs folder</li>
+</ul>
+</li>
+<li>Choosing <strong>master branch</strong> will treat <code>/README.md</code> as your web <code>index.html</code>.  Choosing <strong>master branch /docs folder</strong> will treat <","Q: Transferring legacy code base from cvs to distributed repository (e.g. git or mercurial). Suggestions needed for initial repository design
+A: <p>Just a quick comment to remind you that:</p>
+
+<ul>
+<li>those migrations often offer the opportunity to reorganize the sources, not along modules (each with one repositories) but rather along a functional domain split (several modules for a same given functional domain being put in the same repository).</li>
+</ul>
+
+<p>Then <a href=""http://git-scm.com/docs/git-submodule"" rel=""nofollow noreferrer"">submodules</a> are to be used, as a way to define a <a href=""https://stackoverflow.com/questions/769786/vendor-branches-in-git/769941#769941"">configuration</a>.</p>
+
+<ul>
+<li>Git is alright, but from <a href=""http://osdir.com/ml/git/2009-05/msg00051.html"" rel=""nofollow noreferrer"">Linus's admission himself</a>, to put everything into one repository can be problematic.</li>
+</ul>
+
+<blockquote>
+  <p>[...] CVS, ie it really ends up being pretty much oriented to a ""one file
+  at a time"" model.</p>
+  
+  <p>Which is nice in that you can have a million files, and then only check
+  out a few of them - you'll never even <em>see</em> the impact of the other
+  999,995 files.</p>
+  
+  <p>Git
+  fundamentally never really looks at less than the whole repo. Even if you
+  limit things a bit (ie check out just a portion, or have the history go
+  back just a bit), git ends up still always caring about the whole thing,
+  and carrying the knowledge around.</p>
+  
+  <p>So git scales really badly if you force it","Q: How do I set up GitHub Pages to redirect DNS requests from a subdomain (e.g. www) to the top-level domain (TLD, Apex record)?
+A: <h2>Short answer</h2>
+
+<p><strong>Step 1: Add a new file <code>CNAME</code> to your GitHub Pages repository containing only one line: your top-level domain name.</strong></p>
+
+<p>E.g.:</p>
+
+<pre><code>example.com
+</code></pre>
+
+<p><strong>Step 2: [Optional] but highly recommended</strong></p>
+
+<p>2.1: Remove all other top-level records (prefixed with @) of type <code>A</code> from your DNS configuration.</p>
+
+<p>2.2: Remove a <code>CNAME</code> record for the second-level domain <code>www</code> if it is present.</p>
+
+<p><strong>Step 3: Add these 5 entries to the very top of your DNS configuration:</strong></p>
+
+<pre><code>@        A        185.199.108.153
+@        A        185.199.109.153
+@        A        185.199.110.153
+@        A        185.199.111.153
+www      CNAME    your_github_username.github.io.
+</code></pre>
+
+<p>Replace <code>your_github_username</code> with your actual GitHub username.</p>
+
+<p><strong>Step 4: Wait for your DNS changes to propagate.</strong></p>
+
+<p>DNS changes aren't effective immediately. They can take up to a full day to propagate.</p>
+
+<hr>
+
+<h2>Long answer</h2>
+
+<p>This issue has two sides. One is the DNS configuration itself. Another one is the way GitHub Pages forwards HTTP requests.</p>
+
+<p>We need to know a few things to","Q: What is with the reccommendation to use `www` domain on GitHub Pages?
+A: <p>DNS does not provide a reliable mechanism for forwarding on apex/root records (e.g. <code>example.com</code>) but does for subdomains (CNAME). In practice this means that while you can point an <code>A</code> record to a single IP address corresponding to a node on Github's infrastructure, they aren't able to route DNS lookups for your apex record to other IP addresses that are closer to the request (CDN) or use DNS to mitigate the effects of a (D)DoS attack.</p>
+
+<p>Some DNS providers do offer synthetic records (ALIAS, ANAME) that mimic the behavior of a CNAME record with apex domains (e.g. <a href=""https://support.dnsimple.com/articles/alias-record/"" rel=""nofollow noreferrer"">dnsimple</a>), but they're not widely available, introduce additional complexity and latency, and don't provide the same level of geographic routing opportunities to Github et al. </p>
+"
+P3-924403,"Question title: How can I allocate and use native memory with VirtualAlloc with C#?
+Tags: c#, performance, pinvoke
+Question body: In order to maximize performance of a critical method, in another question it was suggested that I allocate and use the memory of the array natively instead of fixing it. 
+
+I'm working in C# and have no experience with unsafe code and using P/invoke. I haven't found any relevant examples on Google and the MSDN article about VirtualAlloc didn't help either.
+
+This is a method which is called Billion of times and every bit of performance is desirable. 
+
+ public static readonly int[] HR = new int[32487834];
+ public unsafe int eval(int c1, int c2, int c3, int c4, int c5, int c6, int c7)
+ {
+ fixed (int* HR = Evaluator.HR)
+ {
+ int p = HR[53 + c1];
+ p = HR[p + c2];
+ p = HR[p + c3];
+ p = HR[p + c4];
+ p = HR[p + c5];
+ p = HR[p + c6];
+ return (HR[p + c7]);
+ }
+ }
+
+If you're interested, it's a C# port of the TwoPlusTwo-Evaluator which uses a 123mb lookup-table to return the rank of a random 7-card-pokerhand for comparison. I average about 80M evaluations/s in random order and 500M evaluations/s in consecutive order (c1=0, c2=1, loops incrementing every variable up to 52) on my machine.","Q: Reserving and Committing memory if needed
+A: <p>VirtualAlloc is a low-level Windows API that provides lots of options for memory allocation. It can be useful in specific situations, such as when you need to share memory directly with another process. <a href=""https://stackoverflow.com/questions/872072/whats-the-differences-between-virtualalloc-and-heapalloc"">However, it is not recommended for general-purpose memory allocation</a>.</p>
+<p>One downside of using VirtualAlloc for arrays is that it can only allocate memory in larger chunks. <a href=""https://stackoverflow.com/questions/17513363/for-what-do-i-need-to-use-virtualalloc-virtualallocex"">This means that if your address space becomes fragmented, you have no recourse but to release and rebuild</a>. Additionally, VirtualAlloc manages pages in the Windows virtual memory system, while HeapAlloc allocates from a specific OS heap. You are unlikely to ever need to use either of them.</p>
+<p>In contrast, std::vector automatically manages memory allocation and reallocation for you. It can grow dynamically as needed and all pointers remain valid after adding new pages to the array.</p>
+<p><a href=""https://www.geeksforgeeks.org/deque-vs-vector-in-c-stl/"" rel=""nofollow noreferrer"">If you need to save pointers to elements in a container after it grows or resizes, <code>std::deque</code> could be a good option</a>. Unlike <code>std::vector</code>, which stores its elements in a contiguous block of memory and may need to reallocate and move its elements when it grows, <code>std::deque</code> stores its elements in multiple blocks of memory. This means that when a <code>std::deque</code> grows, it can add new blocks of memory without invalidating pointers to its existing elements.</p>
+<p>However, keep","Q: Dynamically-Allocated Stack Memory with Class Scope
+A: <p>Nope, it's the impossibles. A class can't allocate function-local memory- that plain doesn't make sense.</p>
+
+<p>However, you <em>can</em> achieve extremely fast heap allocation with a proper custom allocator, like a memory arena- to the point where it's more than fast enough. What you need to remember is that <code>new</code> is the nuclear warhead of memory allocation- it must support <em>any</em> allocation size, and any allocation/deallocation pattern. Something more specific can operate a hell of a lot faster- to the point where it's quite competitive with stack allocated memory. On Visual Studio 2010, I could even get it to execute <em>faster</em> than <code>alloca</code>.</p>
+","Q: Win32 WriteProcessMemory() magical offset value
+A: <p>VirtualAlloc allocates memory in <strong>YOUR</strong> address space.  It is absolutely not valid to use that address when writing the memory space of another process.  You should be using <a href=""http://msdn.microsoft.com/en-us/library/aa366907(VS.85).aspx"" rel=""nofollow noreferrer"">VirualAllocEx</a> instead and passing in the hProcess.</p>
+
+<p>You are just getting lucky and scribbling over some random piece of memory when it works.</p>
+
+<p>If specifying NULL to the first parameter of the VirtualAllocEx isn't supported when you are querying another process (no idea if it is or isn't) ... then you could use <a href=""http://msdn.microsoft.com/en-us/library/aa366907(VS.85).aspx"" rel=""nofollow noreferrer"">VirtualQueryEx</a> to map out the address space of the other process and find a valid free region to pass to VirtualAlloc.</p>
+
+<p>You will likely have to put this in a retry loop since the state of the other processes address space could change while you are looking for an empty spot.</p>
+","Q: Is c# compiler deciding to use stackalloc by itself?
+A: <p>Author of the linked-to article here.</p>
+
+<p>It seems impossible to force stack allocation outside of an unsafe context.  This is likely the case to prevent some classes of stack overflow condition.  </p>
+
+<p>Instead, I recommend using a memory recycler class which would allocate byte arrays as needed but also allow you to ""turn them in"" afterward for reuse.  It's as simple as keeping a stack of unused byte arrays and, when the list is empty, allocating new ones.</p>
+
+<pre><code>Stack&lt;Byte[]&gt; _byteStack = new Stack&lt;Byte[]&gt;();
+
+Byte[] AllocateArray()
+{
+Byte[] outArray;
+if (_byteStack.Count &gt; 0)
+  outArray = _byteStack.Pop(); 
+else
+  outArray = new Byte[8];
+return outArray;
+}
+
+void RecycleArray(Byte[] inArray)
+{
+  _byteStack.Push(inArray);
+}
+</code></pre>
+
+<p>If you are trying to match a hash with a type it seems the best idea would be to use a Dictionary for fast lookups.  In this case you could load all relevant types at startup, if this causes program startup to become too slow you might want to consider caching them the first time each type is used. </p>
+","Q: C++ replacement for C99 VLAs (goal: preserve performance)
+A: <p>Regarding support for MSVC:</p>
+
+<p>MSVC has <a href=""https://msdn.microsoft.com/en-us/library/wb1s57t5.aspx""><code>_alloca</code></a> which allocates stack space.  It also has <a href=""https://msdn.microsoft.com/en-us/library/5471dc8s.aspx""><code>_malloca</code></a> which allocates stack space if there is enough free stack space, otherwise falls back to dynamic allocation.</p>
+
+<p>You cannot take advantage of the VLA type system, so you would have to change your code to work based in a pointer to first element of such an array.</p>
+
+<p>You may end up needing to use a macro which has different definitions depending on the platform. E.g. invoke <code>_alloca</code> or <code>_malloca</code> on MSVC, and on g++ or other compilers, either calls <code>alloca</code> (if they support it), or makes a VLA and a pointer.</p>
+
+<hr>
+
+<p>Consider investigating ways to rewrite the code without needing to allocate an unknown amount of stack.  One option is to allocate a fixed-size buffer that is the maximum you will need.  (If that would cause stack overflow it means your code is bugged anyway). </p>
+"
+P3-976104,"Question title: Looking for a .NET Configuration Framework
+Tags: c#, .net, configuration, frameworks
+Question body: Due to my next project (much SOA stuff) I need a component based configuration and stored in a database to enable a central administration. app.config/web.config does not support any of those requirements (I know some hacks with app-domains, though). So does anybody of you know a configuration framework? It does not necessary have to be free of cost.
+
+I know how to google ;-) but I'd appreciate some experiences about a framework you already used.
+
+Thanks in advance!
+Flo","Q: How do I manage application configuration in ASP.NET?
+A: <p>Whichever way you go, I think it could be valuable to have the notion of a single ""source of truth"" for your configuration.</p>
+
+<p>Duplication is fine, if you need to provide configuration to some components in their own specialized form.</p>
+
+<p>But to retain your sanity I think you should try and aim to have one place where you set all the configuration pertaining to your application, and then a well-defined mechanism for translating that into entries inside Web.config, and any other config mechanism you have to support.</p>
+
+<p>Depending on the level of skill of your support partners (whether or not they will break XML), I imagine you may also want to provide a GUI utility to let them twirl all the knobs in this ""source of truth"" configuration file, with ""Apply"" going and running transform/update code to make the necessary changes to Web.config &amp; friends.</p>
+
+<p>Then to manage your configuration for different sites/customers, you theoretically have around one configuration file to manage.</p>
+
+<p><strong>Note:</strong> In ASP.NET 4.0 a build-time configuration transform mechanism will be available (see <a href=""http://blog.hmobius.com/post/2010/02/17/ASPNET-40-Part-4-Config-Transformation-Files.aspx"" rel=""nofollow noreferrer"">http://blog.hmobius.com/post/2010/02/17/ASPNET-40-Part-4-Config-Transformation-Files.aspx</a>), which may make this task easier. It appears you can use this with some hacks for non web projects (see <a href=""http://philbolduc.blogspot.com/2010/03/using-config-transforms-outside-web.html"" rel=""nofollow noreferrer"">http://philbolduc.blogspot.com/2010/03/using-config-transforms-outside","Q: Alternatives to web.config files in ASP.NET
+A: <p>I strongly disagree with your assertion that web.config files are ""widely reviled."" In my experience, they're easy to maintain and manage, and in some cases are the only place you can put configuration data.</p>
+
+<p>It's worth noting that VS2010 supports per-build configuration web.config transforms. I have a web.config, web.debug.config, and web.release.config. The debug and release files override the connection strings specified in web.config and replace them with the correct strings, for my debug and production SQL Servers, specifically. I'm also using this to make some AppSettings values config-specific.</p>
+
+<p>Since you can add a build config for as many different targets or configurations as you require, I don't see why you'd feel the need to reinvent the wheel by devising another repository.</p>
+
+<p>That said, you can use just about any repository for whatever data you want to store. A database, text config file of the format of your choice, encrypted image, or what have you.</p>
+","Q: Why do people consistently recommend using appConfig instead of using Settings files? (.NET)
+A: <p>I believe that the biggest difference between the two is that the application cannot change the values in <code>app.config</code>.  Those values are read at runtime and there's no built-in support for writing new values to the configuration file.</p>
+
+<p>Settings files can be changed using the <code>Save()</code> command.</p>
+
+<p>One major problem with the built-in support for Settings files is where the settings file is stored.  If you look at your APPDATA folder, you'll see that there is a folder for the name of the company, then a sub-folder with the name of the product, then a sub-folder with a semi-random name and version info.</p>
+
+<p>Whenever you release a new version, it won't locate the Setting file from the previous version because of where the Setting file is stored.  There's also no way to change where the Setting file is stored.</p>
+
+<p>I used it in one project and found it much more useful to create my own AppSettings class that uses an XML file for settings.  I have control over the format and location of the file.</p>
+","Q: .NET .config HELL
+A: <p>Note <a href=""http://msdn.microsoft.com/en-us/library/ms224437.aspx"" rel=""nofollow""><code>ConfigurationManager.OpenExeConfiguration</code></a> needs to be passed the filename of the config file, not the executable.</p>
+
+<p>You'll need to append <code>.config</code> to the path of the executable. To get the exe assembly use <a href=""http://msdn.microsoft.com/en-us/library/system.reflection.assembly.getentryassembly.aspx"" rel=""nofollow""><code>Assembly.GetEntryAssembly</code></a>.</p>
+
+<p>If you have configuration settings you want to share across multiple pieces of code that are not all in the same .NET Process, I would suggest:</p>
+
+<ul>
+<li>Put them in their own <code>myStuff.config</code>.</li>
+<li>In .NET code use <code>ConfigurationManager.OpenExeConfiguration</code> to open and access <code>myStuff.config</code>.</li>
+<li>Non-.NET code will need to use an XML parser to load and read the settings. Unless you configuration structures are very complex this shouldn't be too hard to encapsulate.</li>
+<li>Put the path to <code>myStuff.config</code> in the app.config of each application sharing this configuration for .NET applications. (Not non-.NET applications: depends on what works for that application.)</li>
+</ul>
+
+<p>Another approach, where the configuration structure is the same but the settings are per-application would be a custom configuration section.</p>
+","Q: Design guidelines for configuration system?
+A: <p>Guidlines:</p>
+
+<p><strong>Consider management of the settings</strong></p>
+
+<ul>
+<li>How often are they likely to be changed?  </li>
+<li>How can change them and how do they do it?  </li>
+</ul>
+
+<p>E,G web.config changes require someone with technical skill and result in your app being reset when it's changed; where-as settings accessed by a UI provided by the system won't have those issues.</p>
+
+<p><strong>Security</strong></p>
+
+<ul>
+<li>Do you need to encrypt any settings?  </li>
+<li>Do you need to segregate settings so that only certain people can access certain ones?</li>
+<li>Do you need to provide any auditing of changes?</li>
+</ul>
+
+<p><strong>Naming Conventions</strong></p>
+
+<ul>
+<li>Do have some.</li>
+<li>I strongly recommend using a URI based approach for setting keys - this helps to avoid collision between different settings between different components (likely when you start adding third party components to your system - or when your's is added to someone else's.</li>
+<li>URI based keys also make it easy to maintain as it's easier to see what the setting applies to.</li>
+<li>There are different naming ""schema's"" you can use, I like to mirror the code structure if I can, but sometimes you might want to follow something else like business proces.</li>
+<li>Don't use ambiguous names like ""DatabaseConnection"".</li>
+</ul>
+
+<p>URI based key example:</p>
+
+<pre><code>   &lt;appSettings&gt;
+        &lt;add key=""Morphological.RoboMojo.BusinessLogic.IJobDataProvider"" value=""Morphological.RoboMojo.XmlDataProvider.JobDataProvider, Morphological.RoboMojo.XmlDataProvider""/&gt;
+        &lt"
+P3-389920,"Question title: Tensorflow package not found
+Tags: python, tensorflow, conda
+Question body: I am not that well-versed in the packages installation but my Anaconda software has been working perfectly. I tried to install the packages via this link for running Keras and Tensorflow. However, I face the same error whenever I try to install Tensorflow CPU version using the Anaconda Prompt or Command prompt. 
+
+I don't know how to deal with this. I've used
+
+conda create -n tf tensorflow
+pip install tensorflow
+conda install -c conda-forge tensorflow 
+
+The .whl files are throwing errors that it doesn't support the platform. 
+How else should I install Tensorflow?
+
+PS. I also added conda-forge to my channels list. Still the same error:","Q: Anaconda Tensorflow- ImportError: DLL load failed: The specified module could not be found
+A: <p>Conda has its <a href=""https://anaconda.org/conda-forge/tensorflow"" rel=""nofollow noreferrer"">own binaries</a> and it is recommended to install python modules from conda source with conda install:</p>
+<pre><code>conda install -c conda-forge tensorflow
+</code></pre>
+<p>Create new environment and install all modules you need with conda install (e.g. <a href=""https://anaconda.org/anaconda/jupyter"" rel=""nofollow noreferrer"">Jupyter</a> )</p>
+","Q: Installing TensorFlow in python 3.5 Anaconda distro conda env
+A: <p>The version of TensorFlow packaged <a href=""https://conda.anaconda.org/jjhelmus"" rel=""nofollow"">here</a> is version 0.5.</p>
+
+<p>Python 3.x support was introduced in TensorFlow 0.6, so you need to figure out how to install the newest version into Anaconda.</p>
+
+<p>Usually you can install packages into anaconda using <code>pip</code>, but I haven't succeeded with TensorFlow.</p>
+
+<p>EDIT: I just noticed that the documentation hasn't updated the url to the pip-wheel.</p>
+
+<p>To install tensorflow in python 3.5 via pip, use the following command:</p>
+
+<pre><code>$ sudo easy_install --upgrade six
+$ sudo pip install --upgrade https://storage.googleapis.com/tensorflow/mac/tensorflow-0.6.0-py3-none-any.whl
+</code></pre>
+
+<p><a href=""https://storage.googleapis.com/tensorflow/mac/tensorflow-0.5.0-py2-none-any.whl"" rel=""nofollow"">This links</a> to <em>...tensorflow-0.<strong>5</strong>.0-py<strong>2</strong>-none-any.whl</em>, which is an older version of tensorflow for python 2.x.</p>
+
+<p><a href=""https://www.tensorflow.org/versions/0.6.0/get_started/os_setup.html#pip_install"" rel=""nofollow"">Tensorflow get started page link</a>.</p>
+","Q: How to install tensorflow 2.1 with conda?
+A: <p>According to the <a href=""https://www.tensorflow.org/install/pip#conda"" rel=""nofollow noreferrer"">tensorflow's installation instructions</a>, pip is the recommended way to install latest version of tensorflow --  &quot;While the TensorFlow provided pip package is <strong>recommended</strong>, a community-supported Anaconda package is available.&quot;</p>
+<p>Here is the code that uses pip to do the installation in a Conda environment:</p>
+<pre><code>conda create -n env_name python=3.8
+conda activate env_name
+conda install pandas scikit-learn matplotlib notebook ##installing usual Data Science packages that does include numpy and scipy 
+pip install tensorflow
+python -c &quot;import tensorflow as tf;print(tf.__version__)&quot; ##checks tf version
+</code></pre>
+<p>Note that if you would like to install tensorflow 2.1 specifically, then you might have to downgrade your python version as suggested by @Niki.</p>
+<p>In general, we should <a href=""https://www.anaconda.com/blog/using-pip-in-a-conda-environment"" rel=""nofollow noreferrer"">be careful</a> while mixing two package managers (conda and pip). So, it is suggested that:</p>
+<blockquote>
+<p>Only after conda has been used to install as many packages as possible
+should pip be used to install any remaining software. If modifications
+are needed to the environment, it is best to create a new environment
+rather than running conda after pip.</p>
+</blockquote>
+<p>For an example, if we would like to install <a href=""https://seaborn.pydata.org/installing.html"" rel=""nofollow noreferrer"">seaborn</a> in the just created <code>env_name</code> environment, we should:</","Q: Install tensorflow windows - python conflict
+A: <p>Is there a reason you want to use Python 2.7? If you start with:</p>
+
+<pre><code>$ conda create -n tensorflow python=3.6
+</code></pre>
+
+<p>you should be able to install it how you are trying to, and run the latest release to boot! Otherwise, you might try <a href=""https://www.tensorflow.org/versions/r0.12/get_started/os_setup#anaconda_installation"" rel=""nofollow noreferrer"">installing TensorFlow r0.12.1 with <code>pip</code></a>:</p>
+
+<pre><code>$ source activate tensorflow
+$ export TF_BINARY_URL=https://storage.googleapis.com/tensorflow/linux/cpu/tensorflow-0.12.1-cp27-none-linux_x86_64.whl
+$ pip install --ignore-installed --upgrade $TF_BINARY_URL
+</code></pre>
+
+<p>If you need GPU support, replace the <code>export</code> line in the above with:</p>
+
+<pre><code>$ export TF_BINARY_URL=https://storage.googleapis.com/tensorflow/linux/gpu/tensorflow_gpu-0.12.1-cp27-none-linux_x86_64.whl
+</code></pre>
+
+<p>I think since TF 1.0.1 came out, <code>pip</code> is the preferred installation method. If I had to guess, they changed the packages available through <code>conda-forge</code> and the newest version does not work with Python 2.7 (or at least that version is not available on conda-forge). I could be wrong, but this should get you there either way.</p>
+","Q: how to install tensorflow on anaconda python 3.6
+A: <p>I will simply leave this here because none of the other approaches worked for me. Also, I can look it up myself when I need it for new devices.</p>
+<h1>THIS IS THE WAY IT WORKS:</h1>
+<ol>
+<li>Install Anaconda</li>
+<li>Open Anaconda Prompt</li>
+<li><code>conda create --name tensorflow</code></li>
+<li><code>conda activate tensorflow</code></li>
+<li>Search with <code>conda search tensorflow</code> for all available TensorFlow versions</li>
+<li>Choose the one you need (usually the newest one)</li>
+<li>Explicitly name the version now (otherwise it happened to me that version <code>1.14</code> was installed): <code>conda install -c conda-forge tensorflow=YOUR_VERSION</code></li>
+<li>Open Anaconda, choose the new environment and install Spyder</li>
+<li>Install <a href=""https://support.microsoft.com/en-us/help/2977003/the-latest-supported-visual-c-downloads"" rel=""nofollow noreferrer""> Microsoft Visual C++ Redistributable for Visual Studio 2015, 2017 and 2019</a></li>
+<li>Download <a href=""https://www.dll-files.com/download/7b92a6cb5d2cad407c457ab12d2b211d/msvcp140.dll.html?c=WmllUGFUQTg5Uk5iTDVaUithdDNoUT09"" rel=""nofollow noreferrer"">msvcp140.dll</a> and add the <code>.dll</code>-File to the <code>Windows\System32</code> folder</li>
+</ol>
+<p>Now it should work like a charm!</p>
+<h1>TROUBLESHOOT"
+P3-933080,"Question title: Meteor query runs perfectly fine on server but not on client
+Tags: meteor, meteor-blaze, meteor-collections
+Question body: So I have a simple server file:
+
+import { Meteor } from 'meteor/meteor';
+
+const Animals = new Mongo.Collection(""animals"");
+
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+console.log(_.get(animalsFindOne, 'food.favorite.amount'));
+
+And a animals.js file that renders to the template
+
+import {Template} from ""meteor/templating"";
+import {Mongo} from ""meteor/mongo"";
+
+import ""/imports/ui/targets/animals.html"";
+
+const Animals = new Mongo.Collection(""animals"");
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+
+Template.targets.helpers({
+ foodAmount: function() {
+ return _.get(animalsFindOne, 'food.favorite.amount';
+ }
+});
+
+I could return ""foo"" as foodAmount and the template would render it perfectly fine. For _.get I use erasaur:meteor-lodash, which works perfectly fine in server.js. In the server console the output is ""5"", the output that is expected and great.
+
+What piece am I missing here?
+
+Edit: Also I have autopublish installed, and I am not looking forward to removing it, as this software is a test anyways.","Q: Publish not updating properly?
+A: <p>Here's my working example:</p>
+
+<p><strong>UPDATE</strong> the original javascript given was correct. The problem, as noted in the comments, turned out to be that <a href=""https://stackoverflow.com/questions/11979403/meteor-collection-update-with-traditional-id"">meteor doesn't yet support ObjectIds</a>.</p>
+
+<p>HTML:</p>
+
+<pre><code>&lt;body&gt;
+  {{&gt; searchQuery }}
+  {{&gt; searchResults}}
+&lt;/body&gt;
+
+&lt;template name=""searchQuery""&gt;
+  &lt;form&gt;
+  &lt;label&gt;Search&lt;/label&gt;
+  &lt;input type=""text"" class=""query"" /&gt;
+&lt;/form&gt;
+&lt;/template&gt;
+
+&lt;template name=""searchResults""&gt;
+  {{#each results}}
+  &lt;div&gt;
+     {{id_species}} | {{name}} - {{_id}}
+  &lt;/div&gt;
+  {{/each}}
+&lt;/template&gt;
+</code></pre>
+
+<p>Javascript:</p>
+
+<pre><code>Animals = new Meteor.Collection(""Animals"");
+
+function _get(query) {
+    re = new RegExp(query, ""i"");
+    console.log(""rerunning query: "" + query);
+    return Animals.find({$and: [ {is_active: true}, {id_species: {$regex: re}} ] }, {limit: 10});
+};
+
+if (Meteor.isClient) {
+
+    Session.set(""query"", """");
+
+    Meteor.autosubscribe(function() {
+        Meteor.subscribe(""animals"", Session.get(""query""));
+    });
+
+    Template.searchQuery.events({
+      'keyup .query' : function (event, template) {
+        query = template.find('.query').value
+        Session.set(""query"", query);
+      }
+    });
+
+    Template.searchResults.results","Q: collection not return values in `meteorJs`?
+A: <p>Here's how you can publish and subscribe to a collection without the autopublish package (highly recommended as it has security and performance benefits)</p>
+
+<p><strong>Server Publication</strong></p>
+
+<pre><code>if (Meteor.isServer) {
+    // publish entire hcare_users collection
+    Meteor.publish('hcareUsers', function() {
+        return hcare_users.find({});
+    });
+}
+</code></pre>
+
+<p><strong>Client Subscription</strong></p>
+
+<pre><code>if (Meteor.isClient) {
+    //subscribe to the published collection
+    Meteor.subscribe('hcareUsers');
+}
+</code></pre>
+","Q: Why creating model in any other location than client, meteor runtime throws exception?
+A: <p>I did the following in order to clear your app of errors:</p>
+
+<ol>
+<li><p><code>Favorites = new Meteor.Collection(""favorites"");</code> (Collection starts with a capital C)</p></li>
+<li><p>I moved <code>model/mainmodel.js</code> to <code>lib/mainmodel.js</code> so <code>Favorites</code> would be available as soon as the template rendered. I always put my models under lib (or in a subdirectory) so they will be loaded first. This contradicts what I see in other places including <a href=""https://www.discovermeteor.com/"" rel=""nofollow"">discover meteor</a>, so I'm unclear what the best practice is. In any case, it fixed the problem.</p></li>
+<li><p><code>$ meteor add accounts-ui</code> was needed because you referenced <code>Accounts.ui.config</code>.</p></li>
+<li><p>You need to actually do a <code>find</code> in your <code>favorites_main</code> template. So it should look something like:</p></li>
+</ol>
+
+<pre class=""lang-js prettyprint-override""><code>Template.favorites_main.helpers({
+  favorites: Favorites.find();
+});
+</code></pre>
+","Q: Meteor: unexpected mongo exit code 100
+A: <p>Mine was fixed in the end by running export <code>LC_ALL=C</code>. Found the error through the debugging steps suggested in this post: <a href=""https://stackoverflow.com/a/15752736/1820510"">https://stackoverflow.com/a/15752736/1820510</a></p>
+","Q: Accessing MongoDB collection values in JavaScript
+A: <p>MongoDB's <code>find()</code> method returns what's called a ""cursor"".  In javascript, you can iterate over the cursor as in <a href=""http://www.mongodb.org/display/DOCS/Queries+and+Cursors"" rel=""noreferrer"">these docs</a>, and access the fields of the documents using standard javascript property access.</p>
+
+<p>For example (untested code, but this is the idea):</p>
+
+<pre><code>var raceCursor = RacesCollection.find({eventId: ""e1""});
+var race;
+while ( raceCursor.hasNext() ) {
+    race = raceCursor.next();
+    console.log( race.raceName );
+}
+</code></pre>
+
+<p>Since Meteor is pure javascript, it also supports using <code>forEach()</code> to iterate over the cursor's documents, as in <a href=""http://docs.meteor.com/#foreach"" rel=""noreferrer"">this example</a>. </p>
+"
+P3-981017,"Question title: Multithreaded DbContext Operations
+Tags: c#, multithreading, .net-core, async-await, entity-framework-core
+Question body: The following code (on a single DbContext) results in ""A second operation started on this context before a previous operation completed"".
+
+[HttpGet]
+[Route(""api/[controller]/circuit"")]
+public async Task<IEnumerable<object>> GetAllCircuits()
+{
+ var circuits = await Task.WhenAll((await _context.Circuits.ToListAsync()).Select(async x => new
+ {
+ x.Id,
+ x.FastestLap,
+ x.LengthInMiles,
+ Country = await _context.Countries.FirstOrDefaultAsync(c => c.Id == x.CountryId),
+ Map = await _context.Maps.FirstOrDefaultAsync(m => m.Id == x.MapId),
+ Locations = await _context.Locations.Where(l => l.CircuitId == x.Id).ToListAsync()
+ }));
+
+ return circuits;
+}
+
+I was able to fix this by stripping out the async/await and Task.WhenAll parts, and replacing them with .Result, which seems to be a big no-no in .NET. Fixed example below:
+
+[HttpGet]
+[Route(""api/[controller]/circuit"")]
+public async Task<IEnumerable<object>> GetAllCircuits()
+{
+ var circuits = (await _context.Circuits.ToListAsync()).Select(x => new
+ {
+ x.Id,
+ x.FastestLap,
+ x.LengthInMiles,
+ Country = _context.Countries.FirstOrDefaultAsync(c => c.Id == x.CountryId).Result,
+ Map = _context.Maps.FirstOrDefaultAsync(m => m.Id == x.MapId).Result,
+ Locations = _context.Locations.Where(l => l.CircuitId == x.Id).ToListAsync().Result
+ });
+
+ return circuits;
+}
+
+My three questions are:
+
+Why does this happen?
+
+Is the ""fixed"" code clean? If not, please could you suggest a better approach?
+
+Can I just use .ToList() rather than the async variant?
+
+Thanks!","Q: Avoid Entity Framework Error with Multiple Tasks Running Concurrently on Same DbContext
+A: <p>Unfortunately you can't do that.</p>
+<p>From the <a href=""https://learn.microsoft.com/en-us/ef/core/querying/async"" rel=""noreferrer"">EF Core documentation</a></p>
+<blockquote>
+<p>EF Core does not support multiple parallel operations being run on the same context instance. You should always wait for an operation to complete before beginning the next operation. This is typically done by using the await keyword on each asynchronous operation.</p>
+</blockquote>
+<p>Also from the <a href=""https://entityframework.codeplex.com/wikipage?title=Task-based%20Asynchronous%20Pattern%20support%20in%20EF.#ThreadSafety"" rel=""noreferrer"">EF 6 documentation</a></p>
+<blockquote>
+<h3>Thread Safety</h3>
+<p>While thread safety would make async more useful it is an orthogonal feature. It is unclear that we could ever implement support for it in the most general case, given that EF interacts with a graph composed of user code to maintain state and there aren't easy ways to ensure that this code is also thread safe.</p>
+<p>For the moment, EF will detect if the developer attempts to execute two async operations at one time and throw.</p>
+</blockquote>
+<hr />
+<p>A <code>DbContext</code> only supports a single open data reader at any point in time. If you want to execute multiple simultaneous database queries you will need multiple <code>DbContext</code> instances, one for each concurrent query.</p>
+<p>As to why the error occurs occasionally, its a race condition. Just because you start 2 tasks one after the next (<em>without awaiting</em>) does not guarantee that the database will be hit at the same time. Sometimes the execution times happen to line up and other times one task","Q: Avoid Entity Framework Error with Multiple Tasks Running Concurrently on Same DbContext
+A: <p>Certainly EF does not support multiple parallel operations being run on the same context instance, as per documentation, however you can create anothers contexts using DbContextOptions for same dbcontext</p>
+<pre><code>   private readonly DbContextOptions&lt;ApplicationDbContext&gt; _dbOptions;
+</code></pre>
+<p>then you can use in your controller</p>
+<pre><code>  public MyController(DbContextOptions&lt;ApplicationDbContext&gt; dbOptions)
+    {
+        _dbOptions = dbOptions;
+    }
+</code></pre>
+<p>Now in your method you can call task, each one will use their own context, for example</p>
+<pre><code>public async Task&lt;IActionResult&gt; MyView()
+    {
+        var dataAwesome = ParallelAwesome();
+        var dataBazinga = ParallelBazinga();
+     
+        await Task.WhenAll(dataAwesome, dataBazinga);
+        // here we wait for all of them, once their ar done
+        // you can get data from Result
+        r1=dataAwesome.Result;
+        r2=dataBazinga.Result;
+        // do what you want with r1 and r2
+        return MyView();
+
+    }
+</code></pre>
+<p>And you have to code the following functions</p>
+<pre><code>private Task&lt;Awesome&gt; ParallelAwesome()
+    {
+        var localContext = new ApplicationDbContext(_dbOptions);
+
+        var result = localContext.Awesome.FirstOrDefaultAsync(a =&gt; [...]); // notice we do not use await
+        return result;        
+    }
+
+private Task&lt;Bazinga&gt; ParallelBazinga()
+    {
+        var localContext = new ApplicationDbContext(_dbOptions);
+
+        var result = localContext.Bazinga.FirstOrDefaultAsync(a =&gt; [...]);
+        // notice we do not use await
+        return result","Q: Parallel Read and Dbcontext threading ssues
+A: <p>As it reads on the link from your exception:</p>
+<blockquote>
+<p>Entity Framework Core does not support multiple parallel operations being run on the same DbContext instance. This includes both parallel execution of async queries and any explicit concurrent use from multiple threads. Therefore, always await async calls immediately, or use separate DbContext instances for operations that execute in parallel.</p>
+<p>When EF Core detects an attempt to use a DbContext instance concurrently, you'll see an InvalidOperationException with a message like this:</p>
+<p>A second operation started on this context before a previous operation completed. This is usually caused by different threads using the same instance of DbContext, however instance members are not guaranteed to be thread safe.</p>
+<p>When concurrent access goes undetected, it can result in undefined behavior, application crashes and data corruption.</p>
+</blockquote>
+<p><a href=""https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues</a></p>
+","Q: How does async prevent errors caused due to parallel execution?
+A: <p>&quot;always await async calls immediately&quot; means to avoid starting multiple async operations and waiting for them to finish later (as one would do for multiple HTTP requests).</p>
+<p>Here is typical example of what one should do for async HTTP calls but invalid for EF operations:</p>
+<pre><code>// start operations early so results are there after our CPU intensive code complete 
+var task1 = dbContext.GetSomething();
+var task2 = dbContext.GetMore();
+// do something slow here to let both operations to finish 
+var result1 = await task1; 
+// even more code
+var result2 = await task2;
+</code></pre>
+<p>This code will let both operations to run in parallel thus potentially causing issues with dbContext.</p>
+<p>The guidance recommends:</p>
+<pre><code>var result1 = await dbContext.GetSomething();
+var result2 = await dbContext.GetMore();
+// run slow code now sequntially to avoid parallel calls to dbContext.
+</code></pre>
+<p>Indeed if you are careful you can do similar interleaving of calls on DBContext and other operations on unrelated objects - i.e. HTTP call and DBContext call in parallel, or DBContext call and CPU-intensive code to run in parallel with late <code>awiat</code> of EF call.</p>
+<p>Note that the guidance can't help much with sharing context between two threads - as with any non-thread-safe object it is your responsibility to prevent simultaneous access to such shared objects.</p>
+","Q: Does Entity Framework support parallel async queries?
+A: <p>This is not supported as per the <a href=""https://entityframework.codeplex.com/wikipage?title=Task-based%20Asynchronous%20Pattern%20support%20in%20EF.#ThreadSafety"" rel=""noreferrer"">specifications of version 6</a>.</p>
+<p>This should throw a <code>DbConcurrencyException</code> exception saying</p>
+<blockquote>
+<p><strong>A second operation started on this context before a previous
+asynchronous operation completed.</strong> Use 'await' to ensure that any
+asynchronous operations have completed before calling another method
+on this context. Any instance members are not guaranteed to be thread
+safe.</p>
+<p>EF will <strong>detect</strong> if the developer attempts to execute two async operations at one time <strong>and throw</strong>.</p>
+</blockquote>
+<p>From <a href=""https://entityframework.codeplex.com/workitem/1279"" rel=""noreferrer"">a codeplex page of the project</a>:</p>
+<blockquote>
+<p>Enabling asynchronous execution of database operations is actually
+orthogonal to enabling concurrent execution on the same context. In
+the particular case of server scenarios, using concurrent access could
+affect scalability negatively as it would mean that in order to
+process a single request you would be spinning of an arbitrary number
+of different threads. All the threads would compete for resources such
+as memory with other threads necessary to server other concurrent
+requests.</p>
+</blockquote>
+<p>Entity Framework Core <a href=""https://learn.microsoft.com/en-us/ef/core/querying/async"" rel=""noreferrer"">does not support this scenario either</a>.</p>
+<blockquote>
+<p>EF Core doesn't support multiple parallel operations being run on the same context instance. You should always wait for an operation to complete before beginning the next"
+P3-509987,"Question title: Tomcat classpath loader javax.mail.Session conflict with spring-boot-starter-mail
+Tags: java, spring-boot, tomcat, jakarta-mail
+Question body: Trying to deploy a Spring Boot app on Tomcat (not the embedded Tomcat). I have configured a Java mail session on the Tomcat server config, and I'm trying to access it as a JNDI value in my app. For some reason, my app gets an error and shows this: 
+
+Caused by: java.lang.IllegalArgumentException: The local resource link [support] that refers to global resource [mail/support] was expected to return an instance of [javax.mail.Session] but returned an instance of [javax.mail.Session]
+ at org.apache.naming.factory.ResourceLinkFactory.getObjectInstance(ResourceLinkFactory.java:163)
+ at javax.naming.spi.NamingManager.getObjectInstance(NamingManager.java:321)
+ at org.apache.naming.NamingContext.lookup(NamingContext.java:840)
+
+I have included javax.mail.jar in the Tomcat /lib folder. I also have spring-boot-starter-mail included in my pom.xml
+
+I've tried removing the javax.mail.jar from Tomcat's lib, but that causes an error on Tomcat start because it can't create the mail session. I've also tried removing spring-boot-starter-mail, but that interferes with some of my code that requires JavaMailSender and other mail components. I've tried messing with the JNDI import and stuff like that, but to no avail. I've also tried checking the version of the mail jar included by spring-boot-starter-mail, and updating the jar in Tomcat to match. I've also checked my transitive dependencies in Maven to see if a different mail implementation is being pulled in, and there's nothing. So I'm kind of all out of ideas. 
+
+Here's where I'm getting the JNDI value in my web.xml: 
+
+<resource-ref>
+ <description>The mail session configured in Tomcat</description>
+ <res-ref-name>mail/support</res-ref-name>
+ <res-type>javax.mail.Session</res-type>
+ <res-auth>Container</res-auth>
+ </resource-ref>
+
+Here's what I have configured in Tomcat's server.xml: 
+
+<GlobalNamingResources>
+<Resource name=""mail/support""
+ auth=""Container""
+ type=""javax.mail.Session""
+ mail.smtp.host=""smtp.XXX.XXX""
+ mail.smtp.user=""support""
+ mail.smtp.from=""support@XXX.org"" />
+</GlobalNamingResources>
+
+And here's what's in context.xml: 
+
+<Context>
+<ResourceLink global=""mail/support"" name=""mail/support"" type=""javax.mail.Session"" />
+</Context>
+
+I'd like to be able to use spring-boot-starter-mail, and use a globally configured JNDI mail session. I don't know if those are just incompatible wishes, but I don't see why they should be.","Q: Spring-boot + mail/Session JNDI resource = NoSuchBeanDefinitionException (JavaMailSender)
+A: <p>As <a href=""https://stackoverflow.com/users/2696260/m-deinum""><strong>@m-deinum</strong></a> pointed out in the comments, the problem wasn't the configuration, but the lack of JNDI support in spring-boot versions under 1.3.x</p>
+
+<p>To solve the issue, I ended up heeding to <em>@m-deinum</em>'s tip and upgrading spring-boot from 1.2.8 to 1.3.5... dealing with some deprecated classes and new configurations and ready to go!</p>
+","Q: Keep receiving javax.mail.Session$1: method <init>()V not found when trying to send an email using Springboot + mvc
+A: <p>Not sure what the exact problem is but I would imagine it is that you have not setup a mailing account with the javax.mail.Session object.  docs can be found here:
+<a href=""https://docs.oracle.com/javaee/6/api/javax/mail/Session.html"" rel=""nofollow noreferrer"">https://docs.oracle.com/javaee/6/api/javax/mail/Session.html</a></p>
+
+<p>You should be able to update /src/main/resources/application.properties with properties like:</p>
+
+<ul>
+<li>spring.mail.host=smtp.gmail.com</li>
+<li>spring.mail.port=587</li>
+<li>spring.mail.username=YOUR_EMAIL</li>
+<li>spring.mail.password=YOUR_EMAIL_PASS</li>
+<li>spring.mail.properties.mail.smtp.auth=true</li>
+<li>spring.mail.properties.mail.smtp.starttls.enable=true</li>
+</ul>
+
+<p>With this, you will also need to make sure your email provider (gmail in the above case) is setup as, I believe it is called - 'a service email'</p>
+
+<p>Some improvements I would also advise: </p>
+
+<ol>
+<li>@Controllers should also be annotated with @RequestMapping at the class level</li>
+<li>If this is for an API - indicated by @ResponseBody shown on one of your @RequestMappings, I would advise switching the class to @RestController and removing @ResponseBody</li>
+</ol>
+","Q: Java compatibility of Java library
+A: <p>If you're using Spring Boot 2.7, then you should replace that <code>javax.mail:mail:1.4</code> dependency with:</p>
+<pre class=""lang-xml prettyprint-override""><code>&lt;dependency&gt;
+  &lt;groupId&gt;com.sun.mail&lt;/groupId&gt;
+  &lt;artifactId&gt;jakarta.mail&lt;/artifactId&gt;
+&lt;/dependency&gt;
+</code></pre>
+<p>or for Gradle:</p>
+<pre><code>compile('com.sun.mail:jakarta.mail')
+</code></pre>
+<p>(no version, Spring Boot manages it for you, which for Spring Boot 2.7.19 will resolve to <code>com.sun.mail:jakarta.mail:1.6.7</code>.)</p>
+<p>JakartaMail/JavaMail 1.6.x supports Java 7 and higher.</p>
+<p>If you upgrade to Spring Boot 3.x (which requires Java 17), you'll need to use</p>
+<pre class=""lang-xml prettyprint-override""><code>&lt;dependency&gt;
+  &lt;groupId&gt;org.eclipse.angus&lt;/groupId&gt;
+  &lt;artifactId&gt;angus-mail&lt;/artifactId&gt;
+&lt;/dependency&gt;
+</code></pre>
+<p>or for Gradle:</p>
+<pre><code>compile('org.eclipse.angus:angus-mail')
+</code></pre>
+<p>Going to Spring Boot 3.x would also involve changes in the namespace of the API (from <code>javax.mail</code> to <code>jakarta.mail</code>), so that will require some code changes.</p>
+<p>For Velocity, you probably need to upgrade to version 2.3 (which supports Java 8 or higher), see the <","Q: Cannot find class [org.springframework.mail.javamail.JavaMailSenderImpl] for bean with name 'mailSender' defined
+A: <p>At some point org.springframework.mail.javamail.JavaMailSenderImpl was moved to the dependency spring-context-support. </p>
+
+<p>Ensure that you have: the artifact spring-context-support
+included in your project 
+example(if using maven):</p>
+
+<pre><code> &lt;dependency&gt;
+    &lt;groupId&gt;org.springframework&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-context-support&lt;/artifactId&gt;
+    &lt;version&gt;3.2.8.RELEASE&lt;/version&gt;
+&lt;/dependency&gt;
+</code></pre>
+
+<p>Link to context support versions: <a href=""http://mvnrepository.com/artifact/org.springframework/spring-context-support"">Link to context support versions</a></p>
+","Q: JavaMailSenderImpl got java.lang.NoClassDefFoundError: javax/activation/DataSource with java 17
+A: <p>The missing class should be brought as a transitive dependency by your build tool. <code>&quot;com.sun.mail:jakarta.mail:1.6.7&quot;</code> brings transitively <code>&quot;com.sun.activation:jakarta.activation&quot;</code>, see <a href=""https://central.sonatype.com/artifact/com.sun.mail/jakarta.mail/1.6.7"" rel=""nofollow noreferrer"">the POM on Maven Central</a>. This artifact contains the <code>DataSource</code> class.</p>
+<p>Please check your build dependencies with <code>mvn dependency:tree</code>. I've successfully compiled a project with a <a href=""https://start.spring.io/#!type=gradle-project&amp;language=java&amp;platformVersion=2.7.13&amp;packaging=jar&amp;jvmVersion=17&amp;groupId=com.example&amp;artifactId=mail&amp;name=mail&amp;description=Demo%20project%20for%20Spring%20Boot&amp;packageName=com.example.mail&amp;dependencies=mail"" rel=""nofollow noreferrer"">new Spring Boot app generated on Spring Initializr</a>.</p>
+<p>If the dependency is indeed listed, you should check whether it's been corrupted. You can run <code>mvn dependency:purge-local-repository</code> locally.</p>
+"
+P3-527172,"Question title: Return VLA and usage
+Tags: c, function, return, malloc, variable-length-array
+Question body: I have the following function:
+
+int* create_matrix_2(int rows, int cols)
+{
+ double (*A)[rows][cols] = malloc(sizeof(int[rows][cols]));
+
+ for (int row = 0; row < rows; row++)
+ {
+ for (int col = 0; col < cols; col++)
+ {
+ *A[row][col] = row * cols + col;
+ }
+ }
+
+ for (int row = 0; row < rows; row++)
+ {
+ for (int col = 0; col < cols; col++)
+ {
+ printf(""%lf, "" , *A[row][col]);
+ }
+ printf(""\n"");
+ }
+ return A;
+}
+
+My question is: How do I return the VLA from that function, what is the type and how do I write that as a function signature and how do I use it where I receive the returned array?
+
+At the moment I am trying to do it like this:
+
+int (*matrix2)[height][width] = create_matrix_2(height, width);
+
+for (int row = 0; row < height; row++)
+{
+ for (int col = 0; col < width; col++)
+ {
+ printf(""%d"" , (*matrix2)[row][col]);
+ }
+ printf(""\n"");
+}
+
+and then run: gcc 2d_array_test.c -o 2d_array_test.out -std=c99 -O0
+
+But this results in the following problems:
+
+2d_array_test.c: In function ‘main’:
+2d_array_test.c:35:34: warning: initialization from incompatible pointer type [enabled by default]
+ int (*matrix2)[height][width] = create_matrix_2(height, width);
+ ^
+2d_array_test.c: In function ‘create_matrix_2’:
+2d_array_test.c:105:2: warning: return from incompatible pointer type [enabled by default]
+ return A;
+ ^
+
+EDIT#1:
+
+I tried to use the code suggested by alk, but it gives me a lot of errors while compiling. Here is a separate programm, which contains your suggested code with a main function: http://pastebin.com/R6hKgvM0
+I get the following errors:
+
+2d_array_test_new.c: In function ‘main’:
+2d_array_test_new.c:18:2: warning: passing argument 3 of ‘create_matrix’ from incompatible pointer type [enabled by default]
+ if (-1 == create_matrix(height, width, &matrix))
+ ^
+2d_array_test_new.c:10:5: note: expected ‘int **’ but argument is of type ‘int (**)[(sizetype)(height)][(sizetype)(width)]’
+ int create_matrix(size_t, size_t, int**);
+ ^
+2d_array_test_new.c: At top level:
+2d_array_test_new.c:37:5: error: conflicting types for ‘create_matrix’
+ int create_matrix(size_t rows, size_t cols, int(**a)[rows][cols])
+ ^
+2d_array_test_new.c:10:5: note: previous declaration of ‘create_matrix’ was here
+ int create_matrix(size_t, size_t, int**);
+ ^
+2d_array_test_new.c: In function ‘create_matrix’:
+2d_array_test_new.c:45:11: error: ‘EINVAL’ undeclared (first use in this function)
+ errno = EINVAL;
+ ^
+2d_array_test_new.c:45:11: note: each undeclared identifier is reported only once for each function it appears in
+2d_array_test_new.c:40:6: warning: variable ‘errno’ set but not used [-Wunused-but-set-variable]
+ int errno;
+ ^
+
+The errors mainly seem to be about the return type. How do I write the type of that array correctly?","Q: C Function to Add Matrices
+A: <p>Continuing from the comment, you cannot return a locally declared array from a function because the memory for the locally declared array is created on the <em>function stack</em> which is destroyed on function <strong>return</strong>. Either declare <code>result</code> in <code>main</code> and pass as a parameter to <code>addMatrices</code> or dynamically allocate storage for <code>result</code> in <code>addMatrices</code> (so it will survive return) and return a pointer to the beginning of the block of memory and assign it to a pointer in <code>main</code>. Declaring <code>result</code> in <code>main</code> and passing it as a parameter is the easiest thing to do.</p>
+
+<p>Putting those pieces together, you could modify your code as follows:</p>
+
+<pre><code>#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#define ROW 5
+#define COLUMN 6
+
+void addMatrices (int (*a)[COLUMN], int (*b)[COLUMN], int (*res)[COLUMN]);
+void printArray (int (*a)[COLUMN]);
+
+int main(void) {
+    int row, column;
+    int matrix1[ROW][COLUMN] = {{0}};
+    int matrix2[ROW][COLUMN] = {{0}}; 
+    int result[ROW][COLUMN]  = {{0}};
+
+    for (row = 0; row &lt; ROW; row++) {
+        for (column = 0; column &lt; COLUMN; column++) {
+            matrix1[row][column] = 1 + (rand() % 100);
+            matrix2[row][column] = 1 + (rand() % 100);
+        }
+    }
+
+    printf (""matrix1:\n"");
+    printArray (","Q: How to Pass (void**) to Function and Efficiently Dereference/Use for Any type?
+A: <p>Following implementation avoids the duplication by using a buffer variable.</p>
+
+<p>As long as it is the last argument to <code>printf</code>, any type length can be supported in the same way. <code>t</code> must be of the largest type.</p>
+
+<pre><code>void mtrx_prnv(size_t m, size_t n, void *matrix,
+               size_t sz, char *fmt, char fp)
+{
+    size_t i, j;
+
+    if (sz != 4 &amp;&amp; sz != 8 &amp;&amp; (fp || (sz != 1 &amp;&amp; sz != 2))) {
+        fprintf(stderr, ""%s() error: invalid size for fp_flag '%zu'.\n"",
+            __func__, sz);
+        return;
+    }
+
+    for (i = 0; i &lt; m; i++) {
+        char *p = ((char **)matrix)[i];
+        double t;
+
+        memcpy(&amp;t, p, sz);
+        printf(fmt, "" [ "", t);
+        for (j = sz; j &lt; n * sz; j += sz) {
+            memcpy(&amp;t, p + j, sz);
+            printf(fmt, "", "", t);
+        }
+        printf("" ]\n"");
+    }
+}
+</code></pre>
+
+<p>The use of <code>memcpy</code> instead of a direct cast is to avoid corner-cases like the larger value being in the border between two pages, which might cause a segfault. It could be optimized to be used conditionally and just in the last element of each page.</p>
+","Q: Passing a multidimensional array as a pointer to a function in C gives an unexpected result
+A: <p>Your function doesn't return anything, so the return type should be <code>void</code>, not <code>void*</code>.</p>
+
+<p>First of all the prototype of your function should be something like this:</p>
+
+<p><code>void countCols(int *output, int rows, int cols, int matrix[5][5])</code></p>
+
+<p>it could be improved though.</p>
+
+<p>Then, inside the body of the function you do:</p>
+
+<p><code>output = counts;</code></p>
+
+<p>where you set your pointer to an array that has local scope, thus it will be de-allocate when the function terminates. However, your pointer, <code>Cs</code>, will not preserve changes, since it's passed by value to the function.</p>
+
+<p>Use dynamic allocation instead and don't forget to free it when you are done.</p>
+
+<p>With dynamic allocation your function should be like this (notice that the prototype differs from the one I suggested above):</p>
+
+<pre><code>// Pass a pointer to the integer pointer for 'output'
+void countCols(int **output, int rows, int cols, int matrix[5][5])
+{
+  int colnum;
+  int rownum;
+  // PERFORM DYNAMIC ALLOCATIONS and USE 'output', instead of 'count'
+  *output = malloc(sizeof(int) * cols);
+  for (colnum = 0; colnum &lt; cols; colnum ++)
+  {
+    for (rownum = 0; rownum &lt; rows; rownum ++)
+    {
+      (*output)[colnum] += matrix[rownum][colnum];
+    }
+  }
+
+  // NO NEED FOR THIS
+  // output = counts;
+}
+</code></pre>
+
+<p>and","Q: Manipulate multidimensional array in a function
+A: <p>Several things to remember:</p>
+
+<ol>
+<li><p>When you pass an array <em>expression</em> as an argument to a function, it will be converted from an expression of type ""N-element array of <code>T</code>"" to ""pointer to <code>T</code>"", and the value of the expression will be the address of the first element of the array.  The called function receives a pointer value.  </p></li>
+<li><p>The <code>[]</code> operator can be used with expressions of array or pointer type; IOW, given the declarations <code>int a[10]; int *p = a;</code>, then <code>p[i]</code> and <code>a[i]</code> refer to the same element.</p></li>
+<li><p>When declaring a function that accepts a VLA as a parameter, you must declare the parameters that specify dimension <em>before</em> you declare the array.</p></li>
+</ol>
+
+<p>So, for a function that manipulates a 2D VLA, you'd write something like</p>
+
+<pre><code>void foo( size_t rows, size_t cols, int (*multiarray)[cols] ) // or multiarray[][cols]
+{
+   size_t i, j;
+
+   for ( i = 0; i &lt; rows; i++ )
+     for ( j = 0; j &lt; cols; j++ )
+       multiarray[i][j] = some_value();
+}
+</code></pre>
+
+<p>What's up with <code>int (*multiarray)[cols]</code>?  Remember that in passing the array expression as an argument, the type of the array expression is converted from ""N-element array of <code>T</code>"" to ""pointer to <code>T</code>"".","Q: How to Pass (void**) to Function and Efficiently Dereference/Use for Any type?
+A: <p>Considering that you are repeating the bulk of each block verbatim, one obvious solution would be to define and use a macro representing that code (as opposed to a macro for generating per-type functions, as another answer suggests).  That would limit physical code duplication, and would not require you to change the structure of your program:</p>
+
+<pre><code>#define PRINT_MATRIX(type) do { \
+    (type) **mtrx = ((type) **)matrix;
+    for (i = 0; i &lt; m; i++) { \
+        char *pad = "" [ ""; \
+        for (j = 0; j &lt; n; j++) { \
+            printf (fmt, pad, mtrx[i][j]); \
+            pad = "", ""; \
+        } \
+        printf (""%s"", "" ]\n""); \
+    } \
+} while (0)
+
+void mtrx_prnv (size_t m, size_t n, void *matrix,
+                size_t sz, char *fmt, char fp)
+{
+    if (fp) {    // floating point
+        if (sz == 4) {
+            PRINT_MATRIX(float);
+        }
+        else if (sz == 8) {
+            PRINT_MATRIX(double);
+        }
+    }
+    else {
+        if (sz == 1) {
+            PRINT_MATRIX(char);
+        }
+        else if (sz == 2) {
+            PRINT_MATRIX(short);
+        }
+        ...
+    }
+}
+</code></pre>
+"

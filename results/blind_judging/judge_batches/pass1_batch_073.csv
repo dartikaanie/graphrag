@@ -1,0 +1,1184 @@
+row_id,question,reference_answer,generated_answer
+P1-462974,"Question title: How to bind HttpClient to a specific (source) ip address in .NET 5
+Tags: c#, dotnet-httpclient, .net-5
+Question body: According to issue #1793 it shouldn't be necessary to use quirks like this to bind a HttpClient in .NET 5 to a specific local ip address.
+
+However, I'm totally overwhelmed by this topic meanwhile where .NET Core developers aren't capable since years to bring the option of chosing the outgoing ip address of a http request to .NET Core. Even the backwards compatible WebClient isn't capable of doing this in earlier .NET Core versions nor any other high level HTTP API is capable of doing this. God (or whoever) praise .NET 5, which should (hopefully?) bring such capabilities back to a modern .NET framework.
+
+How can I configure a HttpClient object to chose a specific local ip address for outgoing connections only using on-bord methods in .NET 5? Or is it still impossible? Bonus question: How can I configure a ClientWebSocket object to chose a specific local ip address for the outgoing connection only using on-bord methods in .NET 5?
+
+In my setup computers have multiple ip addresses and the services I'm accessing have quite strict rate limits based on source ip addresses.
+
+Please refrain from telling me, that the operating system will chose the right adapter or ip address to use. Please don't send me to a 3rd party library. Yes, even if they fixed WebClient in this regard I don't wanna use it.
+
+Other issues of interest:
+
+#23267: HttpClient specify interface to bind to / make requests from
+
+#28721: Add ConnectCallback on SocketsHttpHandler (aka custom Dialers)",".NET Core and therefore also .NET 5 supports various HttpHandlers. The SocketsHttpHandler is used to configure a HttpClient to use the .NET internal socket implementation (not relying on WinHttp).
+
+Since .NET 5 you can use the ConnectCallback of the SocketsHttpHandler to configure how the connection should be established like this:
+
+public static HttpClient GetHttpClient(IPAddress address)
+{
+ if (IPAddress.Any.Equals(address))
+ return new HttpClient();
+
+ SocketsHttpHandler handler = new SocketsHttpHandler();
+
+ handler.ConnectCallback = async (context, cancellationToken) =>
+ {
+ Socket socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+
+ socket.Bind(new IPEndPoint(address, 0));
+
+ socket.NoDelay = true;
+
+ try
+ {
+ await socket.ConnectAsync(context.DnsEndPoint, cancellationToken).ConfigureAwait(false);
+
+ return new NetworkStream(socket, true);
+ }
+ catch
+ {
+ socket.Dispose();
+
+ throw;
+ }
+ };
+
+ return new HttpClient(handler);
+}","[catatan: informasi tidak tersedia] how to bind an `HttpClient` to a specific local IP address in.NET 5 or provide any onboard methods for configuring a `ClientWebSocket` for this purpose. Therefore, I cannot provide an answer to your question."
+P1-262656,"Question title: 3.days.ago, 2.hours.from_now etc without Rails?
+Tags: ruby-on-rails, ruby, rubygems, numeric, activesupport
+Question body: Some book mentioned some gem to decorate numbers with #days, #megabytes, #minutes etc. Is this only in ActiveSupport, or is there a smaller gem that provides this functionality for use in (small) non-rails gems? I want to use this functionality as part of a DSL in a tiny little gem.","I'm not sure if there's another gem available besides ActiveSupport, but it would be really straight-forward to make a small version yourself:
+
+class Fixnum
+ SECONDS_IN_DAY = 24 * 60 * 60
+
+ def days
+ self * SECONDS_IN_DAY
+ end
+
+ def ago
+ Time.now - self
+ end
+end
+
+3.days.ago #=> 2011-06-18 08:45:29 0200
+
+from_now can be implemented like ago but with + self and weeks, hours etc. like days using different constants.","The ability to use methods like `3.days.ago` or `2.hours.from_now` is indeed provided by ActiveSupport, which is a component of Rails. ActiveSupport extends the Ruby Numeric class to add methods for time duration. However, if you want to use similar functionality outside of Rails or even in a small gem, you have a couple of options:
+
+### Option 1: Use ActiveSupport Independently
+
+You can include just ActiveSupport in your gem without requiring the entire Rails framework. Here’s how to do that:
+
+1. **Add ActiveSupport to Your Gemfile:**
+
+ ```ruby
+ gem 'activesupport', '~> 6.0' # or another version depending on your needs
+ ```
+
+2. **Require ActiveSupport in Your Code:**
+
+ ```ruby
+ require 'active_support/all' # or require 'active_support/core_ext/numeric/time' if you want to limit to just time extensions
+ ```
+
+Using `active_support/all` includes all of ActiveSupport, including time extensions.
+
+### Example:
+
+```ruby
+require 'active_support/all'
+
+# Now you can use `days` and `hours` methods
+puts 3.days.ago
+puts 2.hours.from_now
+```
+
+### Option 2: Use a Smaller Gem
+
+If you want to avoid using ActiveSupport entirely or if you need a lighter alternative, you can create your own extensions. Here’s a simple implementation:
+
+1. **Create an extension for Numeric:**
+
+```ruby
+module TimeExtensions
+ TIME_UNITS = {
+ seconds: 1,
+ minutes: 60,
+ hours: 3600,
+ days: 86400,
+ weeks: 604800
+ }
+
+ def seconds
+ self
+ end
+
+ def minutes
+ self * TIME_UNITS[:minutes]
+ end
+
+ def hours
+ self * TIME_UNITS[:hours]
+ end
+
+ def days
+ self * TIME_UNITS[:days]
+ end
+
+ def weeks
+ self * TIME_UNITS[:weeks]
+ end
+
+ def ago
+ Time.now - self
+ end
+
+ def from_now
+ Time.now + self
+ end
+end
+
+class Numeric
+ include TimeExtensions
+end
+```
+
+### Example Usage:
+
+```ruby
+# Assuming the above class and module is defined
+puts 3.days.ago # Outputs the date/time three days ago
+puts 2.hours.from_now # Outputs the date/time two hours from now
+```
+
+### Conclusion
+
+If you prefer the full functionality and robustness provided by ActiveSupport, it’s perfectly fine to use it in a non-Rails context. However, if you wish to keep your dependency small, implementing your own numeric extensions as shown above can serve your purposes well while allowing you to maintain a minimal footprint in your gem."
+P1-389039,"Question title: Symfony2 double nested dynamic form fields
+Tags: php, forms, symfony
+Question body: I have a Symfony2 Form with two layered dynamic fields. The first Layer is no problem implementing the documented way with form events: http://symfony.com/doc/current/cookbook/form/dynamic_form_modification.html#dynamic-generation-for-submitted-forms
+
+But then comes a third field, which depends on the second field, which is already a dynamic field.
+
+To demonstrate the problem, here is my stripped code:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // just a placeholder for the $builder->get('facility')->addEventListener to have something to bind to
+ // I'm aware, that this is just a symptom of my problem
+ ->add('facility', 'choice', array(
+ 'choices' => array(),
+ 'expanded' => true,
+ 'multiple' => false,
+ 'label' => 'Facility',
+ 'required' => false,
+ 'invalid_message' => 'Choose a Park first',
+ 'placeholder' => 'Please choose a Park first',
+ ))
+ // other fields
+ ;
+
+ $formModifierPark = function (FormInterface $form, Park $park = null) {
+ // overwrite the facility field with the desired entity type
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => null === $park ? array() : $park->getFacilities(),
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park ? 'Please choose a Park first' : 'Please choose',
+ ));
+ };
+
+ $formModifierFacility = function (FormInterface $form, Facility $facility = null) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => null === $facility ? array() : $facility->getFacilityStatuscodeType()->getFacilityStatuscodes(),
+ 'label' => 'Statuscode',
+ 'required' => null === $facility ? false : true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility ? 'Please choose a Facility first' : 'Please choose',
+ ));
+ };
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm(), $event->getData()->getPark());
+ }
+ );
+ $builder->get('park')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm(), $event->getData()->getFacility());
+ }
+ );
+ $builder->get('facility')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+ }
+
+ // more code
+}
+
+The problem is now:
+
+The event-listener set with $builder->get('facility')->addEventListener(FormEvents::POST_SUBMIT,… gets lost at the moment, the facility-field is overwritten by the other event-listener.
+
+I tried several workarounds, but it turns out, that form field options cannot be overridden and form later added fields don't accept new event listeners, once the builder is ready (i.e. when added inside an event listener).
+
+I really have to solve this. Am I missing something? Is Symfony2's Form engine not able to handle two layered dynamic form field dependencies?
+
+Any suggestions?","Thanks to dmnptr's link from his first comment (http://showmethecode.es/php/symfony/symfony2-4-dependent-forms/), I could solve the problem for my case. The trick is, to bind the events to the whole form and not to certain fields (and to PRE_SUBMIT instead of POST_SUBMIT). So my form class now looks like this:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // other fields
+ ;
+
+ $addFacilityForm = function (FormInterface $form, $park_id) {
+ // it would be easier to use a Park entity here,
+ // but it's not trivial to get it in the PRE_SUBMIT events
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park_id ? 'Please choose a Park first' : 'Please Choose',
+ 'query_builder' => function (FacilityRepository $repository) use ($park_id) {
+ // this does the trick to get the right options
+ return $repository->createQueryBuilder('f')
+ ->innerJoin('f.park', 'p')
+ ->where('p.id = :park')
+ ->setParameter('park', $park_id)
+ ;
+ }
+ ));
+ };
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($addFacilityForm) {
+ $park = $event->getData()->getPark();
+ $park_id = $park ? $park->getId() : null;
+ $addFacilityForm($event->getForm(), $park_id);
+ }
+ );
+ $builder->addEventListener(
+ FormEvents::PRE_SUBMIT,
+ function (FormEvent $event) use ($addFacilityForm) {
+ $data = $event->getData();
+ $park_id = array_key_exists('park', $data) ? $data['park'] : null;
+ $addFacilityForm($event->getForm(), $park_id);
+ }
+ );
+
+ $addFacilityStatuscodeForm = function (FormInterface $form, $facility_id) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'label' => 'Statuscode',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility_id ? 'Please choose a Facility first' : 'Please Chosse',
+ 'query_builder' => function (FacilityStatuscodeRepository $repository) use ($facility_id) {
+ // a bit more complicated, that's how this model works
+ return $repository->createQueryBuilder('fs')
+ ->innerJoin('fs.facilityStatuscodeType', 'fst')
+ ->innerJoin('AppBundle:Facility', 'f', 'WITH', 'f.facilityStatuscodeType = fst.id')
+ ->where('f.id = :facility_id')
+ ->setParameter('facility_id', $facility_id)
+ ;
+ }
+ ));
+ };
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($addFacilityStatuscodeForm) {
+ $facility = $event->getData()->getFacility();
+ $facility_id = $facility ? $facility->getId() : null;
+ $addFacilityStatuscodeForm($event->getForm(), $facility_id);
+ }
+ );
+ $builder->addEventListener(
+ FormEvents::PRE_SUBMIT,
+ function (FormEvent $event) use ($addFacilityStatuscodeForm) {
+ $data = $event->getData();
+ $facility_id = array_key_exists('facility', $data) ? $data['facility'] : null;
+ $addFacilityStatuscodeForm($event->getForm(), $facility_id);
+ }
+ );
+
+ }
+
+ // more code
+}
+
+The AJAX-stuff then works like suggested in the article link above","[catatan: informasi tidak tersedia] the specific problem of handling double nested dynamic form fields in Symfony2, particularly regarding the loss of event listeners when fields are overwritten. The details you've shared about the event listeners and their conflicts are specific and do not appear. 
+
+However, based on the problems you're facing, here are a few suggestions you might consider to resolve the issue of event listener conflicts:
+
+1. **Use Separate Event Modifications**: You may want to ensure that the modification of the `facility` field is completely distinct from that of the `park`. One approach could be to separate the logic governing the `facility` handling to avoid any potential overwriting or conflicts when the `facility` field is defined.
+
+2. **Add Listeners in Order**: It may also be helpful to set up your event listeners in a way that their execution order does not conflict. For instance, ensure that the listener for `facility` gets set up after the `park` listener modifies the field, or look into using `FormEvents::PRE_SUBMIT` instead of `POST_SUBMIT` for `facility`.
+
+3. **Debugging and Tracing**: Use debugging methodologies to trace when and how the listeners are applied. It may reveal unexpected behavior in how Symfony processes the form events.
+
+[catatan: informasi tidak tersedia] specific solutions or examples that can be directly applied to your scenario. You might want to refer to Symfony's documentation or community forums for more detailed assistance specific to nested forms and dynamic form manipulation."
+P1-297636,"Question title: Hibernate Transactions and Concurrency Using attachDirty (saveOrUpdate)
+Tags: spring, spring-boot, hibernate, concurrency
+Question body: I have the following case where attachDirty saveOrUpdate() always tries to persist the entities when the transactional annotated method is called in burst.
+
+Is there a way to avoid this primary key constraint violation exception? I thought that saveOrUpdate() would persist if the entity is not yet created and update it otherwise.
+
+I used this ..orUpdate() instead of persist() as a way to handle these bursts.
+
+There is no data corruption actually. Because the first saveOrUpdate() does save 1 record for each entity as desired. The other persists are rejected by the database because of the primary key constraint violation.
+
+I researched about optimistic and pessimistic locking. I understood that these work after fetching an already existing record. Here the entities are new, not existing.
+
+How to approach this in a better way?","Why is the exception an issue, can't you just ignore it? If your database supports ""upsert"" you could theoretically make use of that by adding the following annotation on your entity:
+
+@org.hibernate.annotations.SQLInsert (sql = ""INSERT INTO message_user (user_id) VALUES (?) ON CONFLICT DO NOTHING"")","[catatan: informasi tidak tersedia] the specifics of using `attachDirty` or its behavior with burst calls that lead to primary key constraint violations. However, to address the situation based on general principles of Hibernate and JPA, consider the following strategies:
+
+1. **Use `@Version` for Optimistic Locking**: Although optimistic locking typically deals with updating existing records, it can help manage concurrent transactions that might lead to constraints being violated. By adding a version field to your entity, you can control the update behavior, ensuring that if another transaction has modified the record, an exception will be thrown, preventing the primary key constraint violation during the update. This would involve using a field annotated with `@Version` to track entity versions.
+
+2. **Check for Existence Before Save**: Since `saveOrUpdate()` attempts to handle both saving new entities and updating existing ones, you could determine if the entity exists in the database before calling `saveOrUpdate()`. This can prevent unnecessary attempts to persist a new entity that already exists and leads to primary key violations. You might implement a method to check for the entity's existence first.
+
+3. **Implement Proper Transaction Management**: Ensure that your transactions are short-lived and tightly scoped to avoid locking issues or contention that could lead to violations. Long transactions increase the likelihood of encountering deadlocks and primary key constraint issues. You might consider using batch processing methodologies if you're dealing with multiple inserts/updates.
+
+If the above strategies do not fit your requirements or if there's specific behavior of `attachDirty` you need to address, the current context does not provide further details on that functionality or additional solutions to this specific problem."
+P1-860242,"Question title: Do-While loop doesn't terminate when condition is false
+Tags: java
+Question body: This is a game where you can take biscuits from barrels, either from barrel1, barrel2, or both. The last player to take the last biscuits wins the game. I implemented the game in a do-while loop so that it loops every turn. However, once the number of biscuits in both barrels = 0, the loop doesn't terminate and keeps on taking scanner input.
+
+N.B. This is coursework for university, so please do not tell me exactly what to do or give me exact code, just suggestions or why my code is not working.
+
+import java.util.Scanner;
+
+public class LastBiscuit {
+ public static void main(String[] args) {
+
+ Scanner in = new Scanner(System.in);
+
+ int barrel1 = 6;
+ int barrel2 = 8;
+
+ // Simple turn counter. incremented every loop. if even, player 2 turn
+ int turnCounter = 0;
+
+ do {
+ turnCounter++;
+ int howMany = 20;
+ String turnAction;
+ // prints out biscuits left in each barrel
+ String output1 = String.format(""Biscuits Left - Barrel 1: %d"",barrel1);
+ String output2 = String.format(""Biscuits Left - Barrel 2: %d"",barrel2);
+ System.out.println(output1);
+ System.out.println(output2);
+
+ // Check turn counters value. If even, it is player 2 turn, else player 1 turn.
+ if (turnCounter % 2 == 0) {
+ System.out.println(""Player Turn: 2"");
+ }
+ else {
+ System.out.println(""Player Turn: 1"");
+ }
+ 
+ // Player picks what action to take in their turn. Stored in turnAction. Only allows correct input
+ System.out.print(""Choose a barrel: barrel1 (one), barrel2 (two), or both (both), or skip turn (skip)?"");
+ do {
+ turnAction = in.next();
+ } while (!turnAction.equalsIgnoreCase(""one"") && !turnAction.equalsIgnoreCase(""two"") &&
+ !turnAction.equalsIgnoreCase(""both"") && !turnAction.equalsIgnoreCase(""skip""));
+
+ // Player picks how many biscuits to take, if at all. If biscuits taken larger than biscuits remaining,
+ // they have to re-enter integer
+ if (!(turnAction.equalsIgnoreCase(""skip""))) {
+ System.out.print("" How many biscuits are you taking?"");
+ while(!in.hasNextInt()) {
+ System.out.println(""Try again"");
+ in.next();
+ }
+ howMany = in.nextInt();
+ while (barrel1 - howMany < 0 || barrel2 - howMany < 0 || howMany <= 0) {
+ howMany = in.nextInt();
+
+ }
+ }
+
+ // Takes biscuits from barrels chosen
+ if (turnAction.equalsIgnoreCase(""one"")) {
+ barrel1 -= howMany;
+ }
+ if (turnAction.equalsIgnoreCase(""two"")) {
+ barrel2 -= howMany;
+ }
+ if (turnAction.equalsIgnoreCase(""both"")) {
+ barrel1 -= howMany;
+ barrel2 -= howMany;
+ }
+ // do nothing on skip
+
+ } while (barrel1 > 0 || barrel2 > 0);
+
+ //bug? doesnt print? outside of do-while loop
+ // doesnt exit loop?
+ System.out.println(""YOYYYOOYOY"");
+
+ if (turnCounter % 2 == 0) {
+ System.out.println(""Player 2 Wins! "");
+ }
+ else {
+ System.out.println(""Player 1 Wins! "");
+ }
+ }
+}","You have an infinite while loop running at:
+
+while (barrel1 - howMany < 0 || barrel2 - howMany < 0 || howMany <= 0) {
+ howMany = in.nextInt();
+}
+
+This only happens when you require more biscuits than a barrel contains or you request a negative number of biscuits. When it does you will be forever in this while loop.
+Place a breakpoint at howMany = in.nextInt(); as already suggested and you will see it happening.","The issue you're experiencing with the `do-while` loop not terminating when both barrels reach zero is likely related to the condition being checked after the player's turn. Here are some suggestions to help you debug and fix the problem:
+
+1. **Check Biscuits After Adjustment**: After a player takes biscuits, you should check the count of both barrels immediately after adjusting their values. Ensure that once the player takes their turn and both barrels are reduced to zero, the loop should exit.
+
+2. **Input Validation**: Verify that the input for how many biscuits to take is properly handled. If the input does not correctly reduce the number of biscuits (e.g., if the player enters a number larger than the available biscuits in both barrels), it may inadvertently allow the loop to continue.
+
+3. **Verify Exit Conditions**: In your loop condition, it checks `(barrel1 > 0 || barrel2 > 0)`, which is correct. However, you need to ensure that the logic used to deduce the number of biscuits to remove from each barrel correctly updates and does not allow for invalid moves that leave barrels at a non-zero state when they should be zero.
+
+4. **Check for Negative Values**: Make sure that your conditions to take biscuits also handle cases where trying to take biscuits exceeds the count remaining in either barrel. It appears you're setting `howMany` based on input, but if that input is invalid or exceeds remaining biscuits, you need to prevent the update to the barrels.
+
+5. **Print Statements for Debugging**: Use print statements strategically throughout your code to output the values of `barrel1`, `barrel2`, `howMany`, and `turnAction`. These can help you track the program’s state at various points and understand why the loop might be continuing.
+
+6. **End Game Message Timing**: Be mindful of where you print the winning message. You want to ensure that all the necessary conditions and checks are done before indicating a winner.
+
+Here’s a conceptual direction for checking your conditions:
+```java
+// Update barrels only if the action is valid and will not make biscuits go negative
+if (turnAction.equalsIgnoreCase(""one"")) {
+ if (howMany <= barrel1 && howMany > 0) {
+ barrel1 -= howMany;
+ }
+} else if (turnAction.equalsIgnoreCase(""two"")) {
+ if (howMany <= barrel2 && howMany > 0) {
+ barrel2 -= howMany;
+ }
+} else if (turnAction.equalsIgnoreCase(""both"")) {
+ // Ensure both barrels have enough biscuits before deducting
+ if (howMany <= barrel1 && howMany <= barrel2 && howMany > 0) {
+ barrel1 -= howMany;
+ barrel2 -= howMany;
+ }
+}
+```
+
+By incorporating these suggestions, you can ensure that your loop behaves correctly and exits when both barrels are empty. Focus on input validation and correctly updating the number of biscuits based on player actions."
+P1-902674,"Question title: Where to store flat files in CakePHP?
+Tags: templates, cakephp, template-engine, flat-file
+Question body: I am building an application that allows a user to browse html templates. The html template will be displayed in a preview area (source code will be obfuscated), and although the template will contain inline CSS/JS, there will also be the odd linked image asset. 
+
+For this reason, I thought it might be best for me to just store them as a library of folders, and retrieve the flat file from my server for display, as opposed to storing the HTML in the database and having to organise the external assets too.
+
+My question is: Where in the CakePHP directory structure, is the best home for these files? I'd rather keep them above the webroot, and I'm thinking View. 
+
+Any ideas? Thanks.","I would suggest that you keep all the out-of-cakephp-framework related files, stored under the webroot.
+
+My suggestion is the following directory structure for saving the html template as well as the css and js related files.
+
+/webroot/files/templates/<template-project-name>/<the-actual-file>.html
+
+Any external css, would then be under
+/webroot/css/templates/<template-project-name>/<the-actual-css>.css
+
+And the JS libraries would be under
+/webroot/js/templates/<template-project-name>/<the-actual-js>.js
+
+Use a seperate layout file (call it preview_layout.ctp) which simply renders
+the template file as it is.
+
+Hope it helps","[catatan: informasi tidak tersedia] the specific question about where to store flat files in CakePHP for your application. They do not provide guidance on the best directory structure for such files in the context of your needs. Therefore, I cannot provide a direct answer."
+P1-218326,"Question title: webdriver wait for ajax request in python
+Tags: python, ajax, selenium, webdriver
+Question body: Currently I am writing webdriver test for search which uses ajax for suggestions. Test works well if I add explicit wait after typing the search content and before pressing enter.
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+time.sleep(2)
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+but
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+fails. I am running tests on ec2 with 1 virtual cpu. I am suspecting, I pressed enter even before GET requests related to search are sent and if I press enter before suggestions, it fails.
+
+Is there any better way that adding explicit waits?","You indeed can add an explicit wait for the presence of an element like
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait # available since 2.4.0
+from selenium.webdriver.support import expected_conditions as EC # available since 2.26.0
+
+ff = webdriver.Firefox()
+ff.get(""http://somedomain/url_that_delays_loading"")
+ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+
+try:
+ element = WebDriverWait(ff, 10).until(EC.presence_of_element_located((By.ID, ""keywordSuggestion"")))
+finally:
+ ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+ ff.quit()
+
+See: http://docs.seleniumhq.org/docs/04_webdriver_advanced.jsp#explicit-and-implicit-waits","To address the issue of waiting for an AJAX request in your Selenium WebDriver test, instead of using a fixed delay like `time.sleep(2)`, it's advisable to use `WebDriverWait` along with `expected_conditions` to ensure that you wait for specific conditions before proceeding. 
+
+You can wait until the suggestions are visible or clickable before sending the Enter key. Here’s a suggested approach based on the best practices outlined:
+
+1. **Use `WebDriverWait` for explicit waiting:** After typing your search term, instead of immediately pressing Enter, you can wait for the suggestions to be clickable or visible. This prevents the test from failing due to the lack of results ready to be interacted with.
+
+2. **Example code snippet:**
+ ```python
+ from selenium.webdriver.common.by import By
+ from selenium.webdriver.common.keys import Keys
+ from selenium.webdriver.support.ui import WebDriverWait
+ from selenium.webdriver.support import expected_conditions as EC
+
+ # Assuming `wd` is your WebDriver instance
+ wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+ 
+ # Wait for the suggestions to be clickable
+ WebDriverWait(wd, 10).until(EC.element_to_be_clickable((By.XPATH, ""//li[div/span]"")))
+ wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+ ```
+
+By using `element_to_be_clickable`, as emphasized you ensure that your test waits appropriately for the AJAX request to complete and the suggestions to be ready for selection before hitting Enter. 
+
+The above approach should make your test more reliable compared to using a fixed time for waiting, as it adapts to the actual load time of your application, which can vary."
+P1-133782,"Question title: Autoplay media until time's up in google dialogflow
+Tags: node.js, dialogflow-es, actions-on-google
+Question body: I have working on google actions lately. I need to play an url of mp3 for x minute(this receive from user such as play abc for 30 minutes.). My problem is my mp3 url is only 1.30 minutes long. How can I play it until x minutes. I use dialogflow index.js file for code. Here is what I try
+
+app.intent('soundplay', (conv, {soundreq, duration}) => {
+ conv.ask(new Suggestions('Exit'));
+
+ conv.ask(new SimpleResponse({
+ speech: 'xxx',
+ text: 'xxx',
+ }));
+
+ conv.ask(sound);
+ var d = duration.milliseconds;
+ setTimeout(sound, d);
+
+}); 
+
+I try to use setTimeout but it also doesn't work.","There are a few issues you need to deal with.
+
+The first is that sound is pretty vague from your code sample. You're using it in setTimeout(), which suggests that it is a function, but you're also passing it to conv.ask() which suggests it is a MediaResponse or some other object.
+
+The second is that this code will run on your server, not on the user's device, and Actions work in a conversational back-and-forth model. So once you send something to the user, you need to wait until the user (or the user's device) sends you another message that you can reply with.
+
+The solution is to include a MediaObject as part of the response you build. This will include the URL of the audio you want to play, along with a title and some other information.
+
+When the audio finishes playing, your Dialogflow agent will get a message with an actions_intent_MEDIA_STATUS Event. You can create an Intent that handles this event and, in the Intent Handler for it in your webhook, check to see if the time has expired. If it has, you can prompt for what to do now or end the conversation or whatever is appropriate. If it has not expired, you can play the audio again using another MediaObject.","To achieve the functionality of playing a sound on repeat for a specified duration in Google Actions using Dialogflow and the Actions on Google library, you need to implement a loop or recursive function to keep re-playing the audio until the specified time has elapsed. The `setTimeout` method alone won’t repeatedly play the sound because it will only execute the callback once after the specified time.
+
+Here's an example of how to achieve this:
+
+1. **Calculate the number of times to play the audio based on its duration (1.30 minutes in this case):** Convert the user-specified duration to milliseconds and the audio duration to milliseconds.
+
+2. **Use a recursive function or a loop to play the sound multiple times until the specified duration is reached.**
+
+Here's an example implementation in your `index.js` file:
+
+```javascript
+const { dialogflow, SimpleResponse, Suggestions } = require('actions-on-google');
+const app = dialogflow({ debug: true });
+
+// Duration of your audio file in milliseconds
+const AUDIO_DURATION_MS = 90 * 1000; // 1.30 minutes
+
+app.intent('soundplay', (conv, { soundreq, duration }) => {
+ conv.ask(new Suggestions('Exit'));
+
+ conv.ask(new SimpleResponse({
+ speech: 'Playing your sound...',
+ text: 'Playing your sound...',
+ }));
+
+ // Convert user-provided duration to milliseconds
+ const userDurationMS = duration * 60 * 1000; // Convert minutes to milliseconds
+ playSoundUntilTimeUp(conv, userDurationMS);
+});
+
+function playSoundUntilTimeUp(conv, totalDuration) {
+ const startTime = Date.now();
+
+ const playNextSound = () => {
+ const currentTime = Date.now();
+ const elapsed = currentTime - startTime;
+
+ // Check if the total duration has elapsed
+ if (elapsed < totalDuration) {
+ conv.ask({
+ mediaResponse: {
+ mediaType: 'AUDIO',
+ mediaObjects: [{
+ name: 'Your Sound',
+ url: 'URL_TO_YOUR_MP3', // Replace with your audio URL
+ }]
+ }
+ });
+
+ // Play audio again after the duration of the audio file
+ setTimeout(playNextSound, AUDIO_DURATION_MS);
+ } else {
+ conv.ask('Finished playing your sound for the requested duration.');
+ }
+ };
+
+ playNextSound(); // Start playing the sound
+}
+
+module.exports = { app };
+```
+
+### Explanation:
+
+1. **Constant for Audio Duration:** We set a constant `AUDIO_DURATION_MS` for your audio duration (90 seconds).
+
+2. **Converting User Input:** We convert the user’s input duration in minutes to milliseconds.
+
+3. **Recursive Function:** Inside `playSoundUntilTimeUp`, we define a function `playNextSound` that checks if the total specified duration has elapsed. If not, it plays the audio and calls itself again after the audio duration using `setTimeout`.
+
+4. **Stopping Condition:** The function continues until the specified duration has passed.
+
+### Notes:
+- Make sure that the MP3 URL is valid and accessible.
+- If the audio file is shorter than the user's request duration, it will loop until the specified time is up.
+- Ensure to handle cases where the audio might fail (for example, using try-catch or error handling) as needed based on your specific requirements."
+P1-948799,"Question title: Undocumented groupRectangles variants in OpenCV
+Tags: opencv
+Question body: In cascadedetect.cpp in OpenCV, there are several variants of groupRectangles function:
+
+void groupRectangles(std::vector<Rect>& rectList, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& weights, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& rejectLevels, std::vector<double>& levelWeights, int groupThreshold, double eps);
+
+But in the OpenCV document, only the first variant is documented clearly, the second variant is mentioned but the weights argument is not explained. The third isn't even mentioned.
+
+Can anyone explain the meanings of weights, rejectLevels, and levelWeights?","I read the groupRectangles source code and understood the meanings of these parameters to some degree.
+
+groupRectangles is defined in cascadedetect.cpp, which is used by traincascade project in OpenCV. This project uses viola-jones's cascaded adaboost framework to detect objects, thus it has several cascade stages, and each of them is a strong classifier. The cascade classifier by default outputs positive only if the input sample passed every stage, but you can also set it to output the index of stage at which the sample is rejected if you want to plot a ROC curve.
+
+So rejectLevels means the index of stage at which the rectangle is rejected. According to source code, the effect of weight is same as rejectLevels.
+
+The above two parameters may not be very practical for us, but levelWeights is sometimes useful. It's originally the score of the rectangle outputted by the stage which rejects it, but we can use it for a more general purpose. If every rectangle has a score(no matter where it comes from), and we want to get the scores of grouped rectangles, the documented variant of groupRectangles won't help us. We must use the third one, with rejectLevels set to zeros:
+
+vector<int> levels(wins.size(), 0);
+groupRectangles(wins, levels, scores, groupThreshold, eps);
+
+In which scores is the scores of wins. They have same size.","[catatan: informasi tidak tersedia] the specifics of the `groupRectangles` function variants in OpenCV, including the meanings of the `weights`, `rejectLevels`, and `levelWeights` parameters. As such, I cannot provide an explanation for those parameters."
+P1-792267,"Question title: User Login in asp.net MVC
+Tags: asp.net, asp.net-mvc, database
+Question body: I am just a beginner of ASP.NET MVC. I have done some page by asp.net mvc but now I need to do form log in by using MVC. The login user name and password are store in database. Can anyone propose or share me some idea of how to do that? I really have no idea about that. Thanks.","Since you are new to Asp.net MVC, I would suggest you to follow a tutorial which will provide a great insight of how things shape up in this new framework. You can follow the Tutorial MVC Music Store from asp.net
+
+It contains all the basic ingredients of a web application from user authentication to CRUD operations.","To implement a user login feature in ASP.NET MVC where usernames and passwords are stored in a database, you can consider the following steps based on the information retrieved:
+
+1. **Use the SimpleMembership Provider**: The SimpleMembershipProvider can simplify user management, including login functionality. When creating a new MVC application in Visual Studio, the template often includes this provider, which can handle authentication for you. You can find the example code in the `AccountController`, which typically has most of the required functionality implemented, allowing you to customize it as needed ().
+
+2. **Set Up the User Table**: Create a user table in your database with at least two columns: `user_id` and `password`. You should ensure that the password is securely stored, preferably hashed, rather than stored in plain text. [catatan: informasi tidak tersedia] specific details on password hashing or securing best practices, so you may need to research that further ().
+
+3. **Authentication Logic**: You will need to implement logic in your controller to handle the login process. Create a method that retrieves the user information from the database based on the username entered, and then validates the password. Here is a basic outline:
+
+ ```csharp
+ public ActionResult Login(LoginViewModel model)
+ {
+ if (ModelState.IsValid)
+ {
+ var user = db.Users.FirstOrDefault(u => u.Username == model.Username);
+ if (user!= null && VerifyPassword(model.Password, user.Password)) // Implement password verification
+ {
+ // Set authentication cookie
+ FormsAuthentication.SetAuthCookie(user.Username, model.RememberMe);
+ return RedirectToAction(""Index"", ""Home"");
+ }
+ ModelState.AddModelError("""", ""Invalid username or password."");
+ }
+ return View(model);
+ }
+ ```
+
+ Note: You will need to implement the `VerifyPassword` method, which should handle the password verification process securely ().
+
+4. **Redirect on Successful Login**: After successful authentication, redirect the user to the home page or another relevant area of your application. This is usually managed using `FormsAuthentication.SetAuthCookie()` as shown above ().
+
+5. **Consider Additional Features**: Depending on your requirements, you may also want to implement features like user roles or manage login attempts to prevent brute-force attacks. You can use SQL scripts to create roles as needed ().
+
+These steps provide a basic framework to implement user login functionality in your ASP.NET MVC application. For detailed implementation, especially regarding security practices around storing and verifying passwords, further research may be needed, [catatan: informasi tidak tersedia] every aspect of password management."
+P1-539605,"Question title: Enterprise design pattern online learning resource
+Tags: design-patterns, wcf-ria-services, enterprise
+Question body: There are numerous resources/tutorials/samples available for OO design patterns like GoF. Are there any similar resources/tutorials/samples available online for enterprise design patterns. 
+I went through Martin Fowler's website but it is not for the beginnners. (Though, I am planning to buy Martin Fowler's book on Enterprise patterns.)
+As a quick start can you suggest some of the online resources. Specifically I am looking for patterns used in WCF RIA services. 
+
+Thank you.","Enterprise library might be useful for you. It's an open source set of enterprise building blocks:
+
+http://entlib.codeplex.com/
+
+Or you can buy this, Design Pattern Framework 4: http://www.dofactory.com/Framework/Framework.aspx
+
+""An easy-to-follow guide for .NET 4.0 architects building applications with Design Patterns.""
+
+Both I find very useful. The latter link is more beginner friendly. I also recommend buying the book ""Head First Design Patterns"", because that will complement the material of the Design Pattern Framework (and is one of the most influential programming books What is the single most influential book every programmer should read?)","[catatan: informasi tidak tersedia] specific online resources or tutorials for enterprise design patterns used in WCF RIA services. However, I can offer some insights based on the general recommendations for learning design patterns.
+
+For foundational understanding, the ""Gang of Four"" book is often considered the authoritative resource on design patterns (). Another resource, ""Head First Design Patterns,"" is recommended for its engaging approach to learning design patterns, despite its examples being in Java (). 
+
+If you are looking particularly for the Repository and Unit of Work patterns, it is suggested to seek out specific implementations relevant to your technology area, rather than full books, which can be overwhelming for beginners (). 
+
+For a more tailored approach, you might want to explore platforms like ""doFactory"" (), which provides design patterns applied to real coding problems, including potential optimizations for.NET, which may relate to your interest in WCF RIA services.
+
+Unfortunately, specific resources for WCF RIA services were not covered."
+P1-744793,"Question title: How to use immutable objects to replace observer pattern
+Tags: javascript, immutability, observer-pattern
+Question body: I was happy when O.o was announced but turns out it's not in the woodwork anymore. One of the advised replacement libraries explains it on its github page as such:
+
+ Web development evolved in the direction of functional programming and immutable objects, so that's where we all should look at.
+
+Although I've been hearing about immutable data structures recently I still don't know how I'm supposed to use them to replace the functionality of the observer pattern.","I think you misunderstood the message of that.
+
+Immutable data and observers (reactive programming) are a great pairing. It's just that Object.observe in particular becomes redundant - if Object doesn't change, what exactly are you trying to observe here?
+
+The library you linked to is a compatibility patch for browsers that don't (yet) support the ECMA standard for Object.observe. Since the standard retracted the interface, this is no longer valid. That doesn't mean someone can't keep this as a library - it just means it's no longer a compatibility patch. That's all that's meant by the comment, IMO.
+
+Change and its detection in Javascript frameworks is a pretty good read on the topic. The last point, Om, basically talks about a reactive approach over immutable data, with plenty of links for deeper study. Of course, I still recommend reading the whole article - it nicely outlines how the state change approach changed over the years, and as such, gives you the details you want - what were the problems with our old approaches that are solved by the new (50 year old :P) paradigm. Note that only the state itself is immutable - you can switch states just fine and that's the thing you're observing.","To replace the observer pattern using immutable objects in JavaScript, you can follow these general principles:
+
+1. **Embrace Immutability**: Immutable data structures prevent changes to an object after it's created. In JavaScript, while there are no built-in immutable data structures, you can mimic immutability using libraries that create such structures or by following functional programming principles. This means avoiding mutations of objects and instead returning new copies with changes applied. You can utilize third-party libraries like Immutable.js or Immer that facilitate working with immutable structures ().
+
+2. **Functional Programming Approach**: The transition towards functional programming paradigms emphasizes using pure functions that take an input and return a new output without side effects, which can help maintain a consistent state across your application. When a state is modified, rather than mutating the object directly, you generate and return a new state object ().
+
+3. **Replacement for Observers**: Instead of having observers that react to state changes, you can rely on higher-order functions or callbacks that receive the new immutable state. Whenever a change is needed, compute the new state and pass it to these functions. This means you can keep track of state changes and implement any required side effects in a controlled manner ().
+
+4. **Utilizing Libraries**: For more advanced use cases, consider libraries that are designed to manage and react to immutable state, which can encapsulate the essence of an observer pattern without direct use of observers. Libraries can offer built-in mechanisms for change detection and propagation ().
+
+In summary, to effectively replace the observer pattern with immutable objects, focus on creating new states without modifying the existing objects and use functional programming principles to manage state changes, potentially utilizing suitable libraries to enhance functionality. The concept of immutability and the shift towards functional programming, but do not provide explicit step-by-step implementation details for replacing the observer pattern specifically with immutable objects."
+P1-903265,"Question title: eclipse rcp :how to select a single cell in tableviewer?
+Tags: eclipse-rcp
+Question body: hwo can I change the default selection behaviour of tables, I want to make a cell selected when user click it and make it editable when user double click it.
+
+with @nonty 's help, I get what I want.
+
+here is my cell highlighter implemention:
+
+package com.amarsoft.rcputil;
+
+import org.eclipse.jface.viewers.ColumnViewer;
+import org.eclipse.jface.viewers.FocusCellOwnerDrawHighlighter;
+import org.eclipse.jface.viewers.ViewerCell;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
+
+public class DefaultCellFocusHighlighter extends FocusCellOwnerDrawHighlighter {
+
+ public DefaultCellFocusHighlighter(ColumnViewer viewer) {
+ super(viewer);
+ }
+
+ protected boolean onlyTextHighlighting(ViewerCell cell) {
+ return false;
+ }
+
+ protected Color getSelectedCellBackgroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected Color getSelectedCellForegroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellForegroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellBackgroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected void focusCellChanged(ViewerCell newCell, ViewerCell oldCell) {
+ super.focusCellChanged(newCell, oldCell);
+ }
+
+}
+
+the code to use it : 
+
+TableViewerFocusCellManager focusCellManager = new TableViewerFocusCellManager(tv,new DefaultCellFocusHighlighter(tv));
+ ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(tv) {
+ protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+ return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+ || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+ || (event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED && event.keyCode == SWT.CR)
+ || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+ }
+ };
+
+ TableViewerEditor.create(tv, focusCellManager, actSupport, ColumnViewerEditor.TABBING_HORIZONTAL
+ | ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR
+ | ColumnViewerEditor.TABBING_VERTICAL | ColumnViewerEditor.KEYBOARD_ACTIVATION);
+
+but I got new problem : 
+
+when I double click on cell to edit it's value, there is a little area at the left side of the cell is still highlighted with dark blue color
+
+I know why :
+
+When a text control is created with a border, the operating system includes a platform specific inset around the contents of the control.
+
+still seeking for fixing...","Have a look at these two JFace Snippets:
+
+Snippet036FocusBorderCellHighlighter - Demonstrates keyboard navigation by highlighting the currently selected cell with a focus border showing once more the flexibility of the new cell navigation support
+
+Snippet034CellEditorPerRowNewAPI - Demonstrates different CellEditor-Types in one COLUMN with 3.3-API of JFace-Viewers","To achieve the desired behavior of selecting a single cell in a `TableViewer` on click and making it editable on double click, you'll want to implement a few components as described in your provided implementation. Here’s a step-by-step guide from the Stack Overflow threads:
+
+1. **Implementing Cell Highlighting**: You've already created a custom highlighter, `DefaultCellFocusHighlighter`, which manages the visual representation of selected cells. This implementation uses the `FocusCellOwnerDrawHighlighter`, which allows you to customize how the selected cell appears visually, by overriding methods like `getSelectedCellBackgroundColor` and `getSelectedCellForegroundColor` to set the cell's appearance when highlighted. The approach is correct as shown in your example ().
+
+2. **Creating the Activation Strategy**: You need to use a `ColumnViewerEditorActivationStrategy` to determine how the cells become editable. Your strategy checks for focus traversal, double clicks, and key presses (like Enter). The event type `MOUSE_DOUBLE_CLICK_SELECTION` is particularly important for editing cells on double-click. The strategy you've written is appropriate for this requirement ().
+
+3. **Registering the TableViewer Editor**: You correctly register these components by calling `TableViewerEditor.create()`, which binds the focus cell manager and activation strategy to your `TableViewer`. This setup allows your table to handle the specified events correctly ().
+
+4. **Addressing the Highlighting Issue on Edit**: The issue of the highlighted area not being removed during editing could stem from the way SWT handles text controls with borders. To resolve this extra highlighting issue that remains when a cell goes into edit mode, you may have to modify how the visual states are managed when the editing begins. [catatan: informasi tidak tersedia] an explicit fix for this highlighting issue, it's likely that you might need to refresh the visual state of the editor upon activation or potentially adjust the focus handling specifically to clear prior selections.
+
+[catatan: informasi tidak tersedia] the specifics of fixing the borders and highlighting issue directly, I recommend checking the SWT documentation or examining the properties of the text control used during editing to customize its appearance for a cleaner edit experience."
+P1-116405,"Question title: ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/java-8-openjdk-amd64
+Tags: java, docker, dockerfile
+Question body: I'm fairly new to Docker and am struggling with JAVA_HOME not being seen in a Dockerfile. I get the titular error; which includes Please set the JAVA_HOME variable in your environment to match the location of your Java installation. & executor failed running [/bin/sh -c /opt/Android/cmdline-tools/latest/bin/sdkmanager --update]: exit code: 1 when it runs RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update.
+
+I feel like I'm at a loss but I think my issue is not knowing where the JDK is being installed to or knowing how to find it from a Dockerfile; I've tried echoing JAVA_HOME thinking I could see it while the image built but, again, no luck. Any help with this would be greatly appreciated. I've been pulling my hair out Googling & trying things. Thank you.
+
+FROM node:12.12.0
+
+ARG CMDLINE_TOOLS_VERSION=7583922
+ARG ANDROID_BUILD_TOOLS=30.0.3
+
+RUN apt-get -qqy update && apt-get -qqy install python-dev --no-install-recommends
+
+RUN apt-get install -y software-properties-common gcc
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip3 install awscli
+RUN apt-get install -y jq
+RUN mkdir -p /usr/share/man/man1 /usr/share/man/man2
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-8-jdk && apt-get clean;
+
+ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ENV PATH=$PATH:$JAVA_HOME/bin
+
+RUN wget -q https://services.gradle.org/distributions/gradle-4.5.1-bin.zip && unzip gradle-4.5.1-bin.zip -d /opt && rm gradle-4.5.1-bin.zip
+
+ENV GRADLE_HOME=/opt/gradle-4.5.1
+ENV PATH=$PATH:/opt/gradle-4.5.1/bin
+
+RUN wget https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip
+RUN mkdir -p /opt/Android/cmdline-tools
+RUN unzip commandlinetools-linux-7583922_latest.zip -d /opt/Android/cmdline-tools
+RUN mv /opt/Android/cmdline-tools/cmdline-tools /opt/Android/cmdline-tools/latest
+
+ENV ANDROID_HOME=/opt/Android
+ENV PATH=""$ANDROID_HOME/emulator:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin :$ANDROID_HOME/cmdline-tools/latest:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH""
+
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list | grep build-tools
+RUN echo y | /opt/Android/cmdline-tools/latest/bin/sdkmanager ""build-tools;${ANDROID_BUILD_TOOLS}"" ""platform-tools"" ""platforms;android-30"" ""tools"" >/dev/null
+RUN yes | /opt/Android/cmdline-tools/latest/bin/sdkmanager --licenses
+
+CMD [""yarn"", ""start""]","In a comment, you mentioned:
+
+when I run [RUN ls -lart /usr/lib/jvm/java-8-openjdk-amd64], I get cannot access '/usr/lib/jvm/java-8-openjdk-amd64': No such file or directory
+
+Maybe I'm missing something, but... doesn't that mean that the directory does not exist?
+
+Either you got the path wrong, or (as another answer suggested) there's something in your Dockerfile, probably line endings, that's mangling your lines.
+
+To discard the bit about line endings, try the same command but switching the parameters, i.e.:
+
+RUN ls /usr/lib/jvm/java-8-openjdk-amd64 -lart
+
+If now it whines about unrecognized options, then it's probably a line ending issue (which now affects the t option instead of the directory path).
+
+However, if it still says No such file or directory, then you definitely should check your Java installation path.","To fix the problem related to the `JAVA_HOME` being set to an invalid directory in your Dockerfile, you'll need to ensure that the path you set for `JAVA_HOME` actually corresponds to the directory where the JDK is installed.
+
+1. **Inspect JDK Installation Path**: After installing `openjdk-8-jdk`, confirm the path where it was installed. You can add a command before setting `JAVA_HOME` to verify the installation. The Java installation path is generally found in `/usr/lib/jvm/`. The specific path may vary, so check by running:
+ ```dockerfile
+ RUN ls /usr/lib/jvm/
+ ```
+
+2. **Update JAVA_HOME Environment Variable**: Once you know the correct installation path of the JDK, set the `JAVA_HOME` environment variable accordingly in your Dockerfile:
+ ```dockerfile
+ ENV JAVA_HOME=/usr/lib/jvm/<correct-path>
+ ```
+ Make sure to replace `<correct-path>` with the actual path of your installed JDK.
+
+3. **Ensure Installation is Valid**: After setting `JAVA_HOME`, you can check if the Java executable is accessible:
+ ```dockerfile
+ RUN echo $JAVA_HOME
+ RUN $JAVA_HOME/bin/java -version
+ ```
+
+4. **Modify the SDK Manager Command**: Finally, try running the SDK manager command:
+ ```dockerfile
+ RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update
+ ```
+
+By ensuring that `JAVA_HOME` points to a valid JDK installation and the Java executable can be found, the error should be resolved. [catatan: informasi tidak tersedia] the specific paths or exact commands to check the installation but stress the importance of ensuring that the `JAVA_HOME` variable is set correctly."
+P1-352356,"Question title: Android project does not compile in Release Mode when using Kotlin 1.8.0 data objects
+Tags: android, kotlin
+Question body: Despite enabling data object support as per the Kotlin 1.7.20 document
+
+kotlinOptions {
+ jvmTarget = '1.8'
+ languageVersion = '1.9' // data objects
+}
+
+the project does not build in release mode.
+
+The feature ""data objects"" is only available since language version 1.9
+
+What to do?","Just setting the language version is insufficient, you must also enable the language feature explicitly using the following code:
+
+kotlin.sourceSets.all {
+ it.languageSettings.enableLanguageFeature(""DataObjects"")
+}
+
+Similarly to inline classes support.","The issue you're experiencing appears to be related to the version of Kotlin you're using and the support for ""data objects"". According to the information provided the feature ""data objects"" is only available since language version 1.9. Since you're using Kotlin 1.8.0, which does not support this feature, that would explain why your project does not build in release mode.
+
+To resolve this issue, you need to update your Kotlin version to at least 1.9 to utilize ""data objects"". You can adjust your `build.gradle` file to specify the Kotlin version accordingly, like this:
+
+```groovy
+Buildscript {
+ ext.kotlin_version = '1.9' // Update to 1.9 or a later version
+ dependencies {
+ classpath ""org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version""
+ }
+}
+```
+
+Additionally, ensure your `kotlinOptions` settings in your Gradle build file are still present:
+
+```groovy
+KotlinOptions {
+ jvmTarget = '1.8'
+ languageVersion = '1.9' // Use language version 1.9 to enable data objects
+}
+```
+
+This should allow your project to compile successfully in release mode with support for data objects, as the feature requires the language version 1.9 or later."
+P1-316092,"Question title: How widely supported is the iframe attribute ""allowfullscreen""?
+Tags: html, iframe, w3c-validation
+Question body: I can't seem to find any websites detailing the support for the iframe attribute ""allowfullscreen"". CanIUse.com doesn't seem to have a listing for it, for example.
+
+Does anyone have the support information for Chrome, Safari, IE and Firefox?","I've started discovering some of my own answers:
+
+FireFox: Added support in v18 (January 8, 2013) - Source
+
+Chrome: Added support in v27 (May 22, 2013) - Source
+
+Safari: Added support in v7 (October 22, 2013) - Source
+
+Internet Explorer: Added support in v11
+
+Microsoft Edge: Supported
+
+It seems to be difficult to find detailed release notes for the other three, unfortunately.","[catatan: informasi tidak tersedia] the specific question regarding the support information for the iframe attribute ""allowfullscreen"" across different browsers like Chrome, Safari, IE, and Firefox. Therefore, I cannot provide an answer."
+P1-170559,"Question title: This error code applies only to merchants on FDC Omaha. The value submitted in the merchant number field is invalid
+Tags: payment-gateway, authorize.net, merchant-account
+Question body: I configured my Authorize.Net account to get payments from clients on my site using CIM API. When a client get registered on my site, he creates his payment profile. All the information are stored on authorize.net. I save only profile id to get payments. After completion of one month, I get payment by sending request to Authorize.Net.
+
+Every thing is going fine, and I get payment. But against some profiles, there is some issue, i get error
+
+ Response Reason Code: 205 Response Reason Text: This transaction has
+ been declined. Other Suggestions: This error code applies only to
+ merchants on FDC Omaha. The value submitted in the merchant number
+ field is invalid.
+
+Is it some programming issue or some thing else? I searched this on authorize.net but could not find proper solution. I am unable to understand what is merchant number field.","From the Authorize.Net Developer Community Forums
+
+ A call to Authorize.net and a response to a support ticket both said
+ that the merchant service provider (MSP) had set the status of the
+ merchant account to inactive. So we contacted the MSP and obtained a
+ Processor Configuration Sheet or the VAR sheet, which contained all
+ the necessary bits of information to activate the account. Then we
+ called Authorize.net again and they resolved the issue over the phone,
+ and conducted a test with us in real time.","The error you’re encountering is specific to merchants using Authorize.Net with the First Data Omaha (FDC Omaha) processor. The error message indicates that the ""merchant number"" submitted in your transaction request is invalid. Here are steps to help you troubleshoot and hopefully resolve the issue:
+
+### 1. **Understand the Merchant Number Field**:
+ - The **merchant number** (sometimes referred to as the merchant ID) is a unique identifier assigned by Authorize.Net or the underlying payment processor (in this case, First Data) to differentiate between different merchant accounts. This number is used to route transactions correctly.
+
+### 2. **Check Your API Credentials**:
+ - Ensure you are using the correct API credentials (API Login ID and Transaction Key) provided by Authorize.Net. These credentials are associated with the specific merchant account.
+
+### 3. **Inspect Account Setup**:
+ - Log in to your Authorize.Net Merchant Interface and verify that:
+ - Your account is properly set up and is active.
+ - You are using the correct merchant account if you have multiple.
+
+### 4. **Verify the Merchant Number**:
+ - Make sure that you are not inadvertently sending an incorrect merchant number in your API requests. If you are explicitly defining it, ensure it matches what Authorize.Net provided. If it’s being set dynamically or via configuration, double-check the source of this value.
+
+### 5. **Check Payment Profiles**:
+ - Look into the payment profiles that are having issues. Make sure there are no discrepancies in how they were created or stored. If they are tied to a specific merchant number, confirm that the merchant number is valid for that specific transaction.
+
+### 6. **Logs and Debugging**:
+ - Implement logging for the API responses and requests. This can help identify if the issue is consistent and whether it stems from incorrect inputs being sent to the API.
+ - Review the error responses you receive, paying close attention to the context of requests that succeed versus those that fail.
+
+### 7. **Contact Authorize.Net Support**:
+ - If the issue persists, reach out to Authorize.Net's customer support. Provide them with the error message and specific transaction details. They can help you verify your merchant number and ensure your account settings align with the correct processor requirements.
+
+### 8. **Testing Environment**:
+ - If your site is in a testing or staging environment, ensure that you are using test credentials and not live merchant account information.
+
+### 9. **FDC Omaha Specific Documentation**:
+ - Since this is related to FDC Omaha, check any specific documentation or forums that pertain to First Data payment processing with Authorize.Net for additional guidance.
+
+### Wrap-Up:
+The ""invalid merchant number"" issue typically relates to incorrect credentials or misconfigured account details rather than a programming error. By carefully verifying each step above, you should be able to resolve the issue. If necessary, don’t hesitate to seek assistance directly from Authorize.Net support, as they can provide insight specific to your merchant account setup."
+P1-205797,"Question title: Why does Jest needs Babel to test async code?
+Tags: jestjs, babeljs
+Question body: The Jest ""An Async Example"" guide starts with:
+
+ First, enable Babel support in Jest...
+
+But I miss to see why and where does Jest needs Babel for.","Node.js has supported async functions by default since version 7.6.0, so (as you suspected) Babel is not needed for Jest to run tests using async functions.
+
+I just confirmed this by installing only Jest v24.6.0 and ran this test with Node.js v10.15.1:
+
+test('hi', async () => {
+ const val = await Promise.resolve('hello');
+ expect(val).toBe('hello');
+});
+
+...and it passed just fine.
+
+On the other hand, Babel is required to use ES6 module syntax.
+
+Many of the examples in the ""An Async Example"" doc use ES6 module syntax (export default ..., import * as ..., etc.) so Babel is required for any of those examples to work.","[catatan: informasi tidak tersedia] the specific reason why Jest needs Babel to test async code. However, it is implied that Babel is necessary to transform JavaScript code, which might include async/await syntax, before it can be run by Jest.
+
+For example, one of the requirement for Babel when working with Jest and mentions issues related to Babel versions used internally by Jest, indicating a need for proper configuration of Babel to ensure compatibility with newer features (). This suggests that Babel is involved in transforming code in a way that allows Jest to correctly execute the async functionality. Unfortunately, the precise mechanics of this dependency and its impact on async code are not detailed."
+P1-722795,"Question title: Specify an Index on a Spring Data TypedAggregation
+Tags: java, aggregation-framework, spring-data-mongodb, spring-mongo
+Question body: I'm using Spring Data Mongo and one of our aggregations are using the wrong index. I'm using :
+
+spring-data-mongodb v 1.10.11.RELEASE
+
+mongo driver 3.6.4
+
+JAVA 1.8
+
+A simplified version of the code would be something like this :
+
+Criteria criteria = createMatch(""user"", ""email"");
+AggregationOperation userCriteria = Aggregation.match(criteria);
+TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class,userCriteria);
+AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+
+In this case the aggregation is selecting the wrong index. I have been able to get it to use the correct index by adding a sort to the query, but this seems like a sloppy way of accomplishing this.
+
+I'm wondering if anyone has had any success with using aggregation or cursor hints (or any other way) to specify the index that should be used for aggregation.
+
+Update : As of Spring Data MongoDB 3.1 hinting for aggregations are supported by providing a BSON document as the hint on the AggregationOptions.Builder.","No there is no way to pass the hint to the aggregation query in the spring even though the mongo java driver (AggregateIterable) supports it.
+
+Currently AggregationOptions supports batchSize, cursor, explain, allowDiskUse and collation.
+
+There is a jira pending to add hint to the aggregation. You can follow up there.","[catatan: informasi tidak tersedia] how to specify an index on a Spring Data TypedAggregation or the use of aggregation hints. However, it is noted that as of Spring Data MongoDB 3.1, there is support for hinting in aggregations by providing a BSON document as the hint in the AggregationOptions.Builder (). 
+
+If you are using spring-data-mongodb version 1.10.11.RELEASE, this functionality would not be available, and you would need to consider upgrading to at least version 3.1 to utilize this feature. 
+
+For your current situation, while you have managed to get the aggregation to use the correct index by adding a sort, it's understandable to want a more explicit method. Unfortunately, specifics on using cursor hints or how to set this in the older version you are using are not covered."
+P1-135207,"Question title: What's the suggested way of importing modules within a django project
+Tags: python, django
+Question body: This has always bothered me, and I've never really come up with my own preferred way of doing this.
+
+When importing something from one of your own applications in a django project, do you import with:
+
+from myproject.mymodule.model import SomeModel
+from myproject.anotherone.model import AnotherModel
+
+or, do you do:
+
+from mymodule.model imoprt SomeModel
+from anotherone.model import AnotherModel
+
+Of course, either will work as long as you set your PYTHONPATH correctly when deploying. Even a combination of the two within a given project will work.
+
+My issue with the second form is when you have a utils.py or the like sitting in the your project.
+
+# This feels wrong
+import utils
+
+But, that could just be me.
+
+Which one is better and why?","I would recommend using the second alternative:
+
+from mymodule.model import SomeModel
+from anotherone.model import AnotherModel
+
+In Django, it's recommended to write reusable applications, that you may deploy in multiple projects. Specifying the name of the project would hinder this possibility. It would even complicate the case where you simply change the name of the top project folder!
+
+This is the tradition that most django applications use (e.g. pinax, django contrib, etc).
+
+For more details, you should listen to DjangoCon 2008: Reusable Apps.","[catatan: informasi tidak tersedia] a direct answer to which import style is better between the fully qualified import paths and the relative imports in a Django project. However, it is generally recommended to keep imports consistent and clear to enhance readability and maintainability of your code. According to, importing modules at the top of the file is considered a best practice, as it does not add runtime overhead and aligns with PEP 8 guidelines.
+
+If you are concerned about clarity and prevent potential confusion, using fully qualified paths (like `from myproject.mymodule.model import SomeModel`) is beneficial, especially when dealing with multiple applications within a larger project. This method makes it clear where each model or module is coming from, reducing the chance of naming conflicts or ambiguity.
+
+On the other hand, using relative imports (like `from mymodule.model import SomeModel`) can be convenient but may lead to confusion if your project's structure changes or if you have similarly named modules across different applications.
+
+Ultimately, the choice between the two methods should be guided by your project's architecture and team conventions to ensure clarity and cohesion in your codebase. The provided sources do not specifically endorse one style over the other for importing modules within a Django project."

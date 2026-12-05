@@ -1,0 +1,1940 @@
+row_id,question,reference_answer,generated_answer
+P1-983532,"Question title: Clearcase: make baseline, but donot recommend, Can it cause error for others
+Tags: clearcase
+Question body: This is regarding, IBM Rational Clearcase Explorer application. If we deliver some files, and take the step of ""make baseline"". After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream?","After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream? 
+
+deliver, no. Rebase maybe, as ClearCase will rebase by default the recommended baseline of the parent (source) UCM stream.
+
+But for delivering (cleartool deliver), you can deliver the baseline you want.
+
+Since the deliver stream's recommended baseline is selected by default, that could also trip a user not double-checking the exact name of the auto-selected baseline.","In IBM Rational ClearCase, a baseline represents a defined set of versions of elements in a project at a particular point in time, typically used for establishing stable points in a project's development lifecycle. The steps you mentioned—""make baseline"" and ""recommend baseline""—play distinct roles in the management of baselines and stream development.
+
+### Explanation of the Process:
+
+1. **Make Baseline**:
+ - When you create a baseline, you capture the current versions of the files and directories in your project. This is essentially a snapshot.
+ - This action does not affect other users or streams directly; it simply registers a new baseline in the repository.
+
+2. **Recommend Baseline**:
+ - This step is often recommended because it makes the baseline available and known to other users in the context of their work.
+ - When you recommend a baseline, you effectively indicate that this baseline is stable and should be used for further development or deliveries to the stream.
+
+### Potential Issues of Not Recommending a Baseline:
+
+When you skip the ""Recommend Baseline"" step, it might lead to several issues:
+
+1. **Lack of Stability**:
+ - Other developers might continue working on their changes without knowing that a new baseline has been created. If they try to deliver their changes without knowing about the new baseline, they could face issues with merging or conflicts later on.
+
+2. **Mismatched Versions**:
+ - When developers do not have knowledge of the new baseline, they may be basing their changes on an outdated version of the code which doesn't include your recent changes. This could lead to conflicts and errors when merging branches or delivering changes.
+
+3. **Coordination Issues**:
+ - ClearCase is often used in larger teams and projects. Not recommending the baseline creates a lack of coordination since other team members may not be aware of changes that could impact their work.
+
+### Recommendations to Resolve the Issue:
+
+1. **Communicate with Your Team**:
+ - Notify your team that you have created a new baseline but did not recommend it. Ensure everyone is aware of the baseline and its significance.
+
+2. **Consider Recommending the Baseline**:
+ - If it is feasible, consider recommending the baseline now to make it visible to the rest of the team. If it’s a recent change, doing this immediately will help in avoiding future conflicts.
+
+3. **Check with Your Team**:
+ - Talk to team members about their current work and whether they are aware of the new baseline. If they've delivered based on an older baseline, coordinating a resolution may be necessary (i.e., ensuring everyone is aligned on the versions in use).
+
+4. **Monitor Further Deliveries**:
+ - After making the new baseline recommended, monitor any subsequent deliveries to ensure there are no unexpected merge conflicts or issues arising from version mismatches.
+
+5. **Document the Baseline**:
+ - It’s a good practice to document what the baseline represents, include significant changes, and communicate this documentation with your team.
+
+By ensuring everyone is informed and aligned, you can mitigate the risks associated with not recommending a baseline after creation. Communication and good practices around baseline management are key in collaborative environments that use ClearCase."
+P1-413769,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Tags: android, c++, cmake, stl, android-ndk
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","Your concern is a very real one. But if handled properly, you can find a robust way out.
+
+The warnings about using single C++ runtime across all libraries in the app (and the whole idea to define C++ support in NDK as APP_STL vs. most other flags such as LOCAL_CFLAGS or LOCAL_SHARED_LIBRARIES, are relevant for the native libraries that are connected. JNI libraries that never communicate directly (except through their corresponding Java layers) can use different C++ runtimes. Another point is that normal build will only package one C++ runtime shared lib into the APK. Note that versioning is also a potential hazard: if a developer who adds your library uses a different NDK release, there might be collisions or unexpected side effects when his version of STL runtime works with your code.
+
+Therefore, to achieve maximum flexibility, your library should use a static C++ runtime. This may effect the size of the binary, but if, as you say, you use only a limited subset of STL, this extra will be rather small.
+
+The bottom line, you will have minimum to worry about if build your shared library with libc++_static.","When dealing with the Android NDK and the C++ STL, especially in a JNI context where you have no control over the consumer app, it's imperative to consider potential conflicts with other libraries and runtimes. Let's address your questions systematically:
+
+### 1. Using Static C++ Runtime with `ANDROID_STL=c++_static`
+
+Using a static C++ runtime (`c++_static`) can lead to potential compatibility issues. Since each library that includes `c++_static` will have its own copy of the C++ runtime, if another library uses a different static runtime (such as `gnustl_static`), this can result in conflicts, particularly with issues related to object ownership, memory management, and exceptions. Here are a few considerations:
+
+- **Potential for Conflict**: If the consuming application or other libraries include `gnustl_static` or another static library, you will end up with separate instances of the STL, which can lead to undefined behavior when sharing objects. This includes issues with exception handling as well.
+ 
+- **Recommendation**: It's generally safer to use `c++_shared`, as it ensures that all the components of the app—including yours—share the same C++ standard library runtime. This decreases the risk of conflicts, but you need to ensure that `c++_shared` is also included in the application using your library.
+
+### 2. Using Shared C++ Runtime with `ANDROID_STL=c++_shared`
+
+When you use `c++_shared`, you are explicitly telling the linker to link against the shared version of the C++ STL. This means:
+
+- **Shared Runtime Assurance**: If the application and all libraries use `c++_shared`, only one instance of the `libc++` runtime will be loaded. Therefore, whatever STL component you use (e.g., `std::string`, `std::vector`) will be drawn from `libc++`.
+ 
+- **Potential for Conflicts**: However, if another library in the application links against `gnustl_static`, there could be runtime conflicts since you'll effectively have two different C++ runtimes in use. If `c++_shared` and `gnustl_static` get mixed, it can lead to unexpected behavior if, for instance, an `std::string` object created by your library is passed to a function expecting a `std::string` from `gnustl_static`, or vice versa.
+
+### Recommendations
+
+Considering these points, here’s a path forward that could mitigate potential issues:
+
+1. **Use `c++_shared`**: Unless you know specifically that the consuming application will not use any static C++ libraries, using `c++_shared` is your safest bet. It allows for shared compatibility, but make sure to document this requirement clearly when providing your library.
+
+2. **Documentation**: Clearly document your library's C++ runtime requirements for consumers of your library—for example, specifying that they need to avoid static runtimes or ensure compatibility with your chosen runtime.
+
+3. **Isolation**: If your library can operate within its own namespace and avoids global static initializers that might conflict across different runtime libraries, that can also help prevent potential issues.
+
+4. **Custom Build of STL**: If you want a minimalist STL, consider creating a custom version or using features in CMake to only include the functionalities you need. However, ensure it still adheres to the expected ABI compatibility with the chosen runtime.
+
+5. **Modern NDK**: Lastly, consider upgrading your NDK version if possible. The newer versions come with better support for CMake and generally improved tooling, reducing complications around STL management.
+
+By following these guidelines, you'll improve the chances of your JNI library integrating smoothly with various applications that might use different versions of the C++ runtime."
+P1-722565,"Question title: Is garbage collection supported for iPhone applications?
+Tags: iphone, objective-c, cocoa-touch, ios, garbage-collection
+Question body: Does the iPhone support garbage collection? If it does, then what are the alternate ways to perform the operations that are performaed using +alloc and -init combination:
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+UIImage *originalImage = [[UIImage alloc] initWithData:data];
+detailViewController = [[[DetailViewController alloc] initWithNibName:@""DetailView bundle:[NSBundle mainBundle]] autorelease];
+
+... and other commands. Thank you in advance for any help or direction that you can provide.","No. Garbage collection is too large an overhead for the limited battery life etc. on the device.
+
+You must program always with an alloc/release pattern in mind.
+
+NSXMLParser *xmlParser = [[NSXMLParser alloc] initWithData:xmlData];
+...
+[xmlParser release];
+
+or (not suitable for every situation)
+
+NSXMLParser *xmlParser [[[NSXMLParser alloc] initWithData:xmlData] autorelease];
+
+Hope this helps!","IPhone applications do not support garbage collection. Specifically, it is stated that ""There is no Garbage Collected variant of Objective-C in the iPhoneOS"" and ""iOS does not support Garbage Collection"". Instead, iOS uses Manual Reference Counting (MRC) or Automatic Reference Counting (ARC) for memory management. 
+
+Regarding your code snippet and the operations that involve using `+alloc` and `-init`, the proper usage would differ based on whether you are using Manual Reference Counting or Automatic Reference Counting. 
+
+- In Manual Reference Counting, you would call `alloc` to allocate an object and `init` to initialize it, and you also need to manage memory manually with `retain`, `release`, and `autorelease`. In your example, you can use `autorelease` for the `detailViewController`, which will automatically release it at an appropriate time.
+- If you're using Automatic Reference Counting, you simply need to allocate and initialize as you've done without needing to explicitly call `release` or `autorelease`, as ARC manages memory for you automatically.
+
+The specifics of initializing `NSXMLParser` and `UIImage` remain the same in both memory management approaches: you would still call `+alloc` and `-init`. However, how you manage their lifecycle will depend on your chosen approach to memory management.
+
+Therefore, to address your question directly, garbage collection is not supported for iPhone applications, and you should use either Manual Reference Counting or Automatic Reference Counting to manage memory in your Objective-C code."
+P1-452713,"Question title: SQL DB Design for product builder
+Tags: sql, database-design
+Question body: We're adding functionality to allow product building.
+
+For example, user can configure different attributes which can either be a plain value (height, color etc) or an existing product (there can be a choice of knobs for a piece of furniture).
+
+I'm now constructing the DB design, and I'm looking for suggestions. What I came up with is the following. 
+
+Products - existing products table Ex: ProductA
+
+ParentProducts - idParentProduct Ex: ProductB
+
+ParentProduct_Attributes - idParentProduct, idAttribute, Type (Product/Value) Ex: Height, Knob
+
+ParentProduct_Attribute_Values - idAttribute, idValue, Value Ex: 10""
+
+ParentProduct_Attribute_ChildProducts - idAttribute, idChildProduct, Type (Reg. Product / Child Product) Ex: ChildProductA, ProductA
+
+ChildProducts - idChildProduct
+
+This just seems like a lot of steps to get the actual attribute value. 
+
+For example, I have a piece of furniture, ProductB. ProductB has height and Knob. The choices for height are 10"", 12"" (values), and the choices for knobs are ChildProductA, ProductA (Products) - each coming from different tables. ChildProductA is a childproduct, while ProductA is a regular product, so again, two separate tables.
+
+Any input on this? Different ideas?
+
+Hope I was clear.
+
+Thank you.","I would suggest the following structure:
+
+Products - idProduct, type (Regular / Parent / Child)
+Product_Attributes - idAttribute, idProduct
+Product_Attributes_Values - idValue, idAttribute, value, idProduct
+
+This way you are left with only 3 tables. The Product_Attributes_Values table has the fields value and idProduct which are both NULL-able. If value is set, then it is a simple value. If idProduct is set, then it's a product and it should be a foreign key for Products.
+
+The type differentiation between Regular, Parent and Child products is made through the type field in Products. If needed, you can make additional checks and/or validation in your application, outside the database.","[catatan: informasi tidak tersedia] specific guidance on fixing the problem you've described related to SQL DB design for a product builder. They discuss various design approaches for product attributes and relationships but do not provide insights on your specific schema or any alternative solutions tailored to your requirements. 
+
+For instance, various approaches to classifying product types and attributes are presented (e.g., using a single table for all product types, or utilizing class table inheritance). However, the examples do not align directly with your described needs for handling both plain values and child products.
+
+As such, a refocus on the relationships and normalization principles discussed in might be beneficial, especially in regard to creating a well-structured and normalized design that minimizes redundancy. However, specific advice on optimizing your current schema or restructuring it fundamentally isn't available."
+P1-631958,"Question title: jquery picklist where select option values are not numeric
+Tags: jquery-plugins
+Question body: The jquery picklist plugin only seems to work if the value of the options in the select are numeric e.g.
+
+<select>
+ <option value=""1"">Value 1</option>
+ <option value=""2"">Value 2</option>
+</select>
+
+as opposed to:
+
+<select>
+ <option value=""one"">Value 1</option>
+ <option value=""two"">Value 2</option>
+</select>
+
+Is there an alternative or workaround to this that doesn't involve changing the objects populated in the list to have a numeric property?","This was a known bug that has been fixed. As of version 0.9.0, the jquery-picklist widget supports non-numeric option values. Update to the latest version for the fix.
+
+See the Non-Numeric Values Test for a demonstration of non-numeric values.","[catatan: informasi tidak tersedia] the specific problem of using non-numeric values in a jQuery picklist or provide alternatives or workarounds for that scenario. Therefore, I cannot provide a solution available."
+P1-968524,"Question title: Loading Images into Java
+Tags: java, image, swing, loading
+Question body: I've just started programming in java. Recently, however, I haven't been able to load images into my games. 
+
+I've tried loading them into a separate resource package and read/watched countless tutorials, but nothing seems to be working at all! 
+
+Can someone tell me what's wrong with the code or provide any suggestions? Any help would be much appreciated. 
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+
+public class Main extends JFrame{
+
+Image dbImage;
+Graphics dbg;
+
+//Variables for screen size
+int
+GWIDTH = 800,
+GHEIGHT = 500;
+
+//Dimension of gwidth and gheight
+Dimension screenSize = new Dimension (GWIDTH, GHEIGHT);
+
+public Main (){
+//constructor to spawn window
+this.setTitle (""Pond"");
+this.setSize(screenSize);
+this.setResizable(false);
+this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+this.setVisible(true);
+this.setBackground(Color.cyan);
+this.addKeyListener(new AL ());
+ImageIcon img = new ImageIcon (getClass().getResource(""/resources/ninja-png.gif""));
+
+}
+
+ public static void main (String[] args){
+
+ Main m = new Main ();
+ }
+
+ //Double Buffering
+ @Override
+
+ public void paint (Graphics g){
+
+dbImage = createImage (getWidth(), getHeight());
+dbg = dbImage.getGraphics ();
+draw (dbg);
+g.drawImage(dbImage, 0, 0, this); 
+
+ }
+
+ public void draw (Graphics g){
+ }
+ public void paintComponent (Graphics g){
+ }
+ //Event Listener Class
+ public class AL extends KeyAdapter {
+@Override
+public void keyPressed (KeyEvent e){
+}
+@Override
+public void keyReleased (KeyEvent e){
+ }
+ }
+
+ }","""Can someone tell me what's wrong with the code or provide any suggestions?""
+
+Don't paint on top-level containers like JFrame.
+
+Instead use a JPanel and override its paintComponent method and call super.paintComponent
+
+@Override getPreferredSize() on JPanel when painting, so the panel will have a preffered size.
+
+Call frame.pack() instead of setting the size, and the preferred size of the JPanel will be respected.
+
+Add that custom painting panel to the JFrame.
+
+You never initialized the image you were trying to paint. Do this instead.
+
+dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+
+of declaring a new ImageIcon that you never use.
+
+Run Swing apps from the Event Dispatch Thread like this
+
+public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+}
+
+Makes sure you have a resources package directly in the src
+
+Project
+ src
+ resources
+
+Full refactored source code with all above mentioned things.
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+
+public class Main extends JFrame {
+
+ Image dbImage;
+
+ int GWIDTH = 800;
+ int GHEIGHT = 500;
+
+ public Main() {
+ dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+ this.setTitle(""Pond"");
+ add(new ImagePanel());
+ this.pack();
+ this.setResizable(false);
+ this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ this.setVisible(true);
+ this.setBackground(Color.cyan);
+ }
+
+ public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+ }
+
+ public class ImagePanel extends JPanel {
+
+ @Override
+ public void paintComponent(Graphics g) {
+ super.paintComponent(g);
+
+ g.drawImage(dbImage, 0, 0, GWIDTH, GHEIGHT, this);
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(GWIDTH, GHEIGHT);
+ }
+ }
+}","To fix the problem you are experiencing with loading images in Java, consider the following points:
+
+1. **Resource Path**: Ensure that you are using the correct relative path for your image resource. You are using `getClass().getResource(""/resources/ninja-png.gif"")`. This means that your resources should be located under a directory structure that is accessible from the root of your classpath (e.g., inside a folder named `resources` in your source directory). If these resources are packaged into a JAR file, they should be included properly in that structure. Referencing images using `Class.getResource()` is recommended since it allows for better dependency management and keeps everything together in the JAR file.
+
+2. **Loading Images**: It is generally better to use `ImageIO` for loading images, as it supports a wider range of formats and provides more informative error messages. If you continue to have issues with `ImageIcon`, consider switching to using `ImageIO.read()`, which might give you better insights if the image cannot be loaded.
+
+3. **Drawing the Image**: In your `paint` method, you should ensure the image is drawn correctly. If `dbImage` is `null`, then the image may not have loaded properly. Make sure to check that the image loading line does not return null and handle any potential `IOException` appropriately. This will help you catch issues with the image loading upfront.
+
+An updated portion of your code could look like this for better practices:
+
+```java
+Import javax.imageio.ImageIO;
+
+// Inside your constructor
+Try {
+ dbImage = ImageIO.read(getClass().getResource(""/resources/ninja-png.gif""));
+} catch (IOException e) {
+ e.printStackTrace();
+}
+```
+
+4. **Avoid Redundant Methods**: You have both `paint` and `paintComponent` methods. The `paintComponent` method should be overridden if you are using a JPanel, while you should not have both of them unless you are specifically managing double-buffering. Consider focusing on only one method for drawing operations.
+
+By following these recommendations, you should be able to resolve the issues related to loading images into your Java application. If problems persist, double-check the resource paths and project structure to ensure everything is set up correctly."
+P1-634473,"Question title: Download image blob from Google Photos using JavaScript and REST API
+Tags: cors, blob, google-photos
+Question body: I cannot download an image blob in my JavaScript client using the Google Photos REST API. My XMLHttpRequest is getting a 404. I have a valid OAuth token and can list the mediaItems. The token was generated using an offline access code. The same XMLHttpRequest download method works with both GDrive and Dropbox, allowing me to show download progress.
+
+I've tried using the ""=d"" and ""=w123h345-c"" baseUrl suffixes (where 123 and 345 are the respective width and height of the image). I've tried using both fetch and XMLHttpRequest with various combinations of credentialed access (e.g. using access_token as a URL param or in the Authorization header.
+
+Note that the same URL works fine in the Chrome URL bar, either downloading the file or showing the full-res version. I can also download the file from the command line using curl with the URL passing the access_token as a parameter. If I send the curl command using the OPTIONS setup, I do NOT get Access-Control-Allow-Origin in the response:
+
+curl --verbose --output foo -H ""Origin: http://localhost:3000"" -H ""Access-Control-Request-Method: GET"" -H ""Access-Control-Request-Headers: X-Requested-With"" -X OPTIONS ""https://lh3.googleusercontent.com/lr/<baseUrl>=d?access_token=<access_token>""
+
+Returns the following response headers:
+
+< HTTP/2 200 
+< access-control-expose-headers: Content-Length
+< etag: ""v3d""
+< expires: Fri, 01 Jan 1990 00:00:00 GMT
+< cache-control: private, max-age=86400, no-transform
+< content-disposition: attachment;filename=""MA-Distancing.png""
+< content-type: image/png
+< vary: Origin
+< x-content-type-options: nosniff
+< date: Thu, 06 Aug 2020 20:06:22 GMT
+< server: fife
+< content-length: 772787
+< x-xss-protection: 0
+< alt-svc: h3-29="":443""; ma=2592000,h3-27="":443""; ma=2592000,h3-T050="":443""; ma=2592000,h3-Q050="":443""; ma=2592000,h3-Q046="":443""; ma=2592000,h3-Q043="":443""; ma=2592000,quic="":443""; ma=2592000; v=""46,43""
+< 
+
+I've found a similar SO question with no answers.
+
+All of my testing has been on localhost:3000 since I do not yet have OAuth validation for the photoslibrary.readonly scope. I get the ""Advanced"" auth popup during testing, as expected, and the access_token is valid and can be used to list and get mediaItems, just not with the media downloads.
+
+export const xhrDownloadURL = (url, accessToken, body, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest()
+ xhr.open('GET', url)
+ if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+ xhr.setRequestHeader('Access-Control-Allow-Credentials', true)
+ xhr.responseType = 'blob'
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e
+ const cancel = onProgress({ loaded, size: total })
+ if (cancel.type === CACHE_CANCELED) {
+ reject(new Error(`onProgress canceled download at range ${loaded} of ${total} in ${url}`))
+ }
+ }
+ }
+ xhr.onloadstart = updateProgress
+ xhr.onprogress = updateProgress
+ xhr.onabort = event => {
+ console.warn(`xhr ${url}: download aborted at ${event.loaded} of ${event.total}`)
+ reject(new Error('Download aborted'))
+ }
+ xhr.onerror = event => {
+ console.error(`xhr ${url}: download error at ${event.loaded} of ${event.total}`)
+ reject(new Error('Error downloading file'))
+ }
+ xhr.onload = event => {
+ const { loaded, total } = event
+ if (onProgress) onProgress({ loaded, size: total })
+ const data = process.env.NODE_ENV === 'test' && Array.isArray(xhr.response) && xhr.response.length === 1 ? xhr.response[0] : xhr.response
+ resolve(data)
+ }
+ xhr.onloadend = (/* event */) => {
+ // console.log(`xhr ${url}: download of ${event.total} completed`)
+ }
+ xhr.ontimeout = event => {
+ console.warn(`xhr ${url}: download timeout after ${event.loaded} of ${event.total}`)
+ reject(new Error('Timout downloading file'))
+ }
+ xhr.send(body)
+})","It looks like the Google Photos endpoints do not support CORS access to pixel data.
+
+https://issuetracker.google.com/issues/118662029
+
+Again, it is fine to use curl or <img> tags to display the pixels. You just cannot get the data in the client JS until CORS access is added.","[catatan: informasi tidak tersedia] how to fix a 404 error when downloading an image blob from Google Photos using JavaScript and the REST API. The specifics related to Google Photos and how to handle the download process are not addressed. 
+
+If you can share more specific details concerning the Google Photos API or common practices for handling blob downloads in JavaScript, I'd be glad to help further!"
+P1-658198,"Question title: Beautiful Soup (Python)
+Tags: python, beautifulsoup
+Question body: I'm trying to access the list of restaurants in between the p tags. 
+
+<p class=""openclosemonth"" id=""May2014"">May, 2014</p>
+
+<p>
+<strong>CLOSED:</strong><br />
+-- Haveli, Cambridge (Inman Square), MA<br />
+-- Ma Soba, Boston (Beacon Hill), MA<br />
+-- Milestone, Wellesley, MA<br />
+-- Scosso, Peabody, MA<br />
+-- Sonny Noto's, East Boston, MA<br />
+-- Viva Mexican Grill, Wayland, MA<br />
+</p>
+
+<p>
+<strong>OPEN:</strong><br />
+-- The Abbey, Cambridge, MA<br />
+-- The Bancroft, Burlington, MA<br />
+-- Beantown Pho and Grill, Boston (Back Bay), MA<br />
+-- The Briar Rose, Hyde Park, MA<br />
+-- Caffe Nero, Boston, MA<br />
+-- Cheeburger Cheeburger, Swampscott, MA<br />
+</p>
+
+Any suggestions about how to pull out the desired data? 
+
+Thanks!","Take all text from a <p> tag, strip whitespace, skip what is empty, then skip the first:
+
+for para in soup.find_all('p'):
+ if para.strong is not None:
+ print para.strong.get_text()
+ lines = filter(None, (t.strip() for t in para.find_all(text=True)))[1:]
+ print '\n'.join(lines)
+ print
+
+I included a test for a <strong> child tag to select just those specific paragraphs.
+
+For your input, that gives:
+
+>>> for para in soup.find_all('p'):
+... if para.strong is not None:
+... print para.strong.get_text()
+... lines = filter(None, (t.strip() for t in para.find_all(text=True)))[1:]
+... print '\n'.join(lines)
+... print
+... 
+CLOSED:
+-- Haveli, Cambridge (Inman Square), MA
+-- Ma Soba, Boston (Beacon Hill), MA
+-- Milestone, Wellesley, MA
+-- Scosso, Peabody, MA
+-- Sonny Noto's, East Boston, MA
+-- Viva Mexican Grill, Wayland, MA
+
+OPEN:
+-- The Abbey, Cambridge, MA
+-- The Bancroft, Burlington, MA
+-- Beantown Pho and Grill, Boston (Back Bay), MA
+-- The Briar Rose, Hyde Park, MA
+-- Caffe Nero, Boston, MA
+-- Cheeburger Cheeburger, Swampscott, MA","To extract the list of restaurants from the provided HTML using Beautiful Soup in Python, you can follow these steps. The primary approach is to parse the HTML, locate the `<p>` tags, and then extract the text content between the `<strong>` and `<br />` tags.
+
+Here’s a sample code to achieve that:
+
+```python
+from bs4 import BeautifulSoup
+
+# HTML content to be parsed
+html_content = '''
+<p class=""openclosemonth"" id=""May2014"">May, 2014</p>
+
+<p>
+<strong>CLOSED:</strong><br />
+-- Haveli, Cambridge (Inman Square), MA<br />
+-- Ma Soba, Boston (Beacon Hill), MA<br />
+-- Milestone, Wellesley, MA<br />
+-- Scosso, Peabody, MA<br />
+-- Sonny Noto's, East Boston, MA<br />
+-- Viva Mexican Grill, Wayland, MA<br />
+</p>
+
+<p>
+<strong>OPEN:</strong><br />
+-- The Abbey, Cambridge, MA<br />
+-- The Bancroft, Burlington, MA<br />
+-- Beantown Pho and Grill, Boston (Back Bay), MA<br />
+-- The Briar Rose, Hyde Park, MA<br />
+-- Caffe Nero, Boston, MA<br />
+-- Cheeburger Cheeburger, Swampscott, MA<br />
+</p>
+'''
+
+# Creating a BeautifulSoup object
+soup = BeautifulSoup(html_content, 'html.parser')
+
+# Finding all <p> tags
+p_tags = soup.find_all('p')
+
+# Extracting restaurant lists
+closed_restaurants = []
+open_restaurants = []
+
+for p in p_tags:
+ if p.strong and 'CLOSED' in p.strong.text:
+ for restaurant in p.find_all_next(text=True):
+ if restaurant.strip(): # Check for non-empty strings
+ closed_restaurants.append(restaurant.strip())
+ elif p.strong and 'OPEN' in p.strong.text:
+ for restaurant in p.find_all_next(text=True):
+ if restaurant.strip(): # Check for non-empty strings
+ open_restaurants.append(restaurant.strip())
+
+# Cleaning up the list: filter out unwanted extra characters
+closed_restaurants = [r for r in closed_restaurants if '--' in r]
+open_restaurants = [r for r in open_restaurants if '--' in r]
+
+# Outputting the results
+print(""Closed Restaurants:"")
+for restaurant in closed_restaurants:
+ print(restaurant.replace('-- ', '').strip())
+
+print(""\nOpen Restaurants:"")
+for restaurant in open_restaurants:
+ print(restaurant.replace('-- ', '').strip())
+```
+
+### Explanation:
+1. **Import BeautifulSoup**: You need to import `BeautifulSoup` from the `bs4` package.
+2. **Create a BeautifulSoup object**: This object parses the HTML content.
+3. **Find all `<p>` tags**: Using `soup.find_all('p')`, we find all paragraph tags in the HTML.
+4. **Loop through the `<p>` tags**: We check for the presence of a `<strong>` tag in order to determine if it’s part of the ""CLOSED"" or ""OPEN"" section.
+5. **Extract restaurant names**: For each section, we grab the text following the `<strong>` until the next `<p>` tag or `br` tag occurs, while filtering out empty items.
+6. **Clean up and print**: Finally, we filter and print each list of restaurants, removing any unwanted strings.
+
+### Note:
+- Make sure to install Beautiful Soup (`bs4`) if you haven't yet by running `pip install beautifulsoup4`.
+- This code assumes that the HTML structure will remain consistent. If it changes, you may need to adjust the logic accordingly."
+P1-613641,"Question title: Multicast datagrams filtered when routed back to the origin
+Tags: udp, ip, multicast
+Question body: I have two applications running on the same Linux host. Each application joins the same multicast group, but each choose to use different NIC. Note that both NICs are managed in the same subnet and static configuration.
+
++------+ +------+
+| APP1 | | APP2 |
++------+ +------+
+ |eth0| |eth1|
+ +----+ +----+
+ | |
+ | +--------+ |
+ |--> | Router |<--|
+ +--------+
+
+eth0 - 192.168.0.10/24,
+eth1 - 192.168.0.11/24
+
+The problem is that the packets that leave the host from one NIC and come back to the other seem to be filtered out somewhere, possibly the IP stack. The things is that Wireshark records received packets, but they never turn-up on the socket.
+
+The network statistics does not show any record of RX dropped packets or any errors whatsoever.
+
+I just want to understand why the Linux IP stack rejects/filters UDP packets from 'itself'. Is it possible to go around this problem somehow?
+
+Also, I don't want to use the same NIC for both applications because one of the them receives a high load of UDP traffic, so enabling LOOPBACK option I would like to avoid.","I revisited this issue in a hope to find an answer and it seems that I did. The answer to this problem is a matter of configuration. This Kernel parameter does the trick:
+
+net.ipv4.conf.all.accept_local=1
+
+Accept packets with local source addresses. In combination with suitable routing, this can be used to direct packets between two local interfaces over the wire and have them accepted properly. default FALSE","The problem you are encountering with multicast datagrams being filtered when routed back to the origin can be related to how the Linux networking stack handles multicast traffic, especially when packets leave one NIC and return through another.
+
+One potential solution is to ensure that the multicast traffic is correctly routed through the interfaces. You may need to check the routing tables using `route -n` and confirm that packets sent to the multicast address are being sent through the correct NIC, from. You can also ensure that the routing is configured to allow multicast packets to loop back to the application.
+
+If you are experiencing issues with the packets not appearing on the socket despite being captured by Wireshark, it could be beneficial to enable the `IF_MULTICAST_LOOP` flag on the interface receiving the multicast. This flag allows multicast packets to be received on the same interface they were sent from, which could help if the current configuration is preventing this behavior.
+
+Additionally, you should verify that the multicast support is enabled on your system. The context from indicates that you can check the `/proc/net/igmp` file while your applications are running to see if the multicast group addresses they are meant to receive are correctly listed there. This may help you confirm that the applications have properly joined the multicast group.
+
+If, after taking these steps, you still face issues, consider reviewing network statistics or any potential firewall settings that might prevent multicast traffic from being processed as expected. [catatan: informasi tidak tersedia] further specifics on this aspect, however. 
+
+In summary, to troubleshoot and fix the issue:
+1. Verify the routing configuration to ensure outbound packets are sent to the right NIC.
+2. Consider enabling `IF_MULTICAST_LOOP` on the NICs to allow multicast packets to be received on the interfaces they were sent from.
+3. Check the `/proc/net/igmp` to confirm that both applications are correctly joined to the multicast group. 
+
+Beyond that, [catatan: informasi tidak tersedia] additional specific recommendations."
+P1-843167,"Question title: RTL languages: comma-separated lists
+Tags: javascript, internationalization
+Question body: I'm using the ICU Message Format for i18n in an application.
+
+Some of the strings involve dynamic-length comma separated lists. For instance, the string:
+
+ ""There are three pets: a dog, a fish, a cat.""
+
+may be generated with this message:
+
+ ""There are {count} pets: {list}""
+
+Where count is the length of the list, and list are the individual strings themselves. (As an aside, were this a real string I'd be configuring ""pets"" per ""count,"" but let's keep it simple).
+
+In pseudocode, the list variable might be generated like so:
+
+pets.join(', ');
+
+That last bit is what I'm not a fan of. It seems to only make sense for LTR languages, and possibly just a subset of LTR languages.
+
+I have two questions:
+
+How should comma-separated lists be formatted in other languages, such as RTL languages?
+
+Does the ICU Message Format support that in any way, or does it require a system in addition to ICU to generate the lists?
+
+For what it's worth, this is a JavaScript webapp, although the answers to these questions are probably language-agnostic.","List formatting is locale sensitive. Not all languages use the ""ASCII comma"", or spaces.
+ICU has a ListFormatter:
+http://icu-project.org/apiref/icu4j/com/ibm/icu/text/ListFormatter.html
+
+For JavaScript Closure has an equivalent
+https://github.com/google/closure-library/blob/master/closure/goog/labs/i18n/listformat.js
+
+July 2019 update
+
+There is (finally) support for list formatting in ECMAScript: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ListFormat
+
+It is (still) not well supported, but give it some time",[catatan: informasi tidak tersedia] your questions about how to format comma-separated lists in RTL languages or the capabilities of ICU Message Format regarding this issue.
+P1-690268,"Question title: My custom Adapter displays things sometimes wrong
+Tags: android, xamarin, xamarin.android, adapter, baseadapter
+Question body: I did write a custom Adapter for my Android Application (Xamarin, c#) to display ""Mods"", with some values like name, game etc. Here you can see it:
+
+public class modAdapter : BaseAdapter<Mod>
+{
+ List<Mod> items;
+ Activity context;
+
+ public modAdapter(Activity context, List<Mod> items)
+ : base()
+ {
+ this.context = context;
+ this.items = items;
+ }
+
+ public override long GetItemId(int position)
+ {
+ return position;
+ }
+
+ public override Mod this[int position]
+ {
+ get { return items[position]; }
+ }
+
+ public override int Count
+ {
+ get { return items.Count; }
+ }
+
+ public override View GetView(int position, View convertView, ViewGroup parent)
+ {
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ if (items[position].favorited)
+ row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+ return row;
+ }
+}
+
+I have added an icon into the rows for the ListView which gets visible if the user has marked the mod as a favorite. The items list is correct, I debugged and checked, I have only one favorite.
+
+But strangely sometimes other mods get marked as a favorite, even though they aren't marked in the list. I think this happens when you scroll and the missing rows get viewed. I debugged and looked when the line where the icon gets visible is called, and it gets only called when the right mod is loaded. Still one other (the last in the list) gets the icon. 
+
+I am pretty new to Android Development and really hope you understand my problem and have some ideas to fix this. Thanks!","Your list elements are being recycled, so once a view is used for a ""favorite"" it sets the icon visible. When that element goes off screen, that element's layout is reused on another element. The icon is still visible from the
+
+row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+line. So add an else block and set the visibility back to hidden or gone.
+
+As a side note, you can look into RecyclerView and ViewHolder for a better understanding of recycling and to some possible improvements to your code.","The issue you're encountering with your custom Adapter, where some items incorrectly show the favorite icon, is likely related to view recycling in Android's ListView. The recycled views can hold onto the visibility state set for one item when they are used for another item.
+
+To fix this issue, you need to make sure that all states of your views are properly reset in the `GetView` method. Specifically, you should ensure that the visibility of the favorite icon is explicitly set for every item, not just when it's favored. Here’s a modification to your existing `GetView` method:
+
+```csharp
+Public override View GetView(int position, View convertView, ViewGroup parent)
+{
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+ 
+ // Set the text for the mod item
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ // Reset the visibility of the favorite icon for the current item
+ var favIcon = row.FindViewById<ImageView>(Resource.Id.favIcon);
+ favIcon.Visibility = items[position].favorited? ViewStates.Visible: ViewStates.Gone;
+
+ return row;
+}
+```
+
+In the code above, the visibility of the favorite icon is explicitly set to `ViewStates.Gone` if the item is not favored. This ensures that when a view is recycled, it does not mistakenly keep the visibility state of a previous item, which can lead to the issue you're describing. This approach is similar to suggestions found regarding how to handle the ViewHolder pattern and proper tagging of views to manage their state.
+
+Remember to check your data size with `getCount()` for good practice, as this helps ensure that your adapter behaves correctly and only processes as many items as it should. 
+
+The retrieved sources adequately address the handling of view recycling but do not cover aspects specific to Xamarin or the basic functionalities of the Adapter in Xamarin.Android."
+P1-414353,"Question title: Convert 3D model to SceneJS JSON, including texture
+Tags: json, textures, blender, scenejs
+Question body: Motive
+
+I'm trying to create a small demo application using WebGL. I chose to use SceneJS, because it seemed an easy framework and would more than suffice for this purpose.
+
+I have downloaded a couple of .blend models (Amy Rose, amongst others) and exported them as a Collada (.dae) file using Blender. Then I used scenejs-pycollada to convert them to a json model. 
+
+I just spent a couple of hours getting the scenejs-pycollada convertor to work. Apparently getting those Python dependencies to work in Windows isn't that easy if you've never used Python before. ;)
+
+Problem
+
+But now I'm stuck (again). My problem is that the models don't have any textures or materials. 
+
+I used the Seymour Plane Example of SceneJS. The model I converted is hardly visible. It is black and doesn't seem to respond to the lighting in the scene. If I load the plane and the model together, I can see the model is loaded, because its arms and legs are sticking out of the plane.
+
+Now I followed a couple of tutorials that would let me export the texture as a PNG image. I then modified the texture file name in the JSON model to match the file name, but it doesn't help.
+
+So I hope someone can help me to find a way to export Blender models (or other common 3D models) to the JSON format used by SceneJS, including the textures.
+
+Any other method of loading models in SceneJS will do too, as long as it works.
+
+If one 's got a link to free downloads of body/figure JSON models, that would help for now, but I rather learn how this works. :)
+
+I'm using
+
+Windows 7 Home Premium 64bit
+
+Python 2.7 (Windows 32bit) 
+I chose the 32 bit version, because of seemingly better support for libraries, and more available installers. At first I mixed up 32 and 64 bit and it caused me trouble, but now everything seems to work (except for the textures, that is).
+
+Blender 2.59
+
+SceneJS 0.8.0
+
+My workflow
+
+In Blender I export the models to Collada (*.dae) files, and then convert them to Raw JSON using scenejs-pycollada. This gives me a JSON file with two objects in it. The first seems to be the scene, the second the model. I keep the second and put it in a Javascript variable that is used in the code of the SceneJS example. The model ends with the properties , ""type"": ""library"", ""parent"": ""Scene"" which I need to remove from the code to make it load at all.","I'm actually the author of scenejs-pycollada. Let me see if I can help you :)
+
+I see you're using version 0.8 of SceneJS... Things have been rather in flux, so it might actually easiest to pull the 2.0 branch of SceneJS from github and scenejs-pycollada from my personal repo. I was basically targeting SceneJS 0.9 for the first release of scenejs-pycollada, but that version never got officially released. Also, in the long run you won't have to rewrite everything if you just switch over now...
+
+The problematic windows compile is also a big thorn, I really wish the numpy devs would fix this up for you windows folk. Once SceneJS 2.0 is released I'll release an official version of scenejs-pycollada that comes packaged with all the necessary dependencies for windows.
+
+So, feel free to comment on this answer or update your question. I'll try to keep an eye on it.
+
+P.S. Alternatively, if you're really frustrated I actually have a second blender exporter at https://github.com/rehno-lindeque/Blender-WebGL-exporter, but I don't recommend using this one - it's very outdated. The only other scenejs collada exporter was deprecated a long time ago.
+
+P.P.S. There's also and example and some test models in scenejs-pycollada itself. If you just want a quick model to play with, check out https://github.com/rehno-lindeque/scenejs-pycollada/tree/master/example although admittedly it's not the prettiest model ever.
+
+P.P.P.S. Actually one of the reasons why the Amy Rose model wasn't working well for you is because scenejs-pycollada didn't support multiple materials yet. I'm quickly adding some support for this tonight.","To convert a 3D model to SceneJS JSON format, including textures, here’s a step-by-step approach based on your workflow and the issues you've encountered.
+
+1. **Model Export from Blender**: You correctly export your models as Collada (.dae) files from Blender. This format is generally compatible with various converters and should work well for your needs with SceneJS.
+
+2. **Use of scenejs-pycollada**: You are already using `scenejs-pycollada` to convert the Collada files to the JSON format used by SceneJS. Ensure that your converter is correctly configured and that you handle any dependencies that it may require.
+
+3. **Texture Handling**: The primary issue you're facing is that your models are not displaying textures or materials after conversion. This can often occur if the texture references in your Collada file are not correctly linked when converting to SceneJS JSON. When you modified the texture file name in the JSON model, it is important to ensure that:
+ - The texture files (e.g., PNG images) are placed in the correct directory where your SceneJS application can access them.
+ - The URLs in your JSON file are accurately reflecting the texture file names and paths.
+
+4. **Lighting and Materials**: The model appearing black could indicate that there are issues with the material properties or lighting in your SceneJS scene setup. Make sure:
+ - You have defined necessary materials that include texture references in the JSON.
+ - Your SceneJS setup includes adequate lighting, as models without proper illumination will appear dark or black.
+
+5. **Alternative Model Formats**: If you continue to encounter issues with the Collada format, consider using other methods for importing models into SceneJS. JSON format itself can be limiting; therefore, you might explore alternative libraries or frameworks that provide full support for textures and animations.
+
+6. **Testing with Sample Models**: Testing your setup with known-working sample models (if available) could help identify whether the issue lies with your current models or the conversion process itself. 
+
+[catatan: informasi tidak tersedia] specific steps for ensuring textures are retained during the conversion process to SceneJS JSON format, nor do they provide resources for alternative model downloads. However, they do mention that models converted using Collada can work with SceneJS, and suggest looking for libraries like `AssetImportKit` for handling different file formats. 
+
+For further development and troubleshooting, the scene and material configuration of your JSON output needs careful review to align with SceneJS requirements."
+P1-597960,"Question title: bringing up a InputWindow on OSX for text input while typing text with asian language
+Tags: qt, cocoa, macos-carbon, input-method-kit
+Question body: I am working on a text editor written with C++ engine and Qt for UI. I want to allow the user to write with any of the input source ( keyboard of any language ). It was all good till the time I was supporting languages which has 1-1 keyboard mapping ( e.g. French/Russian keyboard ). I had an eventFilter installed on my Qwidget on which I was rendering the text and was capturing the keyboard inputs in QEvent::InputMethod
+
+But when I started up with Asian languages ( like Japanese/Chinese ) I am not able to support all the features required for text editing with such language, a typical example of such case is the split underline when user writes some text with Japanese( Hiragana IME ) and presses space key which helps user in determining what all characters are to be replaced with the content on prediction dialog.See Image below: :
+
+after struggling a while I figured out that Qt does not provide enough information about the splits or length of the string which is being replaced and I give up the idea to create all these visual appearance myself.
+
+But then I discovered that some of the applications uses some OS specific input method to handle such complex text. An example is the OSX Finder, if we change the input method to Japanese ( Hiragana ) and start typing when a finder window is in focus, it pops up a floating window which accepts all my inputs and passes it to finder. See the image below
+
+I dig more and I figured out that there was such a framework which was available earlier as Text Services Manager with a lot of documentation ( ""http://mirror.informatimago.com/next/developer.apple.com/technotes/te/te_27.html#Downloads"" ) which could have done this trick very easily for me BUT this API has been deprecated and no more available.
+
+What I am looking for now is an alternative for this deprecated API.
+Do we have a cocoa API which can help me with bringing this operating system input method component for the easy text input?","Ok, I found the solution.
+I was ignorant to say that Qt does not provide enough information about these splits. Qt has a way to provide this support by using the caret position.
+So to conclude, the information of the text to be displayed can be easily retrieved by:
+
+for( auto value : inEvent->attributes() )
+ {
+ if( value.type == QInputMethodEvent::Cursor )
+ {
+ std::cout<<"" length ""<< value.length;
+ std::cout<<"" start ""<< value.start;
+ }
+ }
+
+Here, start is the position of the cursor. Once this position is clear, it is easy to determine how much length of text should be underlined so as to give clear indication to the user.","[catatan: informasi tidak tersedia] the specific details required to explain how to fix the problem of bringing up an InputWindow on OSX for text input with Asian languages using Cocoa APIs. They primarily address topics related to keyboard layout switching, input method handling in Qt, and the usage of specific functions in Qt for managing keyboard input and event handling, but they do not provide an alternative to the deprecated Text Services Manager or related Cocoa API details. 
+
+For the issues you're facing in managing complex text input with Asian languages, and the need to pop up an InputWindow similar to the Finder application, you may need to look into current Cocoa input method frameworks that are available in macOS. However, the specifics of those frameworks or how to implement them are not covered available."
+P1-955374,"Question title: dyld[2932]: Library not loaded
+Tags: ios, xcode, game-engine, dyld
+Question body: I am currently Programming a Game Engine with C++ and Xcode. It has iOS and Mac support! The Engine compiles into a .dylib file. My Program linked with the Engine works just fine on my Mac. It also works in the iOS Simulator. But when i try to execute it on my Device it crashes. The Output:
+
+dyld[2932]: Library not loaded: /usr/local/lib/libGameGears.dylib Referenced from: <DD6C5269-FC7E-34C0-98E6-4E57F8A3C98E> /private/var/containers/Bundle/Application/2EE68390-F98A-483B-B3DC-99680A1060A0/GameGears-iOS.app/GameGears-iOS Reason: tried: '/usr/lib/system/introspection/libGameGears.dylib' (errno=2, not in dyld cache), '/usr/local/lib/libGameGears.dylib' (errno=2), '/private/preboot/Cryptexes/OS/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/lib/libGameGears.dylib' (errno=2, not in dyld cache)
+
+Thank you for your Help.
+
+Things that have already tried:
+
+Setting the Library Search Path
+
+Setting the Runtime Path
+
+I checked Device compatibility",Alright. Turns out iOS and it's Child Platforms don't support standalone Dynamic Libraries. You must wrap them into a Framework. [Solved by eskimo on the Apple Developer Forum],"The issue you are encountering is related to dynamic linking on iOS devices. The error message indicates that your application is attempting to load the dynamic library `libGameGears.dylib` from specific paths, but it cannot find it. Here's a step-by-step guide to help you address this problem:
+
+### Steps to Fix the Issue
+
+1. **Embed the Library in Your App Bundle**:
+ - Ensure that the `libGameGears.dylib` is included in your iOS app bundle. To do this:
+ - Drag the `.dylib` file into your Xcode project.
+ - In the Xcode project navigator, ensure that it is part of your app target.
+ - Make sure that in the file inspector (right sidebar), the target membership for your app is checked.
+
+2. **Set the Runpath Search Paths**:
+ - In your Xcode project settings, set the ""Runpath Search Paths."" 
+ - Go to your target settings in Xcode, then navigate to ""Build Settings.""
+ - Look for ""Runpath Search Paths"" (or `LD_RUNPATH_SEARCH_PATHS`) and set it to the following:
+ ```
+ @executable_path/Frameworks
+ ```
+ - This tells the dynamic linker to look for the library in the `Frameworks` folder inside your app bundle.
+
+3. **Place the Library in the Correct Location**:
+ - By default, when you build your app, the dynamic library should be placed in the `Frameworks` folder of your app bundle. Ensure that your library is properly located in `$(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)` when building.
+
+4. **Check the Library Type**:
+ - Make sure that the library you are creating is compatible with iOS. If you are producing a `.dylib`, consider whether it needs to be a static library (`.a`) instead, or a dynamic framework (`.framework`).
+
+5. **Check Deployment Target**:
+ - Ensure that the deployment target for both your dynamic library and application is compatible with the iOS version on the device.
+
+6. **Rebuild & Clean**:
+ - Sometimes, simply cleaning the build folder and rebuilding the project can resolve issues with linked libraries. Use `Product > Clean Build Folder` (hold down the Option key while clicking on the Product menu to see this option) in Xcode.
+
+7. **Debugging on Device**:
+ - If you still face issues, try running the app with Xcode connected to the device and check the device logs for additional output that might give you more context on failure.
+
+8. **Use Build Phases**:
+ - Navigate to the ""Build Phases"" section of your target settings and ensure that your library is listed under ""Link Binary With Libraries"" and is correctly set to be copied to the ""Copy Files"" phase if needed.
+
+By following these steps and ensuring that your `.dylib` is correctly included in your app bundle and configured in Xcode, your app should be able to locate and load the dynamic library correctly on an iOS device. If problems persist, provide more details on specific error messages or behavior for further troubleshooting."
+P1-117445,"Question title: Liquibase resolves/interpolates environment variables in SQL files
+Tags: liquibase
+Question body: I have an SQL file like this with a variable:
+
+INSERT INTO ATABLE VALUES ('${MY_VAR}');
+
+I set on my shell
+
+export MY_VAR=ABC
+
+Now I run liquibase.sh to apply my SQL to the DB.
+I can see that in my database it contains the value 'ABC'.
+
+I can see from the documentation that this mechanism is supported 1 2, but documentation states it should only do this for variables starting with 'LIQUIBASE_'. Why is it still doing it for my variable?
+
+I am asking because we are seeing this replacmenent of environment variable in an inconsistent manor. It happens for some variables but others not and i would like to understand what is expected from liquibase product side. Should it replace random variables that do not start with the LIQUIBASE_ prefix or not?
+
+Using liquibase: org.liquibase:liquibase-core=4.20.0","I can see from the documentation that this mechanism is supported 1 2, but documentation states it should only do this for variables starting with 'LIQUIBASE_'.
+
+I'm not sure why did you came to this conclusion. These two links you've mentioned are referring to two completely different things:
+
+Substituting Properties in Changelogs tells about how to pass the external parameters to your changelogs and changesets. One of the options is usage of environment variables.
+
+Liquibase Environment Variables tells about the variables used to configure Liquibase itself. They start with LIQUIBASE_ which is a common pattern intended to minimize the possibility of conflicts as it provides some kind of namespace.
+
+Given that, the inconsistentencies you're talking about could be caused by at least two reasons:
+
+an environment variable is overridden by a CLI attribute, or by a changeset parameter (see the first documentation link above for precedence details);
+
+an environment variable name that you use in your changeset conflicts with some existing Liquibase environment variable.","[catatan: informasi tidak tersedia] the specific behavior you've described regarding Liquibase's handling of environment variables that do not start with the `LIQUIBASE_` prefix. The support for property substitution and potential customization mechanisms are mentioned, but there's no information directly addressing why some variables are being replaced inconsistently. You may want to refer to the official Liquibase documentation or the community forum for clarification on specific behaviors not addressed."
+P1-486251,"Question title: Jpanel resize on repaint
+Tags: java, swing, bufferedimage, jslider
+Question body: i am having a scaling operation performed in the below code. The two sliders in the form are X and Y parameters for an scaling affine transformation. My ask here is when i change the slider the image is getting scaled, how do i dynamically resize my jpanel in which this image is getting painted.
+
+/*
+ * To change this template, choose Tools | Templates
+ * and open the template in the editor.
+ */
+ package newpackage;
+
+ import java.awt.Graphics;
+ import java.awt.Image;
+ import java.awt.geom.AffineTransform;
+ import java.awt.image.AffineTransformOp;
+ import java.awt.image.BufferedImage;
+ import java.io.File;
+ import java.io.IOException;
+ import java.util.logging.Level;
+ import java.util.logging.Logger;
+ import javax.imageio.ImageIO;
+
+ /**
+ *
+ * @author ABC
+ */
+ public class Swon extends javax.swing.JFrame {
+
+ final BufferedImage img;
+ /**
+ * Creates new form Swon
+ */
+ public Swon() throws IOException{
+ BufferedImage im=ImageIO.read(new File(""C:/Users/ABC/Desktop/I-RIX2012_Final_logo_out.jpg""));
+ this.img=new BufferedImage(im.getWidth(),im.getWidth(),BufferedImage.TYPE_BYTE_GRAY);
+ this.img.getGraphics().drawImage(im, 0, 0, null);
+ initComponents();
+ }
+
+ /**
+ * This method is called from within the constructor to initialize the form.
+ * WARNING: Do NOT modify this code. The content of this method is always
+ * regenerated by the Form Editor.
+ */
+ @SuppressWarnings(""unchecked"")
+ // <editor-fold defaultstate=""collapsed"" desc=""Generated Code"">
+ private void initComponents() {
+
+ jPanel1 = new javax.swing.JPanel(){
+
+ // @Override
+
+ // public void paint(Graphics g)
+ // {
+ // super.paint(g);
+ // g.drawImage(img.getScaledInstance(this.getWidth(), this.getHeight(), Image.SCALE_FAST),0,0,null);
+ // }
+
+ };
+ jSlider1 = new javax.swing.JSlider();
+ jSlider2 = new javax.swing.JSlider();
+
+ setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+ jPanel1.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
+ jPanel1.addComponentListener(new java.awt.event.ComponentAdapter() {
+ public void componentResized(java.awt.event.ComponentEvent evt) {
+ jPanel1ComponentResized(evt);
+ }
+ });
+
+ javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
+ jPanel1.setLayout(jPanel1Layout);
+ jPanel1Layout.setHorizontalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 268, Short.MAX_VALUE)
+ );
+ jPanel1Layout.setVerticalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 209, Short.MAX_VALUE)
+ );
+
+ jSlider1.setMaximum(5);
+ jSlider1.setValue(1);
+ jSlider1.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider1StateChanged(evt);
+ }
+ });
+
+ jSlider2.setMaximum(5);
+ jSlider2.setValue(1);
+ jSlider2.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider2StateChanged(evt);
+ }
+ });
+
+ javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+ getContentPane().setLayout(layout);
+ layout.setHorizontalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(45, 45, 45)
+ .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addComponent(jSlider2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jSlider1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+ .addContainerGap(242, Short.MAX_VALUE))
+ );
+ layout.setVerticalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(36, 36, 36)
+ .addComponent(jPanel1, javax.swing. …[truncated]","Alright, firstly, don't do this.img.getGraphics().drawImage(im, 0, 0, null), when the panel is repainted, the image would not be updated. You need to override the paintComponent method of a JComponent (prefer JPanel) and repaint the image at the appropriate scale.
+
+Secondly, you need to place the image panel onto a layout that is capable of actually caring about the size of the panel (such as GridBagLayout). To do this, override the getPreferredSize method and return the size of the scaled image...
+
+public class ResizableImagePane {
+
+ public static void main(String[] args) {
+ new ResizableImagePane();
+ }
+
+ public ResizableImagePane() {
+ EventQueue.invokeLater(new Runnable() {
+ @Override
+ public void run() {
+ try {
+ UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+ } catch (ClassNotFoundException ex) {
+ } catch (InstantiationException ex) {
+ } catch (IllegalAccessException ex) {
+ } catch (UnsupportedLookAndFeelException ex) {
+ }
+
+ JFrame frame = new JFrame();
+ frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ frame.setLayout(new BorderLayout());
+ frame.add(new ScalerPane());
+ frame.pack();
+ frame.setLocationRelativeTo(null);
+ frame.setVisible(true);
+ }
+ });
+ }
+
+ protected class ScalerPane extends JPanel {
+ private JSlider slider;
+ private ImagePane imagePane;
+ public ScalerPane() {
+
+ setLayout(new GridBagLayout());
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.gridx = 0;
+ gbc.gridy = 0;
+
+ imagePane = new ImagePane();
+
+ add(imagePane, gbc);
+
+ gbc.gridy = 1;
+ gbc.weightx = 0;
+ gbc.weighty = 0;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+ slider = new JSlider();
+ slider.setMinimum(1);
+ slider.setMaximum(100);
+ gbc.weightx = 1;
+ gbc.weighty = 1;
+ gbc.anchor = GridBagConstraints.SOUTH;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+ add(slider, gbc);
+
+ slider.addChangeListener(new ChangeListener() {
+ @Override
+ public void stateChanged(ChangeEvent ce) {
+ imagePane.setZoom(slider.getValue() / 100f);
+ }
+ });
+ slider.setValue(100);
+ }
+ }
+
+ protected class ImagePane extends JPanel {
+ private BufferedImage background;
+ private Image scaled;
+ private float zoom;
+ public ImagePane() {
+ try {
+ background = ImageIO.read(new File(""path/to/your/image""));
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+
+ setZoom(1f);
+ setBorder(new LineBorder(Color.RED));
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(scaled.getWidth(this), scaled.getHeight(this));
+ }
+
+ public void setZoom(float zoom) {
+ this.zoom = zoom;
+ int width = Math.round(background.getWidth() * zoom);
+ scaled = background.getScaledInstance(width, -1, Image.SCALE_SMOOTH);
+
+ invalidate();
+ revalidate();
+ repaint();
+ }
+
+ public float getZoom() {
+ return zoom;
+ }
+
+ @Override
+ protected void paintComponent(Graphics grphcs) {
+ super.paintComponent(grphcs);
+
+ int x = (getWidth() - scaled.getWidth(this)) / 2;
+ int y = (getHeight() - scaled.getHeight(this)) / 2;
+
+ grphcs.drawImage(scaled, x, y, this);
+ }
+ }
+}","To dynamically resize your `JPanel` where the image is getting painted when the sliders are adjusted, you need to ensure that both the image scaling and the component resizing are handled correctly.
+
+1. **Override the `paintComponent` Method**: It is recommended to override the `paintComponent(Graphics g)` method instead of using `getGraphics()` directly, as this is the proper way to handle component painting in Swing. This helps prevent issues with persistent drawings when the component repaints. You should call `super.paintComponent(g)` within your overridden method to clear the previous drawings before repainting. This best practice can be referenced from .
+
+2. **Update JPanel Size**: To make the `JPanel` dynamic in size based on the image being displayed, you need to override the `getPreferredSize()` method in your `JPanel` class. This will allow the layout manager to take the desired size of the `JPanel` based on the scaled image size into account. The logic for this can draw upon the information in .
+
+3. **Handle Slider Events**: In your slider change methods, after applying the scaling transformation to your image, you should call `revalidate()` and `repaint()` on your `JPanel` (i.e., `jPanel1`) to ensure that it updates the layout and repaints itself appropriately.
+
+Here is a brief example of how your `JPanel` might be modified to implement this:
+
+```java
+jPanel1 = new javax.swing.JPanel(){
+ @Override
+ protected void paintComponent(Graphics g) {
+ super.paintComponent(g);
+ // Draw the scaled image here
+ g.drawImage(img.getScaledInstance(this.getWidth(), this.getHeight(), Image.SCALE_FAST), 0, 0, null);
+ }
+ 
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(img.getWidth(), img.getHeight());
+ }
+};
+
+// In the slider state change methods:
+private void jSlider1StateChanged(javax.swing.event.ChangeEvent evt) {
+ // ... your scaling logic ...
+ jPanel1.revalidate(); // update the layout manager
+ jPanel1.repaint(); // repaint the panel
+}
+
+private void jSlider2StateChanged(javax.swing.event.ChangeEvent evt) {
+ // ... your scaling logic ...
+ jPanel1.revalidate(); // update the layout manager
+ jPanel1.repaint(); // repaint the panel
+}
+```
+
+Remember that scaling the image and resizing the panel should also take into account the aspect ratio if that’s a concern for your application. 
+
+The corresponding methods for managing custom painting and the JPanel's layout management helped support these recommendations , . The `paintComponent()` method ensures drawing is handled properly during repaints and avoids losing the drawn graphics."
+P1-447329,"Question title: Loading Images into Java
+Tags: java, image, swing, loading
+Question body: I've just started programming in java. Recently, however, I haven't been able to load images into my games. 
+
+I've tried loading them into a separate resource package and read/watched countless tutorials, but nothing seems to be working at all! 
+
+Can someone tell me what's wrong with the code or provide any suggestions? Any help would be much appreciated. 
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+
+public class Main extends JFrame{
+
+Image dbImage;
+Graphics dbg;
+
+//Variables for screen size
+int
+GWIDTH = 800,
+GHEIGHT = 500;
+
+//Dimension of gwidth and gheight
+Dimension screenSize = new Dimension (GWIDTH, GHEIGHT);
+
+public Main (){
+//constructor to spawn window
+this.setTitle (""Pond"");
+this.setSize(screenSize);
+this.setResizable(false);
+this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+this.setVisible(true);
+this.setBackground(Color.cyan);
+this.addKeyListener(new AL ());
+ImageIcon img = new ImageIcon (getClass().getResource(""/resources/ninja-png.gif""));
+
+}
+
+ public static void main (String[] args){
+
+ Main m = new Main ();
+ }
+
+ //Double Buffering
+ @Override
+
+ public void paint (Graphics g){
+
+dbImage = createImage (getWidth(), getHeight());
+dbg = dbImage.getGraphics ();
+draw (dbg);
+g.drawImage(dbImage, 0, 0, this); 
+
+ }
+
+ public void draw (Graphics g){
+ }
+ public void paintComponent (Graphics g){
+ }
+ //Event Listener Class
+ public class AL extends KeyAdapter {
+@Override
+public void keyPressed (KeyEvent e){
+}
+@Override
+public void keyReleased (KeyEvent e){
+ }
+ }
+
+ }","""Can someone tell me what's wrong with the code or provide any suggestions?""
+
+Don't paint on top-level containers like JFrame.
+
+Instead use a JPanel and override its paintComponent method and call super.paintComponent
+
+@Override getPreferredSize() on JPanel when painting, so the panel will have a preffered size.
+
+Call frame.pack() instead of setting the size, and the preferred size of the JPanel will be respected.
+
+Add that custom painting panel to the JFrame.
+
+You never initialized the image you were trying to paint. Do this instead.
+
+dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+
+of declaring a new ImageIcon that you never use.
+
+Run Swing apps from the Event Dispatch Thread like this
+
+public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+}
+
+Makes sure you have a resources package directly in the src
+
+Project
+ src
+ resources
+
+Full refactored source code with all above mentioned things.
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+
+public class Main extends JFrame {
+
+ Image dbImage;
+
+ int GWIDTH = 800;
+ int GHEIGHT = 500;
+
+ public Main() {
+ dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+ this.setTitle(""Pond"");
+ add(new ImagePanel());
+ this.pack();
+ this.setResizable(false);
+ this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ this.setVisible(true);
+ this.setBackground(Color.cyan);
+ }
+
+ public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+ }
+
+ public class ImagePanel extends JPanel {
+
+ @Override
+ public void paintComponent(Graphics g) {
+ super.paintComponent(g);
+
+ g.drawImage(dbImage, 0, 0, GWIDTH, GHEIGHT, this);
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(GWIDTH, GHEIGHT);
+ }
+ }
+}","To address the problem you're experiencing with loading images into your Java game, here are some suggestions based on the provided code and relevant context:
+
+1. **Image Path**: Ensure that the path to your image is correct. You're using `getClass().getResource(""/resources/ninja-png.gif"")` which expects the image to be in a resources folder that's within your classpath. Make sure that the resources directory is set up correctly in your project structure. Generally, the leading slash (`/`) indicates that the path is absolute and starts from the root of the classpath. If the image is not found, this might lead to a `NullPointerException`.
+
+2. **Loading the Image**: The code you provided uses `ImageIcon` to load the image, which is a valid approach. However, you might also want to consider loading the image directly using `ImageIO.read(File file)` for better clarity and control. Invoking the `ImageIO.read()` method will be necessary if the image is not packaged as a resource and exists in the filesystem.
+
+3. **Override paintComponent**: The `paintComponent(Graphics g)` method is defined in your class but isn't being used correctly. Make sure you are overriding the `paintComponent` method from a `JComponent` or `JPanel` instead of just creating a method with the same name in your `Main` class. In Swing, it’s recommended to paint in `paintComponent(Graphics g)` rather than overriding `paint(Graphics g)` in a `JFrame`.
+
+4. **Image Loading Completion**: If the image takes some time to load, you might not see it when the frame first appears. You can use a `MediaTracker` to ensure images are loaded completely before using them. This may need additional handling to track the loading status.
+
+Here’s a brief modification to your `Main` class to properly implement these suggestions:
+
+```java
+Import java.awt.Color;
+Import java.awt.Dimension;
+Import java.awt.Graphics;
+Import java.awt.Image;
+Import java.awt.event.KeyAdapter;
+Import java.awt.event.KeyEvent;
+Import javax.swing.ImageIcon;
+Import javax.swing.JFrame;
+Import javax.swing.JPanel;
+
+Public class Main extends JFrame {
+
+ Image dbImage;
+ Image img;
+
+ //Variables for screen size
+ int GWIDTH = 800, GHEIGHT = 500;
+
+ public Main() {
+ // Constructor to spawn window
+ this.setTitle(""Pond"");
+ this.setSize(GWIDTH, GHEIGHT);
+ this.setResizable(false);
+ this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ this.setBackground(Color.cyan);
+ this.addKeyListener(new AL());
+ img = new ImageIcon(getClass().getResource(""/resources/ninja-png.gif"")).getImage();
+ this.add(new CustomPanel());
+ this.setVisible(true);
+ }
+
+ public static void main(String[] args) {
+ new Main();
+ }
+
+ // Custom JPanel class for painting
+ private class CustomPanel extends JPanel {
+ @Override
+ protected void paintComponent(Graphics g) {
+ super.paintComponent(g); // Call the superclass method
+ g.drawImage(img, 0, 0, this); // Draw the image
+ }
+ }
+
+ // Event Listener Class
+ public class AL extends KeyAdapter {
+ @Override
+ public void keyPressed(KeyEvent e) {
+ }
+ @Override
+ public void keyReleased(KeyEvent e) {
+ }
+ }
+}
+```
+
+This code sets up a custom `JPanel` that handles the painting of the image properly and ensures that your drawing operations respect the Swing painting architecture. The use of `super.paintComponent(g)` helps clear previous drawings and is crucial for proper rendering. 
+
+If the suggestions above do not resolve your issue, it may be necessary to check for exceptions or errors in your console output, as this could provide further clues on the nature of the problem. 
+
+[catatan: informasi tidak tersedia] any debugging steps or specifics regarding your gaming context that may need to be addressed."
+P1-806537,"Question title: Jpanel resize on repaint
+Tags: java, swing, bufferedimage, jslider
+Question body: i am having a scaling operation performed in the below code. The two sliders in the form are X and Y parameters for an scaling affine transformation. My ask here is when i change the slider the image is getting scaled, how do i dynamically resize my jpanel in which this image is getting painted.
+
+/*
+ * To change this template, choose Tools | Templates
+ * and open the template in the editor.
+ */
+ package newpackage;
+
+ import java.awt.Graphics;
+ import java.awt.Image;
+ import java.awt.geom.AffineTransform;
+ import java.awt.image.AffineTransformOp;
+ import java.awt.image.BufferedImage;
+ import java.io.File;
+ import java.io.IOException;
+ import java.util.logging.Level;
+ import java.util.logging.Logger;
+ import javax.imageio.ImageIO;
+
+ /**
+ *
+ * @author ABC
+ */
+ public class Swon extends javax.swing.JFrame {
+
+ final BufferedImage img;
+ /**
+ * Creates new form Swon
+ */
+ public Swon() throws IOException{
+ BufferedImage im=ImageIO.read(new File(""C:/Users/ABC/Desktop/I-RIX2012_Final_logo_out.jpg""));
+ this.img=new BufferedImage(im.getWidth(),im.getWidth(),BufferedImage.TYPE_BYTE_GRAY);
+ this.img.getGraphics().drawImage(im, 0, 0, null);
+ initComponents();
+ }
+
+ /**
+ * This method is called from within the constructor to initialize the form.
+ * WARNING: Do NOT modify this code. The content of this method is always
+ * regenerated by the Form Editor.
+ */
+ @SuppressWarnings(""unchecked"")
+ // <editor-fold defaultstate=""collapsed"" desc=""Generated Code"">
+ private void initComponents() {
+
+ jPanel1 = new javax.swing.JPanel(){
+
+ // @Override
+
+ // public void paint(Graphics g)
+ // {
+ // super.paint(g);
+ // g.drawImage(img.getScaledInstance(this.getWidth(), this.getHeight(), Image.SCALE_FAST),0,0,null);
+ // }
+
+ };
+ jSlider1 = new javax.swing.JSlider();
+ jSlider2 = new javax.swing.JSlider();
+
+ setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+ jPanel1.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
+ jPanel1.addComponentListener(new java.awt.event.ComponentAdapter() {
+ public void componentResized(java.awt.event.ComponentEvent evt) {
+ jPanel1ComponentResized(evt);
+ }
+ });
+
+ javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
+ jPanel1.setLayout(jPanel1Layout);
+ jPanel1Layout.setHorizontalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 268, Short.MAX_VALUE)
+ );
+ jPanel1Layout.setVerticalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 209, Short.MAX_VALUE)
+ );
+
+ jSlider1.setMaximum(5);
+ jSlider1.setValue(1);
+ jSlider1.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider1StateChanged(evt);
+ }
+ });
+
+ jSlider2.setMaximum(5);
+ jSlider2.setValue(1);
+ jSlider2.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider2StateChanged(evt);
+ }
+ });
+
+ javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+ getContentPane().setLayout(layout);
+ layout.setHorizontalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(45, 45, 45)
+ .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addComponent(jSlider2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jSlider1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+ .addContainerGap(242, Short.MAX_VALUE))
+ );
+ layout.setVerticalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(36, 36, 36)
+ .addComponent(jPanel1, javax.swing. …[truncated]","Alright, firstly, don't do this.img.getGraphics().drawImage(im, 0, 0, null), when the panel is repainted, the image would not be updated. You need to override the paintComponent method of a JComponent (prefer JPanel) and repaint the image at the appropriate scale.
+
+Secondly, you need to place the image panel onto a layout that is capable of actually caring about the size of the panel (such as GridBagLayout). To do this, override the getPreferredSize method and return the size of the scaled image...
+
+public class ResizableImagePane {
+
+ public static void main(String[] args) {
+ new ResizableImagePane();
+ }
+
+ public ResizableImagePane() {
+ EventQueue.invokeLater(new Runnable() {
+ @Override
+ public void run() {
+ try {
+ UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+ } catch (ClassNotFoundException ex) {
+ } catch (InstantiationException ex) {
+ } catch (IllegalAccessException ex) {
+ } catch (UnsupportedLookAndFeelException ex) {
+ }
+
+ JFrame frame = new JFrame();
+ frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ frame.setLayout(new BorderLayout());
+ frame.add(new ScalerPane());
+ frame.pack();
+ frame.setLocationRelativeTo(null);
+ frame.setVisible(true);
+ }
+ });
+ }
+
+ protected class ScalerPane extends JPanel {
+ private JSlider slider;
+ private ImagePane imagePane;
+ public ScalerPane() {
+
+ setLayout(new GridBagLayout());
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.gridx = 0;
+ gbc.gridy = 0;
+
+ imagePane = new ImagePane();
+
+ add(imagePane, gbc);
+
+ gbc.gridy = 1;
+ gbc.weightx = 0;
+ gbc.weighty = 0;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+ slider = new JSlider();
+ slider.setMinimum(1);
+ slider.setMaximum(100);
+ gbc.weightx = 1;
+ gbc.weighty = 1;
+ gbc.anchor = GridBagConstraints.SOUTH;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+ add(slider, gbc);
+
+ slider.addChangeListener(new ChangeListener() {
+ @Override
+ public void stateChanged(ChangeEvent ce) {
+ imagePane.setZoom(slider.getValue() / 100f);
+ }
+ });
+ slider.setValue(100);
+ }
+ }
+
+ protected class ImagePane extends JPanel {
+ private BufferedImage background;
+ private Image scaled;
+ private float zoom;
+ public ImagePane() {
+ try {
+ background = ImageIO.read(new File(""path/to/your/image""));
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+
+ setZoom(1f);
+ setBorder(new LineBorder(Color.RED));
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(scaled.getWidth(this), scaled.getHeight(this));
+ }
+
+ public void setZoom(float zoom) {
+ this.zoom = zoom;
+ int width = Math.round(background.getWidth() * zoom);
+ scaled = background.getScaledInstance(width, -1, Image.SCALE_SMOOTH);
+
+ invalidate();
+ revalidate();
+ repaint();
+ }
+
+ public float getZoom() {
+ return zoom;
+ }
+
+ @Override
+ protected void paintComponent(Graphics grphcs) {
+ super.paintComponent(grphcs);
+
+ int x = (getWidth() - scaled.getWidth(this)) / 2;
+ int y = (getHeight() - scaled.getHeight(this)) / 2;
+
+ grphcs.drawImage(scaled, x, y, this);
+ }
+ }
+}","To dynamically resize your `JPanel` when the sliders are adjusted, you should utilize the `revalidate()` and `repaint()` methods on the `JPanel` after you perform your scaling transformation. Here’s an approach and your requirements.
+
+1. **Override `paintComponent()`**: Instead of calling `getGraphics()` directly in your sliders' state change methods, override `paintComponent(Graphics g)` in your `JPanel`. This way, you can handle drawing the scaled image there. 
+
+2. **Call appropriate methods during resizing**: Whenever the `JPanel` is resized (in the componentResized method), you should ensure that the preferred size is reset if needed, and call `revalidate()` and `repaint()`.
+
+3. **Update the image scaling based on slider values**: Store the scaled image in an instance variable and update this variable whenever you adjust the sliders.
+
+Here's an example how you could implement these changes in your code:
+
+```java
+JPanel1 = new javax.swing.JPanel() {
+ BufferedImage scaledImage;
+
+ @Override
+ protected void paintComponent(Graphics g) {
+ super.paintComponent(g);
+ if (scaledImage!= null) {
+ g.drawImage(scaledImage, 0, 0, this);
+ }
+ }
+};
+
+// Spark scaling logic in jSlider1StateChanged and jSlider2StateChanged
+Private void updateScaling() {
+ AffineTransform scale = AffineTransform.getScaleInstance(jSlider1.getValue(), jSlider2.getValue());
+ AffineTransformOp op = new AffineTransformOp(scale, AffineTransformOp.TYPE_BILINEAR);
+ scaledImage = op.filter(this.img, null); // Use the original image as the source
+ jPanel1.revalidate(); // Revalidate to adjust layout
+ jPanel1.repaint(); // Repaint to show the updated image
+}
+```
+
+3. **Modify Slider StateChanged Event**:
+Modify the state change methods for your sliders to call `updateScaling()`:
+
+```java
+Private void jSlider1StateChanged(javax.swing.event.ChangeEvent evt) {
+ updateScaling();
+}
+
+Private void jSlider2StateChanged(javax.swing.event.ChangeEvent evt) {
+ updateScaling();
+}
+```
+
+4. **Resetting Panel Size on Component Resized**:
+In the `jPanel1ComponentResized` method, ensure you are updating sizes and potentially the preferred dimensions properly so it scales correctly on resizing:
+
+```java
+Private void jPanel1ComponentResized(java.awt.event.ComponentEvent evt) {
+ // Optionally, set preferred size based on current scale or other logic if necessary
+ jPanel1.revalidate();
+ jPanel1.repaint();
+}
+```
+
+Following the techniques above, as mentioned in different contexts, ensure that `paintComponent(Graphics g)` is overridden and never use `getGraphics()` directly for painting purposes as it can lead to a poor painting strategy (, ). Remember to always call `super.paintComponent(g)` to ensure proper rendering behavior, and utilize the `BufferImage` methods to handle image drawing, which is more appropriate than directly drawing to the panel's graphics ().
+
+If you ensure to manage these painting and resizing correctly, the scaling should work dynamically as the user manipulates the sliders."
+P1-214928,"Question title: Scaling Tigase XMPP server on Amazon EC2
+Tags: amazon-ec2, xmpp, tigase
+Question body: Does anyone have an experience running clustered Tigase XMPP servers on Amazon's EC2, primarily I wish to know about anything that might trip me up that is non-obvious. (For example apparently running Ejabberd on EC2 can cause issues due to Mnesia.)
+
+Or if you have any general advice to installing and running Tigase on Ubuntu.
+
+Extra information:
+
+The system I’m developing uses XMPP just to communicate (in near real-time) between a mobile app and the server(s). 
+
+The number of users will initially be small, but hopefully will grow. This is why the system needs to be scalable. Presumably for a just a few thousand users you wouldn’t need a cc1.4xlarge EC2 instance? (Otherwise this is going to be very expensive to run!)
+
+I plan on using a MySQL database hosted in Amazon RDS for the XMPP server database.
+
+I also plan on creating an external XMPP component written in Python, using SleekXMPP. It will be this external component that does all the ‘work’ of the server, as the application I’m making is quite different from instant messaging. For this part I have not worked out how to connect an external XMPP component written in Python to a Tigase server. The documentation seems to suggest that components are written specifically for Tigase - and not for a general XMPP server, using XEP-0114: Jabber Component Protocol, as I expected.
+
+With this extra information, if you can think of anything else I should know about I’d be glad to know.
+
+Thank you :)","I have lots of experience. I think there is a load of non-obvious problems. Like the only reliable instance to run application like Tigase is cc1.4xlarge. Others cause problems with CPU availability and this is just a lottery whether you are lucky enough to run your service on a server which is not busy with others people work.
+
+Also you need an instance with the highest possible I/O to make sure it can cope with network traffic. The high I/O applies especially to database instance.
+
+Not sure if this is obvious or not, but there is this problem with hostnames on EC2, every time you start instance the hostname changes and IP address changes. Tigase cluster is quite sensitive to hostnames. There is a way to force/change the hostname for the instance, so this might be a way around the problem.
+
+Of course I am talking about a cluster for millions of online users and really high traffic 100k XMPP packets per second or more. Generally for large installation it is way cheaper and more efficient to have a dedicated servers.
+
+Generally Tigase runs very well on Amazon EC2 but you really need the latest SVN code as it has lots of optimizations added especially after tests on the cloud. If you provide some more details about your service I may have some more suggestions.
+
+More comments:
+
+If it comes to costs, a dedicated server is always cheaper option for constantly running service. Unless you plan to switch servers on/off on hourly basis I would recommend going for some dedicated service. Costs are lower and performance is way more predictable.
+
+However, if you really want/need to stick to Amazon EC2 let me give you some concrete numbers, below is a list of instances and how many online users the cluster was able to reliably handle:
+
+5*cc1.4xlarge - 1mln 700k online users
+
+1*c1.xlarge - 118k online users
+
+2*c1.xlarge - 127k online users
+
+2*m2.4xlarge (with 5GB RAM for Tigase) - 236k online users
+
+2*m2.4xlarge (with 20GB RAM for Tigase) - 315k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 400k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 312k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 327k online users
+
+5*m2.4xlarge (with 60GB RAM for Tigase) - 280k online users
+
+A few more comments: 
+
+Why amount of memory matters that much? This is because CPU power is very unreliable and inconsistent on all but cc1.4xlarge instances. You have 8 virtual CPUs but if you look at the top command you often see one CPU is working and the rest is not. This insufficient CPU power leads to internal queues grow in the Tigase. When the CPU power is back Tigase can process waiting packets. The more memory Tigase has the more packets can be queued and it better handles CPU deficiencies.
+
+Why there is 5*m2.4xlarge 4 times? This is because I repeated tests many times at different days and time of the day. As you can see depending on the time and date the system could handle different load. I guess this is because Tigase instance shared CPU power with some other services. If they were busy Tigase suffered from CPU under power.
+
+That said I think with installation of up to 10k online users you should be fine. However, other factors like roster size greatly matter as they affect traffic, and load. Also if you have other elements which generate a significant traffic this will put load on your system.
+
+In any case, without some tests it is impossible to tell how really your system behaves or whether it can handle the load.
+
+And the last question regarding component:
+
+Of course Tigase does support XEP-0114 and XEP-0225 for connecting external components. So this should not be a problem with components written in different languages. On the other hand I recommend using Tigase's API for writing component. They can be deployed either as internal Tigase components or as external components and this is transparent for the developer, you do not have to worry about this at development time. This is part of the API and framework.
+Also, you can use …[truncated]","[catatan: informasi tidak tersedia] specific advice regarding scaling the Tigase XMPP server on Amazon EC2 or detailed insights into potential pitfalls associated with it. Here are some general considerations drawn based on other XMPP servers that may be applicable:
+
+1. **Clustering Needs**: [catatan: informasi tidak tersedia] Tigase specifically, it notes challenges with automatic clustering for XMPP servers. For example, eJabberd has good clustering support, and Openfire does not. This suggests that you should thoroughly investigate Tigase's clustering capabilities and their implications on EC2, as automatic clustering is complex in general for XMPP systems.
+
+2. **Memory and Instance Sizing**: memory requirements for high traffic scenarios with other XMPP solutions like eJabberd. For a server that needs to accommodate a substantial user base (e.g., 100k+ connections), a large instance or a cluster of instances may be necessary, primarily due to memory usage. While your expected user base is initially small, it's advisable to monitor performance closely as it grows.
+
+3. **Using MySQL on RDS**: While there's nothing specific about Tigase and MySQL you mentioned planning to use Amazon RDS for your database needs. It's crucial to ensure that Tigase can properly integrate with MySQL and handle the connections appropriately, as this has not been specifically covered.
+
+4. **Component Development**: There are concerns regarding how external XMPP components can connect to a Tigase server, suggesting that you should closely review the component development documentation provided by Tigase. The integration process may involve unique considerations that differ from standard XMPP servers.
+
+5. **General Performance Considerations**: It’s important to benchmark your Tigase server under expected load conditions as performance can vary greatly with usage patterns and the specific configurations you employ.
+
+While the above points are valuable, [catatan: informasi tidak tersedia] comprehensive solutions specifically tailored to Tigase on AWS EC2. Therefore, I recommend researching additional resources or community forums directly focused on Tigase for more tailored guidance."
+P1-536774,"Question title: Cloud Firestore java.lang.IllegalArgumentException: Invalid data. Unsupported type:
+Tags: java, android, firebase, kotlin, google-cloud-firestore
+Question body: I am adding document to a collection in Cloud Firestore of the Firebase and keep getting this exception:
+
+ java.lang.IllegalArgumentException: Invalid data. Unsupported type: com.example.com.myproject.PickUpDate (found in field pick_up)
+
+I store the object in a following way:
+
+private fun storeData() {
+ val db = FirebaseFirestore.getInstance()
+ val offerDocument = HashMap<String, Any?>()
+ offerDocument.put(Key.CATEGORY, offer.category)
+ offerDocument.put(Key.ITEM_TYPE, offer.itemType)
+ offerDocument.put(Key.BRAND, offer.brand)
+ offerDocument.put(Key.PRICE, offer.price)
+ offerDocument.put(Key.PICK_UP_DATE, offer.pickUpPickUpDate)
+ offerDocument.put(Key.AVAILABILITY, offer.availability)
+ offerDocument.put(Key.COLOR, offer.color)
+
+ offer.images = adapter?.list?.map { it.toString() }
+ offerDocument.put(Key.IMAGES, offer.images)
+
+ // Add a new document with a generated ID
+ db.collection(""offers"")
+ .add(offerDocument)
+ .addOnSuccessListener { documentReference -> Log.d(TAG, ""DocumentSnapshot added with ID: "" + documentReference.id) }
+ .addOnFailureListener { e -> Log.w(TAG, ""Error adding document"", e) }
+}
+
+And my PickUpDate class is following: 
+
+data class PickUpDate(var year : Int, var month : Int, var day : Int){}
+
+What could be the reason? Why the exception is thrown specifically on this class not others?","You're not showing the types of all the other fields that you're adding to the map to put in the document. My guess is that they're all primitive types, such as integers or strings. PickUpDate is a custom class you've defined, rather than one of the standard types supported for document fields in Firestore.
+
+If you want to create an field in a document that contains an object with the three values contained within PickUpDate, you could put them in a HashMap, then assign that HashMap to a field in the document:
+
+val map = mapOf<String, Any>(
+ ""year"" to offer.pickUpPickUpDate.year,
+ ""month"" to offer.pickUpPickUpDate.month,
+ ""day"" to offer.pickUpPickUpDate.day
+)
+
+offerDocument.put(Key.PICK_UP_DATE, map)
+
+Or, find some other way to encode the values in your object into a valid field value (like a timestamp, or a single number).","The exception you're encountering (`java.lang.IllegalArgumentException: Invalid data. Unsupported type: com.example.com.myproject.PickUpDate`) indicates that Firestore is unable to serialize your `PickUpDate` object into a format it can store. Firestore only supports certain data types directly, such as `String`, `Number`, `Boolean`, `Timestamp`, and collections/maps of these types. Custom objects like your `PickUpDate` need to be converted into a supported format before being stored.
+
+### Fixing the Problem
+
+To resolve this issue, you can convert the `PickUpDate` object into a format that Firestore accepts. You have a few options here:
+
+**Option 1: Convert to Map**
+
+You can convert your `PickUpDate` object into a `Map<String, Any>` where each field is represented as a key-value pair. Here's how you can modify your `storeData()` function:
+
+```kotlin
+private fun storeData() {
+ val db = FirebaseFirestore.getInstance()
+ val offerDocument = HashMap<String, Any?>()
+ offerDocument[Key.CATEGORY] = offer.category
+ offerDocument[Key.ITEM_TYPE] = offer.itemType
+ offerDocument[Key.BRAND] = offer.brand
+ offerDocument[Key.PRICE] = offer.price
+
+ // Convert PickUpDate to a Map
+ val pickUpDate = offer.pickUpPickUpDate
+ offerDocument[Key.PICK_UP_DATE] = mapOf(
+ ""year"" to pickUpDate.year,
+ ""month"" to pickUpDate.month,
+ ""day"" to pickUpDate.day
+ )
+
+ offer.images = adapter?.list?.map { it.toString() }
+ offerDocument[Key.IMAGES] = offer.images
+
+ // Add a new document with a generated ID
+ db.collection(""offers"")
+ .add(offerDocument)
+ .addOnSuccessListener { documentReference ->
+ Log.d(TAG, ""DocumentSnapshot added with ID: ${documentReference.id}"")
+ }
+ .addOnFailureListener { e ->
+ Log.w(TAG, ""Error adding document"", e)
+ }
+}
+```
+
+### Option 2: Custom Serialization (using a toMap method)
+
+If you find yourself needing to serialize `PickUpDate` often, you might consider adding a method to the `PickUpDate` class to handle the conversion:
+
+```kotlin
+data class PickUpDate(var year: Int, var month: Int, var day: Int) {
+ fun toMap(): Map<String, Any> {
+ return mapOf(
+ ""year"" to year,
+ ""month"" to month,
+ ""day"" to day
+ )
+ }
+}
+```
+
+You can then modify the call in `storeData()` like this:
+
+```kotlin
+// Use the toMap method for PickUpDate
+offerDocument[Key.PICK_UP_DATE] = offer.pickUpPickUpDate.toMap()
+```
+
+### Summary
+
+The exception is thrown because Firestore does not directly support storing custom objects. By converting your `PickUpDate` into a `Map` (or another supported structure) before adding it to the document, you'll be able to store it without triggering the exception."

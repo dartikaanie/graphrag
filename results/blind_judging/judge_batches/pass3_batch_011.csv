@@ -1,0 +1,1289 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-952660,"Question title: Google Maps API v3 infoWindow.close() not closing others on click
+Tags: javascript, google-maps-api-3
+Question body: I have been working on this for a while now. I have looked at multiple stack overflow posts on the topic and several tutorials, but I have not been able to get infoWindow.close() to work. 
+
+I have even tried using jQuery to click $('#googleMap > div > div > div:nth-child(1) > div:nth-child(4) > div:nth-child(4) > div:nth-child(1) > div:nth-child(3)').click(); which actually seems to work in the browser console, but not when running the click listener. 
+
+Any suggestions or directions are much appreciated. 
+
+d3.csv('/data/locs.csv', function(locs){
+ var obj = [];
+
+ for(i=0;i<locs.length;i++) {
+ var country = locs[i].country;
+ var location = locs[i].location;
+ var lat = locs[i].lat;
+ var long = locs[i].long;
+ var description = locs[i].description;
+ obj.push({
+ con: country,
+ location: location,
+ lat: lat,
+ lng: long,
+ description: description
+ });
+ }
+ console.log(obj);
+ initMap(obj)
+});
+
+function initMap(obj, error) {
+ if (error){console.log(""Error: ""+error)}
+
+ var openInfoWindow = null;
+
+ var mapProp = {
+ center: {lat: 39.8283, lng: -98.5795}, 
+ zoom: 2
+ };
+ var map = new google.maps.Map(document.getElementById(""googleMap""), mapProp);
+
+ var pointLoc = [];
+ var labels = [];
+ var descrip = [];
+ var locale = [];
+
+ for(i=0;i<obj.length;i++) {
+ pointLoc.push({lat: obj[i].lat, lng: obj[i].lng});
+ labels.push(obj[i].con);
+ descrip.push(obj[i].description);
+ locale.push(obj[i].location);
+ }
+
+ map.data.loadGeoJson();
+
+ for (var i = 0; i < pointLoc.length; i++) {
+ var coords = pointLoc[i];
+ var latLng = new google.maps.LatLng(coords.lat,coords.lng);
+ var marker = new google.maps.Marker({
+ position: latLng,
+ map: map
+ });
+
+ var contentStr = '<div id=""popcontent"">'+
+ '<div id=""siteNotice"">'+
+ '</div>'+
+ '<h1 id=""firstHeading"" class=""firstHeading"">'+descrip[i]+'</h1>'+
+ '<p>'+locale[i]+', '+labels[i]+'</p>' +
+ '</div>';
+
+ var infoWindow = new google.maps.InfoWindow({
+ maxWidth: 300
+ });
+
+ google.maps.event.addListener(marker,'click', (function(marker,contentStr,infowindow){
+ infowindow.close();
+ return function() {
+ infowindow.setContent(contentStr);
+ infowindow.open(map, marker);
+ };
+ })(marker,contentStr,infoWindow));
+
+ }
+}","Q: Open InfoWindow using KeyDown/KeyPress
+A: <p>I'm a bit rusty on my Google Maps API knowledge, but if I remember correctly, the API does indeed give a way to attach a listener to your marker. However, it does not work for keypress events, as you have noticed. For completeness, the basic syntax is this:</p>
+
+<pre class=""lang-js prettyprint-override""><code>google.maps.event.addListener(marker, 'click', function() {
+    infowindow.open(map,marker);
+});
+</code></pre>
+
+<p>The <code>addListener</code> function accepts three parameters:</p>
+
+<ul>
+<li>The item on which to attach the event (the marker in this case)</li>
+<li>The type of event to listen for</li>
+<li>The lamba or function to execute when the event occurs (opening an infoWindow)</li>
+</ul>
+
+<p>The important bit here is the second parameter, the event for which to listen. These are <em>not</em> actual DOM events, but Google's own abstracted events (for better cross-browser support) and thus only a <a href=""https://developers.google.com/maps/documentation/javascript/reference#Marker"" rel=""nofollow"">select amount</a> is available - there is no keypress event.</p>
+
+<p>JavaScript, on the other hand, does recognize several key events. I'm cowardly assuming you have jQuery available (from your posted example code), so you could exploit jQuery's <code>keypress</code> function to capture, well, a key press and opening an infoWindow with that:</p>
+
+<pre class=""lang-js prettyprint-override""><code>$(document).keypress(function (event) {
+    switch (event.which) {
+        case 102:
+            // lowercase f
+            infowindow.open(map, marker);
+            break;
+    }
+});
+</code></pre>
+
+<p>This should open your defined infoWindow on your","Q: info widows with different information on polylines google map api v3
+A: <p>The problem is that you are using the same infoWindow for all polylines you have.
+When you change the value of infowindow in this part of code </p>
+
+<pre><code>google.maps.event.addListener(polylinesIn[id], 'click', function (event) {
+            infowindow.content = ""x"" + id.toString();
+            infowindow.position = event.latLng;
+            infowindow.open(map); //,flightPath);
+    });
+</code></pre>
+
+<p>you change the value of the first one by reference and all infowindows that ancored with a polyline will change too. The infowindow that you use inside your function isn't a copy of the instantiated one, it is the reference instead.</p>
+
+<p>You can try two diferent things in this case. First is create an infowindow to every polyline you want by using <code>infowindow = new google.maps.InfoWindow();</code> inside your function.</p>
+
+<p>Or you could create a hole new scope. In that case I suggest you read this post: <a href=""https://stackoverflow.com/questions/6784426/google-maps-api-trouble-with-arrays-and-infowindows"">Google Maps API - Trouble with Arrays and InfoWindows</a></p>
+","Q: How to force popup to close when I click to open an other one?
+A: <p>It's hard to suggest something without looking at your code but I would just add a class to the outer-most element of your popup window, say <code>.popup</code>, and then I would try closing all <code>.popup</code> elements prior to opening one. Say in jQuery:</p>
+
+<pre><code>$("".popup"").hide();
+</code></pre>
+","Q: Mouse over open popup, mouse out close popup, popup moue over should not close popup
+A: <p>I'd propose you the following solution</p>
+
+<pre><code>$(function(){
+    var videoNode = $('#video');
+
+    $('#mouse_over').on('mouseenter',function(){
+        videoNode.slideDown(""slow"");
+    });
+
+    videoNode.on('mouseleave', function(event){
+        $(this).slideUp(""slow"");
+     });
+});
+</code></pre>
+
+<p>Bin:<a href=""https://jsbin.com/bobuzo/edit?html,output"" rel=""nofollow"">https://jsbin.com/bobuzo/edit?html,output</a></p>
+","Q: Multiple Marker InfoWindows in Javascript
+A: <p>You have created 2 markers with different position values and an mouseover listener for the marker named Rafael.</p>
+
+<p>I suggest you declare the markers as: marker1 and marker2.</p>
+
+<p>Then create 2 contentstrings vars for each infowindow associated with each marker: content1, content2 </p>
+
+<p>Add a listener (mouseover) for each marker to show the content string.
+Add a listener (mouseout) to close the infowindow associated with the marker.</p>
+
+<pre><code>google.maps.event.addListener(marker, 'mouseover', function() {
+infowindow.open(map, this);
+});
+
+// assuming you also want to hide the infowindow when user mouses-out
+google.maps.event.addListener(marker, 'mouseout', function() {
+infowindow.close();
+});
+</code></pre>
+"
+P3-193109,"Question title: Using a web URL for SUGGEST_COLUMN_ICON_1 for Search Suggestions
+Tags: android, url, uri, search-suggestion, android-searchmanager
+Question body: I have a SearchManager setup where a suggestions dropdown will display as the user types. The results are from my server (http). I would like to display an icon with each option (if the file in fact does exist).
+
+Looking at the docs, I see the options for the constant column SUGGEST_COLUMN_ICON_1 allows for these options:
+
+Column name for suggestions cursor. Optional. If your cursor includes this column, then all suggestions will be provided in a format that includes space for two small icons, one at the left and one at the right of each suggestion. The data in the column must be a resource ID of a drawable, or a URI in one of the following formats:
+
+content (SCHEME_CONTENT)
+android.resource (SCHEME_ANDROID_RESOURCE)
+file (SCHEME_FILE) 
+
+All I have is a URL. Which option would work best for me?
+
+Here is the class where I am doing this:
+
+public class MyCustomSuggestionProvider extends SearchRecentSuggestionsProvider {
+
+ public static final String AUTHORITY = ""---.MyCustomSuggestionProvider"";
+ public static final int MODE = DATABASE_MODE_QUERIES;
+ private final static String[] COLUMN_NAMES = {BaseColumns._ID,
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_QUERY,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_EXTRA_DATA,
+ SearchManager.SUGGEST_COLUMN_ICON_1,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION};
+
+ public MyCustomSuggestionProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+ }
+
+ @Override
+ public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ Cursor recentCursor = super.query(uri, projection, selection,
+ selectionArgs, sortOrder);
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() < 3) {
+ return recentCursor;
+ }
+
+ final MatrixCursor customCursor = new MatrixCursor(COLUMN_NAMES);
+
+ // Get web results from Retrofit Library
+ List<TheProfile> suggestions = RestClient.get().getCustomSearch(query, MyApp.getUserId());
+
+ for (TheProfile suggestion : suggestions) {
+
+ Uri searchIconUri = Uri.parse(""http:/---/profile_images/"" + String.valueOf(suggestion.id) + "".png"");
+ try {
+ customCursor.addRow(new Object[]{
+ suggestion.id, suggestion.profile, suggestion.subcategory, suggestion.profile, suggestion.profile, suggestion.subcategory, searchIconUri, ""android.intent.action.SEARCH""});
+ } catch (Exception e) {
+ e.printStackTrace();
+ }
+ }
+ return customCursor;
+ }
+}","Q: Using SearchManager's SUGGEST_COLUMN_ICON_1 to display a local file
+A: <p>One way is to copy source code from <code>android.content.SearchRecentSuggestionsProvider</code>, place it in your class that extends ContentProvider, and customize <code>setupSuggestions(String, int)</code>. Specifically, you would be changing this:</p>
+
+<pre><code>Uri uriFile = Uri.fromFile(new File(""path/to/file""));
+
+mSuggestionProjection = new String [] {
+        ""0 AS "" + SearchManager.SUGGEST_COLUMN_FORMAT,
+
+        // Here, you would return a file uri: 'uriFile'
+        ""'android.resource://system/""
+                + com.android.internal.R.drawable.ic_menu_recent_history + ""' AS ""
+                        + SearchManager.SUGGEST_COLUMN_ICON_1,
+        ""display1 AS "" + SearchManager.SUGGEST_COLUMN_TEXT_1,
+        ""query AS "" + SearchManager.SUGGEST_COLUMN_QUERY,
+        ""_id""
+};
+</code></pre>
+
+<p>I prefer the following though. Extend <code>SearchRecentSuggestionsProvider</code> and override the <code>query(...)</code> method. Here, intercept <code>SearchManager.SUGGEST_URI_PATH_QUERY</code> and return a cursor.</p>
+
+<pre><code>public class SearchSuggestionProvider extends SearchRecentSuggestionsProvider {
+
+    private UriMatcher matcher;
+
+    private static final int URI_MATCH_SUGGEST = 1;
+
+    public SearchSuggestionProvider() {
+        super();
+
+        matcher = new UriMatcher(UriMatcher.NO_MATCH);
+
+        // Add uri to return URI_MATCH_SUGGEST
+        matcher.addURI(SearchSuggestionProvider.class.getName(), 
+                         SearchManager.SUGGEST_URI_PATH_QUERY, URI_MATCH_SUGGEST);
+
+        setupSuggestions(SearchSuggestionProvider.class.getName(), 
+                                                           DATABASE_MODE_QUERIES);
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, 
+","Q: Android: Add images from url on custom suggest icon on search widget
+A: <p>You can use this:</p>
+
+<pre><code>Uri.parse(""android.resource://"" + YOUR_APP_PACKAGE + ""/"" + resourceId);
+</code></pre>
+
+<p>E.g.:</p>
+
+<pre><code>Uri.parse(""android.resource://com.mycompany.myapp/"" + R.drawable.suggest_icon);
+</code></pre>
+","Q: QSB (Quick Search Bar): make suggestions editable
+A: <p>Same problem here, it's a shame we can't do this. However, since API 11 (Android 3.0), you can provide the <a href=""http://developer.android.com/reference/android/app/SearchManager.html#SUGGEST_COLUMN_FLAGS"" rel=""nofollow""><code>SUGGEST_COLUMN_FLAGS</code></a> column in your suggestion results cursor with value <a href=""http://developer.android.com/reference/android/app/SearchManager.html#FLAG_QUERY_REFINEMENT"" rel=""nofollow""><code>FLAG_QUERY_REFINEMENT</code></a>. From the docs, it seems this should be the way to go.</p>
+
+<p>While the docs say it's introduced in API 11, I was able to use it on Android 2.3 as well (they probably made it public by mistake). However, although the constants are there on Android 2.3, it doesn't seem to work (I have not tried on 3.0).</p>
+","Q: Using SearchManager's SUGGEST_COLUMN_ICON_1 to display a local file
+A: <p>I had a similar issue and could not make the other solutions work. I finally substituted the cursor with a new one containing the data I needed in query().</p>
+
+<pre><code>public class RecentQueriesProvider extends SearchRecentSuggestionsProvider {
+    public final static String AUTHORITY = ""com.package.RecentQueriesProvider"";
+    public final static int MODE = DATABASE_MODE_QUERIES;
+
+    public RecentQueriesProvider() {
+        setupSuggestions(AUTHORITY, MODE);
+    }
+
+    // We override query() to replace the history icon in the recent searches suggestions. We create a new cursor
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        Cursor superCursor = super.query(uri, projection, selection, selectionArgs, sortOrder);
+        Uri iconUri = Uri.parse(""android.resource://"" + getContext().getPackageName() + ""/drawable/ic_action_time"");
+        MatrixCursor newCursor = new MatrixCursor(superCursor.getColumnNames());
+        superCursor.moveToFirst();
+        while (superCursor.moveToNext()){
+            newCursor.addRow(new Object[]{
+                    superCursor.getInt(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_FORMAT)),
+                    iconUri,
+                    superCursor.getString(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_TEXT_1)),
+                    superCursor.getString(superCursor.getColumnIndex(""suggest_intent_query"")),
+                    superCursor.getInt(superCursor.getColumnIndex(""_id""))
+            });
+        }
+       return newCursor;
+    }
+}
+</code></pre>
+","Q: How do I get a Uri to an image in my Assets that will work for the SearchManager.SUGGEST_COLUMN_ICON_1 column?
+A: <p>I was able to refer images from drawable in SearchRecentSuggestionsProvider using following uri,</p>
+
+<pre><code>""android.resource://your.package.here/drawable/image_name
+</code></pre>
+"
+P3-580459,"Question title: why the timestamp comparison in 'if' statement not working as per the logic applied in my python program?
+Tags: python, automation, python-3.6
+Question body: On my prod server, I will be executing a python prog through a cron tab that'll monitor a cloud location and if there is any new file available, it will be pulled and install on the server from where the python prog is running. However, there are possibilities that the cloud repo might not get the new file for days. So, in that case, the last updated file would remain the latest file for the python program until a new file comes. So, one way is to keep comparing the timestamp of a file with some flag in the code, i.e. if the timestamp of a Debian file doesn't change then the python program compares the timestamp of a file with the flag and then exit/pass, or else execute the business logic. Below is the code snippet that I am trying to work with:
+
+import os 
+import subprocess 
+import glob 
+
+src_path = glob.iglob('path_to/*.deb')
+trgt_path = '<Path>' 
+
+try:
+ for i in src_path:
+ ltst_file = max(i, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ flag = 0
+ while True:
+ if flag == time_stamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = time_stamp
+ break
+except (ValueError, Exception, FileNotFoundError) as foo:
+ print(""Program couldn't bring the file from ab20"", foo)
+
+1) First time program will always go to the ""else"" block because the value of the flag and the time_stamp would be different.However, it should go to ""if"" block the 2nd time if the source location doesn't get updated with any new file. But it never goes to the ""if"" block in my case. 
+
+2)To further troubleshoot I ran the prog without 'break'. This time it again went to the 'else' block and updated the target location with the same file that came to the source location couple of days back, but for a change, it went to the ""if"" block after doing it and remains there forever. So, ideally, it fulfills the partial requirement but not completely as it should directly go to the 'if' block and exit/pass instead of going to 'else' block to copy the file to the target location in the first place as the file is same days old. I have used try and except block to catch any error, 
+
+3) With the 'break' statement in the program, the code just gives below message.
+
+Program couldn't bring the file from ab20 [Errno 2] No such file or directory: 'g'
+Process finished with exit code 0
+
+I am not sure what is the logic I am missing on, please suggest.
+
+Error:
+
+Traceback (most recent call last):
+ File ""x20.py"", line 7, in <module>
+ ltst_file = max(src_path, key=os.path.getmtime)
+ValueError: max() arg is an empty sequence
+
+Adding empty list error:
+
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+
+I am able to cd to the cloud location through CLI,and can confirm that there are 5 debian files.
+
+Couple of concerns:
+
+1) Our plan is to execute the code through cron job. So, if my understanding right, then each time cron job executes, the value of ""latest_timestamp_processed"" will always default to None. So, in case the cloud location is not updated even for couple of hours, then the code will always consider the already available file as latest file, and it would continue working on the same file again and again. Please correct me if I am wrong. Is there anyway, we can address this issue by modifing the existing code somehow? or if you have some alternate suggestion do let me know.
+
+2) I am planning to execute the code in the background and generate logs through python logging module. I have modified the code to use the logging module, as logs are required. So, yes executing the code continuously in the background will generate huge logs, which I can definitely run a cron to delete them at certain interval. This part I just wanted to let you know.
+
+Otherwise, your code is working as desired.","Q: Compare time difference of two dates
+A: <p>Let's say you've saved these times under <code>modTimesinceEpoc0</code> and <code>modTimesinceEpoc1</code>.</p>
+<p>You can compare using numbers, but this is not very understandable and easy to work with, so it's usually easier to use the built in <code>datetime</code> library that handles dates and times:</p>
+<pre class=""lang-py prettyprint-override""><code>import datetime
+modTime0 = datetime.datetime.fromtimestamp(modTimesinceEpoc0)
+modTime1 = datetime.datetime.fromtimestamp(modTimesinceEpoc1)
+modDifference = abs(modTime0 - modTime1)
+if modDifference &gt; datetime.timedelta(minutes=10):
+    print(&quot;No!&quot;)
+    sys.exit()
+print(&quot;Yay&quot;)
+</code></pre>
+<p>First we convert the numbers to <code>datetime.datetime</code> which is a class that represents dates.</p>
+<p>Then we subtract them to get <code>datetime.timedelta</code> which is a class that represents time differences.</p>
+<p>We use <code>abs</code> to get the positive difference, because we don't know which date was bigger.</p>
+<p>Finally we compare it to another <code>timedelta</code> instance we create ourselves, which is a time difference of 10 minutes. The <code>timedelta</code> class supports less-than and greater-than comparisons for such cases.</p>
+<p>If you just want to use simple numbers (which I would advise against), you can use <code>if abs(modTimesinceEpoc0 - modTimesinceEpoc1) &gt; 10*60</code>, where <code>10*60</code> is the amount of seconds in 10 minutes.</p>
+","Q: File modification times not equal after calling shutil.copystat(file1, file2) under Windows
+A: <p>Try printing the time difference in floating point : <code>print float.hex( t1 - t2)</code></p>
+
+<p>results:</p>
+
+<pre><code>0x1.0000000000000p-22
+0x1.8000000000000p-21
+0x0.0p+0
+0x1.0000000000000p-20
+</code></pre>
+
+<p>My 2cents guess : the variation in the output comes from floating point representation bias and rounding error. Anyway, you should always use an epsilon values when comparing two float. </p>
+
+<p>EDIT : check this <a href=""http://bugs.python.org/issue10148"" rel=""nofollow"">Python bug</a> .</p>
+
+<blockquote>
+  <p>This is a system limitation. The underlying file system supports
+  nanosecond resolution for the file stamps, and stat(2) also supports
+  reporting them. However, utimes(2) only supports microsecond
+  resolution when setting them.</p>
+</blockquote>
+
+<p>You have to use microsecond resolution at best when comparing the two floats.</p>
+","Q: How to find modified files in Python
+A: <p>I suggest cheating and using the system <a href=""http://www.gnu.org/software/findutils/manual/html_mono/find.html#Age-Ranges"" rel=""nofollow"">find</a> command. For example, the following finds all Python files that have been modified or created in the last 60 minutes.  Using the <code>ls</code> output can determine if further checking is needed.</p>
+
+<pre><code>$ echo beer &gt; zoot.py
+$ find . -name '*.py' -mmin -60 -type f -ls
+1973329    4 -rw-r--r--   1 johnm    johnm           5 Aug 30 15:17 ./zoot.py
+</code></pre>
+","Q: PyGTK/GIO: monitor directory for changes recursively
+A: <blockquote>
+  <p>""Is there an easy way to make it
+  recursive?""</p>
+</blockquote>
+
+<p>I'm not aware of any ""easy way"" to achieve this. The underlying systems, such as inotify on Linux or kqueue on BSDs don't provide facilities to automatically add recursive watches. I'm also not aware of any library layering what you want atop GIO.</p>
+
+<p>So you'll most likely have to build this yourself. As this can be a bit trick in some corner cases (e.g. <code>mkdir -p foo/bar/baz</code>) I would suggest looking at how pynotify implements its <code>auto_add</code> functionality (grep through the <a href=""http://git.dbzteam.org/pyinotify/tree/python2/pyinotify.py"" rel=""nofollow noreferrer"">pynotify source</a>) and porting that over to GIO.</p>
+","Q: How to listen to the change in dir or file?
+A: <p>My guess is that it simply blocks on the <code>read</code> call. From the comment above it:</p>
+
+<blockquote>
+  <p>Actually this read blocks until the change event occurs</p>
+</blockquote>
+
+<p>There simply isn't happening any of the events you're waiting for, and this <code>read</code> call will block until there is.</p>
+
+<p>I suggest you run this program in one terminal, and in another do e.g.</p>
+
+<pre><code>$ touch /tmp/foo
+</code></pre>
+"
+P3-415995,"Question title: Download image blob from Google Photos using JavaScript and REST API
+Tags: cors, blob, google-photos
+Question body: I cannot download an image blob in my JavaScript client using the Google Photos REST API. My XMLHttpRequest is getting a 404. I have a valid OAuth token and can list the mediaItems. The token was generated using an offline access code. The same XMLHttpRequest download method works with both GDrive and Dropbox, allowing me to show download progress.
+
+I've tried using the ""=d"" and ""=w123h345-c"" baseUrl suffixes (where 123 and 345 are the respective width and height of the image). I've tried using both fetch and XMLHttpRequest with various combinations of credentialed access (e.g. using access_token as a URL param or in the Authorization header.
+
+Note that the same URL works fine in the Chrome URL bar, either downloading the file or showing the full-res version. I can also download the file from the command line using curl with the URL passing the access_token as a parameter. If I send the curl command using the OPTIONS setup, I do NOT get Access-Control-Allow-Origin in the response:
+
+curl --verbose --output foo -H ""Origin: http://localhost:3000"" -H ""Access-Control-Request-Method: GET"" -H ""Access-Control-Request-Headers: X-Requested-With"" -X OPTIONS ""https://lh3.googleusercontent.com/lr/<baseUrl>=d?access_token=<access_token>""
+
+Returns the following response headers:
+
+< HTTP/2 200 
+< access-control-expose-headers: Content-Length
+< etag: ""v3d""
+< expires: Fri, 01 Jan 1990 00:00:00 GMT
+< cache-control: private, max-age=86400, no-transform
+< content-disposition: attachment;filename=""MA-Distancing.png""
+< content-type: image/png
+< vary: Origin
+< x-content-type-options: nosniff
+< date: Thu, 06 Aug 2020 20:06:22 GMT
+< server: fife
+< content-length: 772787
+< x-xss-protection: 0
+< alt-svc: h3-29="":443""; ma=2592000,h3-27="":443""; ma=2592000,h3-T050="":443""; ma=2592000,h3-Q050="":443""; ma=2592000,h3-Q046="":443""; ma=2592000,h3-Q043="":443""; ma=2592000,quic="":443""; ma=2592000; v=""46,43""
+< 
+
+I've found a similar SO question with no answers.
+
+All of my testing has been on localhost:3000 since I do not yet have OAuth validation for the photoslibrary.readonly scope. I get the ""Advanced"" auth popup during testing, as expected, and the access_token is valid and can be used to list and get mediaItems, just not with the media downloads.
+
+export const xhrDownloadURL = (url, accessToken, body, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest()
+ xhr.open('GET', url)
+ if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+ xhr.setRequestHeader('Access-Control-Allow-Credentials', true)
+ xhr.responseType = 'blob'
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e
+ const cancel = onProgress({ loaded, size: total })
+ if (cancel.type === CACHE_CANCELED) {
+ reject(new Error(`onProgress canceled download at range ${loaded} of ${total} in ${url}`))
+ }
+ }
+ }
+ xhr.onloadstart = updateProgress
+ xhr.onprogress = updateProgress
+ xhr.onabort = event => {
+ console.warn(`xhr ${url}: download aborted at ${event.loaded} of ${event.total}`)
+ reject(new Error('Download aborted'))
+ }
+ xhr.onerror = event => {
+ console.error(`xhr ${url}: download error at ${event.loaded} of ${event.total}`)
+ reject(new Error('Error downloading file'))
+ }
+ xhr.onload = event => {
+ const { loaded, total } = event
+ if (onProgress) onProgress({ loaded, size: total })
+ const data = process.env.NODE_ENV === 'test' && Array.isArray(xhr.response) && xhr.response.length === 1 ? xhr.response[0] : xhr.response
+ resolve(data)
+ }
+ xhr.onloadend = (/* event */) => {
+ // console.log(`xhr ${url}: download of ${event.total} completed`)
+ }
+ xhr.ontimeout = event => {
+ console.warn(`xhr ${url}: download timeout after ${event.loaded} of ${event.total}`)
+ reject(new Error('Timout downloading file'))
+ }
+ xhr.send(body)
+})","Q: Google Drive API v3 files.export method throws a 403 error: ""Export only supports Docs Editors files.""
+A: <p>From the error message of <code>Export only supports Docs Editors files.</code>, in order to download the files except for Google Workspace documents (Document, Spreadsheet, Slides and so on), unfortunately, the method of &quot;Files: export&quot; cannot be used. In your case, when you want to download the image file, please use the method of &quot;Files: get&quot;. When your script is modified, it becomes as follows.</p>
+<h3>From:</h3>
+<pre><code>request = GoogleDrive.files().export_media(fileId=file.get('id'), mimeType=&quot;image/jpeg&quot;)
+</code></pre>
+<h3>To:</h3>
+<pre><code>request = GoogleDrive.files().get_media(fileId=file.get('id'))
+</code></pre>
+<h3>Reference:</h3>
+<ul>
+<li><a href=""https://developers.google.com/drive/api/v3/manage-downloads"" rel=""noreferrer"">Download files</a>
+<ul>
+<li>About the download a file using &quot;export&quot; and &quot;get&quot;, you can see it at above official document.</li>
+</ul>
+</li>
+</ul>
+","Q: How to download drive files through HTTP requests with the access_token included in the url?
+A: <p>Since January 1st, 2020, the Google Drive API doesn't support the <code>access_token</code> query parameter anymore.<br />
+See <a href=""https://cloud.google.com/blog/products/application-development/upcoming-changes-to-the-google-drive-api-and-google-picker-api"" rel=""nofollow noreferrer"">https://cloud.google.com/blog/products/application-development/upcoming-changes-to-the-google-drive-api-and-google-picker-api</a> for the announcement.<br />
+This change only applies to requests with <code>?alt=media</code> by the way. Unfortunately that's precisely the kind of requests that you're using...<br />
+I'm afraid there's no solution in your case.</p>
+","Q: Google Drive download files with export api
+A: <p>When I saw your question, I noticed that the file you want to export is Google Document and the mimeType you want to export is <code>application/vnd.google-apps.document</code>. At Google Drive, unfortunately, in the current stage, Google Docs files cannot be directly exported as the original mimeType of Google Docs. For example, Google Document cannot be exported as Google Document. By this, an error of <code>The requested conversion is not supported.</code> is returned. In this case, it is required to convert it to other type. For example, it's DOCX file, PDF, and so on. It seems that this is the current specification at the Google side.</p>
+<p>From the above situation, in order to remove the current issue of your situation, how about the following modification?</p>
+<h3>From:</h3>
+<pre><code>mimeType:'application/vnd.google-apps.document'
+
+const mimeType = 'application/vnd.google-apps.document'
+</code></pre>
+<h3>To:</h3>
+<pre><code>mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+const mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+</code></pre>
+<p>and</p>
+<pre><code>mimeType:'application/pdf'
+
+const mimeType = 'application/pdf'
+</code></pre>
+<h3>Note:</h3>
+<ul>
+<li><p>When you want to know the mimeTypes that Google Document can be exported, you can achieve this using the method of &quot;About: get&quot; in Drive API. <a href=""https://developers.google.com/drive/api/v3/reference/about/get?apix_params=%7B%22fields%22%3A%22exportFormats%22%7D"" rel=""nofollow noreferrer"">Ref</a> When the value of <code>export","Q: Alt=Media not downloading file when access token is provided as query parameter
+A: <p>I think that the reason of your issue is due to <code>access_token</code> is used as the query parameter. From January, 2020, the access token cannot be used with the query parameter like <code>access_token=###</code>. <a href=""https://cloud.google.com/blog/products/application-development/upcoming-changes-to-the-google-drive-api-and-google-picker-api"" rel=""nofollow noreferrer"">Ref</a> In this case, please include the access token in the request header instead of the query parameter.</p>
+<p>For example, the sample curl command is as follows.</p>
+<pre><code>curl \
+  -H &quot;Authorization: Bearer [Access Token]&quot; \
+  'https://www.googleapis.com/drive/v3/files/[File ID]?supportsAllDrives=true&amp;alt=media'
+</code></pre>
+<h3>References:</h3>
+<ul>
+<li><p><a href=""https://cloud.google.com/blog/products/application-development/upcoming-changes-to-the-google-drive-api-and-google-picker-api"" rel=""nofollow noreferrer"">Upcoming changes to the Google Drive API and Google Picker API</a></p>
+<blockquote>
+<p>First, we’re making changes to authorization for the Google Drive API. If you authorize download requests to the Drive API using the access token in a query parameter, you will need to migrate your requests to authenticate using an HTTP header instead. Starting January 1, 2020, download calls to files.get, revisions.get and files.export endpoints which authenticate using the access token in the query parameter will no longer be supported, which means you’ll need to update your authentication method.</p>
+</blockquote>
+</li>
+<li><p><a href=""https://developers.google.com/drive/api/v3/manage-downloads"" rel=""nofollow noreferrer"">Download files","Q: download xls/xlsx file from google drive api
+A: <h2 id=""the-files.export-method-as-used-in-the-documentation-sample-can-only-be-used-for-downloading-google-workspace-documents"">The <a href=""https://developers.google.com/drive/api/v3/reference/files/export"" rel=""nofollow noreferrer"">files.export</a> method as used in the <a href=""https://developers.google.com/drive/api/v3/manage-downloads#download_a_document"" rel=""nofollow noreferrer"">documentation sample</a> can only be used for downloading Google Workspace documents</h2>
+<p>For downloading non-Google Workspace documents you need to use the <a href=""https://developers.google.com/drive/api/v3/reference/files/get"" rel=""nofollow noreferrer"">files.get</a> method as in the <a href=""https://developers.google.com/drive/api/v3/manage-downloads#download_a_file_stored_on_google_drive"" rel=""nofollow noreferrer"">sample for Download a file stored on Google Drive</a>:</p>
+<pre class=""lang-js prettyprint-override""><code>export function getFileFromStream(auth, fileId, mimeType) {
+  const destPath = `/tmp/${fileId}.xls`;
+  const dest = fs.createWriteStream(destPath);
+  return new Promise(async (resolve, reject) =&gt; {
+    const drive = google.drive({version: 'v3', auth});
+    drive.files.get({
+      fileId: fileId,
+      alt: 'media'
+    })
+      .on('end', function () {
+        console.log('Done');
+      })
+      .on('error', function (err) {
+        console.log('Error during download', err);
+      })
+    .pipe(dest);
+}
+</code></pre>
+"
+P3-990196,"Question title: How to set up IIS 7 application pool identity correctly?
+Tags: c#, asp.net, asp.net-mvc-3, iis-7, ninject
+Question body: Having deployed my website to IIS7.5 I found one strange behaviour: when application pool identity is left to be ApplicationPoolIdentity by default (as recommended in IIS Application Pool Identities), Ninject seems to be ignored, as I get the following error, while creating the very first controller:
+
+ System.InvalidOperationException: An error occurred when trying to
+ create a controller of type
+ '..MainController'. Make sure
+ that the controller has a parameterless public constructor. --->
+ System.DirectoryServices.DirectoryServicesCOMException: An operations
+ error occurred.
+
+I tried to grant FullAccess to IIS AppPool\<MySiteAppPool> to the folder, containing the site (including all subfolders and files), but this did not change anything.
+
+However, when I set the application pool identity to any domain account (even a simple one, without administrative privilages, as well as without any access to the folder with the site), it works normally.
+
+Ninject is installed according to Setting up an MVC3 application tutorial through the NuGet package.
+
+I am not sure, if it's relevant, the site is supposed to work in a domain intranet with windows authentication.
+
+So, the only problem seems to be with the application pool identity. As far as I am eager to use the recommended way, I'd love to have the ApplicationPoolIdentity, not a domain account.
+
+What can this be connected with? Is it possible to mix all these together?
+
+Here is an SO thread with a similar issue: ASP.NET MVC 4 + Ninject MVC 3 = No parameterless constructor defined for this object. However no suitable answer there at all either.
+
+As a deleted comment suggested, I tried using NetworkSerive as the identity. And it worked properly. However, I guess this is not much better, than a non-privileged domain account.
+
+EDIT
+
+Suddenly found another dependency: the application pool identity is used for the windows authentication on sql server, though I expected the client-side user's credentials to be used there.
+
+Based on comments
+
+Agree that a remote sql server can be accessed with the authenticated credentials via impersonation.
+
+However it is still not clear what the problem is with ApplicationPoolIdentity and Ninject.
+
+The article mentiond at the very top of this question made me suppose that this could be caused by the fact, that virtual account has no user profile. This aspect remains unclear to me, as one can still enable IIS to load the user profile with the LoadUserProfile attribute. I can't get, what is IIS going to load, if there is no profile for the virtual account?
+
+It is said there:
+
+ IIS doesn't load the Windows user profile, but certain applications
+ might take advantage of it anyway to store temporary data. SQL Express
+ is an example of an application that does this. However, a user
+ profile has to be created to store temporary data in either the
+ profile directory or in the registry hive. The user profile for the
+ NETWORKSERVICE account was created by the system and was always
+ available. However, with the switch to unique Application Pool
+ identities, no user profile is created by the system. Only the
+ standard Application Pools (DefaultAppPool and Classic .NET AppPool)
+ have user profiles on disk. No user profile is created if the
+ Administrator creates a new Application Pool.
+
+ 
+ However, if you want, you can configure IIS Application Pools to load
+ the user profile by setting the ""LoadUserProfile"" attribute to ""true"".
+
+I found the following thread on serverfault.com:
+
+How can I assign active directory permission to the default app pool identity
+
+There it is also stated that app pool identity is unable to work as a network service, in particular, query the AD.","Q: ApplicationPoolIdentity cannot access network resources
+A: <p>For anyone else who find this question, it is answered is several places :</p>
+
+<ul>
+<li><a href=""https://stackoverflow.com/questions/22240439/granting-write-permissions-to-a-networked-unc-folder-for-asp-net-under-iis-7-5-a"">Granting write permissions to a networked UNC folder for ASP.NET under IIS 7.5 and Windows Server 2008 R2</a></li>
+<li><a href=""https://stackoverflow.com/questions/9686186/iis-application-using-application-pool-identity-loses-primary-token"">IIS application using application pool identity loses primary token?</a></li>
+<li><a href=""https://stackoverflow.com/questions/13070856/directoryservicescomexception-80072020-from-iis-7-5-site-running-under-applicati"">DirectoryServicesCOMException 80072020 From IIS 7.5 Site Running Under ApplicationPoolIdentity</a></li>
+<li><a href=""https://stackoverflow.com/questions/6867368/applicationpoolidentity-cannot-access-network-resources/6887333"">ApplicationPoolIdentity cannot access network resources</a></li>
+<li><a href=""https://serverfault.com/questions/217547/applicationpoolidentity-iis-7-5-to-sql-server-2008-r2-not-working"">https://serverfault.com/questions/217547/applicationpoolidentity-iis-7-5-to-sql-server-2008-r2-not-working</a></li>
+</ul>
+
+<p><strong>Summary:</strong> Install MS HotFix <a href=""http://support.microsoft.com/kb/2545850"" rel=""nofollow noreferrer"">KB2545850</a> and learn the details about this bug in <a href=""http://support.microsoft.com/kb/2672809"" rel=""nofollow noreferrer"">KB2672809</a>","Q: Which Identity option in IIS' Application Pool is considered best
+A: <blockquote>
+<p>ApplicationPoolIdentity uses a concept called <a href=""https://technet.microsoft.com/en-us/library/dd548356.aspx"" rel=""nofollow noreferrer"">Virtual Accounts</a>
+and is implemented to have App Pool isolation. <a href=""http://adopenstatic.com/cs/blogs/ken/archive/2008/01/29/15759.aspx"" rel=""nofollow noreferrer"">This</a> blog explains
+in detail about that.</p>
+</blockquote>
+<p>ApplicationPoolIdentity is the recommended approach to have proper isolation between each website/application pool in IIS 7 and onwards, so you can have code or files running for one website or app which can't be accessed by anyone else.</p>
+<p>But for your scenario where you need to access a resource on another server, when you use ApplicationPoolIdentity it uses the Machine identity only always. So the best approach is to use managed service account</p>
+<blockquote>
+<p>Managed Service Accounts are a great way to manage Services
+that need network access.  Let Windows take care of passwords and SPNs
+for you</p>
+</blockquote>
+<p>Please find more information <a href=""https://technet.microsoft.com/en-us/library/dd548356.aspx"" rel=""nofollow noreferrer"">here</a>, <a href=""https://weblogs.asp.net/owscott/managed-service-accounts-msa-and-virtual-accounts"" rel=""nofollow noreferrer"">here</a></p>
+<p>But this has problem as only one managed service account can be assigned to one Server. Even with Application Pool identity, it will be using the $machineaccount to access network resources.</p>
+<p>If you have to isolate network resources for each website/application, then your only way is to create the separate User Account for each website and manage that.</p>
+<p>Hope this helps!</p","Q: System.Security.SecurityException?
+A: <p><em>NOTE: If you are using a shared host, they usually have a web interface to allow read/write access to files.</em></p>
+
+<p>I don't recommend but you can impersonate a specific account:</p>
+
+<pre><code>&lt;system.web&gt;
+    &lt;identity impersonate=""true"" username=""user"" password=""pass"" /&gt;
+&lt;/system.web&gt;
+</code></pre>
+
+<p>Otherwise make sure you have granted proper permission to the file(s) you are trying to access to the <code>Identity</code> being used in your App Pool.</p>
+
+<p><a href=""http://technet.microsoft.com/en-us/library/cc771170%28WS.10%29.aspx"" rel=""nofollow"">Specify an Identity for an Application Pool (IIS 7)</a></p>
+","Q: IIS application using application pool identity loses primary token?
+A: <p>Through Microsoft Support I found out that we ran into the issue described in <a href=""http://support.microsoft.com/kb/2545850"" rel=""noreferrer"">Microsoft Knowledge Base article KB2545850</a>.  This only occurs when ApplicationPoolIdentity is used.  It occurs very easily, namely, after the machine account password is changed (which by default happens automatically every 30 days), and then IIS is restarted (e.g., through <code>iisreset</code>).  Note that the problem goes away after a reboot, according to Microsoft and our observations.</p>
+
+<p>According to Microsoft it is not possible to check if your Windows/IIS has gotten into this state.</p>
+
+<p>Microsoft has a hotfix attached to this KB article.  There is no indication when that hotfix will be rolled into an official delivery, and the hotfix is already 10 months old.  In our specific case, we decided to switch to NetworkService instead.</p>
+","Q: IIS ApplicationPoolIdentity does not have write permission to 'Temporary ASP.NET Files'
+A: <p><a href=""http://forums.asp.net/post/5449894.aspx"" rel=""noreferrer"">This ASP.NET forum answer</a>, unacknowledged in its thread, was the solution for me. It's also low-impact: it doesn't try to re-register IIS or give the user dangerous privileges. To summarize the answer:</p>
+
+<ol>
+<li>Open a Command window as an administrator (Start / Programs / Accessories, then right-click over Command Prompt, then choose ""Run as administrator"").</li>
+<li><p>Enter the following command:</p>
+
+<pre><code>C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Aspnet_regiis.exe -ga domain\user
+</code></pre></li>
+</ol>
+
+<p>Substitute your domain and user for <code>domain\user</code> in the example above. That's all it took.</p>
+
+<p>The Microsoft documentation for Aspnet_regiis.exe is <a href=""https://msdn.microsoft.com/en-us/library/k6h9cz8h%28v=vs.140%29.aspx"" rel=""noreferrer"">here</a>. Note that the documentation for the <code>-ga</code> switch refers to a bug in versions 3.5 and earlier, where it wouldn't work with local accounts. If I'm reading it correctly, domain accounts are supported for all versions and local accounts are supported starting with Framework 4.0.</p>
+
+<hr>
+
+<p><em>Update 6 June 2017</em>: For Windows 8 and above, consider the <code>dism</code> command instead. It's covered in <a href=""https://stackoverflow.com/a/26356480/2091410"">this SO answer</a>. Thanks to @"
+P3-125411,"Question title: opencv4android to do object tracking
+Tags: android, opencv
+Question body: I use ffmpeg to play video stream on SurfaceView of Android project. Now I would like to implement following feature.
+1) Select one object by drawing a red rectangle on the SurfaceView.
+2) Send x, y, width, height of the selected object and the original video frame to opencv.
+3) Then, opencv return the new x and y of the object by processing the new video frame.
+
+Anybody did it before? I will be very nice of you to give me some suggestion, or tell me very I can download the demo source code. Thank you so much.","Q: calculating speed using real time video processing
+A: <blockquote>
+  <p>Is it possible to achieve this with an android smartphone ?</p>
+</blockquote>
+
+<p><strong>Yes</strong>, you can do image processing with an Android smartphone app.</p>
+
+<p>You are interested in blob tracking and/or optical flow. This calls for a computer vision toolkit; a good starting point is <a href=""http://opencv.org/platforms/android.html"" rel=""nofollow noreferrer"">OpenCV for Android</a>. The official OpenCV page gives advice for newcomers:</p>
+
+<blockquote>
+  <p>There are two major types of OpenCV4Android beginners, first group is new to Android, and the second – to OpenCV.</p>
+  
+  <ol>
+  <li>If you’re an experienced OpenCV adept and you want to start with Android, you should remember, that Android is not desktop OS, you should prepare yourself for mobile development. ...</li>
+  <li>If you’re a confident Android developer, but you need some information on OpenCV, please have a look at the documentation ...</li>
+  </ol>
+</blockquote>
+
+<p>If you are a beginner at programming in general then mobile app development for image processing / computer vision is going to be a very steep hill to climb.</p>
+
+<p>One slightly more gentle introduction:</p>
+
+<ol>
+<li>Start with the <a href=""http://processing.org"" rel=""nofollow noreferrer"">Processing</a> language on the desktop. Begin with basic sketches.</li>
+<li>Try <a href=""https://github.com/atduskgreg/opencv-processing"" rel=""nofollow noreferrer"">OpenCV for Processing</a> to add basic image processing and computer vision to your sketches.</li>
+<li>Use <a href=""http://android.processing.org/"" rel=""nofollow noreferrer"">Processing for Android</a> -- a.k.a. Android mode --","Q: Android OpenCV - Object tracking
+A: <p>Thank for Darshan's suggestion , I solve the problem , it need to resize the image , 
+add this code below <code>Features2d.drawMatches(mGray, keypoints, mObject, objectkeypoints, matches, mView);</code> like this <code>Imgproc.resize(mView, mView, mGray.size());</code> and then it can work . </p>
+","Q: Recording Live OpenCV Processing on Android
+A: <p>@HaDang pointed me to these links:</p>
+
+<p><a href=""http://www.walking-productions.com/notslop/2013/01/16/android-live-streaming-courtesy-of-javacv-and-ffmpeg/"" rel=""noreferrer"">http://www.walking-productions.com/notslop/2013/01/16/android-live-streaming-courtesy-of-javacv-and-ffmpeg/</a></p>
+
+<p><a href=""https://code.google.com/p/javacv/source/browse/samples/RecordActivity.java"" rel=""noreferrer"">https://code.google.com/p/javacv/source/browse/samples/RecordActivity.java</a></p>
+
+<p>That example uses a Java wrapper of FFMPEG to do the video recording. This project is a pretty useful starting point for anybody wanting to do the same: <a href=""https://github.com/vanevery/JavaCV_0.3_stream_test"" rel=""noreferrer"">https://github.com/vanevery/JavaCV_0.3_stream_test</a></p>
+
+<p>I took that above project and hammered it into my example. It's very messy, but it works:</p>
+
+<pre><code>package com.example.videotest;
+
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.ShortBuffer;
+import java.util.List;
+
+import org.opencv.android.BaseLoaderCallback;
+import org.opencv.android.LoaderCallbackInterface;
+import org.opencv.android.OpenCVLoader;
+import org.opencv.android.CameraBridgeViewBase.CvCameraViewFrame;
+import org.opencv.android.CameraBridgeViewBase.CvCameraViewListener2;
+import org.opencv.core.Mat;
+import org.opencv.core.Scalar;
+import org.opencv.imgproc.Imgproc;
+
+import com.googlecode.javacv.FFmpegFrameRecorder;
+import com.googlecode.javacv.Frame","Q: Android Things camera streaming (with opencv)
+A: <p>as for my knowledge, android things currently don't support Graphic: hardware acceleration as it's not enabled by default. 
+according to the question</p>
+
+<pre><code> javaCameraView = (JavaCameraView)findViewById(R.id.java_camera_view);
+    javaCameraView.setVisibility(SurfaceView.VISIBLE);
+    javaCameraView.setCvCameraViewListener(this);
+</code></pre>
+
+<p>requires hardware accaleration on setting up a SurfaceView.
+<a href=""https://pierrchen.blogspot.com/2014/03/anroid-graphics-surfaceview-all-you.html"" rel=""nofollow noreferrer"">check this</a>
+it depends on OpenGL ES</p>
+
+<p>so for the sake of getting it up and running is to implement something like follows.</p>
+
+<pre><code>        mCameraThread = new HandlerThread(""CameraBackground"");
+
+    mCameraThread.start();
+
+    mCameraHandler = new Handler(mCameraThread.getLooper());
+
+    mCamera = RCamera.getInstance();
+
+    mCamera.initializeCamera(this, mCameraHandler, mOnImageAvailableListener);
+
+    takePicHandler = new Handler();
+
+    takePicHandler.post(runnable);
+</code></pre>
+
+<p>and handlers and ImageReader.OnImageAvailableListener will be like</p>
+
+<pre><code>    private Runnable runnable = new Runnable() {
+    @Override
+    public void run() {
+        Log.println(Log.INFO, ""runnable"", ""running"");
+
+        mCamera.takePicture();
+
+        takePicHandler.postDelayed(runnable, 0);
+
+    }
+};
+
+private ImageReader.OnImageAvailableListener mOnImageAvailableListener =
+        new ImageReader.OnImageAvailableListener() {
+            @Override
+            public void onImageAvailable(ImageReader reader) {
+                Image image = reader.acquireLatestImage();
+                // get image bytes
+                ByteBuffer imageBuf = image.getPlanes()[0].getBuffer();
+
+                final byte[] image","Q: OpenCV 2.3: how to capture frames from Android camera?
+A: <p>At the moment OpenCV native camera does not support Android 3.2 (because its sources are not publicly available.)</p>
+<p>I'll post an update as soon as version compatible with Android 3.2 become available.</p>
+<h2>Update:</h2>
+<p>OpenCV trunk already has solution for Android 3.x and 4.0.x. It will be included into the next major release of OpenCV.</p>
+"
+P3-451915,"Question title: Is it better practice/for scalability to store many blobs or one append blob for data captured per-hour?
+Tags: python, azure, azure-blob-storage, azure-python-sdk
+Question body: I am storing data (JSON) into blobs in Azure, capturing it hourly to create relatively small JSON documents. Between backup times, I may have produce 10s or 100s (unlikely 1000s, but possible) of these documents that I then want to backup into blobs and organise by the year, month, day, and hour.
+
+Two approaches I came up with are:
+
+Making the hour a folder and storing a separate blob for every backup within it
+
+Making each hour its own blob under the day's folder and appending all new documents to that blob so they are stored together
+
+The access case will usually be they'll have somewhat frequent reads for awhile before being backed-off into cold/archive once they get old.
+
+My question is: should I be favouring one method over the other for best practice, resource, or logical reasons, or is it basically personal preference with negligible performance hits? I'm especially interested in any resource differences in terms of reads and writes as I couldn't find or work out any useful information about that.
+
+I'm also curious if there is any access benefits particularly for the append method (although the trade-off might be having to make sure you don't mess the blob up as you append to it) as you'll be storing the per-hour data always together in the same file, as well as how nicely one method or the other might fit with how the Python SDK is architected.
+
+For this scenario I am using Python and making use of the Azure Python SDK packages.
+
+Any other suggestions/methods also very welcome. Thanks.","Q: What is the time granularity for Azure blob storage pricing?
+A: <p>Billing happens every hour. We prorate usage and send it to billing.</p>
+<p>Let say, at hour 0 if the capacity is 50GB, we will send 50/(number of hours in the month) to billing.</p>
+<p>Additional information: If I use Azure Storage for only a few days a month, is the cost prorated?</p>
+<p>Storage capacity is billed in units of the average daily amount of data stored, in gigabytes (GB), over a monthly period. For example, if you consistently used 10 GB of storage for the first half of the month, and none for the second half of the month, you would be billed for your average usage of 5 GB of storage.</p>
+<p>This <a href=""https://learn.microsoft.com/en-us/azure/storage/common/storage-plan-manage-costs"" rel=""nofollow noreferrer"">article</a> helps you plan and manage costs for Azure Blob Storage. First, estimate costs by using the Azure pricing calculator.</p>
+<p><a href=""https://azure.microsoft.com/en-in/pricing/details/storage/blobs/"" rel=""nofollow noreferrer"">Azure Blob Storage pricing</a></p>
+<p>I would recommend you to, please reach out to <strong>Azure Billing team</strong>. Billing team would be the best to provide more insight and guidance on this scenario(based on your region and requirement), they provide free support<br />
+<a href=""https://azure.microsoft.com/en-us/support/options/"" rel=""nofollow noreferrer"">https://azure.microsoft.com/en-us/support/options/</a></p>
+","Q: What is the better and faster way to save and get files Azure BLOB storage or SQL SERVER?
+A: <p>I would recommend going with option 1 - save metadata in database but save files in blob storage. Here're my reasons:</p>
+
+<ol>
+<li>Blob storage is meant for this purpose only. As of today an account can hold 500TB of data and size of each blob can be of 200 GB. So space is not a limitation.</li>
+<li>Compared to SQL Server, it is extremely cheap to store in blob storage.</li>
+<li>The reason I am recommending storing metadata in database is because blob storage is a simple object store without any querying capabilities. So if you want to search for files, you can query your database to find the files and then return the file URLs to your users.</li>
+</ol>
+
+<p>However please keep in mind that because these (database server and blob storage) are two distinct data stores, you won't be able to achieve transactional consistency. When creating files, I would recommend uploading files in blob storage first and then create a record in the database. Likewise when deleting files, I would recommend deleting the record from the database first and then removing blob. If you're concerned about having orphaned blobs (i.e. blobs without a matching record in the database), I would recommend running a background task which finds the orphaned blobs and delete them. </p>
+","Q: Remove Azure blob storage contents that are untouch for period of time
+A: <p>If you are using Blob storage then following the approach that Gaurav suggested is your best option. See here for a doc on getting started:</p>
+
+<p><a href=""https://azure.microsoft.com/en-us/documentation/articles/storage-analytics/"" rel=""nofollow noreferrer"">https://azure.microsoft.com/en-us/documentation/articles/storage-analytics/</a>. </p>
+
+<p>Note that our .NET client libraries do include support for parsing log files - you can see a demo of this in our client library unit tests: </p>
+
+<p><a href=""https://github.com/Azure/azure-storage-net/search?utf8=%E2%9C%93&amp;q=ListLogs"" rel=""nofollow noreferrer"">https://github.com/Azure/azure-storage-net/search?utf8=%E2%9C%93&amp;q=ListLogs</a> </p>
+","Q: Remove Azure blob storage contents that are untouch for period of time
+A: <p>This is much more straightforward now with Azure Blob Storage support for lifecycle management.</p>
+
+<p><strong><em>Edit</strong>: As pointed out, Blob storage lifecycle management only allows for setting up rules based on last modification date and not last accessed date.</em></p>
+
+<p><a href=""https://learn.microsoft.com/en-us/azure/storage/blobs/storage-lifecycle-management-concepts"" rel=""nofollow noreferrer"">Manage the Azure Blob storage lifecycle</a></p>
+
+<blockquote>
+  <p>Azure Blob storage lifecycle management offers a rich, rule-based
+  policy for GPv2 and Blob storage accounts. Use the policy to
+  transition your data to the appropriate access tiers or expire at the
+  end of the data's lifecycle.</p>
+  
+  <p>The lifecycle management policy lets you:</p>
+  
+  <ul>
+  <li>Transition blobs to a cooler storage tier (hot to cool, hot to archive, or cool to archive) to optimize for performance and cost</li>
+  <li>Delete blobs at the end of their lifecycles </li>
+  <li>Define rules to be run once per day at the storage account level Apply rules to containers or a subset of blobs (using prefixes as filters)</li>
+  </ul>
+</blockquote>
+
+<p><a href=""https://i.sstatic.net/OJCmz.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/OJCmz.png"" alt=""Azure Lifecycle Management Rule ""></a></p>
+","Q: Use Sql Server FileStream or traditional File Server?
+A: <p>I can't speak on anything Azure related but for my money the biggest advantage of using FILESTREAM is that that data can get backed up inside the normal SQL Server backup process. The size of the data that you are talking about also suggests that FILESTREAM may be a good choice as well.</p>
+
+<p>I've worked on a SCM system with a RDBMS back end and one of our big decisions was whether to store the file deltas on the file system or inside the DB itself. Because it was cross-RDBMS we had to cook up a generic non-FILESTREAM way of doing it but the ability to do a single shot backup sold us. </p>
+"
+P3-677013,"Question title: Are Service Workers supported in an Outlook OnSend AddIn?
+Tags: outlook, office-js, service-worker, office-addins, outlook-web-addins
+Question body: I'm writing an Outlook OnSend addin (new style web addin, not old style COM), and would like to use a Service Worker to provide functionality when the user is offline. I've written an addin, and when I hit the addin's html page in Edge, I can see the service worker being installed and caching the addin files successfully.
+
+However, when I run the addin in Outlook Desktop, it appears that the service worker is not being installed. I'm testing this by running Fiddler, and I can see that the adding files are being requested on each run, rather than coming from the cache that the service worker should be creating.
+
+My addin HTML references a main.js (see below), which attempts to register the service worker. To provide some tracing/troubleshooting ability, I make an ajax call to a service. What this tells me is that:
+
+The check for service worker support returns true
+
+The call to navigator.serviceWorker.register never returns (successfully or otherwise)
+
+Using Fiddler, I never see a request for the referenced ""sw.js"" file. I do see an edge process (microsoftedgesh) attempt to open an https connection to my server, but this doesn't request any files. All other traffic in fiddler is from the web view host component
+
+Are service workers supported for outlook addins? I'm running Outlook version 2004 (12730.20270 click to run) and Windows 1909, so I'd expect Outlook to be using Edge rather than IE 11, and therefore to have service worker support.
+
+For reference, my main.js looks like this:
+
+if ('serviceWorker' in navigator) {
+ sendMessage('1');
+ try {
+ navigator.serviceWorker.register('sw.js').then(function(registration) {
+ sendMessage('2'); // Never sent
+ }).catch(function(error) {
+ sendMessage('3'); // Never sent
+ });
+ }
+ catch(err) {
+ sendMessage(err.message);
+ }
+}
+else {
+ sendMessage('4');
+}
+
+function sendMessage(message) {
+ $.ajax({
+ url: ""../api/schedule"",
+ type: ""POST"",
+ crossDomain: true,
+ //contentType: ""jsonp"",
+ contentType: 'application/json; charset=utf-8',
+ data: message
+ });
+}","Q: Office Web add-in Offline experience
+A: <p>Offline running is not supported for Office/Outlook Add-ins. But it's a good idea. Please vote up <a href=""https://officespdev.uservoice.com/forums/224641-feature-requests-and-feedback/suggestions/36034516-make-possible-to-install-office-add-ins-permanentl"" rel=""nofollow noreferrer"">this request at Office Developer Voice</a>.</p>
+","Q: How does the browser work with service workers and application caching together?
+A: <p>If there's an existing Application Cache associated with a web page client at the time that a service worker activates, that association is dropped, and the service worker will be the only thing consulted moving forward.</p>
+
+<p>That behavior is documented in the <a href=""https://w3c.github.io/ServiceWorker/#activation-algorithm"" rel=""nofollow noreferrer"">service worker specification</a>, so it should be consistent across all browsers that support service workers:</p>
+
+<blockquote>
+  <p>For each service worker client client whose creation URL matches
+  registration’s scope url:</p>
+  
+  <p>If client is a window client, unassociate client’s responsible
+  document from its application cache, if it has one.</p>
+  
+  <p>Else if client is
+  a shared worker client, unassociate client’s global object from its
+  application cache, if it has one.</p>
+  
+  <p>Note: Resources will now use the
+  service worker registration instead of the existing application cache.</p>
+</blockquote>
+","Q: WebView with service worker (what are ServiceWorkerController and ServiceWorkerWebSettings?)
+A: <p>This is only a partial answer, but hope it helps some anyways:</p>
+
+<p>From what I can tell, the <code>ServiceWorkerController</code> is the Java implementation of ServiceWorker for WebView, which is separate from the Javascript implementation.  <strong>The two do not seem to be tied together in any way.</strong></p>
+
+<p>The Java implementation is a singleton which persists and affects all WebViews in an application, and its only method is to intercept requests via <code>shouldInterceptRequest</code>.  It is very similar to <code>WebViewClient</code>, the latter of which has more functionality and only affects the WebViews it is attached to (via <code>setWebViewClient</code>).</p>
+
+<p>The <a href=""https://chromereleases.googleblog.com/2015/03/android-webview-update.html"" rel=""nofollow noreferrer"">link</a> you posted does seem to indicate that WebViews do support the Javascript version of ServiceWorker.  Did you by any chance miss enabling Javascript through <code>WebSettings.setJavascriptEnabled</code>?  Also, ensure that you are targeting minimum SDK version 21 as ServiceWorkers are only enabled in Android 5.0 and higher.  I am interested to know if you or anyone has managed to get a Javascript ServiceWorker functioning inside a WebView as well.</p>
+","Q: Implementing Service Workers with an appcache fallback for unsupported browsers
+A: <p>The check which technology the browser is supporting is easly done:</p>
+
+<pre><code>if(navigator.serviceWorker){
+    initServiceWorker()
+}else if(window.applicationCache){
+    initApplicationCache();
+}else{
+    console.log('no caching possible');
+}
+</code></pre>
+
+<p>Dynamic loading a service worker should not be a problem since it is done in javascript anyway.</p>
+
+<p>Dynamic loading applicationCache's mainfest seems not to be possible, but you can try an iframe hack, see:
+<a href=""https://stackoverflow.com/questions/4548342/dynamically-trigger-html5-cache-manifest-file"">Dynamically Trigger HTML5 Cache Manifest file?</a></p>
+","Q: Implementing Service Workers with an appcache fallback for unsupported browsers
+A: <p>if a browser supports service workers then the service worker caching will be used instead of the appCache manifest. You can include the appCache manifest for legacy browsers like Safari and things will work the way they did in the past. Plus for modern browsers they will leverage service worker caching and act as if the appCache does not exist. Sort of like the way responsive images work.</p>
+"
+P3-792319,"Question title: How to set a button to execute a for loop?
+Tags: javascript, arrays, for-loop
+Question body: My code starts on first item in the first array and iterate through the second array. If the first item in the first array is the same as the item in the second array the value is printed to the console. So in this snippet Nandos and KFC should print to console.
+
+Then once the first item in the first array has been compared to all of the items in the second array we would move to the second item in the first array and compare it to all the items in the second array.
+
+I want to execute the for loop once the button is clicked.
+
+I tried to make the for loop a function and to execute the function once the button was clicked but nothing happened.
+
+<button id=""search"">Search</button>
+
+var restaurantsOne = [""Nandos"", ""King Rooster"", ""Chick-Fil-A"", ""Dominos"", ""KFC""];
+var restaurantsTwo = [""Nandos"",""MacDonalds"",""Burger King"",""KFC"",""Pizza Hut""];
+
+ for (var i=0; i<=restaurantsOne.length; i++) {
+ for (var j=0; j<=restaurantsTwo.length; j++){
+ if (restaurantsOne[i] == restaurantsTwo[j]){
+ console.log(restaurantsOne[i]);
+ }
+ }
+ }
+
+I would like the for loop to execute once the button was clicked","Q: How to loop through an array on the click of a button?
+A: <p>You don't need a loop for what you're trying to do. Instead, you want to keep track of an index for the artist and increment the index every time <code>myArt()</code> is called.</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>let para = document.querySelector('p');
+
+const artists = ['Atif Aslam', 'Nusrat Fateh Ali Khan', 'Kendrick Lamar', 'Travis Scot', 'JCole', 'Sidhu', 'Ataullah EsaKheilvi'];
+
+const info = 'One of my top favorite artist is ';
+
+let artistIndex = 0;
+
+function myArt() {
+  if(artistIndex &lt; artists.length) {
+    para.innerText = info + artists[artistIndex];
+    artistIndex++;
+  }
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;button id=""myArtists"" onclick=""myArt()""&gt; Click To Find Out!&lt;/button&gt;
+&lt;p&gt;&lt;/p&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: For loop on javascript object
+A: <p>Your condition <code>if(input[x].title) {</code> makes no sense - <em>all</em> the titles are truthy. Only assign to <code>response</code> if the title is equal to the parameter (which you also need to define).</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var input = [
+    {
+        id: 1,
+        title: 'michael',
+        favorite: 'bmw'
+    },
+    {
+        id: 2,
+        title: 'steve',
+        favorite: 'bentley'
+    },
+    {
+        id: 3,
+        title: 'denise',
+        favorite: 'ford'
+    },
+];
+
+const findYourFavorite = function(titleToFind) {
+    for(let x=0; x&lt;3; x++) {
+        if(input[x].title === titleToFind) {
+            var response = input[x].favorite
+            return response;
+        }
+    }
+}
+console.log(findYourFavorite('denise'))</code></pre>
+</div>
+</div>
+</p>
+<p>Or, much more concisely, use <code>.find</code>:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var input = [
+    {
+        id: 1,
+        title: 'michael',
+        favorite: 'bmw'
+    },
+    {
+        id: 2,
+        title: 'steve',
+        favorite: 'bentley'
+    },
+   ","Q: How can I compare two arrays and run a function depending on the number of matching items (regardless of index)?
+A: <p>What alonealgorithm said is true that you should not return the <code>.every()</code> call, since you want to perform a state update after it is complete. However, I don't think <code>.every()</code> is the array method you want to use here. It will check every item and perform the <code>totalScore++</code>, but it is not the most declarative way to do so.</p>
+<p>I would recommend using the <a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce"" rel=""nofollow noreferrer""><code>.reduce()</code> method</a>, since that is essentially what you're trying to do here. This should help you out:</p>
+<pre><code>const totalScore = selections.reduce((score, selection) =&gt; 
+  score + (allCorrectAnswers.includes(selection) ? 1 : 0)
+, 0);
+
+setScore(totalScore);
+</code></pre>
+<p><strong>Note!</strong> If it is possible for 2 questions to have the same answer option, then this will not work and incorrectly identify a correct answer. In order to accommodate for this, you would need to replace the selection at a particular index (rather than appending each one as it is selected), or match each selection to a question id.</p>
+","Q: Iterate through an array in javascript to produce buttons on a form
+A: <p>Calling functions which deals with DOM from <code>loops</code> results in issues like you are experiencing. To overcome this, peoples use various approaches like <code>Array.forEach</code>, <code>Closures</code></p>
+
+<p>Wrap <code>addButton</code> call inside a self executing anonymous function &amp; pass the variables to it. Your problem will be solved. I am not sure you are a fan for <code>Array.forEach</code>. So I proposed 
+<code>Closure</code> approach here.</p>
+
+<h2>Like this:(Just the for loop part)</h2>
+
+<pre><code>for (var i1 = 0; i1 &lt; gt_all_the_stocks.length; i1++) {
+
+console.log(""Setting up row #"" + i1 + "" "" + typeof i1);
+row = i1;
+
+for (var i2 = 0; i2 &lt; gt_all_the_stocks[i1].length; i2++) {
+
+    button = i2;
+
+    (function(r, btn) {
+      addButton(make_div_above, gt_all_the_stocks[r][btn][0], function(){
+        if ( gt_all_the_stocks[r][btn][1].length != 0 ){
+          surround("""", gt_all_the_stocks[r][btn][1]);
+        }
+        if ( gt_all_the_stocks[r][btn][2].length != 0 ){
+          setSMS(gt_all_the_stocks[r][btn][2]);
+        }
+        if ( gt_all_the_stocks[r][btn][3].length != 0 ){
+          setSignoff(gt_all_the_stocks[r][btn][3]);
+        }
+        if ( gt_all_the_stocks[r][btn][4].length != 0 ){
+          console.log(""Stock Tickets: "" + gt_all_the_st","Q: Passing javascript array to function from onclick property
+A: <p>The reason because you see <code>[object Object]</code> is because for how you assign the <code>onclick</code>, for those values the <code>toString</code> method will be called, so the output is <code>[object Object]</code>.</p>
+
+<p>First suggestion I could give you, is that in these cases where you have to assign such attributes, use <code>addEventListener</code>, rather than creating the hardcoded element in this way. </p>
+
+<p>So in your case something like:</p>
+
+<pre><code>var button = document.createElement(""button"");        
+var t = document.createTextNode(""Click me"");
+button.appendChild(t);
+button.addEventListener('click', () =&gt; {
+  myFunction(otherArray.value1, otherArray.string1, { myArray });
+});
+// then append the button where you want to 
+</code></pre>
+"
+P3-628859,"Question title: How to refer to dataTable parent within the dataTable?
+Tags: java, jsf, jsf-2
+Question body: Consider a dummy case:
+
+<h:form id=""wrapperForm"">
+ <h:panelGroup id=""rowsContainer"">
+ <h:dataTable id=""rowsTable"" value=""#{bean.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me to update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+</h:form>
+
+On button click, the id=rowsContainer gets successfully updated as it should.
+
+However, if I add ui:repeat there, it does not work anymore:
+
+<h:form id=""wrapperForm"">
+ <ui:repeat id=""blocksRepeat"" var=""block"" value=""#{bean.blocks}"">
+ <h:panelGroup id=""rowsWrapper"">
+ <h:dataTable id=""rowsTable"" value=""#{block.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me 2 update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+ </ui:repeat>
+</h:form>
+
+Instead, this gets:
+
+<f:ajax> contains an unknown id ':wrapperForm:blocksRepeat:0:rowsWrapper' - cannot locate it in the context of the component j_idt363
+
+However, that component is really there with that ID, so the EL should be ok. Somehow the ui:repeat breaks the case. Is it possibly trying to evaluate the EL before the actual loop?
+
+How do you refer to the rowsWrapper element from within the dataTable?
+
+Note: I recently asked about odd dataTable naming within ui:repeat, which turned out to be a bug. This issue should not be related to that, however, as I am wrapping the dataTable within a panelGroup as suggested here.","Q: How to pass parameter to valueChangeListener in p:dataTable?
+A: <p>In this particular case, you could get it by evaluating the <code>#{supplier}</code> programmatically:</p>
+
+<pre><code>public void checkBoxListener(ValueChangeEvent event) {
+    FacesContext context = FacesContext.getCurrentInstance();
+    Supplier supplier = context.getApplication().evaluateExpressionGet(context, ""#{supplier}"", Supplier.class);
+    // ...
+}
+</code></pre>
+
+<p>However, this is plain ugly, you're synchronously submitting the entire form by <code>onchange=""submit()""</code>. I recommend to throw in some ajax for that. </p>
+
+<pre><code>&lt;h:selectBooleanCheckbox value=""#{supplierAccount.supported}""&gt;
+    &lt;f:ajax listener=""#{bean.checkBoxListener}"" render=""???"" /&gt;
+&lt;/h:selectBooleanCheckbox&gt;
+</code></pre>
+
+<p><em>(the <code>render</code> attribute is up to you)</em></p>
+
+<p>with</p>
+
+<pre><code>public void checkBoxListener(AjaxBehavior event) {
+    Boolean value = (Boolean) ((UIInput) event.getComponent()).getValue();
+    FacesContext context = FacesContext.getCurrentInstance();
+    Supplier supplier = context.getApplication().evaluateExpressionGet(context, ""#{supplier}"", Supplier.class);
+    // ...
+}
+</code></pre>
+
+<p>Or if your environment supports EL 2.2 and thus specifying method arguments in EL:</p>
+
+<pre><code>&lt;h:selectBooleanCheckbox value=""#{supplierAccount.supported}""&gt;
+    &lt;f:ajax listener=""#{bean.checkBoxListener(component, supplier)}"" render=""???"" /&gt;
+&lt;/h:selectBooleanCheckbox&gt;
+</code></pre>
+
+
+
+<pre><code>public void checkBoxListener(UISelectBoolean checkbox, Supplier supplier) {
+    boolean selected = checkbox.isSelected();
+    //","Q: Primefaces: Update (refresh) p:panel inside p:rowExpansion
+A: <p>I recommend you to try using ID of the panel without colon on the beginning, so:</p>
+
+<pre><code>update=""mainForm:vmt:0:refreshRowExpPanel""
+</code></pre>
+
+<p>Also you may like to read this post about <a href=""https://stackoverflow.com/questions/8634156/how-to-reference-components-in-jsf-ajax-cannot-find-component-with-identifier/8644762#8644762"">making references</a>.</p>
+","Q: JSF-dialog disappears instantly
+A: <p>Could it be that the page is refreshing right after the dialog is shown? I would suggest trying to use the primefaces commandLink rather than the native jsf commandLink since the primefaces commandLink has <code>ajax=true</code> set by default I believe.</p>
+
+<p>change <code>&lt;h:commandLink...</code> to <code>&lt;p:commandLink...</code></p>
+","Q: Multiple rowSelection listeners in p:dataTable
+A: <p>I would go with having just one <code>rowSelect</code> listener, without any <code>disabled</code> conditions:</p>
+
+<pre><code>&lt;p:ajax event=""rowSelect"" listener=""#{backingOne.tableChangeListnener}"" 
+    update=""menuArea"" /&gt;
+</code></pre>
+
+<p>Then let the backing bean decide what should be done given the selected row. Have a look at the <a href=""http://www.primefaces.org/showcase/ui/datatableRowSelectionInstant.jsf"" rel=""nofollow"">PrimeFaces ShowCase</a> for an example on how to get the selected row in the backing bean. From that information the backing bean surely must know what to do. Basically, you could just call the appropriate backing bean implementation in one of the backing beans.</p>
+
+<p>You haven't given us any code for the left view, but I would recommend something like (if you don't do already):</p>
+
+<pre><code>&lt;h:panelGroup id=""menuArea""&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'ONE'}""&gt;
+        ... code for selection ""ONE"" ...
+    &lt;/ui:fragment&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'TWO'}""&gt;
+        ... code for selection ""TWO"" ...
+    &lt;/ui:fragment&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'THREE'}""&gt;
+        ... code for selection ""THREE"" ...
+    &lt;/ui:fragment&gt;
+&lt;/h:panelGroup&gt;
+</code></pre>
+
+<p>In this way, your left area will be re-rendered (i.e. updated) for every <code>rowSelect</code> and",

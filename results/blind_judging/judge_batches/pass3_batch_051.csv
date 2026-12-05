@@ -1,0 +1,1021 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-674828,"Question title: Unable to run python package stand-alone and nested under another repoistory
+Tags: python, python-3.x, importerror, git-submodules
+Question body: I created a python package which I use for brain preprocessing - named bpt. I would also like to use the same package as a sub-module in another project named brain_seg.
+As a results, I am having problems with import statements which either results in errors when running the package stand-alone or nested.
+
+The structure of the bpt package is as follows:
+
+bpt
+ |--__init__.py
+ |--module1.py
+ |--module2.py
+ |--run.py
+
+Import statements in the file run.py look something like:
+
+import os
+import module1
+import module2
+
+.
+.
+.
+
+The structure of the brain_seg package is as follows:
+
+brain_seg
+ |--bpt
+ | |--__init__.py
+ | |--module1.py
+ | |--module2.py
+ | |--run.py
+ |
+ |--package2
+ | |--__init__.py
+ | |--module1a.py
+ |
+ |--__init__.py
+
+When running the run.py script which is part of the stand alone bpt package, everything runs as expected.
+
+If I try to run the same script as part of the brain_seg package, the following error is dispatched:
+
+ModuleNotFoundError: No module named 'module1'
+
+I tried to use relative imports so the nested project will work as expected, resulting in the following run.py file:
+
+import os
+from . import module1
+from . import module2
+
+.
+.
+.
+
+Following the change, execution of the brain_seg project worked as expected but when I tried to call the run.py script from the stand alone bpt package, it resulted in the following error being dispatched:
+
+ImportError: attempted relative import with no known parent package
+
+How should I handle the imports such that both options will be supported?","Q: python3.x : ModuleNotFoundError when import file from parent directory
+A: <p>The first issue you're getting is due to that <code>from subpackage1 import a</code> line in your <code>b.py</code> module.</p>
+
+<p><code>b.py</code> is located in your <code>subpackage2</code> package, a sibling package of <code>subpackage1</code>.  So trying to run <code>from subpackage1 import a</code> means the <code>subpackage1</code> is within <code>subpackage2</code> which is incorrect.  Also as side note, in python3 you should never use implicit relative imports as it no longer supports it, so instead use explicit relative imports.</p>
+
+<p>Adding an <code>__init__.py</code> in each folder turns them in python packages, and you can keep them empty.  You want to replace the <code>from subpackage1 import a</code> with either an explicit relative import like <code>from ..subpackage1 import a</code> or an absolute import like <code>from Project.subpackage1 import a</code>.  This will be the efficient and correct way to write your package, and you can test it by writing a script that imports <code>Project</code> and uses its subpackages and modules.</p>
+
+<p>However, I am assuming you are running <code>b.py</code> as a main module to test the imports.  This means you are running command lines that look like: <code>python b.py</code>.  Running it like this gives you a module search path that does not have any of the parent paths like <code>Project</code>.  This would lead to you keep getting ModuleNotFoundErrors even though there's nothing technically wrong with your package.  This is why you need a <code>sys.path.append(...","Q: Import structure that works both in packages and out, in both Python 2 and 3?
+A: <blockquote>
+  <p>Is there a way to have your cake and eat it too? I.e. support both running as a script and importing as part of a package, while working in both Python 2 and 3?</p>
+</blockquote>
+
+<p>No..... Maybe...  But from what I can gather of what you're trying to do, you're making a problem even more complicated that it should be.  I would create a package like normal where you <strong>can</strong> support both Python 2 &amp; 3.  Then install using a <a href=""https://docs.python.org/3.4/distutils/setupscript.html"" rel=""nofollow"">setup script</a> and import the package into the script without having to use relative paths.  This gives you the freedom of script execution anywhere, and Python 2 &amp; 3 compatibility of your package.</p>
+
+<hr>
+
+<p>I still hold to my original statement above in that I believe you're making this more complicated than it really needs to be OR you're not giving us all the information as to why this HAS to be done this way.  None the less, If you follow what PEP 366 states this should work.  In your modules where the script resides (i.e. contains <code>if __name__ == ""__main__"":</code>) then add the following lines to the beginning (or before your main <code>if __name__ == ""__main__"":</code>) of the file:</p>
+
+<pre><code>if __name__ == ""__main__"" and __package__ == None:
+        __package__ == ""expected.package.name""
+        sys.path.append(&lt;path to root package 'expected'&gt;)
+</code></pre>
+
+<p>This of course means that you'll need","Q: How to cross-import modules in subdirectory so they work as sub-module and as a stand-alone?
+A: <p>Relative imports, as the error tells you, require a parent package.  Think of <code>.file1</code> as shorthand for <code>&lt;this_module&gt;.file1</code>.  If there is no <code>&lt;this_module&gt;</code>, you can't ask it for <code>file1</code>.  In order to properly use relative imports you'll have to make a wrapper project to contain the shared module so it can be properly namespaced.</p>
+
+<p>So your standalone module will instead look like this, matching the consumer:</p>
+
+<pre><code>__init.py__
+standalone.py
+└── compiler
+    └── __init__.py
+    └── file1.py
+    └── file2.py
+    └── file3.py
+</code></pre>
+
+<p>The other option is to make your shared module truly installable with a <code>setup.py</code> or <code>pyproject.toml</code> or whatever your favorite method is.  Then you install it in the consuming project instead of directly including it.</p>
+","Q: Python: Define a module by several files
+A: <p>For a quick workaround I could suggest</p>
+
+<pre><code>import sys
+
+def myreload(base_module_name):
+    for module_name, module in sys.modules.items():
+        if module_name.startswith(base_module_name):
+            reload(module)
+
+myreload('mymodule')
+</code></pre>
+
+<p>This would call <code>reload(mymodule.file1)</code>, <code>reload(mymodule.file2)</code> etc.</p>
+
+<p>However, it is not recursive and as you are using ipython, I believe your quiestion is well answered <a href=""https://stackoverflow.com/questions/5364050/reloading-submodules-in-ipython"">here</a>.</p>
+","Q: Changes in import statement python3
+A: <p>Relative import happens whenever you are importing a package relative to the current script/package.</p>
+
+<p>Consider the following tree for example:</p>
+
+<pre><code>mypkg
+├── base.py
+└── derived.py
+</code></pre>
+
+<p>Now, your <code>derived.py</code> requires something from <code>base.py</code>. In Python 2, you could do it like this (in <code>derived.py</code>):</p>
+
+<pre><code>from base import BaseThing
+</code></pre>
+
+<p>Python 3 no longer supports that since it's not explicit whether you want the 'relative' or 'absolute' <code>base</code>. In other words, if there was a Python package named <code>base</code> installed in the system, you'd get the wrong one.</p>
+
+<p>Instead it requires you to use <em>explicit imports</em> which explicitly specify location of a module on a path-alike basis. Your <code>derived.py</code> would look like:</p>
+
+<pre><code>from .base import BaseThing
+</code></pre>
+
+<p>The leading <code>.</code> says 'import <code>base</code> from module directory'; in other words, <code>.base</code> maps to <code>./base.py</code>.</p>
+
+<p>Similarly, there is <code>..</code> prefix which goes up the directory hierarchy like <code>../</code> (with <code>..mod</code> mapping to <code>../mod.py</code>), and then <code>...</code> which goes two levels up (<code>../../mod.py</code>) and so on.</p>
+
+<p>Please however note that the relative paths listed above were relative to directory where current module (<code>derived"
+P3-558905,"Question title: How to choose SQL DDL type parameters?
+Tags: sql, types
+Question body: All the SQL dialects I've seen use to either allow or to require to specify an integer argument for some of the data types they support when defining a table. But I haven't managed to find any comprehensive information (at least for MySQL and SQLite) about what exactly do these numbers mean and how to chose them adequately...","Q: What should be the common data type across all the database
+A: <p><a href=""http://www.contrib.andrew.cmu.edu/~shadow/sql/sql1992.txt"" rel=""nofollow"">You should look at SQL-92</a>, it's a bit outdated and there are newer standards (SQL:1999 for example) but AFAIK most of the RDBMS'es should be using at least subset of that. </p>
+
+<p>At least these should be ok:</p>
+
+<ul>
+<li>CHARACTER</li>
+<li>CHARACTER VARYING</li>
+<li>BIT</li>
+<li>NUMERIC</li>
+<li>DECIMAL</li>
+<li>INTEGER</li>
+<li>SMALLINT</li>
+<li>FLOAT</li>
+<li>REAL</li>
+<li>DOUBLE PRECISION</li>
+<li>DATE</li>
+<li>TIME</li>
+</ul>
+
+<p>For each datatype you have to check the memory that it allocates. This will for sure affect performance of your execution, and not just for SQL Server. For instance, JOINs are very fast if INT is used, and can be fast enough if using NUMERIC, but I wouldn't recommend it for VARCHAR (CHARACTER VARYING). In your case, if you use DECIMAL it will surely affect the performance, but the question is: will you notice that at all?</p>
+
+<p>I believe that you should focus on query optimization, stick to SQL-92 as close as possible and solve eventual problems as you go. </p>
+","Q: Unsigned integer datatype in column-oriented DBMS
+A: <p>I found one answer on the ""How to Migrate from SQL Server"" (<a href=""http://www.infobright.org/images/uploads/blogs/how-to/How_To_Migrate_from_SQL_Server.pdf"" rel=""nofollow noreferrer"">page4</a>) at Infobright.org:</p>
+
+<blockquote>
+  <p>UNSIGNED INTEGERS – Unsigned integers
+  have historically been selected by
+  DBAs and database designers to provide
+  capacity for larger maximum values for
+  a given integer field than is possible
+  with a signed integer. Where negative
+  values do not exist in the data, or
+  are not allowed, the approach of
+  selecting unsigned integers allowed
+  accommodation of larger values while
+  selecting smaller data types in
+  traditional row-oriented technologies.
+  In Infobright’s case, when unneeded
+  bytes exist for a particular integer
+  value, they are “squeezed” out by the
+  inherent compression algorithms. For
+  this reason, Infobright recommends
+  selecting the next-larger integer data
+  type – for example, BIGINT over
+  INTEGER, or MEDIUMINT over SMALLINT –
+  such that the maximum column value can
+  still be accommodated in the chosen
+  data type. Infobright doesn’t suffer
+  the wasted space consequences of
+  “over- typing” one’s columns.</p>
+</blockquote>
+","Q: Why doesn't SQL Server support unsigned datatype?
+A: <p>They don't support the SIGNED and UNSIGNED keyword because they're not standard. In SQL standard, all numeric types are signed.</p>
+
+<p>UNSIGNED (and SIGNED, which is the default) are MySQL extensions that can be useful to store higher unsigned numbers in the same amount of bytes, and disallow negative numbers.</p>
+","Q: What data types are supported in SQL CE 3.5 (Windows Phone Mango)
+A: <p>Geospatial types are not supported.<br>
+Only Microsoft SQL Server Compact Edition (SQL CE) data types are supported.<br>
+You can find a list of supported types at <a href=""http://msdn.microsoft.com/en-us/library/ms172424(SQL.110).aspx"">http://msdn.microsoft.com/en-us/library/ms172424(SQL.110).aspx</a></p>
+","Q: Oracle Database unsigned integer
+A: <p>I don't think that Oracle provides a specific datatype for unsigned integers. It provides a single datatype to store fixed numeric values, called <code>NUMBER</code>, whose precision and scale can be adjusted as needed.</p>
+
+<p>In Oracle, the so-called <code>INT</code> datatype is a syntactical sugar provided for ANSI compatibility, which internaly maps to <code>NUMBER</code>.</p>
+
+<p>I would recommend a number with a <code>0</code> scale (that's an integer), and a check constraint to ensure that it is positive:</p>
+
+<pre><code>create table mytable (
+    id number(20, 0) check (id &gt;= 0)
+);
+</code></pre>
+"
+P3-605914,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?","Q: Access NFC tag from a clock app in Android wear
+A: <p>Besides the fact that NFC discovery intents (for reading NFC tags) are activity intents and, consequently, do not trigger services or broadcast receivers, there currently is no Android Wear device with real NFC support. Even the NFC support in the Sony Smartwatch 3 is limited to the watch emulating a static Type 2 tag (though the hardware itself would be capable of performing the full NFC functionality, see <a href=""https://stackoverflow.com/q/26769864/2425802"">Is there an NFC API for the Smartwatch 3 (SWR50)</a>).</p>
+","Q: WearOS HCE support
+A: <p>Do you know if there are any existing Android smartwatches that support reading NDEF data from NFC tags (most recent Android phones do support)? I can't find any in US. The latest Fossil Sports Smartwatch with WearOS and most Android smartwatches including Samsung Gear ones only support NFC Payment, not NFC tag data reading. </p>
+
+<p>Also, since I'm a NFC newbie, any WearOS-based code samples that show reading data from NFC tags?</p>
+
+<p>The bottom line is that I'd like to confirm whether NFC tag reading is currently available in both API level and smartwatch hardware level.  Thanks in advance.</p>
+","Q: Detect NFC tag on Galaxy Watch 4 Classic (KSQW)
+A: <p>As mention here:
+<a href=""https://stackoverflow.com/questions/32038020/does-android-wear-watch-support-nfc?rq=2"">Does Android wear watch support NFC</a>
+Is not supported.</p>
+<p>If you want this feature like me, you may reply to this thread to let Google that you want also: <a href=""https://issuetracker.google.com/issues/213599626"" rel=""nofollow noreferrer"">https://issuetracker.google.com/issues/213599626</a></p>
+","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>There is a fully functional chip in the SmartWatch 3. It is today acting according to the spec linked by CM787 (<a href=""http://www-support-downloads.sonymobile.com/swr50/whitepaper_EN_swr50_smartwatch3_2.pdf"" rel=""nofollow"">here's a new one</a> as the old one seems dead).</p>
+
+<p>When Android Wear officially expands on the support for NFC, the SmartWatch 3 will be able to follow.</p>
+","Q: Is there an NFC API for the Sony SmartWatch 2?
+A: <p>The NFC in the SW2 is only used for pairing it to a phone. Sony does not support any API to read tags or transfer data using the NFC in the watch. </p>
+"
+P3-830023,"Question title: Project boolean value if any of the nested array item satisfies a condition in mongoDB
+Tags: mongodb
+Question body: An example structure of my collection is below
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35ddd""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hello"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : true
+ }, 
+ {
+ ""name"" : ""james"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""steve"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35dde""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hey"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""john"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""roy"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+I am trying to get messages received by a particular person. In this case if we show steve's messages I need to know if it is set as favorite by him. What I need is to project the favorite flag on the outer document itself if it matches some condition
+
+I tried this but not working
+
+db.getCollection('Messages_Collection').aggregate([
+
+ {
+ $match:
+ {
+ ""to"":
+ {
+ $elemMatch:
+ {
+ ""name"":""steve""
+ }
+ }
+ }
+ 
+ },
+ {
+ $project:
+ {
+ ""_id"":1,
+ ""from"":1,
+ ""to"":1,
+ ""isfavorite"":
+ {
+ $cond:
+ {
+ if:
+ {
+ ""$to"":
+ {
+ $elemMatch:
+ {
+ ""isfavorite"":true,
+ ""name"":""david""
+ }
+ },
+ then:true,
+ else:false
+ }
+ }
+ }
+ }
+ }])
+
+Mongo version :4.0.13","Q: Add new field based on nested array object
+A: <p>You can just check whether the parameter is in <code>favorites.user</code> array.</p>
+<pre><code>db.collection.aggregate([
+  {
+    $addFields: {
+      isFavorited: {
+        $in: [
+          &quot;6304d72e213e817ee090eb93&quot;,
+          &quot;$favorites.user&quot;
+        ]
+      }
+    }
+  }
+])
+</code></pre>
+<p><a href=""https://mongoplayground.net/p/mYl4WNAX8WR"" rel=""nofollow noreferrer"">Demo @ Mongo Playground</a></p>
+","Q: Mongodb: find documents where at least one item in an array exists in an array field
+A: <p>In case you are still keen on working the query with <code>$expr</code> operator,</p>
+<ol>
+<li><code>$ne</code> - Check the result from <em>1.1</em> not an empty array.</li>
+</ol>
+<p>1.1. <code>$setIntersection</code> - Intersect the <code>favorite</code> and input array to return an array with intersection.</p>
+<pre><code>db.collection.aggregate([
+  {
+    $match: {
+      $expr: {
+        $ne: [
+          {
+            $setIntersection: [
+              &quot;$favorites&quot;,
+              [
+                &quot;banana&quot;,
+                &quot;orange&quot;
+              ]
+            ]
+          },
+          []
+        ]
+      }
+    }
+  }
+])
+</code></pre>
+<p><a href=""https://mongoplayground.net/p/zgiIinRtzym"" rel=""nofollow noreferrer"">Demo @ Mongo Playground</a></p>
+","Q: Filtering Nested Array with Javascript or Lodash
+A: <p>you need first to loop through the <code>Areas</code> after that filter <code>projects</code> in each <code>Area</code>
+it would be like this</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code> let data =  {
+      ""Name"": ""Toronto"",
+      ""Area"": [
+        {
+          ""Title"": ""Roofing"",
+          ""Details"": {
+            ""Reports"": 52,
+            ""Projects"": [
+              {
+                ""Name"": ""ITEM A"",
+                ""isFavorite"": true
+              },
+              {
+                ""Name"": ""ITEM B"",
+                ""isFavorite"": false
+              },
+              {
+                ""Name"": ""ITEM C"",
+                ""isFavorite"": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+
+data.Area.forEach(area =&gt; {
+  area.Details.Projects = area.Details.Projects.filter(project =&gt; project.isFavorite)
+})
+console.log(data)</code></pre>
+</div>
+</div>
+</p>
+","Q: MongoDb query - match child array against multiple items in array
+A: <p>Drop the <code>$elemMatch</code> (since you're just querying on a single field), and add <code>.favoriteColor</code> to the field identifier in the query (since you aren't querying on the full subdocument):</p>
+<pre><code>db.collection.find({
+  &quot;formAnswers.entries.favoriteColor&quot;: {
+    &quot;$all&quot;: [
+      &quot;red&quot;,
+      &quot;green&quot;
+    ]
+  }
+})
+</code></pre>
+<p><a href=""https://mongoplayground.net/p/wpoki_JxP55"" rel=""nofollow noreferrer"">Playground demonstration</a></p>
+","Q: Mongoose add to array of nested array if exists create otherwise
+A: <p>Use <a href=""https://www.mongodb.com/docs/manual/tutorial/update-documents-with-aggregation-pipeline/"" rel=""nofollow noreferrer"">update-documents-with-aggregation-pipeline</a></p>
+<p>Check out mongo play ground below. Not sure you want <strong>Output 1</strong> or <strong>Output 2</strong>.</p>
+<p><strong>Output 1</strong></p>
+<pre><code>db.collection.update({
+  _id: { &quot;$oid&quot;: &quot;111222333444555666777888&quot; }
+},
+[
+  {
+    $set: {
+      favoriteProducts: {
+        $cond: {
+          if: { $in: [ &quot;1223&quot;, &quot;$favoriteProducts.soldTo&quot; ] },
+          then: {
+            $map: {
+              input: &quot;$favoriteProducts&quot;,
+              as: &quot;f&quot;,
+              in: {
+                $cond: {
+                  if: { $eq: [ &quot;1223&quot;, &quot;$$f.soldTo&quot; ] },
+                  then: { $mergeObjects: [ &quot;$$f&quot;, { skus: [ &quot;12300&quot; ] } ] },
+                  else: &quot;$$f&quot;
+                }
+              }
+            }
+          },
+          else: {
+            $concatArrays: [ &quot;$favoriteProducts&quot;, [ { skus: [ &quot;12300&quot; ], soldTo: &quot;1223&quot; } ] ]
+          }
+        }
+      }
+    }
+  }
+],
+{
+  multi: true
+})
+</code></pre>
+<p><a href=""https://mongoplayground.net/p/oDFygzrk3LY"" rel=""nofollow noreferrer"">mongoplayground</a></"
+P3-426111,"Question title: Using rememberSaveable with mutableStateListOf
+Tags: android, android-jetpack-compose
+Question body: I'm trying to add a mutable list of parcelable objects to my composable. I also want to be able to add objects to and remove objects from it.
+
+Currently I'm using something like this:
+
+val names = remember { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+Now I want this list to survive configuration change, therefore it's perhaps a good idea to use rememberSaveable. Perhaps something like this:
+
+val names = rememberSaveable { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+But this does not work, it throws the following exception:
+
+androidx.compose.runtime.snapshots.SnapshotStateList cannot be saved
+using the current SaveableStateRegistry. The default implementation
+only supports types which can be stored inside the Bundle. Please
+consider implementing a custom Saver for this class and pass it to
+rememberSaveable().
+
+This means, that SnapshotStateList (the result of mutableStateListOf) is not saveable.
+
+So far I can think of few ways how to work around this:
+
+Actually implementing a saver for SnapshotStateList.
+
+Using something like val namesState = rememberSaveable { mutableStateOf(listOf<String>()) }.
+This does indeed work flawlessly, however updating the list requires setting the value, which is both slow and inconvenient (e.g. namesState.value = namesState.value + ""Joe"" for just adding a single element).
+
+Both these ways seem too complicated for a seemingly small task. I wonder what is the best way to do what I want. Thanks.","Q: Edit elements of MutableList
+A: <p>If the object already has methods to mutate it's own state it's enough to iterate through it because you're not modifying the collection per-se</p>
+<p>Given the following object:</p>
+<pre class=""lang-kotlin prettyprint-override""><code>data class Thing(var thing: String) {
+    fun trimThing() {
+        thing = thing.trim()
+    }
+}
+
+// somewhere else
+
+fun trimAll(things: List&lt;Thing&gt;) {
+    // No need to edit the list because the mutation happens on the item level
+    things.forEach { thing -&gt; thing.trimThing() }
+}
+
+</code></pre>
+<p>However if you want to mutate a list itself you need to transform the list (or any collection) into a MutableCollection. Here's an example with lists</p>
+<p>Kotlin already provides utility functions that do the very thing just for you:</p>
+<pre class=""lang-kotlin prettyprint-override""><code>
+fun trimStrings(strs: List&lt;String&gt;): List&lt;String&gt; {
+    val mutStrs = strs.toMutableList()
+    for(i in 0 until mutStrs.size) {
+        mutStrs[i] = mutStrs[i].trim()
+    }
+    return mutStrs.toList()
+}
+</code></pre>
+<p>Symmetric calls exist for other collection types such as <code>Set -&gt; MutableSet</code></p>
+<p>Even though this is quite nice, we're still dealing with mutability which is something discouraged in Kotlin since it is a common cause of bugs.</p>
+<p><strong>As @Twistleton has suggested it's way more <em>kotlinish</em> (idiomatic Kotlin) to just create a new List out of the first you had by doing</strong></p>
+<pre class=""lang-kotlin prettyprint-override""><code","Q: Getting kotlin.TypeCastException when trying to use parcelable on an ArrayList variable which contains null fields
+A: <p><code>readList</code> expects a non-null argument list to which it will add elements, so you need to initialize it before calling <code>readList</code>: </p>
+
+<pre><code>favoritePlaces = mutableListOf&lt;String?&gt;()
+`in`.readList(favoritePlaces as List&lt;*&gt;, String::class.java.classLoader)
+</code></pre>
+
+<p>Or better, </p>
+
+<pre><code>favoritePlaces = `in`.createStringArrayList()
+</code></pre>
+
+<p>But in Kotlin there's basically no reason to do this manually; use <a href=""https://kotlinlang.org/docs/tutorials/android-plugin.html#parcelable-implementations-generator"" rel=""nofollow noreferrer""><code>@Parcelize</code></a> instead if possible (you'll need to move properties to the primary constructor instead of class body).</p>
+","Q: How to implement parcelable for List<Integer> in Kotlin
+A: <p>as my first comment you could convert your list of integers to List of int 
+as </p>
+
+<pre><code>class Movie(
+...
+    var genreIds: List&lt;Int&gt;,
+..)
+</code></pre>
+
+<p>so , in case you want to save movie object as Json  i recommend using Serializable
+it doesn't required any implementation method  </p>
+
+<pre><code>data class Movie(
+
+
+    var originalLanguage: String?,
+
+    var originalTitle: String?,
+
+
+    var genreIds: List&lt;Integer&gt;,
+
+
+    var title: String?,
+
+
+    var voteAverage: Double,
+
+    var overview: String?,
+
+    var releaseDate: String?
+) : Serializable
+</code></pre>
+
+<p>and you could save it as following </p>
+
+<pre><code>        val sharedPref: SharedPreferences.Editor = context.getSharedPreferences(Constants.PREF_KEY, Context.MODE_PRIVATE).edit()
+        val json = gson.toJson(YOUR_OBJECT)
+        sharedPref.putString(Constants.MOVIE, json)
+        sharedPref.commit()
+</code></pre>
+
+<p>and get it </p>
+
+<pre><code>        val sharedPref: SharedPreferences = context.getSharedPreferences(Constants.PREF_KEY, Context.MODE_PRIVATE)
+        val json = sharedPref.getString(Constants.MOVIE, null)
+        if(json != null) {
+            return gson.fromJson(json, Movie::class.java)
+        } else {
+            return null
+        }
+</code></pre>
+","Q: In Kotlin, how to make a property accessible by only specific type
+A: <p>Kotlin creators heard our voice and provided a simple way of doing this on Kotlin 1.7 :</p>
+<pre><code>private val item = MutableLiveData&lt;Item&gt;()
+    public get(): LiveData&lt;Item&gt;
+</code></pre>
+<p>or just:</p>
+<pre><code>val item = MutableLiveData &lt;Item&gt;()
+    get(): LiveData &lt;Item&gt;
+</code></pre>
+<p>Note: It is currently subject to opt-in and have limited support, so we will have to wait for a bit longer for stable release.</p>
+","Q: kotlin recyclerview data not showing
+A: <p>The way I would do it is flatten the list <code>edit: like this in the constructor</code></p>
+
+<pre><code>val items : MutableList&lt;Any&gt; = mutableListOf&lt;Any&gt;()    
+
+init() {
+   parents //parents should be passed as a constructor argument
+         .asSequence() //this is only needed if you want to also order them
+         .sortedBy { it.idD } //again only if you want to sort them
+         .forEach { 
+              items.add(it)
+              items.addAll(it.children)
+          }
+}
+</code></pre>
+
+<p>I would create a List &lt; Any > (or if both parent and child implement an interface a List&lt; IItem >  ) that would contain all the data as you wish to see it, so for example it could look like this:</p>
+
+<pre><code>val items : List&lt;Any&gt; = listOf(parent1, child11,child12,child13,parent2,child12,child13,child14.....etc)
+</code></pre>
+
+<p>then I would implement a single adapter with multiple view types like this:</p>
+
+<pre><code>override fun getItemCount(): Int {
+    return items.size
+}
+
+fun getItem(position: Int) : Any { //or the interface 
+    return items[position]
+}
+
+override getItemViewType (position: Int) : Int {
+    if (getItem(position) is ModelParent)
+        return 0
+    return 1
+}
+
+override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+    var view : View? = null
+    if (viewType == 0) {
+        view = LayoutInflater.from(parent.context).inflate(R.layout.parent_layout,parent,false)
+        return ParentViewHolder(view);
+    } else {
+       view = LayoutInflater.from(parent.context).inflate(R.layout.child_layout,parent,false)
+        return ChildViewHolder"
+P3-543294,"Question title: Enable SSO for application on AWS by integrating with on-premise AD
+Tags: amazon-web-services, active-directory, single-sign-on, kerberos, adfs
+Question body: For a reporting application deployed on AWS it is required to enable SSO for the users to access it -
+
+The users are to access the application from their office PCs only within the company network.
+
+The application endpoints are protected by an API gateway to only allow access from internal company network.
+
+Once the user clicks on the URL for the reporting application, the app should authenticate the logged in user with the enterprise AD to ensure that the logged in user is a valid one and that they belong to the correct AD groups that are allowed access to the application. 
+
+If the authentication and authorization check is passed then the application should allow access to the user or else prompt up a login page to enter the credentials manually.
+
+Can you advise what would be the best approach to set this up ? We have ADFS deployed on our company infrastructure (not sure of the version) so was wondering if we could use that or instead rely on Windows Kerberos authentication to get tokens to allow the user access.
+What would be a better approach or more importantly what would be faster to setup. Completely new to SSO and ADFS in general so appreciate your responses.
+
+Thanks!
+Raunak","Q: AWS Cognito: support of SSO IdP-initiated workflow
+A: <p>From the <a href=""https://forums.aws.amazon.com/thread.jspa?threadID=269955"" rel=""noreferrer"">Amazon Developer Forums</a>: ""Cognito User Pools do not currently support the IdP-initiated SAML flow.""</p>
+
+<p>If you are able to use Open-ID rather than SAML you will be able to overcome this issue. If SAML is a must, you may have to wait until support for the IdP-initiated SAML flow is provided.</p>
+","Q: AWS Cognito: support of SSO IdP-initiated workflow
+A: <p>The accepted answer is outdated.</p>
+<p>Recently AWS has released support for IDP-initiated SAML: <a href=""https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-SAML-session-initiation.html#cognito-user-pools-SAML-session-initiation-idp-initiation"" rel=""noreferrer"">https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-SAML-session-initiation.html#cognito-user-pools-SAML-session-initiation-idp-initiation</a></p>
+<p>To use IDP-initiated SAML, you simply toggle &quot;Accept SP-initiated and and IdP-initiated SAML assertions&quot; in your User Pool config like so:</p>
+<p><a href=""https://i.sstatic.net/u9Xal.png"" rel=""noreferrer""><img src=""https://i.sstatic.net/u9Xal.png"" alt=""Accept both Sp-initated and IDP-initiated SAML assertions"" /></a></p>
+<p>To get the SAML IDP-initiated flow to work, you will need to configure the RelayState in the IDP. The relay state should look like this:</p>
+<pre><code>identity_provider&lt;your_cognito_dip&gt;&amp;client_id&lt;the_cognito_app_client_id&gt;&amp;scope=openid+profile+email+aws.cognito.signin.user.admin&amp;response_type=code&amp;redirect_uri=&lt;your_callback&gt;
+</code></pre>
+<p>When cognito invokes the callback URI, it will include the authorization code as a URL query param. In your application, you can parse the code out of the URL to get data for the authenticated user.</p>
+","Q: Single sign on for .NET application integrated with Active Directory
+A: <p>If you develop a .NET based application, Microsoft provides a library called <a href=""https://learn.microsoft.com/en-us/dotnet/framework/security/wif-overview"" rel=""nofollow noreferrer"">WIF</a>, which is used to communicate with the AD FS in a +- comfortable way (configuration + little code adaptations to get the claims from the authentication message provided by the AD FS).</p>
+
+<p>There are few protocols that both AD FS 2.0 and WIF support, to make the SSO work, the most common ones are (afaik) <a href=""http://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf"" rel=""nofollow noreferrer"">SAML 2.0</a> and WS-Federation. Both are built on XML messages, but you are not required to know the details, if you use WIF.</p>
+
+<p>For WS - Federation, the WIF library provides a plugin for Visual Studio, which allows you to configure your site as the relying party with your AD FS.</p>
+
+<p>You CAN use the credentials within your DB to identify users, you can actually <a href=""http://msdn.microsoft.com/en-us/library/ee895365"" rel=""nofollow noreferrer"">customize</a> AD FS's entire login page and authentication events. However the basic installation requires each user to be defined within your Active Directory. You can also use your DB as a claims store (another data base AD FS will use to provide the relying applications with information about users). Note that if you intend to use an AD behind the AD FS, your AD FS service must be able to access it and LDAP query it, which I'm not sure will work for you, if your users login to their local domain that the AD FS is not familiar with.</p>
+
+<p><br","Q: Supporting ASP.NET forms authentication for extranet users and ADFS federated login for intranet users
+A: <p>The standard pattern for this is ADFS with a split DNS - IWA for intranet and Forms for internet.</p>
+
+<p>However, ADFS can ONLY authenticate against AD so option 2 can't be achieved.</p>
+
+<p>I would suggest using <a href=""http://thinktecture.github.io/"" rel=""nofollow"">IdentityServer</a> for option 2 - you may have to customise it depending on your ""flavour"" of membership - and then federate ADFS and IdentityServer.</p>
+
+<p>IdentityServer is free / open source.</p>
+","Q: How can I integrate Azure AD into my app which implements SSO using AWS Cognito?
+A: <p>Yes, using ADFS for single signon with Active Directory and the Amazon Management Console is the recommended solution. You specifically mention Azure AD which I have not personally tested.</p>
+
+<p>[EDIT after new question]</p>
+
+<p>AWS uses group names that start with ""AWS-"" to assign privileges. This means that you do have to do some work on the Active Directory side creating groups and adding users to groups. Then you need to create an IAM Role for each AD group. IAM does not import users from AD, just maps AD groups to IAM roles.</p>
+
+<p>This article will walk you thru setting up everything using Active Directory.</p>
+
+<p><a href=""https://aws.amazon.com/blogs/security/enabling-federation-to-aws-using-windows-active-directory-adfs-and-saml-2-0/"" rel=""nofollow noreferrer"">Enabling Federation to AWS Using Windows Active Directory, ADFS, and SAML 2.0</a></p>
+
+<p>Here are a couple of articles that specifically cover Azure AD and AWS:</p>
+
+<p><a href=""http://blog.flux7.com/aws-best-practice-azure-ad-saml-authentication-configuration-for-aws-console"" rel=""nofollow noreferrer"">AWS Best Practice: Azure AD SAML Authentication Configuration for AWS Console</a></p>
+"
+P3-786737,"Question title: Android - redefining class removed from support library (AsyncTaskCompat)
+Tags: java, android, android-appcompat
+Question body: Firstly, apologies if I have not included all the required info for this question to be answered. I am somewhat new to Android development and am still getting my head around the build tools, API levels etc. So please let me know if there is any additional info I should provide to help you help me!
+
+After updating my Android project compile sdk version to 27, I realised that version 27.0.2 of com.android.support:support-v4 no longer includes AsyncTaskCompat (that class has been deprecated & removed).
+
+I have a third party library that is not open source, not easily replaceable, is no longer supported and still uses AsyncTaskCompat.
+
+Since AsyncTaskCompat is open source, I was thinking I could simply reintroduce it somehow by redefining it in my project. 
+
+I've tried redefining it under my project in com.android.support.v4.os but even though the project compiles without any issues, when I run the section of the app that uses the third party library I get a crash with a class not found error for AsyncTaskCompat.
+
+Is there something obvious I might be missing?","Q: Issue with backward compatibility (setLatestEventInfo)
+A: <blockquote>
+  <p>The new way works with newer Android versions but I still want to support older Android versions.</p>
+</blockquote>
+
+<p><code>android.support.v4.app.NotificationCompat.Builder</code>, from the support library that you loaded, works back to API Level 4.</p>
+
+<blockquote>
+  <p>Unfortunately I still cannot compile the old code with the old method using Android 6.0.</p>
+</blockquote>
+
+<p>Correct. You should be converting from <code>setLatestEventInfo()</code> to using <code>android.support.v4.app.NotificationCompat.Builder</code> from the support library that you loaded.</p>
+
+<p>Specifically, call <code>setContentTitle()</code>, <code>setContentText()</code>, and <code>setContentIntent()</code> to replicate what you got from <code>setLatestEventInfo()</code>.</p>
+
+<p>Alternatively, drop your <code>compileSdkVersion</code> to 22 or lower. I strongly suspect that <code>setLatestEventInfo()</code> is still there, for backwards compatibility reasons, but it is no longer part of the SDK.</p>
+","Q: Changing api compiling version
+A: <p>Change this -:</p>
+
+<pre><code>implementation 'com.android.support:design:26.1.0'
+</code></pre>
+
+<p>To-:</p>
+
+<pre><code>implementation 'com.android.support:design:23.3.0'
+</code></pre>
+","Q: Does changing the compileSdkVersion affect the behavior of the app at runtime?
+A: <blockquote>
+  <p>Will this have an impact on how the other features of the app behave?</p>
+</blockquote>
+
+<p>It could only impact on a library, which wants higher API. At runtime you could check version API and skip some operations, but your case inside a box (lib), no way. However, some of classes could be deprecated or even erased in the next releases of android support library.</p>
+
+<p>Iak Lake wrote a good topic about <code>compileSdkVersion</code> vs <code>minSdkVersion</code> vs <code>targetSdkVersion</code>. <a href=""https://medium.com/androiddevelopers/picking-your-compilesdkversion-minsdkversion-targetsdkversion-a098a0341ebd"" rel=""nofollow noreferrer"">Here is a link</a>.</p>
+","Q: How do I remove API 26 from Android Studio?
+A: <p>Your <code>gradlew.bat dependencies</code> output:</p>
+<pre><code>\--- com.uservoice:uservoice-android-sdk:1.2.+ -&gt; 1.2.6
++--- com.android.support:support-core-utils:26.0.0 (*)
++--- com.android.support:appcompat-v7:26.0.0 (*)
+</code></pre>
+<p>indicates that <code>com.uservoice:uservoice-android-sdk:1.2.6</code> relies on version <code>26.0.0</code> of the Support Library. You'll need to use an older version of the library if you want to continue to compile with API 25. (Using a <code>+</code> in a Gradle dependency is almost always a bad idea for this and many other reasons)</p>
+<p>Of course, as per <a href=""https://medium.com/google-developers/picking-your-compilesdkversion-minsdkversion-targetsdkversion-a098a0341ebd"" rel=""nofollow noreferrer"">Picking your compileSdkVersion blog post</a>:</p>
+<blockquote>
+<p>It should be emphasized that <strong>changing your compileSdkVersion does not change runtime behavior.</strong> While new compiler warnings/errors may be present when changing your compileSdkVersion, your compileSdkVersion is not included in your APK: it is purely used at compile time. (You should really fix those warnings though — they were added for a reason!)</p>
+<p>Therefore it is strongly recommended that you <strong>always compile with the latest SDK.</strong> You’ll get all the benefits of new compilation checks on existing code, avoid newly deprecated APIs, and be ready to use new APIs.</p>
+</blockquote>
+<p>You should really, really","Q: Replacing Asynctask in existing projects without much code changes
+A: <blockquote>
+<p>Here I have 2 queries</p>
+</blockquote>
+<p>Just 2? You sure about that?</p>
+<blockquote>
+<p>1)Still Asynctask is working fine with Android 11 OS and below versions.Will it affect android 12 OS.</p>
+</blockquote>
+<p>It's highly unlikely.</p>
+<blockquote>
+<p>I haven't get any clear information about completely removal of Asynctask in android developer site also.</p>
+</blockquote>
+<p>Correct. One would assume (hope) Google would make a very public announcement if and when they decide to remove it completely.</p>
+<blockquote>
+<p>Do I need to take this as serious and have to update my whole project with the replacement of Asynctask?</p>
+</blockquote>
+<p>You need to take this a warning that you should stop using <code>AsyncTask</code> and replace its use in your code <em>if you have time</em>.</p>
+<blockquote>
+<p>And will it affect upcoming OS versions?</p>
+</blockquote>
+<p>No one but someone at Google could answer that, and they're not going to.</p>
+<blockquote>
+<p>2)If I want to replace that means what will be the best option without making much code changes. Even google suggested some API frameworks like concurrent and coroutines as the best replacement.But I didn't get idea about replacing in existing classes.Because in and every class we are calling AsncTask to make API call.and in onpostexecute we are handing response parsing.</p>
+</blockquote>
+<p>&quot;The best option&quot; is going to depend on your code. Google around for &quot;asynctask to coroutines&quot; or something along those lines and you'll find plenty of blog posts on the subject.</p>
+"
+P3-945918,"Question title: Lock landscape orientation in Swift iOS9
+Tags: ios, swift
+Question body: I'm struggling with locking my app in landscape mode. I only have one ViewController, and it's not in a NavigationController. Inside the view controller I have the following code:
+
+override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.LandscapeLeft
+}
+override func shouldAutorotate() -> Bool {
+ return false;
+}
+override func preferredInterfaceOrientationForPresentation() -> UIInterfaceOrientation {
+ return UIInterfaceOrientation.LandscapeLeft
+}
+
+In the ""General"" tab of the settings I have the following:
+
+And in the ViewController's attributes I have this:
+
+I've tried using UIDevice.currentDevice().setValue(...) in the ViewDidLoad, but that had no effect. I'm trying to run this app on an iPad mini and I'm totally at a loss. Any help would be much appreciated.","Q: Swift UIInterfaceOrientation for Multiple views
+A: <p>For a small app, the solution I generally use is to have the navigation controller ask the view itself for it's rotation preference:</p>
+
+<pre><code>override func supportedInterfaceOrientations() -&gt; Int {
+    return visibleViewController.supportedInterfaceOrientations()
+}
+
+override func shouldAutorotate() -&gt; Bool {
+    return visibleViewController.shouldAutorotate()
+}
+</code></pre>
+
+<p>Then, in each of your view controllers, you can override shouldAutorotate and and supportedInterfaceOrientations to give each controller the behavior you want.</p>
+
+<p>One additional trick, to ensure that your view can rotate back to it's desired rotation, you can use this to to conditionally allow rotation back to portrait:</p>
+
+<pre><code>override func shouldAutorotate() -&gt; Bool {
+    return !UIInterfaceOrientationIsPortrait(self.interfaceOrientation)
+}
+</code></pre>
+","Q: Orientation support in single view controller swift 5
+A: <p>Put the below code in <code>AppDelegate</code></p>
+
+<p>Keep <strong>Device Orientation</strong> as <strong>Portrait</strong> only from Project General settings</p>
+
+<pre><code>var restrictRotation: Bool = true
+
+func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -&gt; UIInterfaceOrientationMask {
+    if restrictRotation {
+        return .portrait
+    } else {
+        return .all
+    }
+}
+</code></pre>
+
+<p>Put below code in which you want to allow/disable orientation.</p>
+
+<pre><code>override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    self.restrictRotation(false) //TRUE TO RESTRICT ORIENTATION &amp;&amp; FALSE TO ALLOW ORIENTATION
+}
+
+func restrictRotation(_ restriction: Bool) {
+    let appDelegate = UIApplication.shared.delegate as? AppDelegate
+    appDelegate?.restrictRotation = restriction
+}
+</code></pre>
+","Q: Orientation support in single view controller swift 5
+A: <p>Issue solved with <a href=""https://stackoverflow.com/questions/28938660/how-to-lock-orientation-of-one-view-controller-to-portrait-mode-only-in-swift"">bmjohns</a> answer
+Please visit and check this.</p>
+<p>@bmjohns answer updated version</p>
+<h1>Swift 5</h1>
+<pre><code>// set orientations you want to be allowed in this property by default
+var orientationLock = UIInterfaceOrientationMask.all
+
+func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -&gt; UIInterfaceOrientationMask {
+        self.lockOrientation()
+        return true
+}
+
+func unlockOriention () {
+    self.orientationLock = .all
+}
+
+func lockOrientation() {
+    self.orientationLock = .portrait
+}
+</code></pre>
+<p><strong>SecondViewController.swift</strong></p>
+<blockquote>
+<p>While support orientation</p>
+</blockquote>
+<pre><code>override func viewDidLoad() {
+        super.viewDidLoad()
+        let appDelegate = UIApplication.shared.delegate as! AppDelegate
+        appDelegate.unlockOriention()
+    }
+</code></pre>
+","Q: Lock a specific UIViewController in Landscape mode + Force landscape orientation
+A: <p>The method shouldAutorotateToInterfaceOrientation is deprecated in iOS 6. You want to use the method supportedInterfaceOrientations instead. If you also want to run on iOS 5 or earlier then you need to implement both methods.</p>
+
+<p>You should also implement the method shouldAutorotate.</p>
+","Q: Force landscape mode in one ViewController using Swift
+A: <p>According to the <a href=""https://developer.apple.com/library/ios/documentation/UIKit/Reference/UIViewController_Class/#//apple_ref/occ/instm/UIViewController/supportedInterfaceOrientations"" rel=""nofollow"">documentation of supportedInterfaceOrientations</a> the <code>shouldAutorotate</code> method should return <code>true</code> or <code>YES</code> in Objective-C so that the <code>supportedInterfaceOrientations</code> are considered.</p>
+"
+P3-138115,"Question title: How to disable the PhpStorm debugger cues from appearing
+Tags: ide, phpstorm, jetbrains-ide
+Question body: I don't know how I enabled this feature, but I can't seem to get rid of it. Every time I click a button in the debugger that little window appears, and flashes for a few seconds. It looks like an accessibility feature, but I can't figure out how to get rid of it. Any suggestions?","Q: PhpStorm xdebug waiting for connection
+A: <blockquote>
+  <p>""Waiting for connection from JetBrains IDE Support extension for Chrome (ID port 63343)""</p>
+</blockquote>
+
+<p>This message tells that you are doing <strong>JavaScript debug</strong> instead of PHP debug.</p>
+
+<p>Most likely you have initiated debug session from context menu. It should have more than 1 entry in submenu .. and you must have selected the wrong entry. </p>
+
+<p>You may go to <code>Main Menu | Run | Edit Configurations...</code>, delete wrong entries and create one of correct type (or initiate again via context menu by choosing correct entry this time).</p>
+
+<p>Some useful manuals for PHP debugging in PhpStorm to go through:</p>
+
+<ol>
+<li><p><a href=""http://blog.jetbrains.com/phpstorm/2013/07/webinar-recording-debugging-php-with-phpstorm/"">Webinar recording: Debugging PHP with PhpStorm</a></p></li>
+<li><p><a href=""https://confluence.jetbrains.com/display/PhpStorm/Zero-configuration+Web+Application+Debugging+with+Xdebug+and+PhpStorm"">Zero-configuration Web Application debugging with Xdebug and PhpStorm</a></p></li>
+</ol>
+","Q: IntelliJ: Disable ""TS80006: This may be converted to an async function.""
+A: <p>This warning apparently comes from the <a href=""https://www.jetbrains.com/help/webstorm/settings-languages-typescript.html"" rel=""nofollow noreferrer"">&quot;TypeScript Language Service&quot;</a>.</p>
+<p>Displaying &quot;suggestions&quot; all together can be toggled here:</p>
+<p><code>Settings</code> / <code>Languages &amp; Frameworks</code> / <code>TypeScript</code> / <code>TypeScript language service</code> / <code>Show suggestions</code>.</p>
+<p>Apparently there isn't a more detailed configuration (e.g. to just disable this one &quot;suggestion&quot;, instead of &quot;Show suggestions&quot; in general).</p>
+<p>The <code>Show suggestions</code> option seems to be <a href=""https://youtrack.jetbrains.com/issue/WEB-62507/Opportunity-to-turn-off-optional-TypeScript-service-inspections#focus=Comments-27-7991095.0-0"" rel=""nofollow noreferrer"">new in version 2023.2.2</a>, according to the probably related issue <a href=""https://youtrack.jetbrains.com/issue/WEB-62507/Opportunity-to-turn-off-optional-TypeScript-service-inspections"" rel=""nofollow noreferrer"">WEB-62507</a>.</p>
+","Q: How to turn off WebStorm auto-suggestions
+A: <p>These suggestions are came from <code>Settings -&gt; Editor -&gt; Inspections -&gt; TypeScript</code>. Uncheck those suggestions if you don't need it.</p>
+","Q: How to turn off WebStorm auto-suggestions
+A: <p>You can disable TypeScript auto-imports completely, by clearing <code>Add TypeScript imports automatically</code> checkbox in <code>Settings | Editor | General | Auto Import</code> - import suggestions will be available on explicit <code>Alt+Enter</code> on the reference. If you'd like to disable import suggestions for particular statement only, you can add <code>// noinspection TypeScriptUnresolvedVariable</code> comment above it</p>
+","Q: phpStorm - configure xDebug
+A: <p>The first thing is that in your php.ini it seems you don't have xdebug installed. So first thing is you should go to <a href=""http://xdebug.org/wizard.php"" rel=""noreferrer"">Xdebug installation guide</a> and paste here your php.ini file so you will get detailed instructions how to install it.</p>
+
+<p>If you install it correctly you should have something like below in your php.ini file:</p>
+
+<p><img src=""https://i.sstatic.net/DIwPC.jpg"" alt=""xdebug in php.ini""></p>
+
+<p>The second thing I think is changing your xdebug port. Although your Apache is working at 80 port, for your xdebug you should have set another port.</p>
+
+<p>In your php.ini you should set for example:</p>
+
+<pre><code>xdebug.remote_port=10000
+</code></pre>
+
+<p>and of course restart server (I have 9000 port be default be I was getting notification in PhpStorm that this port is busy so I simple changed id to 10000 port).</p>
+
+<p>Now you should go to your PhpStorm settings and choose PHP -> Servers. You should have here your server and port 80 and you should have here ""validate remote environment"". Click it and in new Window you should have ""Validate"" button. You should click it to make sure it's fine. You should have here for example your Xdebug information displayed.</p>
+
+<p>Now you should in your PhpStorm go to setting (again) and choose PHP -> Debug. Here you need to have the same port as you set in your php.ini file (10000).</p>
+
+<p>I have the following setting in my PhpStorm in this Debug settings:</p>
+
+<p><img src=""https://i.sstatic.net/e1bHj.jpg"" alt=""phpstorm xdebug""></p>
+
+<p>"
+P3-111389,"Question title: Shipping SSL certificate in Mac OS X app
+Tags: macos, ssl, https, dns
+Question body: I'm writing a utility Mac OS X app that basically acts as a web server accepting incoming HTTP requests (think of it as a mock REST API server). I want to be able to support HTTPS, but ideally I'd like to remove the requirement for my users to have to purchase their own SSL certificates. 
+
+I've been thinking a little on how I might achieve this. Let's say I register a domain called myapp.com. I then purchase an SSL cert for myserver.myapp.com that is signed by a registered CA. I ship my app with those SSL cert details embedded within it. All my users have to do is update their /etc/hosts file to point myserver.myapp.com to whatever IP address my app is installed and running on.
+
+In fact, by far, the most common scenario would be my app running on the same machine as the client, so I'm considering updating the main DNS entry for myserver.myapp.com to point to 127.0.0.1, and most users wouldn't have to change anything.
+
+So, that's the basic theory. What have I missed that would make this an unworkable plan? A couple of things that have crossed my mind:
+
+I could use a self-signed cert. However, many SSL clients barf (or throw up warnings) if the cert doesn't have a valid CA chain. I'm happy to pay the money for a real cert to alleviate this inconvenience for my users.
+
+I would be embedding the private key for my SSL cert into my app. In theory, someone could extract that and use it to impersonate my app. I guess my reaction is ""so what?"" My app is a small productivity app, it isn't an e-commerce site. It doesn't collect sensitive info. It literally just simulates web server responses so devs can test their apps.
+
+Any advice/feedback would be greatly appreciated. Thanks.","Q: Custom Xcode 9 Server Certificate
+A: <p>This is what worked for me on macOS Mojave (10.14).</p>
+
+<h2>Installing the certificate via the Server app</h2>
+
+<ol>
+<li>Install the ""Server"" app from the App Store (version 5.8)</li>
+<li>Generate a server certificate request from the Server app for your domain</li>
+<li>Send the request file to certificate provider to obtain a certificate</li>
+<li>From the Server app import the certificate and set it in the dropdown ""Secure services using""</li>
+</ol>
+
+<p>These steps could be done in some other way, but initially I wanted to use a ""blessed"" macOS way, and then the problems started :)</p>
+
+<p>I wanted to use this certificate directly by the system Apache (which is what serves the <a href=""https://example.com/xcode"" rel=""nofollow noreferrer"">https://example.com/xcode</a> page), but the documentation is lacking, the only thing I've found is <a href=""https://developer.apple.com/support/macos-server/macOS-Server-Service-Migration-Guide.pdf"" rel=""nofollow noreferrer"">this migration guide</a>
+where they speak about mod_secure_transport, which should be used instead of mod_ssl.
+This guide assumes that it is already configured, but mod_secure_transport is not present in the default Mojave Apache configs (those reside in /etc/apache2).</p>
+
+<p>So let's do it manually the old-school way:</p>
+
+<h2>Preparing the Apache certificate files manually</h2>
+
+<ol>
+<li>Copy your certificate file to /etc/apache2/server.crt</li>
+<li>Find your certificate in Keychain app, and export your certificate private key in p12 format from there.</li>
+<li><p>Convert your private key to the format expected by Apache:</p>
+
+<pre><code","Q: Can I publish my app to App store without https?
+A: <p>If you are using HTTP there is no reason for worries. Just place <code>NSAllowsArbitraryLoads</code> into your <code>info.plist</code> file.</p>
+
+<p>There is so much misleading information available. But as per my experience its more preferred &amp; compulsory to place the <code>NSAllowsArbitraryLoads</code> whether you are using <code>HTTP</code> or <code>HTTPs</code>.</p>
+
+<p><strong>Important Note :</strong></p>
+
+<ul>
+<li>I have worked with both types of connections with HTTP &amp; with HTTPs in both the cases I am used to add <code>NSAllowsArbitraryLoads</code> into info.plist. I have never faced any sort of rejection due to it. So that I am suggesting you to do the same.</li>
+</ul>
+
+<p>Hope this helps to everyone.</p>
+","Q: Enterprise Mac App Distribution
+A: <p>I found below link from Apple</p>
+
+<p><a href=""https://developer.apple.com/support/developer-id/"" rel=""nofollow noreferrer"">Apple's Link</a> </p>
+
+<p>It says</p>
+
+<p><strong><em>As long as your Developer ID certificate was valid when you compiled your app, then users can download and run your app, even after the expiration date of the certificate. However, you will need a new certificate to sign updates and new applications.</em></strong></p>
+","Q: How to Add SSL Certificate to Outdated CakePHP Website with Apple FileMaker Server?
+A: <p>An SSL Certificate can be used independent to the underlying Web application as you can make the SSL connection terminate before it reaches the application. Then the traffic is still SSL until the endpoint and the application should work as-is.</p>
+<p>Even the server must not support it when you put another server in front which supports SSL.</p>
+<p>After you've changed the network setup and added SSL, you can still continue to think about how to upgrade the application, but as you already noticed, it will like take more time (just to think about) then to just have SSL that is a solved problem and a commodity.</p>
+","Q: How to support user-supplied SSL certificates in web app
+A: <p>The typical user, and IMHO even more the user's who are going to create a web site of this system as opposed to setting up their own WordPress or other site on their own server (or their own paid shared server hosting account), will have <strong>absolutely no idea how to setup a proper SSL certificate</strong>, so getting it to your securely so that you can install it wouldn't even be an issue because they will never get that far.</p>
+
+<p>However, you should be able to use <a href=""https://letsencrypt.org/"" rel=""nofollow noreferrer"">Let's Encrypt</a> to do exactly what you need. As part of the process of adding a domain, once the domain is pointing to your server (the users will have to figure out how to do that with their domain registrar), you can create a Let's Encrypt certificate and validate it. My favorite web hosting company (I won't name it as that is not relevant - anyone can do this with some effort) provides this capability as part of their Control Panel. They also provide paid certificates with a few of the big issuers, as they have for many years, but for most small sites Let's Encrypt works very well and is totally free. The setup literally takes only a minute. The key is that you have to give the user an IP address or CNAME first so that they can point the domain. Once the domain is resolving to your server, you can get the Let's Encrypt certificate.</p>
+"

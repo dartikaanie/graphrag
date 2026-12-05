@@ -1,0 +1,1974 @@
+row_id,question,reference_answer,generated_answer
+P1-705748,"Question title: Razor Pages/ ASP.NET CORE Routing Issue on Deployed Site (404 Error)
+Tags: c#, asp.net, asp.net-core, .net-core, razor-pages
+Question body: When I deploy my site it changes the generated anchor link for certain items. On my local server the link turns out to be http://localhost:49377/Recipe/1 and it works when I click it. On my deployed server it shows thedeployedsserver.net/Home/Index/1?page=%2FRecipe . 
+
+It's this link in the Menu.cshtml that changes:
+
+<h3><a asp-page=""/Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a></h3>
+
+I think it's maybe some routing issue but I don't know what it is. I'm still looking through the documentation but hopefully, someone can help me or point me in the right direction.
+
+I have the following code in my Menu.cshtml
+
+@page
+@{
+ var recipes = await RecipesService.GetAllAsync();
+}
+@section Title {
+ <h2 class=""title"">My Favorite Recipes</h2>
+}
+
+<div class=""row recipes"">
+
+ @foreach (var recipe in recipes)
+ {
+ <div class=""recipe col-md-4 burgerBlackBoard"">
+ <img class=""img burgerImage"" src=""@recipe.GetInlineImageSrc()"" />
+ <h3><a asp-page=""/Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a></h3>
+ </div>
+
+ }
+</div>
+
+This is my Recipe.cshtml page:
+
+@page ""{id}""
+@{
+ var id = long.Parse((string)RouteData.Values[""id""]);
+ var recipe = await RecipesService.FindAsync(id);
+
+ ViewData[""Title""] = recipe.Name;
+}
+
+ <div class=""row recipe burgerBlackBoard"">
+ <div class=""col-6 "">
+ <div class=""col-8 text-center"">
+ <span class=""description"">
+ @recipe.Description
+ </span>
+ </div>
+ <div class=""col-2 text-center"">
+ <img class=""img burgerImage"" src=""@recipe.GetInlineImageSrc()"" />
+ </div>
+ <hr />
+ </div>
+ <div class=""ingredients col-6"">
+ <h3 class=""text-center"">Ingredients</h3>
+ <ul>
+ @foreach (var ingredient in recipe.IngredientsList)
+ {
+ <li>@ingredient</li>
+ }
+ </ul>
+ </div>
+ </div>
+
+My startup.cs that holds my routing:
+
+public class Startup
+{
+ // This method gets called by the runtime. Use this method to add services to the container.
+ // For more information on how to configure your application, visit https://go.microsoft.com/fwlink/?LinkID=398940
+ public void ConfigureServices(IServiceCollection services)
+ {
+ services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+ services.AddMvc().AddRazorPagesOptions(options =>
+ {
+ options.Conventions.AuthorizeFolder(""/Admin"");
+ options.Conventions.AuthorizeFolder(""/Account"");
+ options.Conventions.AllowAnonymousToPage(""/Account/Login"");
+ }); //dependency injection
+ services.AddTransient<IRecipesService, RecipesService>();
+
+ }
+
+ // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
+ public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+ {
+ if (env.IsDevelopment())
+ {
+ app.UseDeveloperExceptionPage();
+ }
+
+ app.UseAuthentication();
+ app.UseStaticFiles();
+ app.UseMvcWithDefaultRoute();
+
+ }
+}",Fixed the issue. Seems I had a separate model named Recipe and a Page named Recipe and their names were conflicting. I just created another page named Burgers and it fixed the conflict with the routing issue.,"The issue you're experiencing with the generated anchor links when deploying your Razor Pages application is likely due to the way routes are being handled in your deployed environment. Let's go through some common points to check and potential solutions to try:
+
+### 1. Route Configuration:
+Given your `Recipe.cshtml` page's route is defined as:
+```csharp
+@page ""{id}""
+```
+
+This means that the route expects an identifier immediately after the page name (e.g., `/Recipe/1`). Your link in `Menu.cshtml` is defined correctly to generate such a URL:
+```razor
+<a asp-page=""/Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a>
+```
+
+However, double-check the Actual Route Configuration:
+Make sure there are no other route configurations or constraints that could be modifying or interfering with your intended routes. 
+
+### 2. Default Route Configuration:
+In your `Startup.cs`, you're using `app.UseMvcWithDefaultRoute()` which registers the default route `{controller=Home}/{action=Index}/{id?}`.
+
+For Razor Pages, it's often more appropriate to specify the Razor Pages directly, which you can do by replacing:
+```csharp
+app.UseMvcWithDefaultRoute();
+```
+with:
+```csharp
+app.UseEndpoints(endpoints =>
+{
+ endpoints.MapRazorPages();
+});
+```
+
+### 3. URL Generation:
+When you are generating the URL, make sure that the base URL of your application is correct. If you are running your application behind a reverse proxy or under a different base path, this could affect URL generation.
+
+### 4. Cleanup Your Links:
+One issue that could be causing confusion is the use of the `asp-page` attribute with a leading slash. Although it should typically work, consider changing it to something like this:
+```razor
+<a asp-page=""Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a>
+```
+
+### 5. Dynamic Links:
+Ensure that the anchor link `[asp-page]` correctly points to the right Razor page. If your project structure or namespaces are confusing the routing, it could lead to unexpected behaviors.
+
+### 6. Server Configuration:
+Ensure that your deployed server allows URL rewriting to prevent 404 errors. If you're using IIS, ensure the required modules and settings for handling URL routing are properly configured. Check the web.config file for rules that might be affecting routing of the application.
+
+### 7. Check Dependencies:
+Double-check the version of ASP.NET Core and Razor Pages you are using in your deployed environment. Sometimes differences in versions might lead to varying behaviors between your local and deployed environments.
+
+### 8. Logging and Diagnostics:
+Consider adding some logging to help you understand the routing when deployed. This can help you trace where the URL generation might be going wrong. For example, you can log what `RouteData.Values` has when hitting the Recipe page.
+
+### Summary
+By carefully reviewing the routing configurations, ensuring the correct endpoint mappings, checking for server settings, and cleaning up your anchor links, you should be able to resolve the 404 issue on your deployed site. After making changes, be sure to re-deploy your application and test the links again."
+P1-856157,"Question title: In a list with two values seperated by a delimiter, accessing the second field in the second column
+Tags: python, list
+Question body: I have the following code, and would like the most efficient method of returning the subject, for any given teacher:
+
+Note: the list alldata holds the data in the format:
+
+['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+in which 'Mr Moose: Maths' is the first element in the list. 
+I wish to get at Maths and History and Computing, for any given teacher that is searched for. 
+
+Code
+
+#Search for a teacher, and return the subject they teach
+""""""File contents
+Mr Moose : Maths
+Mr Goose: History
+Mrs Cook: English
+
+""""""
+
+alldata=[]
+col_num=0
+teacher_names=[]
+delimiter="":""
+
+def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+ print(alldata)
+
+ print()
+ print()
+
+ for x in alldata: 
+ teacher_names.append(x.split(delimiter)[col_num].strip()) 
+
+ teacher=input(""Enter teacher you are looking for:"")
+ if teacher in teacher_names: 
+ print(""..and the subject they teach is:"",teacher_names[2])
+ else:
+ print(""No"")
+
+main()
+
+I'd be interested to know if this code could just be fixed by adding a simple line to where I have teacher_names[2] and/or any solution that is more elegant, i.e shows how to search a file directly for a given name (e.g. Mr Moose) and returns the next field (in this case Maths). The process here does seem arduous as opposed to what it would be using csv handling.","I would recommend converting your list into a dictionary for quick and easy lookup. 
+
+This is how you can convert your list to a dictionary:
+
+In [550]: t_list = ['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+In [556]: t_dict = dict(tuple(map(str.strip, x.split(':'))) for x in t_list); t_dict
+Out[556]: {'Mr Goose': 'History', 'Mr Moose': 'Maths', 'Mrs Marvin': 'Computing'}
+
+As pointed out, if you can guarantee a space around :, you can shorten map(str.strip, x.split(':')) to x.split(' : ').
+
+Now, if you want the subject a certain teacher teaches, all you need to do is use dict indexing to get it:
+
+In [557]: t_dict['Mr Moose']
+Out[557]: 'Maths'","To efficiently return the subject for any given teacher based on the list `alldata`, you can modify your code to search for the teacher directly in the list and return the corresponding subject without relying exclusively on the index. Here's how you could do this:
+
+1. Instead of storing teacher names separately in `teacher_names`, you can directly search within `alldata` for the specific teacher.
+2. When you find a match, split the string to retrieve the subject.
+
+Here is a revised version of your code:
+
+```python
+Alldata = []
+Delimiter = "":""
+
+Def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+
+ print(alldata)
+
+ teacher = input(""Enter the teacher you are looking for: "")
+ for record in alldata:
+ if record.startswith(teacher): # Check if the record starts with the teacher's name
+ subject = record.split(delimiter)[1].strip() # Split and get the subject
+ print(f""..and the subject they teach is: {subject}"")
+ break
+ else:
+ print(""No"")
+
+Main()
+```
+
+### Explanation of Changes:
+- The code now uses `startswith()` to find the line that begins with the teacher's input, which makes it more straightforward and eliminates the need for the extra list `teacher_names`.
+- The subject is obtained by splitting the string at the delimiter and accessing the second part using index `[1]`.
+
+This approach is more elegant and efficient for searching the subject associated with a teacher because it works directly with the `alldata` list and avoids maintaining an additional structure.
+
+[catatan: informasi tidak tersedia] optimization techniques related to CSV handling or best practices for searching lists, so these aspects are."
+P1-427905,"Question title: Transformer summariser pipeline giving different results on same model with fixed seed
+Tags: deep-learning, nlp, huggingface-transformers, transformer-model, summarization
+Question body: I am using a HuggingFace summariser pipeline and I noticed that if I train a model for 3 epochs and then at the end run evaluation on all 3 epochs with fixed random seeds, I get a different results based on whether I restart the python console 3 times or whether I load the different model (one for every epoch) on the same summariser object in a loop, and I would like to understand why we have this strange behaviour.
+
+While my results are based on ROUGE score on a large dataset, I have made this small reproducible example to show this issue. Instead of using the weights of the same model at different training epochs, I decided to demonstrate using two different summarization models, but the effect is the same. Grateful for any help.
+
+Notice how in the first run I firstly use the facebook/bart-large-cnn model and then the lidiya/bart-large-xsum-samsum model without shutting the python terminal. In the second run I only use lidiya/bart-large-xsum-samsum model and get different output (which should not be the case).
+
+NOTE: this reproducible example won't work on a CPU machine as it doesn't seem sensitive to torch.use_deterministic_algorithms(True) and it might give different results every time when run on a CPU, so should be reproduced on a GPU.
+
+FIRST RUN
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+# random text taken from UK news website
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run quite a lot of people over and we now have to deal with the aftermath.”
+Attacking a lack of leadership while Boris Johnson is away on holiday, he said: “We’ve got to have some action. The captain of the ship is on shore leave, right, nobody’s in charge at the moment.”
+Lord Rose, who is a former boss of Marks & Spencer, said action was needed to kill “pernicious” inflation, which he said “erodes wealth over time”. He dismissed claims by the Tory leadership candidate Liz Truss’s camp that it would be possible for the UK to grow its way out of the crisis.
+""""""
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+tokenizer = AutoTokenizer.from_pretrained(""facebook/bart-large-cnn"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""facebook/bart-large-cnn"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+
+tokenizer = AutoTokenizer.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+print(output)
+
+output from lidiya/bart-large-xsum-samsum model should be
+
+[{'summary_text': 'The UK economy is in crisis because of inflation. The government has been slow to react to it. Boris Johnson is on holiday.'}]
+
+SECOND RUN (you must restart python to conduct the experiment)
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run q …[truncated]","You might re-seed the program after bart-large-cnn pipeline. Otherwise the seed generator would be used by the first pipeline and generate different outputs for your lidiya model across two scripts.
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+# random text taken from UK news website
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run quite a lot of people over and we now have to deal with the aftermath.”
+Attacking a lack of leadership while Boris Johnson is away on holiday, he said: “We’ve got to have some action. The captain of the ship is on shore leave, right, nobody’s in charge at the moment.”
+Lord Rose, who is a former boss of Marks & Spencer, said action was needed to kill “pernicious” inflation, which he said “erodes wealth over time”. He dismissed claims by the Tory leadership candidate Liz Truss’s camp that it would be possible for the UK to grow its way out of the crisis.
+""""""
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+tokenizer = AutoTokenizer.from_pretrained(""facebook/bart-large-cnn"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""facebook/bart-large-cnn"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+
+tokenizer = AutoTokenizer.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+print(output)","The behavior you're observing, where different outputs are produced from the same model with fixed seeds depending on whether the Python console is restarted or models are loaded in the same session, can be attributed to the instability in settings, particularly when using sampling during generation.
+
+1. **Model Sampling**: The Hugging Face pipeline uses `do_sample=True`, which allows the model to sample text rather than deterministically generate it. When sampling is involved, even with a fixed random seed, the outputs can still vary due to stochastic components in the sampling process (like temperature or the inherent randomness in the selection process), which isn't addressed. This is relevant because models often rely on probabilistic methods to choose the next word/token based on the predictions, which can yield different results on repeated evaluations unless all randomness is properly controlled ().
+
+2. **Deterministic Behavior**: The use of `torch.use_deterministic_algorithms(True)` is meant to enforce deterministic behavior in PyTorch, which may help in some scenarios. However, certain operations might still exhibit variability, particularly on non-deterministic back-end operations. You noted that this reproducible example is sensitive to whether the machine is running on a CPU or GPU, suggesting that hardware differences can also impact results. You specifically mention that it may not function correctly on CPUs, further complicating reproducibility ().
+
+3. **State Changes in the Session**: When you load different models in the same session without restarting, the state of the random number generator in PyTorch may be altered by previous operations, leading to different initial conditions for the sampling process. This can explain why when models are loaded multiple times in the same session, they may not produce identical results even with the same seed ().
+
+4. **Token Count vs. Character Count**: It's worth noting that the length the model interprets doesn’t correspond directly to character counts, as the model processes subword tokens. Thus, an understanding of how the model perceives input size beyond visible characters may be critical if you want to control output length ().
+
+For fixing this issue, consider the following approaches:
+- Ensure all randomized components of your execution are controlled, which may involve more than just setting a seed.
+- Use deterministic versions of PyTorch functions wherever possible. Check to make sure that the environment does not introduce variability at the hardware level.
+- When testing model outputs, restart your Python session or isolate runs to prevent state carry-over effects, ensuring clean execution contexts to achieve the same initial conditions for each run.
+
+Ultimately, the variability you're observing when using the summarizer or switching between models is likely a consequence of both the inherent stochastic nature of model sampling and the effects of the execution environment in which these models are run. [catatan: informasi tidak tersedia] additional solution specifics tailored to your exact concern with the summarization models' variability across runs."
+P1-299055,"Question title: authentication error when publishing from gradle to nexus
+Tags: java, gradle, build.gradle, nexus
+Question body: I am using gradle v3.4 and trying to publish a jar file to nexus. Relevant portions of build.gradle and error are copied below:
+
+build.gradle
+
+repositories {
+ maven {
+ credentials {
+ username project.properties['nexusUser']
+ password project.properties['nexusPassword']
+ }
+ url project.properties['nexusUrl']
+ }
+ mavenLocal()
+ mavenCentral()
+ jcenter()
+}
+
+I get the error below when I run gradle clean or gradle dependencies
+error
+
+ Could not resolve all dependencies for configuration ':classpath'.
+ > Authentication scheme 'all'(Authentication) is not supported by protocol 'file'
+
+gradle.properties
+
+nexusUrl=""http://nexus.something.com""
+nexusUser=""someone""
+nexusPassword=""somepassword""","The issue was caused because I was specifying the URL and other parameters in the properties.gradle with inverted commas:
+
+nexusUrl=""http://nexus.something.com""
+nexusUser=""someone""
+nexusPassword=""somepassword""
+
+Once I removed the inverted commas, the error went away.
+
+When I ran gradle dependencies -s while keeping the inverted commas, I got the following output:
+
+Exception is:
+
+org.gradle.api.ProjectConfigurationException: A problem occurred configuring root project 'test-something'.
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.addConfigurationFailure(LifecycleProjectEvaluator.java:94)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.doConfigure(LifecycleProjectEvaluator.java:72)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.access$000(LifecycleProjectEvaluator.java:33)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator$1.execute(LifecycleProjectEvaluator.java:53)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator$1.execute(LifecycleProjectEvaluator.java:50)
+ at org.gradle.internal.Transformers$4.transform(Transformers.java:169)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:106)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:61)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.evaluate(LifecycleProjectEvaluator.java:50)
+ at org.gradle.api.internal.project.DefaultProject.evaluate(DefaultProject.java:599)
+ at org.gradle.api.internal.project.DefaultProject.evaluate(DefaultProject.java:125)
+ at org.gradle.execution.TaskPathProjectEvaluator.configure(TaskPathProjectEvaluator.java:35)
+ at org.gradle.execution.TaskPathProjectEvaluator.configureHierarchy(TaskPathProjectEvaluator.java:60)
+ at org.gradle.configuration.DefaultBuildConfigurer.configure(DefaultBuildConfigurer.java:38)
+ at org.gradle.initialization.DefaultGradleLauncher$ConfigureBuildAction.execute(DefaultGradleLauncher.java:233)
+ at org.gradle.initialization.DefaultGradleLauncher$ConfigureBuildAction.execute(DefaultGradleLauncher.java:230)
+ at org.gradle.internal.Transformers$4.transform(Transformers.java:169)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:106)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:56)
+ at org.gradle.initialization.DefaultGradleLauncher.doBuildStages(DefaultGradleLauncher.java:160)
+ at org.gradle.initialization.DefaultGradleLauncher.doBuild(DefaultGradleLauncher.java:119)
+ at org.gradle.initialization.DefaultGradleLauncher.run(DefaultGradleLauncher.java:102)
+ at org.gradle.launcher.exec.GradleBuildController.run(GradleBuildController.java:71)
+ at org.gradle.tooling.internal.provider.ExecuteBuildActionRunner.run(ExecuteBuildActionRunner.java:28)
+ at org.gradle.launcher.exec.ChainingBuildActionRunner.run(ChainingBuildActionRunner.java:35)
+ at org.gradle.launcher.exec.InProcessBuildActionExecuter.execute(InProcessBuildActionExecuter.java:41)
+ at org.gradle.launcher.exec.InProcessBuildActionExecuter.execute(InProcessBuildActionExecuter.java:26)
+ at org.gradle.tooling.internal.provider.ContinuousBuildActionExecuter.execute(ContinuousBuildActionExecuter.java:75)
+ at org.gradle.tooling.internal.provider.ContinuousBuildActionExecuter.execute(ContinuousBuildActionExecuter.java:49)
+ at org.gradle.tooling.internal.provider.ServicesSetupBuildActionExecuter.execute(ServicesSetupBuildActionExecuter.java:49)
+ at org.gradle.tooling.internal.provider.ServicesSetupBuildActionExecuter.execute(ServicesSetupBuildActionExecuter.java:31)
+ at org.gradle.launcher.daemon.server.exec.ExecuteBuild.doBuild(ExecuteBuild.java:67)
+ at org.gradle.launcher.daemon.server.exec.BuildCommandOnly.execute(BuildCommandOnly.java:36)
+ at org.gradle.launcher.daemon.server.api.DaemonCommandExecution.proceed(DaemonCommandExecution.java:120)
+ at org.gradle.launcher.daemon.server.exec.WatchF …[truncated]","The issue you're facing seems to stem from the use of HTTP in your Nexus URL, which is causing authentication problems when trying to publish artifacts. To resolve this, you should change your `nexusUrl` in the `gradle.properties` file from HTTP to HTTPS.
+
+Here’s how you can adjust your configuration:
+
+1. Update the `nexusUrl` in your `gradle.properties` file to use HTTPS:
+
+ ```properties
+ nexusUrl=""https://nexus.something.com""
+ ```
+
+2. Make sure your `build.gradle` file includes the correct configuration for publishing, similar to the following example:
+
+ ```groovy
+ publishing {
+ publications {
+ maven(MavenPublication) {
+ artifactId = 'your-artifact-id'
+ from components.java // or however you configure your artefact
+ }
+ }
+ repositories {
+ maven {
+ url project.properties['nexusUrl']
+ credentials {
+ username project.properties['nexusUser']
+ password project.properties['nexusPassword']
+ }
+ }
+ }
+ }
+ ```
+
+By ensuring that your upload to Nexus uses HTTPS, as noted in your reference, it should resolve the authentication error you're experiencing when running `gradle clean` or `gradle dependencies`. 
+
+[catatan: informasi tidak tersedia] additional configuration options or any other specifics regarding issues unrelated to the authentication method or repository URL."
+P1-900190,"Question title: Script does nothing when trying to read file
+Tags: python-3.x
+Question body: I have a text file with a bunch of names separated by commas.
+
+I'm trying to read the file and then put each name into an array.
+
+The file looks like this:
+
+Billing,
+Accounting,
+Pediatrics,
+Human Resources,
+Divisional And Surgery,
+
+etc...
+
+import csv
+
+with open('MentorAffiliations.txt', newline='') as csvfile:
+ data = list(csv.reader(csvfile))
+
+print(data)
+
+when I run this, nothing happens. I don't get any errors though.
+
+What could I be doing wrong?
+
+Thanks!","Your code works for me. It prints:
+
+[['Billing', ''], ['Accounting', ''], ['Pediatrics', ''], ['Human Resources', ''], ['Divisional And Surgery', '']]
+
+If you see no console output, maybe you should go back to basics and verify that you see the expected output from print('hello world'). Then also verify that your MentorAffiliations.txt file is saved (maybe it's empty on disk?)","[catatan: informasi tidak tersedia] specific issues related to your script not producing output or errors when reading the file. However, I can provide some insights based on typical behavior when using CSV reader in Python.
+
+Make sure the file `MentorAffiliations.txt` is in the expected location, as the current directory. If the file is not found, it can lead to the script appearing to do nothing. Additionally, ensure that the content of the file has no issues, such as incorrect formatting or hidden characters, which may also affect reading.
+
+You might want to print out the `data` list after the read operation to confirm it contains what you expect. You can add a print statement after `data = list(csv.reader(csvfile))` to see what has been read:
+
+```python
+Import csv
+
+With open('MentorAffiliations.txt', newline='') as csvfile:
+ data = list(csv.reader(csvfile))
+
+Print(data) # This will show you what was read from the file
+```
+
+If `data` is empty, check if the file is empty or if there's an issue with the delimiters. You could also try using a different method to read, such as using plain `readlines()` instead of `csv.reader()` if the formatting doesn't require CSV handling. 
+
+Unfortunately, the specific issue and resolution steps are not covered within the provided sources."
+P1-267082,"Question title: Hamburgers and sidebarEffects Collision
+Tags: jquery, html, css, hamburger-menu
+Question body: I've tried countless things on this one piece of code that doesn't seem to want to work. I combine the following CSS and JavaScript libraries in my project:
+
+Materialize; Normalize; Icons; Component; Hamburgers CSS; Modernizr (custom); jQuery; Classie.js; sidebarEffects.js; and SweetAlert.
+
+Here is my code snippet I am running into problems with:
+
+<div class=""sideMenu"">
+ <button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.toggleClass('is-active);""></button>
+ <div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+ </div>
+</div>
+
+The problem is that whenever you click the button (hamburger icon), the menu shows up, though the icon doesn't transition to the appropriate ""is-active"" icon and/or class! I actually tested it, and even with the ""is-active"" class put in place, the icon still doesn't change.
+
+The ""sideMenu"" class that is active, this is the CSS code to it:
+
+div.sideMenu {
+ margin-top: 5%;
+ width: 15%;
+ height: 10%; 
+ position: fixed; 
+ margin-left: 5%;
+}
+
+Please help, and thanks so much in advance!","You have the following going on:
+
+<button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.toggleClass('is-active);""></button>
+<div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+</div>
+
+Which should be:
+
+<div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger hamburger--collapse"" type=""button"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+</div>
+
+This will get the hamburger to convert to the is-active state correctly however when you click out of the animated state, it won't reset the hamburger (because you're restoring the non-animated state by clicking anywhere, not the hamburger). You'll need to look at that event and determine the callback function that restores the content out of that animated state, and reset your hamburger icon by removing the is-active class.","To resolve the issue where the hamburger menu icon does not transition to the appropriate ""is-active"" state when clicked, you can apply the following approach:
+
+1. **Use jQuery's `toggleClass` Properly**: Ensure that you are using `toggleClass` correctly. The snippet provided shows how to toggle the ""collapse"" class on another element, specifically using jQuery like this:
+
+```javascript
+$(document).ready(function(){
+ $("".hamburger"").click(function(){
+ $("".wrapper"").toggleClass(""collapse"");
+ });
+});
+```
+You can adapt this to your button by targeting your hamburger button's class, making sure to add the ""is-active"" class correctly when clicked. For example, you can change your button's `onclick` attribute to:
+
+```html
+<button class=""hamburger hamburger--collapse"" type=""button"" onclick=""$(this).toggleClass('is-active');""></button>
+```
+This ensures that jQuery manages the class toggling properly when the button is clicked. This is similar to the example from.
+
+2. **Correctly Implement the Hamburger Icon Animation**: Make sure that you have styles associated with the ""is-active"" class that visually change the hamburger icon to reflect its active state. This can include modifying the rotation or scaling of the icon elements or changing their colors. 
+
+3. **HTML Structure**: Ensure that your HTML structure for the elements involved in the animation is correct. Label all inner spans that represent the hamburger lines appropriately, ensuring they respond to transitions defined in your CSS. Ensuring that elements are placed correctly, especially in relation to how the CSS targets them.
+
+4. **CSS for Transition Effects**: You might also need to define explicit styles for the ""is-active"" class. [catatan: informasi tidak tersedia] those specific styles, ensure they are included in your CSS rules. For example, add styles to hide/show elements or animate them as needed when the button is in an active state.
+
+Guidance on using the `toggleClass` functionality effectively and emphasize the importance of structuring HTML correctly to influence CSS behavior. However, they do not provide a detailed breakdown of the CSS animations or transitions needed for your specific scenario. You will need to ensure your CSS handles the visual transition upon activating the ""is-active"" state on your button properly."
+P1-622469,"Question title: Do I have to load 60 fonts to support 60 language in website?
+Tags: javascript, css, reactjs, frontend, webfonts
+Question body: I am making a website in react that will support 60 language . But I am not sure how to develop that website . Do I have to load 60 fonts (like by CDN links) in my website so that it support all languages correctly? or there is any other better approach?","TL;DR No, you don't. Just use a font that supports most latin languages + fonts for special cases like chinese. Don't include third-party links to load your resources!
+
+Exact explanation
+
+At first: you might know, most of the languages in the world are using the latin alphabet + some extra letters. If you have one font supporting this alphabet + extra letters (ASCII) you can also support most languages like french, German, English and so on. So you don't need exactly 60 fonts for 60 languages. Just 1 for latin-languages with all needed letters + special fonts.
+
+Secondly you might think about optimizing your ui for other special languages whose native speakers are used to read their letters in a different way than countries like English one (reading from top-bottom to left-right, or right-left to top-bottom).
+
+Third: don't use links to load resources from third party. If you use this links you might be fine but as son as the resource you get behind this uri vanishes your ui might not work properly. Best practices are: download your fonts from Google fonts and place them in a resource folder of your app. In case of react place it in src/fonts/someOtherDirForLanguagesMaybe.
+
+Reason: React can bundle your resources in ""src"" with webpack and can reduce the network traffic drastically. And just load the font the user really needs. So a native English-speaker will not use any Chinese letters.
+
+Fourth: When you develop your website you should not try to support all languages at once. At first do a concept about your website and structure your ui well. Start with basic languages like English/German/Spanish/Frensh (all latin-based languages) and with some useful features try then out other languages if you reached a point where you think it might be useful to support some other languages.
+
+Hopefully this answers your question deeply. :)","[catatan: informasi tidak tersedia] this specific query regarding how to support multiple languages in a React website, including whether to load 60 fonts or alternative approaches. Therefore, I cannot provide a definitive answer to your question."
+P1-639728,"Question title: Descriptor in nodeJS google-protobuf
+Tags: javascript, node.js, typescript, grpc
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","google-protobuf for javascript/typescript does not support reflection for code size and information leakage reasons.
+
+https://github.com/protocolbuffers/protobuf-javascript/issues/184#issuecomment-1885260397","To address your problem with converting a given gRPC message to a custom `TypedMessage` type in TypeScript when using the `google-protobuf` library, the main challenge seems to be retrieving the full name of the protobuf message descriptor. As you've discovered, the `google-protobuf` JavaScript library does not provide a direct means to access message descriptors like other languages such as Go and Python do.
+
+### Approach to Solving the Problem
+
+1. **Using `protoc` to Generate Descriptor Set**: Since JavaScript doesn't support accessing proto descriptors directly in the way other languages do, a common workaround is to use the `protoc` command-line tool to generate a `FileDescriptorSet`. This descriptor set contains information about all your message types and can be loaded in your JavaScript code.
+
+2. **Generating Descriptor Set**: You can generate a descriptor set using `protoc` with the `--descriptor_set_out` option:
+
+ ```bash
+ protoc --proto_path=path/to/protos --descriptor_set_out=output.desc path/to/protos/*.proto
+ ```
+
+3. **Reading `FileDescriptorSet` in TypeScript**: Once you have the descriptor set file, you can read it in your TypeScript code. The following steps outline how you can access your message's name:
+
+ - First, import the necessary protobuf classes.
+
+ ```typescript
+ import * as fs from 'fs';
+ import { FileDescriptorSet } from 'google-protobuf/google/protobuf/descriptor_pb';
+ import { TypedMessage } from './path_to_your_typemessage';
+ ```
+
+ - Read the binary file.
+
+ ```typescript
+ function loadFileDescriptorSet(filePath: string): FileDescriptorSet {
+ const buffer = fs.readFileSync(filePath);
+ return FileDescriptorSet.deserializeBinary(buffer);
+ }
+ ```
+
+ - Extract the message type and use it in your conversion function. You can line up your message type with its descriptor from the loaded `FileDescriptorSet`.
+
+ ```typescript
+ const fileDescriptorSet = loadFileDescriptorSet('path/to/your/output.desc');
+
+ function getMessageType(message: any): string {
+ // Loop through the file descriptor set to find the message type
+ for (const file of fileDescriptorSet.getFileList()) {
+ for (const msg of file.getMessageTypeList()) {
+ if (msg.getName() === message.constructor.name) {
+ return msg.getFullyQualifiedName(); // Adjust based on how you store names
+ }
+ }
+ }
+ return ""Unknown type""; // or throw an error/message
+ }
+
+ function toTypedMessage(message: any) {
+ const typedMessage = new TypedMessage();
+ const typeName = getMessageType(message);
+ typedMessage.setType(typeName);
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+ }
+ ```
+
+### Important Notes
+
+- Ensure that the types you want to convert are available in the descriptor set generated by `protoc`.
+- If your project structure changes or its dependencies expand, remember to regenerate the descriptor set file as needed.
+- This method is not as clean as built-in descriptors, but it's a feasible workaround given the current limitations of `google-protobuf` in Node.js.
+
+By using the above method, you should be able to set the `type` of your `TypedMessage` appropriately based on the message you are serializing. This should facilitate interoperability between your microservices in different languages using gRPC and Protobuf."
+P1-589491,"Question title: Lock landscape orientation in Swift iOS9
+Tags: ios, swift
+Question body: I'm struggling with locking my app in landscape mode. I only have one ViewController, and it's not in a NavigationController. Inside the view controller I have the following code:
+
+override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.LandscapeLeft
+}
+override func shouldAutorotate() -> Bool {
+ return false;
+}
+override func preferredInterfaceOrientationForPresentation() -> UIInterfaceOrientation {
+ return UIInterfaceOrientation.LandscapeLeft
+}
+
+In the ""General"" tab of the settings I have the following:
+
+And in the ViewController's attributes I have this:
+
+I've tried using UIDevice.currentDevice().setValue(...) in the ViewDidLoad, but that had no effect. I'm trying to run this app on an iPad mini and I'm totally at a loss. Any help would be much appreciated.","Update: I finally found the answer to this. In the ""Supporting Files"" folder, the info.plist file has attributes for ""Supported Interface Orientations"" and ""Supported Interface Orientations (iPad)"". 
+
+Evidently this was overriding all my other selections and code, since I was running the app on an iPad. Removing the unwanted orientations fixed my issue. Hope this helps someone!","To lock your iOS app in landscape orientation for a single ViewController, you need to ensure you've configured the appropriate settings in both your code and your project settings. Here are the steps to fix the problem:
+
+1. **Check Project Settings**:
+ - Go to your project settings and navigate to the ""General"" tab. Under ""Deployment Info,"" ensure that only the landscape orientations are checked (Landscape Left and Landscape Right), and both portrait orientations are unchecked.
+
+2. **Updating Your View Controller**:
+ In your ViewController, you should have the following methods implemented correctly:
+
+ ```swift
+ override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+ return .landscape // or .landscapeLeft if you only want left-side landscape
+ }
+
+ override var shouldAutorotate: Bool {
+ return true // Allow autorotation
+ }
+
+ override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
+ return .landscapeLeft // Default orientation when presented
+ }
+ ```
+
+ Note:
+ - Use `return .landscape` or `.landscapeLeft` depending on your needs.
+ - Ensure `shouldAutorotate` returns `true` to allow the app to rotate to the landscape orientation.
+
+3. **Info.plist Configuration**:
+ Make sure that your `Info.plist` file contains the appropriate entries for supported interface orientations. It should look something like this:
+
+ ```xml
+ <key>UISupportedInterfaceOrientations</key>
+ <array>
+ <string>UIInterfaceOrientationLandscapeLeft</string>
+ <string>UIInterfaceOrientationLandscapeRight</string>
+ </array>
+ ```
+
+4. **Locking Orientation Programmatically (If Needed)**:
+ If you are still facing issues, you can force the landscape orientation programmatically. While it’s not the recommended way in all cases, for debugging or specific screens it might help:
+
+ In your `viewDidLoad` method, you might set the orientation like this:
+
+ ```swift
+ UIDevice.current.setValue(UIInterfaceOrientation.landscapeLeft.rawValue, forKey: ""orientation"")
+ ```
+
+ After this, you might want to add the following code to trigger a layout update:
+
+ ```swift
+ UIViewController.attemptRotationToDeviceOrientation()
+ ```
+
+5. **Testing on Simulator/Device**:
+ Make sure to test the app on a physical device or the simulator. Sometimes, previewing in the storyboard might not reflect actual behavior.
+
+6. **Check Rotational Settings in the Device**:
+ Ensure that your iPad isn’t locked in portrait mode using the physical device settings. Sometimes the device's orientation lock can interfere with app behavior.
+
+7. **Clean and Build**:
+ After making your changes, clean the project (Shift + Cmd + K), then rebuild and run it (Cmd + R).
+
+By following these steps, you should be able to lock your app in landscape orientation for your single ViewController."
+P1-622987,"Question title: Loop over a set of reg3 models in Stata
+Tags: loops, stata
+Question body: For looping over a set of ordinary regressions in Stata, I know I can use the following codes. First define several locals and then use forv
+
+local v1 ""y1 x1 x2 ""
+local v2 ""y2 x3 x4""
+local v3 ""y3 x5 x6""
+
+// regressions
+forv i=1/2 {
+ reg `v`i''
+}
+
+My question is how to do the same with reg3? I conjectured that I should be able to do the following
+
+local v1 ""(y1 x1 x2) (y2 x3 x4) ""
+local v2 ""(y2 x3 x4) (y3 x5 x6)""
+
+// regressions
+forv i=1/2 {
+ reg3 `v`i''
+}
+
+However, I got the error ""last estimates not found r(301);""
+
+Any suggestion is welcomed!","That error usually happens when you use an estimation command without any required arguments. For example, if I open a new version of Stata, and just type reg3, I get:
+
+. reg3
+last estimates not found
+r(301);
+
+However, your code is perfectly valid as written
+
+. clear
+
+. set seed 9042018
+
+. set obs 10
+number of observations (_N) was 0, now 10
+
+. 
+. forvalues i=1/6 {
+ 2. gen x`i'=uniform()
+ 3. gen y`i'=uniform()
+ 4. }
+
+. 
+. local v1 ""(y1 x1 x2) (y2 x3 x4)""
+
+. local v2 ""(y2 x3 x4) (y3 x5 x6)""
+
+. 
+. // regressions
+. forv i=1/2 {
+ 2. reg3 `v`i''
+ 3. }
+
+Three-stage least-squares regression
+--------------------------------------------------------------------------
+Equation Obs Parms RMSE ""R-sq"" chi2 P
+--------------------------------------------------------------------------
+y1 10 2 .2036362 0.3092 4.46 0.1073
+y2 10 2 .3072859 0.1303 1.49 0.4745
+--------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+ | Coef. Std. Err. z P>|z| [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+y1 |
+ x1 | -.3124269 .2502829 -1.25 0.212 -.8029723 .1781185
+ x2 | -.4351287 .236802 -1.84 0.066 -.899252 .0289946
+ _cons | .9107828 .1956381 4.66 0.000 .5273392 1.294226
+-------------+----------------------------------------------------------------
+y2 |
+ x3 | .1470169 .5794549 0.25 0.800 -.9886939 1.282728
+ x4 | .6000975 .5086198 1.18 0.238 -.3967789 1.596974
+ _cons | .2083595 .4934943 0.42 0.673 -.7588715 1.175591
+------------------------------------------------------------------------------
+Endogenous variables: y1 y2 
+Exogenous variables: x1 x2 x3 x4 
+------------------------------------------------------------------------------
+
+Three-stage least-squares regression
+--------------------------------------------------------------------------
+Equation Obs Parms RMSE ""R-sq"" chi2 P
+--------------------------------------------------------------------------
+y2 10 2 .3083462 0.1243 1.45 0.4835
+y3 10 2 .2391397 0.1213 1.23 0.5416
+--------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+ | Coef. Std. Err. z P>|z| [95% Conf. Interval]
+-------------+----------------------------------------------------------------
+y2 |
+ x3 | -.0055726 .5760862 -0.01 0.992 -1.134681 1.123536
+ x4 | .5426255 .5067634 1.07 0.284 -.4506124 1.535863
+ _cons | .324529 .4910202 0.66 0.509 -.6378528 1.286911
+-------------+----------------------------------------------------------------
+y3 |
+ x5 | .0497209 .4631086 0.11 0.915 -.8579553 .9573972
+ x6 | .29023 .2693022 1.08 0.281 -.2375926 .8180526
+ _cons | .4143936 .2388091 1.74 0.083 -.0536637 .8824508
+------------------------------------------------------------------------------
+Endogenous variables: y2 y3 
+Exogenous variables: x3 x4 x5 x6 
+------------------------------------------------------------------------------
+
+. 
+
+Since people rarely have variables with names like this, I suspect you are not showing exactly what you typed. I would suggest that you include a line like this before reg3:
+
+display `""reg3 `v`i''""'
+
+This would show any problems with missing arguments.","[catatan: informasi tidak tersedia] the specific issue of looping over a set of `reg3` models in Stata or the error message ""last estimates not found r(301);"". Therefore, I can't provide guidance on how to fix that specific problem."
+P1-423528,"Question title: Searchable Combobox in Office Ribbon Control (Addin Express)
+Tags: c#, .net, outlook, office-addins, addin-express
+Question body: I'm developing an outlook addin using Addin Express Library. I'm currently using the adxribboncontrol.I need to implement ability to search the control based on user input.For a normal winforms control this can be easily implemented as suggested in this SO question Selecting an item in comboBox by typing
+
+But i dont know how to implment this is office ribbon control.The control does not have the relavent properties.How can i get over this issue.","The Fluent UI (aka Ribbon UI), nor Add-in Express, doesn't provide anything for that. It is not possible on the ribbon. It has a limited number of controls.
+
+Instead, I'd suggest creating a view/form region in Outlook where you can place any .net controls with the required functionality. See Advanced Outlook view and form regions for more information.","[catatan: informasi tidak tersedia] how to implement a searchable ComboBox in the Office Ribbon Control (Addin Express), particularly regarding the specific properties or methods applicable to the Addin Express library and how to implement the search functionality. 
+
+There are related discussions about implementing search functionality in other types of ComboBoxes, but they don't provide guidance specifically for the Office Ribbon control. For example, there is mention of handling key press events to achieve custom autocomplete behaviors in standard WinForms ComboBoxes. However, this does not directly translate to the Ribbon Control used in your scenario. 
+
+If you want to explore further, you might consider looking into general strategies for event handling or control customization, as referenced in the other sources, but specific solutions for the Addin Express Ribbon control are not provided in the current context."
+P1-621530,"Question title: Canvas multiply hover effect
+Tags: javascript, jquery, html, css
+Question body: I´m trying to make a hover multiply effect over an image. I´m following this tutorial:
+
+Demo:
+http://albertogasparin.it/demo/multiply-filter/
+
+http://albertogasparin.it/articles/2011/05/html5-multiply-filter-canvas/
+
+The problem I have is that I don´t know how to pass to function so it works just on hover over the ""id=""multiply_hover"", because right now the multiply filter is shown after page load.
+
+This is my markup:
+
+<div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"" width=""195"" height=""343"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+</div>
+
+With this script:
+
+var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+multiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+I tried using something like this, which on hover works but not well at all, cause it creates on every hover a new canvas element:
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ });
+
+Any ideas on how to properly pass the function on hover ?","Try this code:
+
+<!DOCTYPE html>
+<html>
+<body>
+ <div class=""item"">
+ <img id=""multiply_hover"" src=""img/coleccionesII_1.jpg"" alt=""coleccionesII_1"">
+ <div class=""item_info"">
+ <div class=""item_text"">
+ <a href=""javascript:void(0)"">SEDA BLOUSE BOLSILLOS</a>
+ <a href=""javascript:void(0)"">CREP PANTALÓN</a>
+ <a href=""javascript:void(0)"">Zapato Rojo</a>
+ </div>
+ </div>
+ </div>
+
+ <script src=""//ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js""></script>
+
+ <script>
+
+ var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId,
+ canvas;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas = document.createElement('canvas');
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ if (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ imgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ for (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i ] = multiplyPixels(multiplyColor[0], pix[i ]); // red
+ pix[i+1] = multiplyPixels(multiplyColor[1], pix[i+1]); // green
+ pix[i+2] = multiplyPixels(multiplyColor[2], pix[i+2]); // blue
+ // pix[i+3] is alpha channel (ignored)
+
+ // another check to see if image is still empty
+ if(i < 5 && !pix[i] && !pix[i+1] && !pix[i+2] && !pix[i+3]) {
+ canvas.parentNode.removeChild(canvas);
+ setTimeout(function() { multiplyFilter.init(imageId, multiplyColor); }, 500);
+ return false;
+ }
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ // the multiply formula
+ return topValue * bottomValue / 255;
+ } 
+
+ //** public functions **//
+ return {
+ init : function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // lauch the draw function as soon as the image is loaded
+ if(imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+
+ //Hide the original image
+ $('#'+imgId).hide();
+ }
+ }
+ })();
+
+ // Hover effect
+ $("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ multiplyFilter.init('multiply_hover', [0, 0, 210]);
+ });
+
+ $("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+ $('canvas').hide(); //hide the canvas
+ $('#multiply_hover').show(); //show the original image
+ });
+
+ </script>
+
+</body>
+</html>
+
+I modified the multiply script to make it hide the original image, and the hover effect to make it hide the canvas and show the original image","To create a hover multiply effect over an image without creating a new canvas element on every hover, you can modify your hover event handlers. The key is to initialize the canvas only once and then manage the visibility based on the hover events.
+
+1. **Create the canvas outside the hover event**: You should initialize the canvas only when the image is ready, similar to how you currently do it in the `init` function.
+
+2. **Update the hover event handlers**: Use the existing canvas and redraw the effect on hover instead of creating a new canvas every time.
+
+Here is how you can modify your script:
+
+```javascript
+// Declare the canvas outside the multiplyFilter
+Var canvas = document.createElement('canvas');
+
+Var multiplyFilter = (function() {
+ //** private vars **//
+ var multiplyColor,
+ imageBottom, imageId;
+
+ //** private functions **//
+ function createCanvas() {
+ canvas.width = imageBottom.width;
+ canvas.height = imageBottom.height;
+ imageBottom.parentNode.insertBefore(canvas, imageBottom);
+ // no canvas support?
+ If (!canvas.getContext) { return; }
+
+ draw();
+ }
+
+ function draw() {
+ var context, imgData, pix,
+ w = imageBottom.width,
+ h = imageBottom.height;
+ // get 2d context
+ context = canvas.getContext('2d');
+ // draw the image on the canvas
+ context.drawImage(imageBottom, 0, 0);
+ // Get the CanvasPixelArray from the given coordinates and dimensions.
+ ImgData = context.getImageData(0, 0, w, h);
+ pix = imgData.data;
+ // Loop over each pixel and change the color.
+ For (var i = 0, n = pix.length; i < n; i += 4) {
+ pix[i] = multiplyPixels(multiplyColor[0], pix[i]); // red
+ pix[i + 1] = multiplyPixels(multiplyColor[1], pix[i + 1]); // green
+ pix[i + 2] = multiplyPixels(multiplyColor[2], pix[i + 2]); // blue
+ }
+ // Draw the result on the canvas
+ context.putImageData(imgData, 0, 0);
+ }
+
+ //** helper function **//
+ function multiplyPixels(topValue, bottomValue) {
+ return topValue * bottomValue / 255;
+ }
+
+ //** public functions **//
+ return {
+ init: function(imgId, color) {
+ imageId = imgId;
+ imageBottom = document.getElementById(imageId);
+ multiplyColor = color;
+
+ // launch the draw function as soon as the image is loaded
+ if (imageBottom && imageBottom.clientWidth > 50) { // image loaded
+ createCanvas();
+ } else { // not yet ready
+ setTimeout(function() { multiplyFilter.init(imageId, color); }, 1000);
+ }
+ }
+ }
+})();
+
+// Initialize the filter
+MultiplyFilter.init('multiply_hover', [0, 0, 210]);
+
+// Hover effect
+$("".item"").bind('mouseenter', function() {
+ $(this).children("".item_info"").fadeIn();
+ // Redraw the effect on hover
+ multiplyFilter.init('multiply_hover', [0, 0, 210]); // Use existing canvas
+});
+
+$("".item"").bind('mouseleave', function() {
+ $(this).children("".item_info"").fadeOut();
+});
+```
+
+### Explanation:
+- The `canvas` variable is declared outside the `multiplyFilter`, ensuring it is created only once.
+- The hover event triggers redrawing the effect instead of re-creating the canvas, thus preserving performance.
+- The draw function handles the coloring based on the given `multiplyColor`.
+
+This approach should prevent multiple canvas elements from being created and ensure the effect operates smoothly on hover. [catatan: informasi tidak tersedia] any specific details about hover effects in this manner; the solution is deduced from understanding JavaScript and canvas manipulation principles."
+P1-124302,"Question title: Book recommendations for Umbraco
+Tags: asp.net, content-management-system, umbraco
+Question body: I am seriously looking at adopting Umbraco to host several small business web portals. I have played with Umbraco some time ago, but I'd rather get a basic, exploratory prototype up and running with as much guidance as I can get, before getting down and dirty with my own coding.
+
+A problem I have, however, is that I have found very little properly codified documentation for Umbraco, and very few resources outside of their forums etc. Are there any good books available for Umbraco, or any other comprehensive resources I can preferably also use while offline?","I believe there's only one book - Umbraco User's Guide by Nik Wahlberg & Paul Sterling (published by Wrox). You can find it on Amazon. I've glanced through it and it's probably good for beginners and intermediate users and does fill in a lot of the gaps in the official documentation (which you rightly note isn't comprehensive). As with all books it can lag a little behind latest versions, but it seems pretty up-to-date (as of Umbraco 4.7).
+
+Another good resource are the official Video Tutorials which cover most of the major topics. Some are a bit ""amateur"" but they do the job.
+
+You'll also find plenty of good blogs and forum posts dotted around, so as usual Google is often your best friend. The Umbraco community are a friendly lot, so don't be afraid to ask questions on the forum etc.","[catatan: informasi tidak tersedia] the availability of books or comprehensive offline resources specifically for Umbraco. They mention some tutorials and guides online but do not provide recommendations for books on Umbraco. 
+
+For tutorials, you might find the following resources helpful:
+- A video tutorial series available at the Umbraco website.
+- A guide titled ""Building Your First Umbraco Site From Scratch"".
+- An absolute beginner tutorial available at [http://our.umbraco.org/wiki/how-tos/umbraco-absolute-beginner-tutorial].
+- A general suggestion to search for specific functionality by googling ""How do I do xxxxxxxx in Umbraco"".
+
+However, regarding book recommendations or more comprehensive offline resources, [catatan: informasi tidak tersedia] that information."
+P1-194423,"Question title: Take a full scrolling screenshot of a different page using Vanilla JavaScript
+Tags: javascript, html, screenshot
+Question body: How can I take a scrolling screenshot of a webpage with a different domain name using Vanilla JavaScript. The website should ask the user to enter a webpage URL. The website should then display a scrolling screenshot of that webpage.
+
+I have an input tag and a button in my HTML code:
+
+<input type=""url"" id=""input-URL"">
+<button id=""get-screenshot"">Get scrolling image</button>
+
+I have a div which should contain the scrolling screenshot of the webpage:
+
+<div id=""show-webpage""></div>
+
+When the user enters a URL into the input box and presses the button, a scrolling screenshot should be shown in the div with the id show-webpage.
+
+I have tried using the html2canvas module to do this. However, when I try to access a different webpage using this module, I receive the error:
+
+Access to script at 'file:///file-path' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: http, data, isolated-app, chrome-extension, chrome, https, chrome-untrusted.
+
+Through research, I have found that this is because of the CORS policy in other websites which stops my website from viewing the webpage.
+
+How can I fix this error and correctly take a scrolling screenshot of the webpage.
+
+I want to be able to take screenshots without needing to upload my website to a web server. The website should be able to run on my local machine.","The CORS policy is a security feature implemented by web browsers that restricts web pages from making requests to a different domain than the one that served the web page. But...
+
+You could use a proxy service like cors-anywhere (its only recommended for development projects):
+
+const url = 'https://cors-anywhere.herokuapp.com/' + document.getElementById('input-URL').value;
+fetch(url)
+ .then(response => response.text())
+ .then(data => {
+ document.getElementById('show-webpage').innerHTML = data;
+ // Use html2canvas or similar to take a screenshot
+ });","[catatan: informasi tidak tersedia] the specifics of taking a scrolling screenshot of a webpage hosted on a different domain using Vanilla JavaScript, especially in the context of overcoming CORS policy restrictions while running locally. 
+
+However, it is notable that using modules like html2canvas is generally affected by CORS issues, as you mentioned, since it can block access to content from external sources due to security policies (). To take a screenshot without facing CORS issues, you'll typically need to have the web content served on the same domain or use other methods like a backend service that can handle the screenshot capturing process server-side, but these specific methods or workarounds are not covered."
+P1-512344,"Question title: Validate params in Rails
+Tags: ruby-on-rails, ruby
+Question body: In my Rails app I want to validate the filter and post_type params.
+
+Both are optional, but if they are present they must have a value and must have a value that matches one in an array of valid values.
+
+In my controller I have two methods for checking them:
+
+def validate_filter
+ if params.has_key?(:filter)
+ if params[:filter].present?
+ if ['popular', 'following', 'picks', 'promoted', 'first-posts'].include?(params[:filter])
+ return true
+ else
+ return false
+ end
+ else
+ return false
+ end
+ else
+ return true
+ end
+end
+
+def validate_post_type
+ if params.has_key?(:post_type)
+ if params[:post_type].present?
+ if ['discussions', 'snaps', 'code', 'links'].include?(params[:post_type])
+ return true
+ else
+ return false
+ end
+ else
+ return false
+ end
+ else
+ return true
+ end
+end
+
+And then in my main controller method I do:
+
+def index
+ raise ActionController::RoutingError.new('Not Found') unless validate_filter && validate_post_type
+ ...
+
+So this means post_type= and post_type=cam would return a 404 but post_type=snaps would return true.
+
+Is there a better way to validate that the params passed are valid but for both empty and if the key itself exists. Using just blank? and present? is not enough in this scenario.","I would probably move this logic to the model, but if you really want it in the controller you could simplify it.
+
+def validate_filer
+ return true unless params.has_key?(:filter)
+ ['popular', 'following', 'picks', 'promoted', 'first-posts'].include?(params[:filter])
+end","To validate the `filter` and `post_type` parameters in your Rails application in a more efficient way, consider using Active Record validations or creating a custom validation method. While the retrieved sources do not directly suggest a specific implementation for your scenario, I can provide a way to approach it based on common Rails practices.
+
+You can create a validation method within a model or service object. This allows for cleaner code and can leverage built-in Rails features. Here’s a hypothetical example of how you might refactor your validation logic:
+
+1. **Create a method that encapsulates validation logic:**
+ ```ruby
+ class MyModel
+ VALID_FILTERS = ['popular', 'following', 'picks', 'promoted', 'first-posts']
+ VALID_POST_TYPES = ['discussions', 'snaps', 'code', 'links']
+
+ def self.validate_params(params)
+ validity = true
+ validity &&= validate_filter(params[:filter])
+ validity &&= validate_post_type(params[:post_type])
+ validity
+ end
+
+ def self.validate_filter(filter)
+ return true unless filter.present?
+ VALID_FILTERS.include?(filter)
+ end
+
+ def self.validate_post_type(post_type)
+ return true unless post_type.present?
+ VALID_POST_TYPES.include?(post_type)
+ end
+ end
+ ```
+
+2. **Use this validation method in your controller action:**
+ ```ruby
+ def index
+ raise ActionController::RoutingError.new('Not Found') unless MyModel.validate_params(params)
+...
+ End
+ ```
+
+This method checks if the filters are present, and if they are, it confirms they match the valid values. 
+
+Using a separate method for param validation can help eliminate the redundancy of checking the presence and validity of values, leading to clearer and more maintainable code. 
+
+[catatan: informasi tidak tersedia] the exact implementation details of validating parameters in this way, but they do support the idea of having custom validation methods in your Rails models."
+P1-629996,"Question title: Flutter - Can´t drag Slider
+Tags: flutter
+Question body: In Flutter i have a simple slider to select latitude and longitude, like this.
+
+ import 'package:flutter/material.dart';
+ 
+ class FormPage extends StatefulWidget {
+ const FormPage({Key? key}) : super(key: key);
+ 
+ @override
+ _FormPage createState() => _FormPage();
+ }
+ 
+ class _FormPage extends State<FormPage> {
+ @override
+ Widget build(BuildContext context) {
+ final _name = TextEditingController();
+ final _email = TextEditingController();
+ final _password = TextEditingController();
+ String _language = 'ES';
+ final _city = TextEditingController();
+ double _latitude = 90.0;
+ double _longitude = 180.0;
+ 
+ final form = Column(mainAxisSize: MainAxisSize.min, children: [
+ Text('New user', style: Theme.of(context).textTheme.headline4),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _name,
+ decoration: const InputDecoration(labelText: 'Name'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _email,
+ decoration: const InputDecoration(labelText: 'Email'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _password,
+ obscureText: true,
+ enableSuggestions: false,
+ autocorrect: false,
+ decoration: const InputDecoration(labelText: 'Password'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _city,
+ decoration: const InputDecoration(labelText: 'City'),
+ ),
+ ),
+ DropdownButton<String>(
+ value: _language,
+ icon: const Icon(Icons.arrow_downward),
+ elevation: 16,
+ style: const TextStyle(color: Colors.deepPurple),
+ underline: Container(
+ height: 2,
+ color: Colors.deepPurpleAccent,
+ ),
+ onChanged: (String? newValue) {
+ setState(() {
+ _language = newValue!;
+ });
+ },
+ items:
+ <String>['ES', 'EN'].map<DropdownMenuItem<String>>((String value) {
+ return DropdownMenuItem<String>(
+ value: value,
+ child: Text(value),
+ );
+ }).toList(),
+ ),
+ Slider(
+ value: _latitude,
+ max: 90.0,
+ min: -90.0,
+ divisions: 1,
+ label: _latitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _latitude = newValue; <- Doesn´t update value
+ });
+ },
+ ),
+ Slider(
+ value: _longitude,
+ max: 180.0,
+ min: -180.0,
+ divisions: 1,
+ label: _longitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _longitude = newValue; <- Doesn´t update value
+ });
+ },
+ )
+ ]);
+ 
+ return Scaffold(
+ body: SafeArea(child: form),
+ floatingActionButton: FloatingActionButton(
+ onPressed: () => null,
+ tooltip: 'Save',
+ child: const Icon(Icons.check),
+ ),
+ );
+ }
+ }
+
+The problem: The slider doesn´t update the state, so can´t change value. So, anybody see what´s wrong?","You have to put your variables outside of you widget build function, otherwise everytime you call setstate your latitude and longtitude are reset to 90 and 180
+
+import 'package:flutter/material.dart';
+
+class FormPage extends StatefulWidget {
+ const FormPage({Key? key}) : super(key: key);
+
+ @override
+ _FormPage createState() => _FormPage();
+}
+
+class _FormPage extends State<FormPage> {
+ final _name = TextEditingController();
+ final _email = TextEditingController();
+ final _password = TextEditingController();
+ String _language = 'ES';
+ final _city = TextEditingController();
+ double _latitude = 90.0;
+ double _longitude = 180.0;
+ 
+ @override
+ Widget build(BuildContext context) {
+
+ final form = Column(mainAxisSize: MainAxisSize.min, children: [
+ Text('New user', style: Theme.of(context).textTheme.headline4),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _name,
+ decoration: const InputDecoration(labelText: 'Name'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _email,
+ decoration: const InputDecoration(labelText: 'Email'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _password,
+ obscureText: true,
+ enableSuggestions: false,
+ autocorrect: false,
+ decoration: const InputDecoration(labelText: 'Password'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _city,
+ decoration: const InputDecoration(labelText: 'City'),
+ ),
+ ),
+ DropdownButton<String>(
+ value: _language,
+ icon: const Icon(Icons.arrow_downward),
+ elevation: 16,
+ style: const TextStyle(color: Colors.deepPurple),
+ underline: Container(
+ height: 2,
+ color: Colors.deepPurpleAccent,
+ ),
+ onChanged: (String? newValue) {
+ setState(() {
+ _language = newValue!;
+ });
+ },
+ items:
+ <String>['ES', 'EN'].map<DropdownMenuItem<String>>((String value) {
+ return DropdownMenuItem<String>(
+ value: value,
+ child: Text(value),
+ );
+ }).toList(),
+ ),
+ Slider(
+ value: _latitude,
+ max: 90.0,
+ min: -90.0,
+ divisions: 1,
+ label: _latitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _latitude = newValue; <- Doesn´t update value
+ });
+ },
+ ),
+ Slider(
+ value: _longitude,
+ max: 180.0,
+ min: -180.0,
+ divisions: 1,
+ label: _longitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _longitude = newValue; <- Doesn´t update value
+ });
+ },
+ )
+ ]);
+
+ return Scaffold(
+ body: SafeArea(child: form),
+ floatingActionButton: FloatingActionButton(
+ onPressed: () => null,
+ tooltip: 'Save',
+ child: const Icon(Icons.check),
+ ),
+ );
+ }
+}",[catatan: informasi tidak tersedia] how to fix the specific problem with the slider not updating the state in your Flutter code.
+P1-579441,"Question title: Looking for a .NET Configuration Framework
+Tags: c#, .net, configuration, frameworks
+Question body: Due to my next project (much SOA stuff) I need a component based configuration and stored in a database to enable a central administration. app.config/web.config does not support any of those requirements (I know some hacks with app-domains, though). So does anybody of you know a configuration framework? It does not necessary have to be free of cost.
+
+I know how to google ;-) but I'd appreciate some experiences about a framework you already used.
+
+Thanks in advance!
+Flo","I also work on a big SOA project. We are using Nini and it is quite good.
+
+Here are some of the features :
+
+Multiple configuration types INI,
+XML, Registry, and command line
+
+Strong variable types String,
+int, float, etc. Eliminates casts
+
+Set and save Add, remove, edit,
+and save configs
+
+Lightweight and fast Small
+footprint, built for speed
+
+Merging Merge several configs
+into one
+
+100% free Free and open source
+code
+
+Value aliases Add aliases for
+unclear variables
+
+Key value replacement Replaces
+values with other key values
+
+Cross platform Run on .NET/Mono
+Linux/Mac/Windows
+
+INI parser Contains a 100%
+managed INI parser
+
+Fully documented See the Nini
+manual and API reference
+
+Unlimited files/sources Loads an
+unlimited number of files
+
+Compact Framework Supports the
+.NET Compact Framework
+
+Command line application Has a
+command-line configuration editor
+
+Mature and stable Over 140 unit
+tests
+
+Have a look at it.","[catatan: informasi tidak tersedia] specific configuration frameworks that are suitable for your requirements of a component-based configuration stored in a database for central administration. However, they do provide some relevant insights about handling configuration settings in.NET:
+
+1. It is suggested to use a single ""source of truth"" for your configuration. This approach can help in managing configurations effectively, which might be beneficial for your SOA (Service-Oriented Architecture) project. It is also mentioned that you should aim for a well-defined mechanism for translating that configuration into entries in `Web.config` or other config mechanisms you may need to support.
+
+2. If you're considering a solution for settings management, you could store them in a database or a different form such as an XML file. This flexibility might align with your requirement for a database-stored configuration.
+
+3. It is crucial to consider the management and security of the settings, which include how often settings are changed, who can change them, and whether any settings need encryption or auditing. 
+
+Unfortunately, specific details about existing frameworks that meet your criteria were not found within the provided context. You may want to research further on dedicated configuration frameworks that support database storage and component-based design."
+P1-352422,"Question title: How can I change title and URL in script by clicking on post?
+Tags: javascript, html, jquery, wordpress
+Question body: I use WordPress and want to click on post in archive page change on script.
+
+
+
+ <a href=""link1"" id=""shareBtn""> title1 </a>
+ <a href=""link2"" id=""shareBtn""> title2 </a>
+ <a href=""link3"" id=""shareBtn""> title3 </a>
+ <a href=""link4"" id=""shareBtn""> title4 </a>
+ <a href=""link5"" id=""shareBtn""> title5 </a>
+
+
+
+
+
+
+I want when click at links change script source.
+
+
+
+ <script>
+ document.querySelector('#shareBtn')
+ .addEventListener('click', event => {
+ 
+ if (navigator.share) {
+ navigator.share({
+ 
+ 
+ // web share dialog
+ //change this title
+ title: 'GeeksForGeeks',
+ 
+ 
+ //change this url
+ url: 'https://geeksforgeeks.org'
+
+ }).then(() => {
+ console.log('Thanks for sharing!');
+ }).catch(err => {
+ 
+ // Handle errors, if occurred
+ console.log(
+ ""Error while using Web share API:"");
+ console.log(err);
+ });
+ } else {
+ 
+ // Alerts user if API not available 
+ alert(""Browser doesn't support this API !"");
+ }
+ })
+ </script>","You can't have same ID for multiple elements. After having different id for each, you may try this:
+
+function share(linkId) {
+ const linkElement = document.getElementById(linkId);
+
+ if (navigator.share) {
+ navigator.share({
+ title: linkElement.textContent,
+ url: linkElement.href
+ }).then(() => {
+ console.log('Thanks for sharing!');
+ }).catch(err => {
+ console.log(""Error while using Web share API:"");
+ console.log(err);
+ });
+ } else {
+ alert(""Browser doesn't support this API!"");
+ }
+}
+
+document.getElementById('shareBtn1').addEventListener('click', () => share('shareBtn1'));
+document.getElementById('shareBtn2').addEventListener('click', () => share('shareBtn2'));
+document.getElementById('shareBtn3').addEventListener('click', () => share('shareBtn3'));
+document.getElementById('shareBtn4').addEventListener('click', () => share('shareBtn4'));
+document.getElementById('shareBtn5').addEventListener('click', () => share('shareBtn5'));","To change the title and URL in the script when clicking on a post in your WordPress archive page, you can modify your script to get the clicked link's attributes. Here's how you can do it:
+
+1. **Use the `querySelectorAll` Method**: Since you have multiple links with the same ID (`shareBtn`), it's better to use a class or a unique identifier for each link.
+
+2. **Update the Event Listener**: Change the event listener to loop through all links and update the script based on the clicked link's title and URL.
+
+Here’s an example of how you can implement this:
+
+```html
+<a href=""link1"" class=""shareBtn"">title1</a>
+<a href=""link2"" class=""shareBtn"">title2</a>
+<a href=""link3"" class=""shareBtn"">title3</a>
+<a href=""link4"" class=""shareBtn"">title4</a>
+<a href=""link5"" class=""shareBtn"">title5</a>
+
+<script>
+ document.querySelectorAll('.shareBtn').forEach(function(btn) {
+ btn.addEventListener('click', function(event) {
+ event.preventDefault(); // Prevent the default anchor behavior
+ const newTitle = this.textContent; // Get the title
+ const newUrl = this.href; // Get the link
+
+ if (navigator.share) {
+ navigator.share({
+ title: newTitle, // Use the title of the clicked link
+ url: newUrl // Use the URL of the clicked link
+ }).then(() => {
+ console.log('Thanks for sharing!');
+ }).catch(err => {
+ console.log(""Error while using Web share API:"", err);
+ });
+ } else {
+ alert(""Browser doesn't support this API!"");
+ }
+ });
+ });
+</script>
+```
+
+### Explanation:
+- **Changing the Links to Use a Class**: The links now use the class name `shareBtn` instead of the same ID. This allows you to have multiple elements of the same type without ID conflicts.
+- **Looping Through Links**: We use `querySelectorAll` to get all elements with the class `shareBtn` and attach a `click` event listener to each one. This helps you dynamically change the title and URL when a specific link is clicked.
+
+[catatan: informasi tidak tersedia] specific implementation details for changing the title and URL in your shared script using WordPress. Thus, my explanation is based on common practices in JavaScript and jQuery as observed from the provided code snippets."
+P1-325595,"Question title: Need solution to remove duplicate code in C#
+Tags: c#, winforms
+Question body: I'm using this right now to clear a tic tac toe table on Microsoft Windows Forms
+
+ button1.Enabled = true;
+ button2.Enabled = true;
+ button3.Enabled = true;
+ button4.Enabled = true;
+ button5.Enabled = true;
+ button6.Enabled = true;
+ button7.Enabled = true;
+ button8.Enabled = true;
+ button9.Enabled = true;
+ button1.Text = """";
+ button2.Text = """";
+ button3.Text = """";
+ button4.Text = """";
+ button5.Text = """";
+ button6.Text = """";
+ button7.Text = """";
+ button8.Text = """";
+ button9.Text = """";
+
+but it's too long so I wanted to use a for loop like this
+
+for (int i = 1; i < 10; i++)
+{
+ button[i].Enable = true;
+ button[i].Text = """";
+}
+
+but it doesn't work so could anyone suggest a solution?","I see what you are thinking, but you cannot dynamically change the name of the variable you are trying to edit in a for loop like that.
+
+In a for loop, it will iterate through a starting value until it reaches a stopping condition. for loops are great for when you have a data structure like a List or an Array where you can enumerate through to get or set values.
+
+The code you have for the for loop is starting to enumerate through either an Array or List that has a name of button. To fix this, I recommend to add the buttons to an Array and then you can use a foreach loop to set the values:
+
+foreach (Button button in buttons){
+ button.Enabled = true;
+ button.Text = """";
+}","In C# WinForms, the buttons are not stored in an array or list by default, so attempting to access them using `button[i]` will result in an error because `button` is not an array or collection.
+
+To optimize your code and remove duplication, you can store the buttons in an array or a list and then iterate over that collection. Here is how you can do it:
+
+### Step 1: Create an Array or List of Buttons
+
+You can create an array or a list to hold references to your buttons. Here's an example using an array:
+
+```csharp
+Button[] buttons = new Button[] { button1, button2, button3, button4, button5, button6, button7, button8, button9 };
+```
+
+### Step 2: Use a Loop to Clear and Enable Buttons
+
+Now you can use a `for` loop to enable and clear the text of each button:
+
+```csharp
+foreach (Button btn in buttons)
+{
+ btn.Enabled = true;
+ btn.Text = """";
+}
+```
+
+### Full Example
+
+Here’s how the complete function might look:
+
+```csharp
+private void ClearTicTacToeBoard()
+{
+ Button[] buttons = new Button[] { button1, button2, button3, button4, button5, button6, button7, button8, button9 };
+ 
+ foreach (Button btn in buttons)
+ {
+ btn.Enabled = true;
+ btn.Text = """";
+ }
+}
+```
+
+### Alternative Using a List
+
+If you prefer using a `List<Button>`, the approach is similar:
+
+```csharp
+List<Button> buttons = new List<Button> { button1, button2, button3, button4, button5, button6, button7, button8, button9 };
+
+foreach (Button btn in buttons)
+{
+ btn.Enabled = true;
+ btn.Text = """";
+}
+```
+
+### Summary
+
+By creating a collection (array or list) of buttons and iterating over it, you eliminate the need for duplicate code and make your function cleaner and more maintainable. Whenever changes to the buttons are required, you simply update the iteration, and it applies to all buttons without duplicating code."
+P1-711680,"Question title: CORBA/Webstart application doesn't work with Java7u55 anymore
+Tags: java-7, java-web-start, corba
+Question body: My CORBA/Webstart application using an alternative ORB implementation (OpenORB) doesn't work with Java7u55 anymore.
+
+The following exception occurs:
+
+Error org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+ at org.omg.CORBA.ORB.create_impl_with_systemclassloader(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ at org.openorb.CORBA.kernel.OpenORBLoader.init(Unknown Source)
+ at org.openorb.CORBA.ORB.set_parameters(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ ...
+Caused by: java.lang.ClassNotFoundException: org.openorb.CORBA.ORBSingleton
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.security.AccessController.doPrivileged(Native Method)
+ at java.net.URLClassLoader.findClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at sun.misc.Launcher$AppClassLoader.loadClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at java.lang.Class.forName0(Native Method)
+ at java.lang.Class.forName(Unknown Source)
+ ... 17 more
+
+I think a a change in orb.omg.CORBA.ORB.init() is the reason the class for the ORB implementation wasn't found anymore as SystemClassLoader is used here now to create the ORB instance instead of current Thread's ContextClassLoader as before.
+
+As a workaround I've copied the Jar containing org.omg.CORBA API of the ORB implementation I'm using to <jre-home>/lib/endorsed/ expecting that it will be used instead but still the implementation in rt.jar is used.
+
+Any ideas how to work around this problem?","Finally I found a workaround which doesn't work for the currently used OpenORB but for JacORB (3.4).
+
+Oracle obviously updated the release notes suggesting to configure only the org.omg.CORBA.ORBClass property but to ommit org.omg.CORBA.ORBSingletonClass which means the default singleton implementation shipped with Java will be used which is visible for the SystemClassLoader.
+
+This may not work with all ORBs and in fact it doesn't work with OpenORB as it checks org.omg.CORBA.ORBSingletonClass but my application works without problems with the mentioned version of JacORB now.","To address the issue with your CORBA/Webstart application not working with Java 7 update 55, there are a couple of steps you can follow:
+
+1. **Use JacORB Instead of OpenORB**: It has been noted that using JacORB 3.4 works with WebStart applications, while OpenORB does not. The issues stem from how each implementation handles class loading for `ORBSingleton`. If switching to JacORB is an option, you may want to consider doing so, as it has been confirmed to work well in this scenario.
+
+2. **Update Endorsed Directories**: If you want to keep using OpenORB, one workaround is to copy your OpenORB jars, particularly the one containing `org.openorb.CORBA.ORBSingleton`, into the `$JAVA_HOME/lib/endorsed` directory. This approach tells the Java runtime to use your specified implementation instead of the built-in one from `rt.jar`. However, it’s important to note that this method might not resolve the issue entirely for your Webstart application, as some sources indicate it may not work due to the class loading mechanism introduced in Java 7u55.
+
+3. **Modify Java System Properties**: Consider launching your application with specific Java options to modify class loading:
+ - You can add the option `-Djava.endorsed.dirs=${jacorb/lib/}` to replace the JDK's version of the `org.omg.CORBA` package with the one from JacORB, which uses the thread context class loader.
+ - Alternatively, you might also try using `-Xbootclasspath/p:${jacorb/lib/jar-containing-omg-api.jar}` to load your version of `org.omg.CORBA` ahead of what is provided by the JDK.
+
+4. **Revert to an Earlier JRE Version**: If feasible, you might revert to an earlier version of the JRE prior to update 55, such as Java 7 update 51 or 60, where your application was functioning correctly. This is suggested as various issues with CORBA in Java 7 update 55 and later have been noted in different sources.
+
+In conclusion, depending on the flexibility you have with your dependencies and environment, you could choose between switching ORB implementations, modifying the Java properties, or reverting to an earlier JRE version as potential solutions."

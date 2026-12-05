@@ -1,0 +1,1390 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-814096,"Question title: integral2 returns 0 when it shouldn't
+Tags: matlab, integral
+Question body: I am having the following issue. I am trying to integrate a pdf function of bivariate normal over the entire support. However, Matlab returns 0 for d, which shouldn't be the case. What is wrong with my approach? 
+
+The code is below:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+
+d = integral2(pdf,-Inf,Inf,-Inf,Inf)","Q: Ratio Distribution - The integral is probably divergent, or slowly convergent or failed to converge after 100 iterations
+A: <p>The <code>_cdf</code> method is essentially the same as the generic implementation, so the rest assumes that it's removed. I'm also assuming the <code>_pdf</code> implementation is correct, and I haven't seen anything that suggests otherwise yet. It reduces to the Cauchy distribution when the <code>mu</code>s are 0 and the <code>sigma</code>s are 1, it seems to integrate to 1 even when the parameters change, and the PDF appears to agree with random variates (see below).</p>
+<p>Integrating the PDF to get the CDF is bound to be pretty slow with <code>quad</code>, but one thing that will make it much faster is to replace the use of <code>scipy.stats.norm.cdf</code> with <code>scipy.special.ndtr</code> in the PDF. SciPy distributions have a lot of overhead, but the special function jumps straight to evaluating the CDF of the normal distribution.</p>
+<pre class=""lang-py prettyprint-override""><code>from scipy import stats, special
+x = 1.5
+%timeit special.ndtr(x)
+# 1.43 µs ± 726 ns per loop (mean ± std. dev. of 7 runs, 1000000 loops each)
+%timeit stats.norm.cdf(x)
+# 107 µs ± 21.5 µs per loop (mean ± std. dev. of 7 runs, 10000 loops each)
+</code></pre>
+<p>This speeds up the CDF of your distribution by a factor of 10x-20x.</p>
+<p>Improving the speed of RVS is also very easy. The generic implementation of <code>_rvs","Q: Double integral with indicator function in Matlab (or R)?
+A: <p>Your function <code>fun</code> does not allow vectorized inputs, which means evaluating multiple inputs at once. Try for example:</p>
+
+<pre><code>fun([1,2],[3,4])
+</code></pre>
+
+<p>The expected output would be</p>
+
+<pre><code>[fun(1,3),fun(2,4)]
+</code></pre>
+
+<p>To fix this, you have to use the elementwise operations, which is already suggested to you via the error message:</p>
+
+<blockquote>
+  <p>Error using  ^ 
+  Inputs must be a scalar and a square matrix.
+  <strong>To compute elementwise POWER, use POWER (.^)
+  instead.</strong></p>
+</blockquote>
+","Q: Double gaussian fit with common centroid Python
+A: <p>The lowest points in your data start at around y = 4000. But your Gaussian function has no offset term, so it will always start at y = 0. You either need to normalize your data, or add an offset like this:</p>
+
+<pre><code>def _2gaussian(x, amp1, cen1, sigma1, amp2, cen2, sigma2, offset):
+    g1 = amp1 * (1 / (sigma1 * (np.sqrt(2 * np.pi)))) * (np.exp((-1.0 / 2.0) * (((x - cen1) / sigma1) ** 2)))
+    g2 = amp2 * (1 / (sigma2 * (np.sqrt(2 * np.pi)))) * (np.exp((-1.0 / 2.0) * (((x - cen2) / sigma2) ** 2)))
+    return g1 + g2  + offset # + cen2
+</code></pre>
+
+<p>Then I highly recommend using the <code>p0</code> argument in <code>curve_fit</code>, which will let you specify an initial guess for each parameter in your fitting function. In your case, your guess for <code>offset</code> will be 4000.</p>
+","Q: Matlab curve fitting toolbox - wrong data fit?
+A: <p>To expand slightly on what I said in the comments, my suggestion would be remove the outliers and fit <code>x</code> to <code>y</code> rather <code>y</code> to <code>x</code>. I only have Octave, not MATLAB, but the following is equivalent and should work just as well in MATLAB as in Octave:</p>
+
+<pre><code>p = polyfit(y(x&gt;=0.0056 &amp; x&lt;=0.00575),x(x&gt;=0.0056 &amp; x&lt;=0.00575),1)
+yi = linspace(min(y),max(y),50);
+xi = polyval(p,yi);
+plot(x,y,'bo',xi,yi,'r-')
+</code></pre>
+
+<p>which gives the following result:</p>
+
+<p><img src=""https://i.sstatic.net/AWngA.jpg"" alt=""enter image description here""></p>
+","Q: Matlab curve fitting toolbox - wrong data fit?
+A: <p>As am304, with such a data set I would strongly suggest to fit you data initially in the <code>Y-X</code> referential, then only calculate the equivalent in the <code>X-Y</code> referential if you really need the polynomial coefficients this way.</p>
+
+<p>One very useful function (I use it <em>extensively</em>) in the <code>curvefit</code> toolbox is the function <code>smooth</code>. In older version of Matlab, it used to be accessible directly from the <code>cftool</code>, but some some reasons I ignore, it is not so obvious anymore but it is still part of the toolbox.</p>
+
+<p>If you only provide one argument (a simple vector), it does nothing more than a moving average (still useful but could be achieved by several other ways). However, it becomes very powerful at smoothing scattered data like you have, specially when you have data scattered in one dimension (<code>y</code> in your case), and too dense in the other dimension (<code>x</code>).</p>
+
+<p>It will usually produce a better fit, and also visually it allows the operator to judge the quality of the fit much easier. Enough talk, graphical example:</p>
+
+<p>First I do the calculations in the <code>Y-X</code> domain (just replace <code>x</code> by <code>y</code> and vice versa everywhere):</p>
+
+<pre><code>%% // calculations in the Y-X referential
+%// this will do the calculations to obtain x = f(y) = pinv(1).y+pinv(2)
+x2   = smooth( y , x  , 0.2 ) ;
+pinv = polyfit( y , x2 ,1 ) ;
+yp   = [min(y) max(y)]"
+P3-909847,"Question title: How do i prevent the duplicate id from the imported table in MariaDB?
+Tags: database, codeigniter, duplicates, mariadb, auto-increment
+Question body: (Before that, i apologize for my bad English)
+I have study cases like this:
+
+I am currently having a trouble with my Web Application. I made a Web application for a certain company. I made the app using CodeIgniter 3. 
+
+I built the database using Maria DB. For the id in each table, i am using Auto-increment id for my application database for each table. I usually deploy the web app to the cloud server (sometimes the company have their own dedicated server, but sometimes haven't ). One day, there is a company that they don't want to deploy the app that i have made before to the cloud ( for the security purposes they said ). 
+
+This company wanted to deploy the app to the employee's PC personally in the office, while the pc for each employee not connected to each other ( i.e stand alone pc/personal computer/employee's Laptop ). They said, for every 5 months, they would collect all of the data from employee's personal computer to company's data center, and of course the data center are no connected to the internet. I told them that's not the good way to store their data. ( because the data will be duplicate when i am trying to merge all of the data into one, since my column id for every table are in auto-increment id, and it's a primary key). Unfortunately, The company still want to kept the app that way, and i don't know how to solved this.
+
+They have at least 10 employees that would used this web app. According that, I have to deploy the app to the 10 PC personally.
+
+Additional info : Each employee have their own unique id which they got from the company, and i made the auto_increment id for each employee, just like the table below:
+
+id | employee_id | employee_name |
+1 | 156901010 | emp1
+2 | 156901039 | emp2
+3 | 156901019 | emp3
+4 | 156901015 | emp4
+5 | 156901009 | emp5
+6 | 156901038 | emp6
+
+The problem is whenever they fill the form from that application, some of the table are not stored the employee's id but the new id that come from increment id. 
+
+For example electronic_parts table. They have the attribute like below: 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+
+if the emp1 fill the form from the web app , the table's content would like below.
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | switch | 1 |
+
+and if the emp2 fill the form from the web app , the table's content would like below. 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | duct tape | 10 |
+
+When i tried to merge the contents of the table into the data center it would falling apart because the duplicate id.
+
+It's getting worst when i think about my foreign key in other tables.. like for example the customer_order table.
+
+The table for customer_order column looks like below (just a sample, not the actual table, but similar).
+
+|id | customer_name | electronic_parts_id | cashier(a.k.a employee_id, the increment id one, not the id that employee got from a company as i described above ) |
+| 1 | Henry | 1 | 10 |
+| 2 | Julie | 2 | 9 |
+
+Does anyone know how to solved this problem ? or can someone suggest/recommend me some good way to solved this ?
+
+NOTE: Each Employees have their own database for their app, so the database is not centralized, it's a stand-alone database, that means, i have to installed the database to the employee's pc one by one","Q: Avoiding failed inserts to avoid spurious autoincrement
+A: <p>I don't think you can prevent the counter from being incremented, for the reasons given in the answers the question to which you've linked.</p>
+
+<p>You have three options:</p>
+
+<ol>
+<li><p>Live with skipped identifiers; do you really expect to use up 64-bits?</p></li>
+<li><p>Check for existence of the existing record prior to attempting the <code>INSERT</code>:</p>
+
+<pre><code>DELIMITER ;;
+
+IF NOT EXISTS (SELECT * FROM `table` WHERE username = 'foo') THEN
+  INSERT INTO `table` (username) VALUES ('foo');
+END IF;;
+
+DELIMITER ;
+</code></pre>
+
+<p>Or, better yet, use the <code>FROM dual WHERE NOT EXISTS ...</code> form suggested by @ypercube.</p></li>
+<li><p>Reset the counter after each insert.  If performing the <code>INSERT</code> operation within a stored procedure, you could do this using a handler for duplicate key errors:</p>
+
+<pre><code>DELIMITER ;;
+
+CREATE PROCEDURE TEST(IN uname CHAR(16) CHARSET latin1) BEGIN
+  DECLARE CONTINUE HANDLER FOR SQLSTATE '23000' BEGIN
+    -- WARNING: THIS IS NOT SAFE FOR CONCURRENT CONNECTIONS
+    SET @qry = CONCAT(
+      'ALTER TABLE `table` AUTO_INCREMENT = ',
+      (SELECT MAX(id) FROM `table`)
+    );
+    PREPARE stmt FROM @qry;
+    EXECUTE stmt;
+    DEALLOCATE PREPARE stmt;
+    SET @qry = NULL;
+  END;
+  INSERT INTO `table` (username) VALUES (uname);
+END;;
+DELIMITER ;
+</code></pre>
+
+<p>Bearing in mind the (valid) concerns @ypercube raised in his comments beneath regarding this strategy, you might instead use:</p>
+
+<pre","Q: AppMaker Record save failed: 'id' field value is required, but found 'null'. (auto increment)
+A: <p>App Maker supports auto-increment for primary key field only.
+Other fields required to have non-null value on record creation if they're marked as required.</p>
+
+<p>If NO_AUTO_VALUE_ON_ZERO is turned off (default) for the DB please try to default value to ""0"" for the field (in field's advanced settings).</p>
+","Q: User ID become primary key and autoincrement by it self
+A: <p>The second parameter of the Blueprint's <code>integer()</code> method is <code>$autoIncrement?</code>. You are passing a <code>10</code> which in fact it sets to auto increment. Here is the code taken from <code>Blueprint</code> class:</p>
+
+<pre><code>/**
+ * Create a new integer (4-byte) column on the table.
+ *
+ * @param  string  $column
+ * @param  bool  $autoIncrement
+ * @param  bool  $unsigned
+ * @return \Illuminate\Support\Fluent
+ */
+public function integer($column, $autoIncrement = false, $unsigned = false)
+{
+    return $this-&gt;addColumn('integer', $column, compact('autoIncrement', 'unsigned'));
+}
+</code></pre>
+
+<p>So instead of passing the 10 (which you thought is the size), do this instead:</p>
+
+<pre><code>$table-&gt;unsignedInteger('user_id');
+</code></pre>
+
+<p>is equivalent to creating integer column, unsigned, with autoIncrement is turned off.</p>
+
+<p>To change the integer sizes, use the methods such as</p>
+
+<ul>
+<li>tinyInteger</li>
+<li>unsignedTinyInteger</li>
+<li>smallInteger</li>
+<li>unsignedSmallInteger</li>
+<li>... and medium, big.</li>
+</ul>
+","Q: MySQL prevent inserting duplicate field
+A: <p>If your goal is to tell MySQL that you would like it to prohibit two rows with the same value in <code>user_name</code> while still using the <code>id</code> column as the primary key, then the solution is a UNIQUE INDEX:</p>
+
+<pre><code> CREATE UNIQUE INDEX &lt;IndexName&gt; ON test(user_name)
+</code></pre>
+
+<p>That said, if both <code>id</code> and <code>user_name</code> are unique, then <code>id</code> is serving no purpose and you should consider abandoning it in favor of just <code>user_name</code> (there are some reasons that might make this improvement less feasible, but you don't mention any of them in your question).</p>
+","Q: Change primary key in Laravel migration with SQLite
+A: <p>You can't modify SQLite tables in any significant way after they have been created. As you said the accepted suggested solution is to create a new table with the correct requirements and copy your data into it, then drop the old table. That's the only way to do this.</p>
+<p>Official documentation about this: <a href=""http://sqlite.org/faq.html#q11"" rel=""nofollow noreferrer"">http://sqlite.org/faq.html#q11</a></p>
+"
+P3-644879,"Question title: Do I need business objects?
+Tags: c#, asp.net
+Question body: I'm learning to program using C# and ASP.NET with a SQL Server database. I have developed a system to store and view trades taken on a financial market. Basic functionality is:
+
+Add/Update/Delete an Order
+
+Add/Update/Delete a Trade (a trade comprises one or more orders)
+
+View trades
+
+View orders
+
+There are other entities as well, things like Brokers, Accounts, Strategies, etc that support the main Order and Trade entities.
+
+I have designed my program to have a Database utility class called DBUtil which has all the interfaces to the database. For example to add a new trade I would call DBUtil.InsertTrade(<params>), to add an order DBUtil.InsertOrder(<params>), to update a trade, DBUtil.UpdateTrade(<params>), etc. I was wondering if it would be better to create a Trade class, an Order class, a Broker class, etc. Would that improve the elegance, quality and maintainability of the program? It seems like adding a lot more code for no benefit, well, I can't see the benefits right now of taking such an approach.
+
+As far as I can see adding a Trade class would simply create an extra layer of code, because I would have to call DBUtil.InsertTrade() from the Trade class anyway when adding a trade, for example.","Q: OO Design vs Database Design
+A: <p>Firstly, if you created a single class TransactionDA and checked types inside the class to perform CRUD operations, you would be violating the <a href=""http://en.wikipedia.org/wiki/Open/closed_principle"" rel=""nofollow noreferrer"">Open/Closed Principle</a>, so I would definitely not go down that path.</p>
+
+<p>As for suggestions on how to accomplish building out your DAL, I would suggest following some blog posts on people much smarter than I on what they think about this topic.</p>
+
+<p><a href=""http://ayende.com/Blog/archive/2009/04/17/repository-is-the-new-singleton.aspx"" rel=""nofollow noreferrer"">Repository is the new Singleton</a></p>
+
+<p><a href=""http://codebetter.com/blogs/gregyoung/archive/2009/04/23/repository-is-dead-long-live-repository.aspx"" rel=""nofollow noreferrer"">Repository is Dead: Long Live Repository</a></p>
+
+<p><a href=""http://ayende.com/Blog/archive/2009/04/23/night-of-the-living-repositories.aspx"" rel=""nofollow noreferrer"">Night of the Living Repositories</a></p>
+
+<p>The conversation continues, I believe, but that should get you started.</p>
+","Q: Application Architecture Feedback
+A: <p>With respect to your needing to reference the business layer from the DAL, I would agree that this is probably not optimal -- lower tiers should not know about the ones above them, it reduces reusability and adds extra/potentially circular dependencies.</p>
+
+<p>Have you considered having your business entities ""fill themselves up"" and do their own persistence operations using the DAL classes, rather than the DAL acting like a factory for them (as in your current design)?  That way, your DAL would be a more direct representation of the database, and the business entities would contain the (business) logic needed to fill and persist themselves appropriately.</p>
+
+<p>Also, the ""BLL"" layer you spec out doesn't really appear to me to contain business logic;  it looks to me to be more of a persistence services layer for the entities.</p>
+
+<p>So a variation of what you propose could be:</p>
+
+<ol>
+<li>Web/UI, referencing Business Entities</li>
+<li>BusinessEntities, contains interfaces and classes with business logic.  References DataServices layer</li>
+<li>DataServices, contains classes that load, find and persist data.  Can serve up ""generic"" structures containing the data (Data Transfer Objects) that can be produced, consumed and processed by Business Entities.  References DAL.</li>
+<li>DAL, which simply provides classes that map to tables.</li>
+</ol>
+
+<p>Depending on your requirements, I would consider merging your BusinessEntities and DataServices (BLL in your original design) into a single tier; the only reason I can think of to split them apart is if you are doing something like Silverlight where you need asynchronous data operations on client-side business entities.</p>
+
+<p>Of course all of this is with an incomplete knowledge of your specific system requirements -- you will need to design what is best for your specific application.  Good luck!</p>
+","Q: How to store objects data into database from OOP application efficiently and easily?
+A: <p>I'll recommend LINQ to SQL from Microsoft for Windows development. Really easy to learn and to get started.</p>
+
+<p><a href=""http://msdn.microsoft.com/en-us/library/bb425822.aspx"" rel=""nofollow noreferrer"">LINQ to SQL: .NET Language-Integrated Query for Relational Data</a></p>
+
+<p><a href=""http://msdn.microsoft.com/en-us/library/bb399249.aspx"" rel=""nofollow noreferrer"">ADO.NET Entity Data Model Tools</a> (for easy design within Visual Studio)</p>
+
+<p>I'll recommend Hibernate for Java development.</p>
+
+<p><a href=""http://www.hibernate.org/"" rel=""nofollow noreferrer"">Relational Persistence for Java and .NET</a></p>
+
+<p>Read this article on Wikipedia too:</p>
+
+<p><a href=""http://en.wikipedia.org/wiki/Object-relational_mapping"" rel=""nofollow noreferrer"">Object-relational mapping</a></p>
+","Q: How to store objects data into database from OOP application efficiently and easily?
+A: <p>As Daniel pointed out: <a href=""http://www.db4o.com/"" rel=""nofollow noreferrer"">db4o</a> is really a natural choice as you don't have any ORM involved, you simply define your domain model and save these object do the database! However, if you are constrained to relational databases then I would go with Entity framework in version 4.</p>
+
+<p>Appart from that I would recommend the repository pattern to hide the database related stuff behind it.</p>
+","Q: How much logic should be in your domain model objects
+A: <p>Matt,</p>
+
+<p>I would say that your shop is writing procedural code. I want to make clear that there is nothing wrong with that many large systems (including many I have worked on) have been written using procedural code. There is a time and place for it.</p>
+
+<p>Now procedural code has no place in a domain model. If you want to use a more procedural style that is fine but use it with something like a Table Module or an Active Record pattern. It is not the lack of OO that I am considering to be so destructive in the guidance but the use of a domain model with procedural logic. </p>
+
+<p>This causes one to spend a large amount of resources building the domain layer (impedance mismatch, thought process time to build aggregates, isolation, ubiquitous language etc) without receiving any of the benefits that the domain layer (generally maintainability) would otherwise provide. In other words while you may meet your functional requirements just fine you end up spending a large amount of your budget with almost no return.</p>
+
+<p>Now to come back to what ""is behavior"" I would like to focus on the question from an Object Oriented as opposed to a ""Domain Driven Design"" viewpoint. An object will generally encapsulate some state and will generally expose some behaviors. </p>
+
+<p>quick reiteration: encapsulate state, expose behavior</p>
+
+<p>So what behaviors should an object have? Put simply it should be the behaviors that operate upon the state it is encapsulating. In an ideal behavioral OO world the state would never be exposed from the object only behaviors. Put tactically into code if we start seeing code like:</p>
+
+<pre><code>Customer c = GetCustomerFromRepository();
+c.Status = CustomerStatuses.Deleted;
+c.LastUpdated = DateTime.Now;
+c.UpdatedBy = GetCurrentUser();
+CustomerRepository.Save(c);
+"
+P3-136622,"Question title: no X-Forwarded-For with Traefik 2 on bare metal Kubernetes with ClusterIP Service and kube-keepalive-vip
+Tags: kubernetes, traefik, x-forwarded-for
+Question body: My setup is a bare metal cluster running Kubernetes 1.17. I'm using Traefik 2(.3.2) as a reverse proxy and to get failover for my machines I use kube-keepalive-vip [1].
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+ name: kube-keepalived-vip-config
+ namespace: kube-system
+data:
+ 172.111.222.33: kube-system/traefik2-ingress-controller
+
+Therefore my traefik service is of default type cluster IP and references an external IP provided by the kube-keepalive-vip service:
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+ name: traefik2-ingress-controller
+ namespace: kube-system
+spec:
+ selector:
+ app: traefik2-ingress-controller
+ ports:
+ - protocol: TCP
+ name: web
+ port: 80
+ - protocol: TCP
+ name: webs
+ port: 443
+ externalIPs:
+ - 172.111.222.33
+
+This works as it is. Now I want to restrict some of my applications to be accessible only from a specific subnet inside my network. Since my requests are handled by kube-keepalive-vip and also kube-proxy, the client IP in my requests is not the one of the actual client anymore. But as far as I got the documentation kube-proxy is setting the real ip in the X-Forwarded-For header. So my Middleware looks like this:
+
+internal-ip-whitelist:
+ ipWhiteList:
+ sourceRange:
+ - 10.0.0.0/8 # my subnet
+ - 60.120.180.240 # my public ip
+ ipStrategy:
+ depth: 2 # take second entry from X-Forwarded-For header
+
+Now each request to the ingresses this middleware is attached to is rejected. I checked the Traefik logs and saw, that the requests contain some X-Forwarded-* headers, but there is no X-Forwarded-For :(
+
+Has anyone any experience with this and can point me to my error? Is there probably something wrong with my Kubernetes setup? Or is there something missing in my kube-keepalive-vip config?
+
+Thanks in advance!
+
+[1] https://github.com/aledbf/kube-keepalived-vip","Q: K8S with Traefik and HAP not getting real client IP on pods
+A: <p>Well you have two options.</p>
+<ol>
+<li>use proxy protocol</li>
+<li>use X-Forwarded-For header</li>
+</ol>
+<p><strong>Option 1</strong>: proxy protocol</p>
+<p>This option requires that both sites HAProxy and Traefik uses the proxy protocol, that's the reason why the people recommend &quot;send-proxy-v2&quot;.<br />
+This requires also that all other clients which want to connect to Traefik <strong>MUST</strong> also use the proxy protocol, if the clients does not use the proxy protocol then you will get what you get a communication error.<br />
+As you configured HAProxy in TCP mode is this the only option to get the client ip to Traefik.</p>
+<p><strong>Option 2</strong>: X-Forwarded-For</p>
+<p>I personally would use this option because it makes it possible to connect to traefik with any http(s) client.<br />
+This requires that you use the HTTP mode in haproxy and some more parameters like <a href=""http://cbonte.github.io/haproxy-dconv/2.3/configuration.html#4-option%20forwardfor"" rel=""nofollow noreferrer"">option forwardfor</a>.</p>
+<pre><code># Ansible managed
+
+defaults
+  maxconn 1000
+  mode http
+  log global
+  option dontlognull    
+  log stdout local0 debug
+  option httplog
+  timeout http-request 5s
+  timeout connect 5s
+  timeout client 200s
+  timeout server 200s
+  # send client ip in the x-forwarded-for header
+  option forwardfor
+
+frontend k8s
+  bind *:6443 v4v6 alpn","Q: HTTP2 support for Traefik ingress in Kubernetes (K3S)
+A: <p>HTTP2 Push <strong>not</strong> supported in Traefik yet. See the github open issue <a href=""https://github.com/containous/traefik/issues/906"" rel=""nofollow noreferrer"">#906</a> for progress on the matter.</p>
+
+<p>Though, you can safely switch to the nginx ingress controller to accomplish HTTP2 push</p>
+
+<p>a) <code>helm install stable/nginx-ingress</code></p>
+
+<p>b) in your ingress yaml set appropriate annotation </p>
+
+<pre><code>metadata:
+  annotations:
+    kubernetes.io/ingress.class: nginx
+</code></pre>
+","Q: ""Skipping service: no endpoints found"" when attempting to fetch certificate with traefik 2 + cert-manager + http-01 challenge
+A: <p>We have faced the same issue and the problem was related to the fact, that the Ingress generated by the <code>certificate manger</code> contained the <code>Ingress Controller</code> reference using the deprecated Annotation <code>kubernetes.io/ingress.class</code>.</p>
+<p>What we wanted:</p>
+<pre><code>spec:
+  ingressClassName: my-traefik-controller
+</code></pre>
+<p>What we got:</p>
+<pre><code>annotations:
+  kubernetes.io/ingress.class: &quot;my-traefik-controller&quot;
+</code></pre>
+<p>This way, the <code>traefik</code> Ingress Controlelr found the Ingress, but was not able to find the service.
+There is a whole discussion on this topic in the <a href=""https://github.com/cert-manager/cert-manager/issues/4821"" rel=""nofollow noreferrer"">cert-manger Github repo</a>.</p>
+<p>The solution was to use the <a href=""https://cert-manager.io/docs/usage/ingress/#supported-annotations"" rel=""nofollow noreferrer"">cert-manager Annotation</a> <code>acme.cert-manager.io/http01-edit-in-place: &quot;true&quot;</code> on an existing Ingress.</p>
+<pre><code>  annotations:
+    cert-manager.io/cluster-issuer: my-issuer
+    acme.cert-manager.io/http01-edit-in-place: &quot;true&quot;
+  spec:
+    ingressClassName: my-traefik-controller
+</code></pre>
+<p>This way, only the existing Ingress (containing the correct <code>ingressClassName</code> reference) gets modified and no new solver Ingress gets created.</p>
+","Q: Kubernetes ingress controller expose to specific port
+A: <p>I suggest to use an ingress, since each loadbalancer gets an own external ip assigned. You can specify a custom port and protocols (tcp,udp,http). I worked with nginx, but the documentation seemed outdated (last checked last week). So we are currently using <a href=""https://docs.traefik.io/providers/kubernetes-ingress/"" rel=""nofollow noreferrer"">Traefik</a>. The web dashboard was also a big help in debugging it.</p>
+
+<p>How we solved it:</p>
+
+<ol>
+<li><p>Install traefik via helm with custom values, so it listens to other ports besides 80 and 443; Add custom entrypoints in your <a href=""https://github.com/containous/traefik-helm-chart/blob/master/traefik/values.yaml"" rel=""nofollow noreferrer"">values.yaml</a> and install traefik with:
+<code>helm install --values values.yaml stable/traefik</code></p></li>
+<li><p>Install your ingress http/tcp/udp routes</p></li>
+<li><p>Forward your web dashboard and go to <a href=""http://localhost:9000/dashboard"" rel=""nofollow noreferrer"">http://localhost:9000/dashboard</a> </p></li>
+</ol>
+
+<p>Please see the official docs for more detailed steps: <a href=""https://docs.traefik.io/getting-started/install-traefik/#use-the-helm-chart"" rel=""nofollow noreferrer"">https://docs.traefik.io/getting-started/install-traefik/#use-the-helm-chart</a></p>
+","Q: HTTP2 support for Traefik ingress in Kubernetes (K3S)
+A: <p>You probably do not want HTTP/2 Server Push given it's <a href=""https://brianli.com/2020/12/chrome-to-drop-support-for-http2-server-push/"" rel=""nofollow noreferrer"">being removed from Chromium</a>. If you would like to switch ingress controllers you can choose another by:</p>
+<ul>
+<li>Starting K3s with the <code>--disable traefik</code> option.</li>
+<li>Adding another controller such as NGINX or Ambassador</li>
+</ul>
+<p>For detailed instructions on adding Ambassador to K3s see the following link: <a href=""https://rancher.com/blog/2020/deploy-an-ingress-controllers"" rel=""nofollow noreferrer"">https://rancher.com/blog/2020/deploy-an-ingress-controllers</a></p>
+"
+P3-817438,"Question title: Do I have to load 60 fonts to support 60 language in website?
+Tags: javascript, css, reactjs, frontend, webfonts
+Question body: I am making a website in react that will support 60 language . But I am not sure how to develop that website . Do I have to load 60 fonts (like by CDN links) in my website so that it support all languages correctly? or there is any other better approach?","Q: Fonts on the Web
+A: <p>Safari, and to a lesser extent, Firefox 3 have support for <code>@font-face</code> in CSS, which lets you use custom fonts. You need to have the appropriate licence to distribute the font files though. These articles explain it in more detail:</p>
+
+<ul>
+<li><a href=""http://www.css3.info/preview/web-fonts-with-font-face/"" rel=""noreferrer"">http://www.css3.info/preview/web-fonts-with-font-face/</a></li>
+<li><a href=""http://www.alistapart.com/articles/cssatten"" rel=""noreferrer"">http://www.alistapart.com/articles/cssatten</a></li>
+<li><a href=""http://www.sitepoint.com/blogs/2008/07/30/custom-web-fonts-pick-your-poison/"" rel=""noreferrer"">http://www.sitepoint.com/blogs/2008/07/30/custom-web-fonts-pick-your-poison/</a></li>
+</ul>
+","Q: Enable All Languages Font in an Application
+A: <ol>
+<li><p>First please make sure the <code>charset</code> attribute is correctly set in HTTP header or the <code>meta</code> field of the HTML page.</p></li>
+<li><p>Besides, and the displaying may also depend on the fonts pre-loaded on the specific devices. Although by default most languages are supported in Android AOSP, but as far as I known some manufacturers will remove some characters/languages just in order to save up the disk spaces.</p></li>
+</ol>
+
+<p>To tackle #2, A tricky way is to install/copy the fonts manually to your device under <code>/system/fonts</code>.</p>
+","Q: How the browsers display fonts without installing them on my PC
+A: <p>Your PC almost certainly <em>does</em> include fonts with many Asian characters. When the web page includes characters that are not supported by the default font (such as Times or Verdana) you're using, browsers will automatically find an alternative font and use that instead, so that you still get readable text.</p>
+
+<p>For Firefox, at least, there's a ""fontinfo"" add-on you can use to determine what font is <em>actually</em> being used to display any given piece of text - as it may not be the default font, or the font requested by CSS.</p>
+
+<p>Web sites can use various techniques (including libraries like cufon or typeface.js, though CSS @font-face is usually a better option now that it's widely supported) to provide custom fonts for their pages, but this is not necessary in order for Asian text (for example) to be displayed on a typical PC.</p>
+","Q: 6 seconds delay when using fonts.com service with javascript
+A: <p>The delay introduced by our JavaScript is generally in large part of the FOUT-control methods that ensure that no text using the font is displayed until the fonts in your project are ready.</p>
+
+<p>One thing you can do to minimize this is to make sure your project only includes the fonts you're using. For example, if you're only using those exact three fonts, make sure that they are the only three fonts in your project.</p>
+
+<p>If you would send a support ticket using the <a href=""http://www.fonts.com/secure/support"" rel=""nofollow"">""Need Support?"" form</a> and reference this post, I'd be glad to work with you further. In your ticket, it would be helpful to include either a link to a page where you're using the fonts or the email address on your account and the project you're working with.</p>
+
+<p>Finally, we are also currently evaluating the addition of some advanced options that would allow some control over how the JavaScript implementation behaves.</p>
+","Q: How to display local languages fonts from unicode?
+A: <p>I got my answer. here is the <a href=""http://forum.xda-developers.com/showthread.php?t=798380%5D"" rel=""nofollow"">link</a>
+This file support all Indian language fonts and english too. Just copy paste this file in assets filder and include in the code</p>
+
+<pre><code>Typeface tf = Typeface.createFromAsset(getAssets(),
+            ""fonts/file_name.ttf"");
+    TextView tv = (TextView) findViewById(R.id.yourtextview);
+    tv.setTypeface(tf);
+</code></pre>
+"
+P3-774353,"Question title: My custom Adapter displays things sometimes wrong
+Tags: android, xamarin, xamarin.android, adapter, baseadapter
+Question body: I did write a custom Adapter for my Android Application (Xamarin, c#) to display ""Mods"", with some values like name, game etc. Here you can see it:
+
+public class modAdapter : BaseAdapter<Mod>
+{
+ List<Mod> items;
+ Activity context;
+
+ public modAdapter(Activity context, List<Mod> items)
+ : base()
+ {
+ this.context = context;
+ this.items = items;
+ }
+
+ public override long GetItemId(int position)
+ {
+ return position;
+ }
+
+ public override Mod this[int position]
+ {
+ get { return items[position]; }
+ }
+
+ public override int Count
+ {
+ get { return items.Count; }
+ }
+
+ public override View GetView(int position, View convertView, ViewGroup parent)
+ {
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ if (items[position].favorited)
+ row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+ return row;
+ }
+}
+
+I have added an icon into the rows for the ListView which gets visible if the user has marked the mod as a favorite. The items list is correct, I debugged and checked, I have only one favorite.
+
+But strangely sometimes other mods get marked as a favorite, even though they aren't marked in the list. I think this happens when you scroll and the missing rows get viewed. I debugged and looked when the line where the icon gets visible is called, and it gets only called when the right mod is loaded. Still one other (the last in the list) gets the icon. 
+
+I am pretty new to Android Development and really hope you understand my problem and have some ideas to fix this. Thanks!","Q: Why Listview showing duplicate entries with custom adapter android?
+A: <p>move   </p>
+
+<pre><code>vi.setTag(viewholder);
+</code></pre>
+
+<p>inside</p>
+
+<pre><code>if(convert==null){
+            viewHolder = new ViewHolder();
+            final LayoutInflater inflater1 = (LayoutInflater) activity.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+            vi = inflater1.inflate(R.layout.song_listitem_layout, null);
+            viewHolder.textView_title = (TextView) vi.findViewById(R.id.textView_song_songname);
+            viewHolder.textView_artist = (TextView) vi.findViewById(R.id.textView_song_artistname);
+            viewHolder.textView_time = (TextView) vi.findViewById(R.id.textView_song_time);
+            viewHolder.circleImageView_albumphoto = (CircleImageView) vi.findViewById(R.id.circleImageView_nowplaying_playing);
+            viewHolder.circleImageView_favorite = (CircleImageView) vi.findViewById(R.id.circleImageView_song_favorite);
+            viewHolder.imageView_play = (ImageView) vi.findViewById(R.id.imageView_song_playpause);
+
+           // here
+           vi.setTag(viewholder);
+} 
+</code></pre>
+
+<p>and remove this:</p>
+
+<pre><code>      final String finalUrl = p.getAlbumUrl();
+        viewHolder.circleImageView_albumphoto.post(new Runnable() {
+            @Override
+            public void run() {
+                BaseActivity.imageLoader.displayImage(finalUrl,
+                        viewHolder.circleImageView_albumphoto, SplashScreenActivity.displayImageOptions, new SimpleImageLoadingListener() {
+                            @Override
+                            public void onLoadingComplete(Bitmap loadedImage) {
+
+                            }
+                        });
+            }
+        });
+  remove this    **vi.setTag(p);**
+</code></pre>
+","Q: Why Listview showing duplicate entries with custom adapter android?
+A: <p>Change in getView() method like this. </p>
+
+<pre><code>   viewHolder = new ViewHolder();
+  if (convertView == null) {
+        final LayoutInflater inflater1 = (LayoutInflater) activity.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+
+    }
+        vi = inflater1.inflate(R.layout.song_listitem_layout, null);
+        viewHolder.textView_title = (TextView) vi.findViewById(R.id.textView_song_songname);
+        viewHolder.textView_artist = (TextView) vi.findViewById(R.id.textView_song_artistname);
+        viewHolder.textView_time = (TextView) vi.findViewById(R.id.textView_song_time);
+        viewHolder.circleImageView_albumphoto = (CircleImageView) vi.findViewById(R.id.circleImageView_nowplaying_playing);
+        viewHolder.circleImageView_favorite = (CircleImageView) vi.findViewById(R.id.circleImageView_song_favorite);
+        viewHolder.imageView_play = (ImageView) vi.findViewById(R.id.imageView_song_playpause);
+</code></pre>
+
+<p>and remove this</p>
+
+<pre><code> else {
+        viewHolder = (ViewHolder) vi.getTag();
+    }
+</code></pre>
+
+<p>in last of getView() method </p>
+
+<pre><code>convertView.setTag(holder);
+</code></pre>
+
+<p>try this and tell me it works or not?</p>
+","Q: Can't create custom arrayadapter with appcompat elements inside of it
+A: <p>Your issue lies with the way you're initializing your adapter.</p>
+
+<p>To fix your issue, replace <code>new PackageListAdapter(getApplicationContext(),arrayListOfPackages);</code> with <code>new PackageListAdapter(this,arrayListOfPackages);</code>. (or <code>getActivity()</code> if inside a fragment).</p>
+
+<p>Correct me if I'm wrong but I believe the AppCompat library relies on <a href=""http://developer.android.com/reference/android/content/ContextWrapper.html"" rel=""nofollow"">ContextWrapper</a> to style most views. Using <code>getApplicationContext()</code> passes, well, the base application context to your ListView adapter and thus bypasses the AppCompat <a href=""http://developer.android.com/reference/android/content/ContextWrapper.html"" rel=""nofollow"">ContextWrapper</a>. Passing <code>this</code> or <code>getActivity()</code> passes the top <a href=""http://developer.android.com/reference/android/support/v7/app/AppCompatActivity.html"" rel=""nofollow"">AppCompatActivity</a> context that can tell LayoutInflaters to apply additional styling. Without it, your adapter's LayoutInflater uses default styling.</p>
+
+<p>Of course, your activity should also extend <a href=""http://developer.android.com/reference/android/support/v7/app/AppCompatActivity.html"" rel=""nofollow"">AppCompatActivity</a> but I take it you already know that.</p>
+","Q: Android, List items cannot be displayed
+A: <p>Problem was because of stupid suggestion by lint that asked me to set layout_width to 0dp instead of match-parent. I change my xml code of activity (is not mentioned above) to something like this in activity_main.xml</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+
+&lt;LinearLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+              android:orientation=""vertical""
+              android:layout_width=""match_parent""
+              android:layout_height=""match_parent""&gt;
+
+    &lt;fragment
+            android:name=""com.kamalan.fragments.Fragment_TopicsList""
+            android:id=""@+id/fragment""
+            android:layout_width=""match_parent""   &lt;==================
+            android:layout_height=""match_parent""
+            android:layout_gravity=""left|center_vertical"" /&gt;
+&lt;/LinearLayout&gt;
+</code></pre>
+
+<p>Now, application is working fine.</p>
+
+<hr>
+
+<p><strong>Update</strong></p>
+
+<p>I found this post useful: <a href=""https://stackoverflow.com/questions/12016781/why-is-0dp-considered-a-performance-enhancement"">Why is 0dp considered a performance enhancement?</a></p>
+","Q: android UnsupportedOperationException in ArrayAdapter<String>
+A: <pre><code>java.lang.UnsupportedOperationException
+</code></pre>
+
+<p>is thrown when you back an <code>Adapter</code> by an array or non-modifiable <code>List</code>. Since you cannot change their size, deleting is impossible.</p>
+
+<p>Instead, modify your Adapter so it accepts a <code>List</code> <strong>instead of</strong> an array and make sure that the <code>List</code> you pass off is fully flexible.</p>
+
+<p>Something like</p>
+
+<pre><code>List &lt;String&gt; web = new ArrayList &lt;String&gt; ();
+web.add (""Google Plus"");
+web.add (""Twitter"");
+//etc.
+</code></pre>
+
+<p>is enough to ensure a flexible list.</p>
+
+<p>This means that your <code>CustomList</code> adapter should also call up to the superclass constructor that also accepts in a <code>List</code>, which in this case is</p>
+
+<pre><code>public ArrayAdapter (Context context, int resource, List&lt;T&gt; objects)
+</code></pre>
+
+<p>For more information refer to the <a href=""http://developer.android.com/reference/android/widget/ArrayAdapter.html"" rel=""nofollow""><code>ArrayAdapter</code></a> documentation.</p>
+"
+P3-313671,"Question title: Android - How to make one view's center on another view's top right corner inside list item layout
+Tags: android, android-layout
+Question body: In GridView, I am showing grid of books. Each book has status - new, favorite, done. This is example, what I want to implement:
+
+My layout has 2 ImageViews: 1 for book cover and 1 for book status icon(new, done, favorite)
+
+ <RelativeLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ />
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_alignParentTop=""@id/ivCover""
+ android:layout_alignRight=""@id/ivCover""
+ android:background=""@drawable/shape_round_book_status""
+ android:layout_marginRight=""-13dp""
+ android:layout_marginTop=""-13dp""/>
+ </RelativeLayout>
+
+I found how to position one view's center on another view's top right corner here. In that example, solution was for one item - linear layout. In my case, I am putting status icon on the corner for grid view item. In result, most of status icon not visible:
+
+How to make one view's center on another view's top right corner inside list item layout?","Q: Display images in Horizontal Gridview using single row
+A: <p>Instead of using this one, you can try below code</p>
+
+<pre><code>&lt;android.support.v17.leanback.widget.HorizontalGridView
+android:layout_height=""80dp""
+android:layout_width=""wrap_content""
+android:id=""@+id/horview""
+android:background=""@color/colorPrimaryDark""&gt;
+</code></pre>
+
+<p>Add  <code>RecyclerView</code> into a <code>Linearlayout</code> in your XML:</p>
+
+<pre><code>&lt;LinearLayout
+          android:id=""@+id/image_LAY""
+          android:layout_width=""match_parent""
+          android:layout_height=""wrap_content""&gt;
+
+      &lt;android.support.v7.widget.RecyclerView
+          android:id=""@+id/recycler_view_image""
+          android:layout_width=""match_parent""
+          android:layout_height=""wrap_content""
+          android:padding=""3dp"" /&gt;
+
+    &lt;/LinearLayout&gt;
+</code></pre>
+
+<p>Use <code>LinearLayoutmanager</code> and set its orientation to <code>horizontal</code></p>
+
+<pre><code>final LinearLayoutManager layoutManager = new LinearLayoutManager(myContext);
+layoutManager.setOrientation(LinearLayoutManager.HORIZONTAL);
+ImageRecyclerView.setLayoutManager(layoutManager);
+</code></pre>
+
+<p>Create an <code>RecyclerView</code> adapter to add images horizontally. And add Array of images to <code>Recyclerview</code> Adapter.</p>
+
+<pre><code> RecyclerViewAdapter = new STOffsiteRVAdapter(aImageInfos, Context);
+ ImageRecyclerView.setAdapter(RecyclerViewAdapter);
+</code></pre>
+","Q: Center view on horizontal middle of linearlayout
+A: <p><strong>Try this way,hope this will help you to solve your problem,i have using LinearLayout to achieved your requirement.</strong></p>
+
+<pre><code>&lt;LinearLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:gravity=""center""&gt;
+
+    &lt;ImageView
+        android:layout_width=""50dp""
+        android:layout_height=""50dp""
+        android:id=""@+id/thumbnail""
+        android:src=""@drawable/ic_thumbnail""
+        android:scaleType=""fitXY""/&gt;
+
+    &lt;LinearLayout
+        android:layout_width=""0dp""
+        android:layout_weight=""1""
+        android:gravity=""center""
+        android:layout_marginLeft=""5dp""
+        android:layout_height=""wrap_content""&gt;
+
+        &lt;TextView
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:text=""NameNameNameNameNameNameName""
+            android:singleLine=""true""
+            android:ellipsize=""marquee""
+            android:id=""@+id/vendorName""
+            android:textSize=""20dp"" /&gt;
+        &lt;RatingBar
+            style=""?android:attr/ratingBarStyleSmall""
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:id=""@+id/pin_point_rating""
+            android:layout_marginTop=""5dp""/&gt;
+        &lt;TextView
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:text=""NameNameNameNameNaNameNameNameNameNameNameNamemeNameName""
+            android:id=""@+id/vendorAddress""
+            android:singleLine=""true""
+            android:ellipsize","Q: Images are small in GridView
+A: <p><strong>Solution:</strong></p>
+
+<p>You can use <code>ConstraintLayout</code> and <code>scaleType</code> for this. The entire <strong>one_book.xml</strong> is shown below:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:layout_margin=""5dp""
+    android:minHeight=""200dp""
+    android:padding=""12sp""&gt;
+
+    &lt;ImageView
+        android:id=""@+id/book_image""
+        android:layout_width=""wrap_content""
+        android:layout_height=""0dp""
+        android:src=""@drawable/book""
+        android:scaleType=""fitCenter""
+        app:layout_constraintBottom_toTopOf=""@+id/title_text_view""
+        app:layout_constraintEnd_toEndOf=""parent""
+        app:layout_constraintHorizontal_bias=""0.5""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent"" /&gt;
+
+    &lt;TextView
+        android:id=""@+id/title_text_view""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:layout_below=""@id/book_image""
+        android:layout_centerHorizontal=""true""
+        android:layout_marginStart=""8dp""
+        android:layout_marginTop=""8dp""
+        android:layout_marginEnd=""8dp""
+        android:fontFamily=""sans-serif-medium""
+        android:gravity=""center""
+        android:maxLines","Q: Android GridLayout placement issue
+A: <p>I didn't manage to get it right using the GridLayout so in the end I decided to just use a RelativeLayout/LinearLayout construction instead. (Using a RelativeLayout as the root view to prevent having to use nested weights)</p>
+
+<pre><code>&lt;RelativeLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:layout_alignParentLeft=""true""
+        android:layout_alignParentTop=""true""
+        android:background=""@color/default_bg_color""&gt;
+     &lt;LinearLayout android:id=""@+id/banner""
+                   android:orientation=""horizontal""
+                   android:layout_width=""match_parent""
+                   android:layout_height=""wrap_content""
+                   android:visibility=""gone""
+                   android:layout_centerHorizontal=""true""
+                   android:layout_alignParentTop=""true""/&gt;
+     &lt;LinearLayout
+         android:layout_width=""wrap_content""
+         android:layout_height=""wrap_content""
+         android:orientation=""horizontal""
+         android:layout_alignParentBottom=""true""
+         android:layout_below=""@id/banner""
+         &gt;
+
+         &lt;android.support.v4.view.ViewPager
+             android:id=""@+id/viewPager""
+             android:layout_width=""0dp""
+             android:layout_height=""match_parent""
+             android:layout_weight=""1"" /&gt;
+
+         &lt;RelativeLayout android:id=""@+id/previewPane""
+            android:layout_width=""0dp""
+            android:layout_height=""match_parent""
+            android:layout_weight=""2""/&gt;
+    &lt;/LinearLayout&gt;
+&lt;/RelativeLayout&gt;
+</code></pre>
+","Q: How to make image center horizontally in android
+A: <p>Please try to change your <code>android:layout_width</code> to <code>match_parent</code> of your <code>&lt;RelativeLayout&gt;</code>.</p>
+
+<p>It should be like this:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.v7.widget.CardView xmlns:android=""http://schemas.android.com/apk/res/android""
+    android:id=""@+id/card_view""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:layout_margin=""8dp""&gt;
+
+    &lt;RelativeLayout
+        android:layout_width=""match_parent""
+        android:layout_height=""wrap_content""
+        android:padding=""8dp""&gt;
+
+        &lt;ImageView
+            android:id=""@+id/thumbnail""
+            android:layout_width=""300dp""
+            android:layout_height=""200dp""
+            android:layout_centerHorizontal=""true""
+            android:adjustViewBounds=""true""
+            android:scaleType=""fitXY"" /&gt;
+
+        &lt;TextView
+            android:id=""@+id/title""
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:layout_below=""@+id/thumbnail""
+            android:textSize=""24sp"" /&gt;
+
+        &lt;TextView
+            android:id=""@+id/offer""
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:layout_below=""@+id/title"" /&gt;
+
+
+    &lt;/RelativeLayout&gt;
+
+&lt;/android.support.v7.widget.CardView&gt;
+</code></pre>
+"
+P3-304954,"Question title: Scaling Tigase XMPP server on Amazon EC2
+Tags: amazon-ec2, xmpp, tigase
+Question body: Does anyone have an experience running clustered Tigase XMPP servers on Amazon's EC2, primarily I wish to know about anything that might trip me up that is non-obvious. (For example apparently running Ejabberd on EC2 can cause issues due to Mnesia.)
+
+Or if you have any general advice to installing and running Tigase on Ubuntu.
+
+Extra information:
+
+The system I’m developing uses XMPP just to communicate (in near real-time) between a mobile app and the server(s). 
+
+The number of users will initially be small, but hopefully will grow. This is why the system needs to be scalable. Presumably for a just a few thousand users you wouldn’t need a cc1.4xlarge EC2 instance? (Otherwise this is going to be very expensive to run!)
+
+I plan on using a MySQL database hosted in Amazon RDS for the XMPP server database.
+
+I also plan on creating an external XMPP component written in Python, using SleekXMPP. It will be this external component that does all the ‘work’ of the server, as the application I’m making is quite different from instant messaging. For this part I have not worked out how to connect an external XMPP component written in Python to a Tigase server. The documentation seems to suggest that components are written specifically for Tigase - and not for a general XMPP server, using XEP-0114: Jabber Component Protocol, as I expected.
+
+With this extra information, if you can think of anything else I should know about I’d be glad to know.
+
+Thank you :)","Q: XMPP server in Amazon EC2
+A: <p>To my knowledge there is no XMPP server with automatic clustering.You should be aware that automatic clustering with XMPP is extremely difficult because it is a connected protocol and it cannot be totally transparent, unless you only want to support HTTP (XMPP over BOSH).</p>
+
+<p>You will end up with question like: what do you do with running TCP/IP connection when you want to remove a node ? Do you want to migration session when adding a node ? What do you do with running TCP/IP connection.</p>
+
+<p>ejabberd has good clustering support however and it runs extremely well on EC2 and is very stable. This is your best bet.</p>
+
+<p>OpenFire to my knowledge is not an option with no real, largely available clustering support.</p>
+","Q: Openfire performance on EC2
+A: <p>if you want to go with ejabberd, you can always get support from ProcessOne.
+This is another plus for ejabberd, as it can be commercially supported if you want to / can afford.</p>
+","Q: Openfire performance on EC2
+A: <p>There are several references to Openfire <a href=""http://community.igniterealtime.org/message/172145#172145"" rel=""nofollow"">handling those and larger numbers</a> of concurrent users on a single server.</p>
+
+<p>There is <a href=""http://www.igniterealtime.org/about/OpenfireScalability.pdf"" rel=""nofollow"">document on scalability</a> from 2007 that shows 50000 users supported on version 3.2.  The current release is 3.7.1.  Don't forget that that also means a much slower machine than anything you are likely to run on today.</p>
+
+<p>You also have to take into account what features of XMPP you will be using, but simple messaging should be able to easily handle the numbers you are referring to.</p>
+","Q: Openfire performance on EC2
+A: <p><a href=""http://www.android-push.com"" rel=""nofollow"">Android Push Notification</a> is a good solution. </p>
+
+<p>With Android-Push services, you (Android developers) can send messages directly to the people who have installed your app. All you need is to include a code snippet into your app, and post to a specific URL to reach your app users, even if your app is inactive on their phone.</p>
+
+<p><strong>Feature:</strong></p>
+
+<p><strong>Free</strong></p>
+
+<p>Free, unless you need extensive number of pushes for your app. Of course you can pay for more push and a quicker tech support.</p>
+
+<p><strong>Easy</strong></p>
+
+<p>Extremely easy to integrate into your app
+Super simple to push to the app: just send a URL request
+No C2DM limit, you don't have to have a gmail account to use the push service
+Cloud service, no need to setup your own push server</p>
+
+<p><strong>Effective</strong></p>
+
+<p>Low battery and network consumption on the phone
+Track user interaction, find out how users react to your push</p>
+","Q: Handling 5M concurrent sessions using ejabberd on AWS
+A: <p>ejabberd Business Edition has a different clustering mechanisms. It is not based on Mnesia replication. eBE even have a completely different back-end for session that do not rely on Mnesia at all. It is much more scalable, especially when you target system in terms of millions concurrent users and can indeed avoid this ""Mnesia overloaded"" issue.
+The more nodes you add in your cluster, the more overhead you will with internode trafic with Mnesia. There is a level at which adding new nodes will have no effect.</p>
+
+<p>The other benefit of eBE is that it comes with support from the developers that have built ejabberd. If something goes wrong at that scale, you need a lot of expertise to make the system still run fine (or even recover).</p>
+
+<p>And finally, as for the sizing and the tuning, it really depends the use case, what the client are doing, usage patterns, etc. You need to benchmark at that level to ensure that you can at least reach the volume you target (knowing that even the best scenarii will behave differently under load).</p>
+"
+P3-229147,"Question title: Android constraintlayout vertical textview alignment
+Tags: android, android-constraintlayout
+Question body: I have following layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+
+The problem is that green textview takes too much space and ignores top and bottom constraints. If I set green text view height to 0dp
+I get this:
+
+Which is almost what I want, but if I only have very little text I get:
+
+Here my red textview is left at the bottom, even though green text view has enough free space to shrink and let red textview go up.
+
+Basically I want my red view to always be bellow green view, but when red hits the bottom of parent window it should stop there and also stop green textview from expanding.
+
+How do I achieve this?","Q: Why doesn't my layout respect constraints?
+A: <p>Try the following:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.constraint.ConstraintLayout
+xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""wrap_content""&gt;
+
+&lt;TextView
+    android:id=""@+id/tvTitle""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:layout_marginEnd=""16dp""
+    android:layout_marginStart=""16dp""
+    android:layout_marginTop=""8dp""
+    android:text=""Description""
+    android:gravity=""center""
+    app:layout_constraintEnd_toEndOf=""parent""
+    app:layout_constraintStart_toStartOf=""parent""
+    app:layout_constraintTop_toTopOf=""parent""/&gt;
+
+&lt;View
+    android:id=""@+id/space""
+    android:layout_width=""match_parent""
+    android:layout_height=""1dp""
+    android:layout_marginBottom=""8dp""
+    android:layout_marginEnd=""8dp""
+    android:layout_marginStart=""8dp""
+    android:layout_marginTop=""8dp""
+    android:background=""@android:color/darker_gray""
+    app:layout_constraintEnd_toEndOf=""parent""
+    app:layout_constraintStart_toStartOf=""parent""
+    app:layout_constraintTop_toBottomOf=""@+id/tvTitle"" /&gt;
+
+&lt;TextView
+    android:id=""@+id/tvText""
+    android:layout_width=""0dp""
+    android:layout_height=""wrap_content""
+    android:layout_marginBottom=""8dp""
+    android:layout_marginEnd=""16dp""
+    android:layout_marginStart=""16dp","Q: ConstraintLayout margins
+A: <p>Try this change your <code>RelativeLayout</code> width to <strong><code>android:layout_width=""0dp""</code></strong></p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:background=""@color/colorDarkGray""&gt;
+
+
+    &lt;RelativeLayout
+        android:id=""@+id/container3""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:layout_marginBottom=""8dp""
+        android:layout_marginStart=""8dp""
+        android:layout_marginLeft=""8dp""
+        android:layout_marginRight=""8dp""
+        android:layout_marginEnd=""8dp""
+        android:layout_marginTop=""8dp""
+        app:layout_constraintBottom_toBottomOf=""parent""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintEnd_toEndOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent""&gt;
+
+        &lt;TextView
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:layout_centerVertical=""true""
+            android:alpha=""0.7""
+            android:fontFamily=""sans-serif""
+            android:letterSpacing=""0.03""
+            android:text=""Another text""
+            android:textColor=""@color/colorWhite""
+            android:textSize=""11sp""
+            android:textStyle=""normal"" /&gt;
+
+        &lt;TextView
+            android:layout_width=""wrap_content""
+            android:layout_height=""wrap_content""
+            android:layout_align","Q: Android Constraint Layout - Make View Occupy Top Half of Screen
+A: <p>If you use Constraint Layout 1.1.0 (latest stable at the time of writing)… the best way is to just use percentages!</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    android:id=""@+id/root""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""&gt;
+
+    &lt;TextView
+        android:layout_width=""0dp""
+        android:layout_height=""0dp""
+        android:background=""@android:color/black""
+        android:text=""Test""
+        android:textColor=""@android:color/white""
+        app:layout_constraintEnd_toEndOf=""parent""
+        app:layout_constraintHeight_default=""percent""
+        app:layout_constraintHeight_percent=""0.5""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent"" /&gt;
+
+&lt;/android.support.constraint.ConstraintLayout&gt;
+</code></pre>
+
+<p>This produces: </p>
+
+<p><a href=""https://i.sstatic.net/JRtzI.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/JRtzI.png"" alt=""This""></a></p>
+
+<p><strong>UPDATE</strong>: </p>
+
+<ol>
+<li>Why do you set layout_width to 0dp and use start/end instead of layout:width=""match_parent”?</li>
+</ol>
+
+<p>Good question. ConstraintLayout doesn’t support <code>match_parent</code> (a decision that now, over a year later, I think was ok, because it forces users to","Q: how to include constraint layout in main layout appropriately?
+A: <p>After several hours hardwork, myself got perfect answer for my question. Please Check below<br>
+My main_layout.xml   </p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;ScrollView xmlns:android=""http://schemas.android.com/apk/res/android""
+        xmlns:app=""http://schemas.android.com/apk/res-auto""
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:fillViewport=""true""&gt;
+
+&lt;android.support.constraint.ConstraintLayout
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""&gt;
+
+
+    &lt;TextView
+        android:id=""@+id/app_name""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:text=""@string/app_name""
+        android:textAlignment=""center""
+        android:textColor=""@color/theme_primary""
+        android:textSize=""@dimen/large_header_text_size""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintRight_toRightOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent""/&gt;
+
+    &lt;TextView
+        android:id=""@+id/version_number""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:text=""@string/version_number""
+        android:textAlignment=""center""
+        android:textColor=""@color/common_main_background""
+        android:textSize=""@dimen/secondary_text_size""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintRight_toRightOf=""parent""
+        app:layout_constraintTop_toBottomOf=""@+id/app_name""/&gt;
+
+    &lt;TextView
+        android:id=""@+id/develop_text""
+        android:layout_width=""0dp","Q: Using FrameLayout inside ConstraintLayout
+A: <p>Hope this is exactly what you're looking. I've made some changes in the paddings (Added margins instead) and removed <code>FrameLayout</code>:</p>
+
+<pre><code>&lt;androidx.constraintlayout.widget.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:id=""@+id/detail""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:minHeight=""64dp""&gt;
+
+    &lt;TextView
+        android:id=""@+id/image_text""
+        android:layout_width=""48dp""
+        android:layout_height=""48dp""
+        android:layout_marginStart=""16dp""
+        android:layout_marginLeft=""16dp""
+        android:background=""@drawable/img_profile""
+        android:gravity=""center""
+        app:layout_constraintBottom_toBottomOf=""@+id/guideline""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintTop_toTopOf=""@+id/guideline""
+        tools:text=""A.R"" /&gt;
+
+    &lt;TextView
+        android:id=""@+id/contact_name""
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        android:layout_marginStart=""15dp""
+        android:ellipsize=""end""
+        android:maxLines=""1""
+        android:textSize=""17sp""
+        app:layout_constrainedWidth=""true""
+        app:layout_constraintBottom_toTopOf=""@+id/guideline""
+        app:layout_constraintHorizontal_bias=""0""
+        app:layout_constraintStart_toEndOf=""@+id/image_text""
+        tools:layout_constraintEnd_toStartOf=""@id/phone_type""
+        tools:text="""
+P3-469480,"Question title: Using a web URL for SUGGEST_COLUMN_ICON_1 for Search Suggestions
+Tags: android, url, uri, search-suggestion, android-searchmanager
+Question body: I have a SearchManager setup where a suggestions dropdown will display as the user types. The results are from my server (http). I would like to display an icon with each option (if the file in fact does exist).
+
+Looking at the docs, I see the options for the constant column SUGGEST_COLUMN_ICON_1 allows for these options:
+
+Column name for suggestions cursor. Optional. If your cursor includes this column, then all suggestions will be provided in a format that includes space for two small icons, one at the left and one at the right of each suggestion. The data in the column must be a resource ID of a drawable, or a URI in one of the following formats:
+
+content (SCHEME_CONTENT)
+android.resource (SCHEME_ANDROID_RESOURCE)
+file (SCHEME_FILE) 
+
+All I have is a URL. Which option would work best for me?
+
+Here is the class where I am doing this:
+
+public class MyCustomSuggestionProvider extends SearchRecentSuggestionsProvider {
+
+ public static final String AUTHORITY = ""---.MyCustomSuggestionProvider"";
+ public static final int MODE = DATABASE_MODE_QUERIES;
+ private final static String[] COLUMN_NAMES = {BaseColumns._ID,
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_QUERY,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_EXTRA_DATA,
+ SearchManager.SUGGEST_COLUMN_ICON_1,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION};
+
+ public MyCustomSuggestionProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+ }
+
+ @Override
+ public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ Cursor recentCursor = super.query(uri, projection, selection,
+ selectionArgs, sortOrder);
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() < 3) {
+ return recentCursor;
+ }
+
+ final MatrixCursor customCursor = new MatrixCursor(COLUMN_NAMES);
+
+ // Get web results from Retrofit Library
+ List<TheProfile> suggestions = RestClient.get().getCustomSearch(query, MyApp.getUserId());
+
+ for (TheProfile suggestion : suggestions) {
+
+ Uri searchIconUri = Uri.parse(""http:/---/profile_images/"" + String.valueOf(suggestion.id) + "".png"");
+ try {
+ customCursor.addRow(new Object[]{
+ suggestion.id, suggestion.profile, suggestion.subcategory, suggestion.profile, suggestion.profile, suggestion.subcategory, searchIconUri, ""android.intent.action.SEARCH""});
+ } catch (Exception e) {
+ e.printStackTrace();
+ }
+ }
+ return customCursor;
+ }
+}","Q: Using SearchManager's SUGGEST_COLUMN_ICON_1 to display a local file
+A: <p>I had a similar issue and could not make the other solutions work. I finally substituted the cursor with a new one containing the data I needed in query().</p>
+
+<pre><code>public class RecentQueriesProvider extends SearchRecentSuggestionsProvider {
+    public final static String AUTHORITY = ""com.package.RecentQueriesProvider"";
+    public final static int MODE = DATABASE_MODE_QUERIES;
+
+    public RecentQueriesProvider() {
+        setupSuggestions(AUTHORITY, MODE);
+    }
+
+    // We override query() to replace the history icon in the recent searches suggestions. We create a new cursor
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        Cursor superCursor = super.query(uri, projection, selection, selectionArgs, sortOrder);
+        Uri iconUri = Uri.parse(""android.resource://"" + getContext().getPackageName() + ""/drawable/ic_action_time"");
+        MatrixCursor newCursor = new MatrixCursor(superCursor.getColumnNames());
+        superCursor.moveToFirst();
+        while (superCursor.moveToNext()){
+            newCursor.addRow(new Object[]{
+                    superCursor.getInt(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_FORMAT)),
+                    iconUri,
+                    superCursor.getString(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_TEXT_1)),
+                    superCursor.getString(superCursor.getColumnIndex(""suggest_intent_query"")),
+                    superCursor.getInt(superCursor.getColumnIndex(""_id""))
+            });
+        }
+       return newCursor;
+    }
+}
+</code></pre>
+","Q: How do I get a Uri to an image in my Assets that will work for the SearchManager.SUGGEST_COLUMN_ICON_1 column?
+A: <p>Sadly after much searching around I have reached the conclusion that you cannot return a uri to an image asset to the search facility.  What I did instead was move my flag images to the resources (so they do not clutter up my app's resources I created a library for the flag images) and use resource uri's.  So, in my provider I have code that looks like this in the loop that maps database results to search results:</p>
+
+<pre><code>            if (requestedColumns[index].compareTo (SearchManager.SUGGEST_COLUMN_ICON_1) == 0)  {
+                //  Translate the country code into a flag icon uri
+                String countryCode = dbResults.getString (
+                        dbResults.getColumnIndexOrThrow (queryMappedColumns[index]));
+
+                int flagImageID = FlagLookup.smallFlagResourceID (countryCode);
+                String flagUriStr = ""android.resource://com.lesliesoftware.worldinfo/"" + flagImageID;
+                columnValues.add (flagUriStr);
+            }  
+</code></pre>
+
+<p>and look up code that looks like this:</p>
+
+<pre><code>static public int smallFlagResourceID (String countryCode)  {
+    if (countryCode == null || countryCode.length () == 0)
+        return R.drawable.flag_small_none;
+
+    if (countryCode.equalsIgnoreCase (""aa""))
+        return R.drawable.flag_small_aa;
+    else if (countryCode.equalsIgnoreCase (""ac""))
+        return R.drawable.flag_small_ac;
+    else if (countryCode.equalsIgnoreCase (""ae""))
+        return R.drawable.flag_small_ae;
+    ...
+</code></pre>
+
+<p>I will just have to make sure I create a test that verifies that all countries that have flags returns the expected results.</p>
+","Q: QSB (Quick Search Bar): make suggestions editable
+A: <p>Same problem here, it's a shame we can't do this. However, since API 11 (Android 3.0), you can provide the <a href=""http://developer.android.com/reference/android/app/SearchManager.html#SUGGEST_COLUMN_FLAGS"" rel=""nofollow""><code>SUGGEST_COLUMN_FLAGS</code></a> column in your suggestion results cursor with value <a href=""http://developer.android.com/reference/android/app/SearchManager.html#FLAG_QUERY_REFINEMENT"" rel=""nofollow""><code>FLAG_QUERY_REFINEMENT</code></a>. From the docs, it seems this should be the way to go.</p>
+
+<p>While the docs say it's introduced in API 11, I was able to use it on Android 2.3 as well (they probably made it public by mistake). However, although the constants are there on Android 2.3, it doesn't seem to work (I have not tried on 3.0).</p>
+","Q: Android: Add images from url on custom suggest icon on search widget
+A: <p>You can use this:</p>
+
+<pre><code>Uri.parse(""android.resource://"" + YOUR_APP_PACKAGE + ""/"" + resourceId);
+</code></pre>
+
+<p>E.g.:</p>
+
+<pre><code>Uri.parse(""android.resource://com.mycompany.myapp/"" + R.drawable.suggest_icon);
+</code></pre>
+","Q: Custom Suggestions in Search with custom layout
+A: <p>So this is possible, but it's quite a doozy and kind of hacky. You have to create a ContentProvider to serve up the images from your app's internal cache directory (see my answer here <a href=""https://stackoverflow.com/a/15667914/473201"">https://stackoverflow.com/a/15667914/473201</a> ). </p>
+
+<p>Then, since your file ContentProvider is going to be accessed on the main UI thread, you can't download the images there. You have to download all the images in the query() function of your search suggestions ContentProvider. If you put them in your app's internal cache dir, the file ContentProvider can return them when the SearchView asks for them.</p>
+
+<p>Something like:</p>
+
+<pre><code>class ImagesProvider extends ContentProvider {
+...
+// stuff from https://stackoverflow.com/a/15667914/473201
+...
+}
+</code></pre>
+
+<p>Then in your search ContentProvider:</p>
+
+<pre><code>@Override
+public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+
+   // create a cursor table of results
+   MatrixCursor mc = new MatrixCursor(columns);
+   for (SearchResult res : results) {
+
+      String filename = res.getId();
+      ImagesProvider.downloadAndSaveFile(filename, res.getPictureUrl());
+
+      mc.addRow(new Object[] {
+        res.getId(),
+        res.getName(),
+        ContentUris.withAppendedId(ImagesProvider.CONTENT_URI, filename)
+      });
+   }
+   return mc;
+}
+</code></pre>
+"

@@ -1,0 +1,980 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-545530,"Question title: Why is Int32 sort much slower than Integer sort in this SBV/Z3 code?
+Tags: haskell, z3, sbv
+Question body: In an effort to learn Z3 I tried solving one of my favorite Advent of Code problems (a particularly difficult one, 2018 day 23, part 2) using the Haskell bindings sbv. Spoilers in code ahead...
+
+module Lib
+ ( solve
+ ) where
+
+import Data.SBV
+
+puzzle :: [((SInteger, SInteger, SInteger), SInteger)]
+puzzle = (\((x, y, z), r) -> ((literal x, literal y, literal z), literal r)) <$> [
+ ((60118729,58965711,8716524), 71245377),
+ {- 999 more values that are large like the first one... -}
+]
+
+manhattan (a1, a2, a3) (b1, b2, b3) =
+ abs (a1 - b1) + abs (a2 - b2) + abs (a3 - b3)
+
+countInRange pos =
+ foldr (\(nb, r) -> (+) $ oneIf (manhattan nb pos .<= r)) (0 :: SInteger) puzzle
+
+answer = optimize Lexicographic $ do
+ x <- sInteger ""x""
+ y <- sInteger ""y""
+ z <- sInteger ""z""
+ maximize ""in-range"" $ countInRange (x, y, z)
+ minimize ""distance-from-origin"" $ abs x + abs y + abs z
+
+solve =
+ answer >>= print
+
+Now, this question is not really a sbv question, nor a Haskell question and there's nothing really wrong with the above code (it solves 1000-value-puzzle lists, with huge X,Y and Z coordinates in little over a minute on my machine which is good enough for me). This question is about (0 :: SInteger) found in countInRange.
+
+If I change (0 :: SInteger) to (0 :: SInt32) it causes the solution to take a very very long time (I kicked it off when I started typing this question and that was 16 minutes ago and counting).
+
+So, what gives? Why is SInt32 so much slower in this case? Is it because I'm mixing domains (using SInteger elsewhere)? I would have thought that the unbounded SInteger representation would be slower than the bounded Int32.
+
+Note that the symbolic type in question is only used for counting matching values from puzzle (thus it will always be <= 1000, i.e. the length of puzzle).
+
+UPDATE
+I killed the Int32 solution after 40 minutes of running.","Q: C - Fastest way to sort a large 2D integer array
+A: <p>I can't resist a good optimization challenge.</p>
+
+<p><strong>Initial Thoughts</strong></p>
+
+<p>My first thought in seeing the problem was to use a <a href=""https://en.wikipedia.org/wiki/Radix_sort"" rel=""noreferrer"">radix sort</a>, specifically a radix sort with an internal counting sort.  (And it's nice to see that some of the comments agreed with me, too!)  I've used radix sort with internal counting sort in other projects, and while quicksort can outperform it for small datasets, it leaves quicksort in the dust for large datasets.</p>
+
+<p>I went for radix sort because comparison sorts like quicksort have a well-known performance limit of O(<em>n</em> lg <em>n</em>).  Because <em>n</em> is pretty big here, that ""lg <em>n</em>"" part is also pretty big — for 33 million records, you can reasonably expect it will take ""some constant time"" times 33000000 times lg(33000000), and lg(33000000) is about 25.  Sorts like radix sort and counting sort are ""non-comparing"" sorts, so they can cut under that O(<em>n</em> lg <em>n</em>) boundary by having special knowledge of the data — in this case, they can go much faster because we know the data is small integers.</p>
+
+<p>I used the same mash-the-values-together code that everybody else did, combining each set of <code>int</code> values into a single <code>BigInt</code>, but I went for bit-shifts and masking rather than multiplication and modulus, since bit operations tend to be faster overall.</p>
+
+<p>My implementation (see below) performs some constant-time setup computations, and then","Q: Fastest sort of fixed length 6 int array
+A: <p>This question is becoming quite old, but I actually had to solve the same problem these days: fast agorithms to sort small arrays. I thought it would be a good idea to share my knowledge. While I first started by using sorting networks, I finally managed to find other algorithms for which the total number of comparisons performed to sort every permutation of 6 values was smaller than with sorting networks, and smaller than with insertion sort. I didn't count the number of swaps; I would expect it to be roughly equivalent (maybe a bit higher sometimes).</p>
+
+<p>The algorithm <code>sort6</code> uses the algorithm <code>sort4</code> which uses the algorithm <code>sort3</code>. Here is the implementation in some light C++ form (the original is template-heavy so that it can work with any random-access iterator and any suitable comparison function).</p>
+
+<h1><a href=""https://stackoverflow.com/a/31939937/1364752"">Sorting 3 values</a></h1>
+
+<p>The following algorithm is an unrolled insertion sort. When two swaps (6 assignments) have to be performed, it uses 4 assignments instead:</p>
+
+<pre><code>void sort3(int* array)
+{
+    if (array[1] &lt; array[0]) {
+        if (array[2] &lt; array[0]) {
+            if (array[2] &lt; array[1]) {
+                std::swap(array[0], array[2]);
+            } else {
+                int tmp = array[0];
+                array[0] = array[1];
+                array[1] = array[2];
+                array[2] = tmp;
+            }
+        } else {
+            std::swap(array[0], array[1]);
+        }
+    } else {
+        if (array[2","Q: Why Int type 2^31 does not go outside the range in GHCi?
+A: <p>An <code>Int</code> in Haskell has to support <em>at least</em> a range of <code>[-2^29 .. 2^29-1]</code>, but it can also be larger. The exact size will depend on both the compiler you use and the architecture you're on. (You can read more about this in the <a href=""https://www.haskell.org/onlinereport/haskell2010/haskellch6.html#x13-1350006.4"" rel=""noreferrer"">2010 Haskell Report</a>, the latest standard for the Haskell language.)</p>
+
+<p>With GHC on a 64 bit machine, you will have a range of <code>[-2^63..2^63 - 1]</code>. But even on a 32 bit machine, I believe the range GHC gives you will be a bit larger than the strict minimum (presumably <code>[-2^31..2^31 - 1]</code>).</p>
+
+<p>You can check what the actual bound are with <code>maxBound</code> and <code>minBound</code>:</p>
+
+<pre><code>&gt; maxBound :: Int
+9223372036854775807
+</code></pre>
+
+<p>The differences between implementations come up because the language definition <em>explicitly</em> allows them to implement these types in different ways. Personally, I would keep on using <code>GHCi</code> just keeping this in mind, because <code>GHC</code> is by far the most likely compiler you will use. If you run into more inconsistencies, you can either look them up in the standard or ask somebody (just like here!); think of it as a learning experience ;).</p>
+
+<p>The standard is flexible in","Q: How to sort a vector in Rust?
+A: <p>While the solutions proposed above can sort vectors of integers I had problems in sorting vectors of floats.</p>
+
+<p>The simplest solution was to use the <a href=""https://docs.rs/quickersort/3.0.0/quickersort/"" rel=""nofollow noreferrer"">quickersort crate</a>, which can also sort floats.
+The quickersort crate can also sort other vectors of any type and also implements methods to sort using comparisons (sort_by).</p>
+
+<p>Following is the Rust code:</p>
+
+<pre><code>extern crate quickersort;
+//let's create the vector with the values
+let mut vals = Vec::new();
+vals.push(31.2);
+vals.push(31.2);
+vals.push(10.0);
+vals.push(100.4);
+vals.push(4.1);
+quickersort::sort_floats(&amp;mut vals[..]); // sort the vector
+</code></pre>
+","Q: What is the best way to store and sort rectangular data in Haskell?
+A: <p>The <a href=""http://hackage.haskell.org/packages/archive/array/latest/doc/html/Data-Array-IArray.html"" rel=""nofollow""><code>Array</code></a> family of types has built-in support for multi-dimensional arrays. The indices can be anything with an <a href=""http://hackage.haskell.org/packages/archive/base/latest/doc/html/Data-Ix.html#t%3aIx"" rel=""nofollow""><code>Ix</code></a> instance, in particular for your case <code>(Int, Int)</code>. It also does not support sorting, unfortunately.</p>
+
+<p>But for your use case, do you really need sorting? If you have a map from identifiers to Int you can just increase the count as you go, and later select all keys with value 1. You can check out the <a href=""http://hackage.haskell.org/package/bytestring-trie"" rel=""nofollow""><code>bytestring-trie</code></a> package, although for your use case it suggests to use <a href=""http://hackage.haskell.org/package/hashmap"" rel=""nofollow""><code>hashmap</code></a>.</p>
+
+<p>Another algorithm would be to carry two sets (e.g. HashSet), one with identifiers seen exactly once, and one with identifiers seen more than once, and you update these sets while you go through the list.</p>
+
+<p>Also, how do you read your file: If you read it as one large ByteString and carefully construct the small ByteString objects from it, they will actually be just pointers into the big chunk of memory with the large file, possibly eliminating your GC problems. But to assess that we’d need to see your code.</p>
+"
+P3-542538,"Question title: Return resultset from oracle 11g stored procedure using classic asp
+Tags: stored-procedures, asp-classic, oracle11g
+Question body: We recently upgraded from Oracle 10g to 11g and now the microsoft provider MSDAORA.1 won't work. I've changed to using the OraOLEDB.Oracle provider but now one of my stored procedures that is returning a resultset isn't going to work either.
+
+Old Call:
+ strSQL = ""{call SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?,{resultset 100, lss_media_cd, lss_page_num})}""
+
+So I've been trying to change it to return parameter values but I keep getting the following error: Error: -2147217900 - ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PL/SQL: Statement ignored
+
+I'm guessing that it's because of the data type of my output parameters but can't seem to find the right type to use. 
+
+Here is the code I'm using:
+
+dim con, rst1, prm1, prm2, prm3, prm4
+
+set cmCmd = Server.CreateObject(""ADODB.Command"")
+set con = Server.CreateObject(""ADODB.Connection"")
+Set Rst1 = Server.CreateObject(""ADODB.Recordset"")
+
+Con.Provider = ""OraOLEDB.Oracle""
+Con.ConnectionString = ""Data Source=XXXXXX;Password=XXXXXX;User ID=XXXXX;Persist Security Info=True""
+Con.Open
+
+cmCmd.ActiveConnection = Con
+cmCmd.CommandType = adCmdText
+
+Set Prm1 = cmCmd.CreateParameter(""PRODUCT_ID"", adVarChar, adParamInput, 20, strTempProductID)
+cmCmd.Parameters.Append Prm1 
+
+Set Prm2 = cmCmd.CreateParameter(""LSS_MEDIA_XX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm2 
+
+Set Prm3 = cmCmd.CreateParameter(""LSS_PAGE_XXX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm3 
+
+strSql = ""{ CALL SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?, ?, ?) }"" 
+
+cmCmd.CommandText = strSql
+cmCmd.Execute 
+
+I have other straight SQL and other stored procedure calls that return data just fine it's just this one stored procedure that isn't working properly.
+
+Edit:
+I was asked about the type declaration inside the Oracle stored procedure: 
+
+TYPE t_lss_media_XXX is TABLE of ps_lss_cat_XXXX.lss_XXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+TYPE t_lss_page_XXX is TABLE of ps_lss_cat_XXXX.lss_XXXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+If there is more information necessary from the store procedure let me know and I can post it.
+
+Any suggestions would be greatly appreciated.
+
+Thanks Robert","Q: OleDbDataReader gives Unsupported Data Type Error
+A: <p>The only potentially troublesome datatype in the posted schema is a TIMESTAMP but according to the docs that is supported by OLE DB 10g.  <a href=""http://docs.oracle.com/cd/B13789_01/win.101/b10115/using.htm"" rel=""nofollow"">Find out more</a>.</p>
+
+<p>So, either you're not using a modern version of OLE DB, or there is a more obscure problem with your table.  A tiresome but foolproof way of debugging this would be to specify some column names in the query and find which one it doesn't like.</p>
+","Q: calling stored procedure with Oracle data provider .net with two or more definitions (error PLS-00307)
+A: <p>The parameters you have provided are not sufficiently unambiguous for Oracle to decide which of the two stored procedures with the same name to call.</p>
+
+<p>In particular, NULL values tend to cause such problems.</p>
+
+<p>Please provide the full declaration of the two procedures and the VB.NET code for call the procedure. Then we can give explicit recommendations.</p>
+","Q: ""ORA-03115: unsupported network datatype or representation"" when trying to execute stored procedure with .NET Core
+A: <p>I solved my problem! The boolean parameter <code>p_DumpDebugMsgs</code> caused the exception. ODP does not seem to support boolean parameters as described <a href=""https://stackoverflow.com/questions/39152403/boolean-in-oracledbtype/39152560#39152560"">here</a>.</p>
+<p>Because the parameter <code>p_DumpDebugMsgs</code> has a default value, I ended up not passing a value for this parameter.</p>
+","Q: Code for calling a function in a package from C# and ODP.NET
+A: <p>This must be new with a more recent version of Oracle. I was previously able to do this with the return value parameter listed after all of the input parameters in my C# code, but after running this on 12c I had this exact issue, which now works with this suggestion of putting the return val param first.</p>
+","Q: Calling the Oracle function from Oledb Connection
+A: <p>When you execute a <code>Stored Procedure</code> with ado.net, you must set the <a href=""http://msdn.microsoft.com/library/system.data.common.dbcommand.commandtype(v=vs.110).aspx"" rel=""nofollow""><code>CommandType</code></a> property from your <code>IDbCommand</code> object to <a href=""http://msdn.microsoft.com/library/system.data.commandtype(v=vs.110).aspx"" rel=""nofollow""><code>CommandType.StoredProcedure</code></a>. For sample:</p>
+
+<pre><code>using (OleDbConnection conn= new OleDbConnection(connectionString))
+{
+    conn.Open();
+
+    // set the commend type here    
+    command.CommandType = CommandType.StoredProcedure;
+
+    //set the command text (stored procedure name or SQL statement)
+    command.CommandText = ""VOD_BULK_TRANS1"";
+
+    command.Parameters.Add(new OleDbParameter(""retVal"", OleDbType.VarChar, 11, ParameterDirection.ReturnValue, true, 0, 0, ""retVal"", DataRowVersion.Current,null));
+    command.Parameters.Add( OleDbParameter(""@t_list"", videosListWithCommaSeparated);
+    command.Parameters.Add( OleDbParameter(""@option1"", 3);
+    command.Parameters.Add( OleDbParameter(""@id1"", groupId);
+    command.ExecuteNonQuery();
+
+}
+</code></pre>
+"
+P3-330139,"Question title: error SQL70015: Keyword or statement option 'UNSAFE' is not supported for the targeted platform
+Tags: azure, azure-sql-database
+Question body: Visual Studio 2015
+
+When I try to build and publish MS SQL database to azure v12
+
+truthworthy property set to ON","Q: Can Visual Studio 2015 database project publish to both SQL Server _and_ Azure?
+A: <p>When you deploy you can use <a href=""https://learn.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.dac.dacdeployoptions.allowincompatibleplatform?view=sql-dacfx-150"" rel=""nofollow noreferrer""><code>AllowIncompatiblePlatform</code></a> flag which should let it deploy.</p>
+<p>I am using Azure V12 and Local Db Sql 2016 and it is publishing to the local db instance without the flag so maybe something changed in that version or the latest ssdt as well.</p>
+<p>Edit 2020:</p>
+<p>Local db is at 2016 and the latest Azure has some keywords that it doesn't support so using Local db is getting harder (probably isn't worth it anymore). A local dev instace or container is probably the way to go (or even a small azure sqldb per dev)</p>
+","Q: Azure SQL DB publishing: Statement 'CREATE SYMMETRIC KEY' is not supported for the targeted platform
+A: <p>Support for certs and symmetric keys against Azure SQL DB in SSDT has been complicated by concerns around the impact on data export/import scenarios. More information about this is available <a href=""https://blogs.msdn.microsoft.com/sqlsecurity/2015/05/12/recommendations-for-using-cell-level-encryption-in-azure-sql-database/"" rel=""nofollow noreferrer"">here</a>:</p>
+
+<p>Microsoft is planning SSDT to support CREATE CERTIFICATE and CREATE SYMMETRIC KEY for some time now. So hopefully on a future SSDT version these DDL statements will be supported.</p>
+","Q: Visual Studio database project won't deploy to SQL Azure
+A: <p>As far as I know, Database projects are still not supported by Windows Azure. You can deploy the project to a local SQL server and then use the ""Generate Scripts"" feature to port the database to SQL Azure. See this <a href=""http://blogs.msdn.com/b/sateeshp/archive/2010/01/01/seven-benefits-for-using-the-sql-server-management-studio-ssms-for-managing-the-sql-azure-database.aspx"" rel=""noreferrer"">link</a>.</p>
+","Q: Visual Studio database project won't deploy to SQL Azure
+A: <p>When we first built DB projects, SQLAzure was still going through its identity crisis and didn't know what it wanted to be. ;)</p>
+
+<p>DBProjects support a significant superset of capabilities vs. SQLAzure. Therefore, it's quite possible that it'll create scripts that won't run against SQLAzure.</p>
+
+<p>I know that the team who took-over the DBProject tooling were looking at restricting the database project generators to output SQLAzure-compatible scripts, but I don't know how far they got or whether they decided to proceed.</p>
+
+<p>I echo dunnry's suggestion above and use the <a href=""http://sqlazuremw.codeplex.com/"" rel=""nofollow"">SQL Azure Migration Wizard</a> or Jeremy's and use SQL 2008 R2 and generate Azure-compatible scripts.</p>
+","Q: Unable to 'Deploy Database to Microsoft Azure SQL Database' from SSMS 20.2
+A: <pre><code>The element User: [xxx\SSO UAT Administrators] has property AuthenticationType set to a value that is not supported in Microsoft Azure SQL Database v12. 
+Error SQL71627: The element Login: [xxx\SSO UAT Administrators] has property IsMappedToWindowsLogin set to a value that is not supported in Microsoft Azure SQL Database v12.
+</code></pre>
+<p>Azure SQL database doesn't support Windows authentication. It supports only SQL Server authentication and Microsoft Enterprise ID authentication. However, the above user is mapped to Windows authentication, which may be the reason for the error. If you want to deploy the on-premises SQL database to Azure SQL Database, delete the users which are mapped to Windows authentication as shown below:</p>
+<p><img src=""https://i.imgur.com/ThRWEGu.png"" alt=""enter image description here"" /></p>
+<p>Then try deploying again. After deployment, create  <a href=""https://learn.microsoft.com/en-us/azure/sql-database/sql-database-aad-authentication-configure#create-contained-database-users-in-your-database-mapped-to-azure-ad-identities"" rel=""nofollow noreferrer"">contained users</a>  in your database to allow users to log in to your SQL Database.</p>
+<p>Alternatively, you can use Azure Data Migration Assistant (DMA) for your migration project, which will make the process much easier. DMA assesses your database and allows you to migrate effortlessly. You can download the tool from  <strong><a href=""https://www.microsoft.com/en-us/download/details.aspx?id=53595"" rel=""nofollow noreferrer"">here</a></strong>. With DMA, you can uncheck any logins (SQL71627) or views not compatible with Azure SQL (SQL71561) and"
+P3-364376,"Question title: How widely supported is the iframe attribute ""allowfullscreen""?
+Tags: html, iframe, w3c-validation
+Question body: I can't seem to find any websites detailing the support for the iframe attribute ""allowfullscreen"". CanIUse.com doesn't seem to have a listing for it, for example.
+
+Does anyone have the support information for Chrome, Safari, IE and Firefox?","Q: How to detect if browser support iframe?
+A: <p>Maybe this would work?</p>
+
+<p><strong>HTML</strong>:</p>
+
+<pre><code>&lt;iframe ...&gt;
+  &lt;script type=""text/javascript""&gt;var iFramesSupported = false;&lt;/script&gt;
+&lt;/iframe&gt;
+</code></pre>
+","Q: What browsers are supported through Facebook Iframe?
+A: <p>Any browser that supports iFrames and that are Facebook (without iFrames) are supported. </p>
+
+<p>Opera, FireFox, SeaMonkey, Internet Explorer, Chrome and many more should support this.</p>
+
+<p>However it is very unlikely that lynx would support this.</p>
+","Q: How can I check if the browser supports iframe sandboxing?
+A: <p>I found a helpful <a href=""https://css-tricks.com/snippets/javascript/test-if-element-supports-attribute/"" rel=""nofollow noreferrer"">article</a> on how to do this.</p>
+<p>Here is the code snippet obtained from the article relevant to your question:</p>
+<pre><code>function elementSupportsAttribute(element, attribute) {
+  var test = document.createElement(element);
+  if (attribute in test) {
+    return true;
+  } else {
+    return false;
+  }
+};
+
+if (elementSupportsAttribute(&quot;iframe&quot;, &quot;sandbox&quot;) {
+
+} else {
+   // fallback
+}
+</code></pre>
+<p><strong>Side note</strong>:
+The sandbox attribute in <code>iframe</code> is supported by almost all browsers except the latest version of Opera Mini. Around <a href=""https://caniuse.com/iframe-sandbox"" rel=""nofollow noreferrer"">98%</a> of web users' browsers will be able to support this attribute, so you technically don't have to worry about browsers that don't support this attribute, although you could always do so to be safe.</p>
+","Q: Allowtransparency iframe comparability
+A: <p>There are no compatibility issues between browsers for the allow transparency. Tested and worked, ill advised.</p>
+","Q: Detect support for HTML5 iframe sandbox attribute
+A: <p>You can check whether an <code>iframe</code> element has the <code>sandbox</code> attribute:</p>
+
+<pre><code>var sandboxSupported = ""sandbox"" in document.createElement(""iframe"");
+</code></pre>
+
+<hr>
+
+<p><strong>Side note</strong></p>
+
+<p>A good way to find feature detects is to look at <a href=""http://modernizr.com/"">Modernizr</a> and see if it has one already. This is the <a href=""https://github.com/Modernizr/Modernizr/blob/master/feature-detects/iframe-sandbox.js"">Modernizr code for the sandbox attribute test</a>:</p>
+
+<pre><code>Modernizr.addTest('sandbox', 'sandbox' in document.createElement('iframe'));
+</code></pre>
+
+<p>Alternatively (if you need to use lots of feature detects in your app) include Modernizr and use it properly, instead of just getting ideas from its source!</p>
+"
+P3-869956,"Question title: What is the best way to include Javascript?
+Tags: javascript, html, javascript-injection
+Question body: Many of the big players recommend slightly different techniques. Mostly on the placement of the new <script>.
+
+Google Anayltics:
+
+(function() {
+ var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+ ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+ var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+})();
+
+Facebook:
+
+(function() {
+ var e = document.createElement('script'); e.async = true;
+ e.src = document.location.protocol +
+ '//connect.facebook.net/en_US/all.js';
+ document.getElementById('fb-root').appendChild(e);
+}());:
+
+Disqus:
+
+(function() {
+ var dsq = document.createElement('script'); dsq.type = 'text/javascript'; dsq.async = true;
+ dsq.src = 'http://' + disqus_shortname + '.disqus.com/embed.js';
+ (document.getElementsByTagName('head')[0] || document.getElementsByTagName('body')[0]).appendChild(dsq);
+})();
+
+(post others and I'll add them)
+
+Is there any rhyme or reason for these choices or does it not matter at all?","Q: What is the recommended way to add Google Analytics code and why?
+A: <p><a href=""http://code.google.com/apis/analytics/docs/tracking/asyncTracking.html"" rel=""nofollow noreferrer"">Google Analytics recommends placing the asynchronous</a> snippet just before the <code>&lt;/head&gt;</code> tag. </p>
+
+<pre><code>&lt;script type=""text/javascript""&gt;
+
+  var _gaq = _gaq || [];
+  _gaq.push(['_setAccount', 'UA-XXXXX-X']);
+  _gaq.push(['_trackPageview']);
+
+  (function() {
+    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+  })();
+
+&lt;/script&gt;
+</code></pre>
+
+<p>In the days before the asynchronous syntax, the recommendation was to put it before the closing <code>&lt;/body&gt;</code> tag, to prevent page load blocking. This is no longer a serious concern. </p>
+
+<p>The only things this script will do in a blocking way is it will create a simple JavaScript array, insert some basic values, and then execute an anonymous function. The browser will move on and continue to load, while in the background the browser will request <code>ga.js</code> from Google servers, and then execute a <code>__utm.gif</code> request to Google's servers with the tracking information. </p>
+
+<p>Because this <a href=""https://stackoverflow.com/questions/3754367/explaining-google-analytics-async-tracker/3755571#3755571"">script is inserted in a non-blocking, asynchronous way</a>, it","Q: Updating Google Analytics JavaScript code
+A: <p>The google analytics code you have, is the old version, where no <code>ga</code> 'stuff' is used, it looks like this:</p>
+
+<pre><code>&lt;script type=""text/javascript""&gt;
+
+  var _gaq = _gaq || [];
+  _gaq.push(['_setAccount', 'UA-XXXXXXXX-X']);
+  _gaq.push(['_trackPageview']);
+
+  (function() {
+    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+  })();
+
+&lt;/script&gt;
+</code></pre>
+
+<p>Whereas the new analytics code looks like this:</p>
+
+<pre><code>&lt;script&gt;
+  (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
+  (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+  m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+  })(window,document,'script','//www.google-analytics.com/analytics.js','ga');
+
+  ga('create', 'UA-XXXXXXXX-X', 'mydomain.com');
+  ga('send', 'pageview');
+
+&lt;/script&gt;
+</code></pre>
+
+<p>As you can see, at the end there are the <code>ga</code> statements where you can add yours.</p>
+
+<p>I would recommend upgrading the code, you just have to know and exchange your tracking ID (<code>UA-XXXXXXXX-X</code","Q: Should Google Analytics go in the head or bottom of an HTML page?
+A: <p>You're risking nothing really. Putting <code>&lt;script&gt;</code> tags at the end of the <code>&lt;body&gt;</code> is recommendable because of the <em>blocking</em> nature while executing the Javascript it encloses.  Since the Javascript for GA is dynamically inserted and therefore non-blocking, you can put it anywhere.</p>
+
+<p>I guess the only ""problem"" Google sees is, when putting that code at the bottom of your site, you might not catch visitors / pageloads cancel the request before completed. If someone calls your HTML document and cancels the request, the GA code might not get encountered (and therefore, not executed).</p>
+","Q: Google Analytics Performance Effects?
+A: <p>You are recommended by Google to put the script in <code>&lt;head&gt;</code>: <a href=""https://developers.google.com/analytics/devguides/collection/gajs/"" rel=""nofollow"">https://developers.google.com/analytics/devguides/collection/gajs/</a></p>
+
+<p>The reason is you can add more custom trackers in the page. If you put it in bottom, you lost that ability.</p>
+
+<p>There is no concern on page loading performance as Google GA code is async.</p>
+
+<p>At first, there is no external script to load in page loading. In page you load full html with the fixed script from Rails server. Then it's the script's job to load Google's gs file, but that is about JS execution, not page loading.</p>
+
+<p>So there is no difference in page loading and external script loading on where you put the script. But in <code>&lt;head&gt;</code> you get more benefits, so go with that.</p>
+
+<p>For judging production env, yes, that is a must.</p>
+","Q: Should Google Analytics go in the head or bottom of an HTML page?
+A: <blockquote>
+  <p>You're risking nothing really. Putting <code>&lt;script&gt;</code> tags at the end of the  is recommendable because of the blocking nature while executing the Javascript it encloses...</p>
+</blockquote>
+
+<p>That is simply not true, jAndy.</p>
+
+<p>You won't be able to get some features, such as real-time reporting, or Google Webmaster Tools verification, unless the code sits within the <code>&lt;head&gt;</code>. The whole point of the asynchronous code is that it does it can load while the rest of the page is loading. There is no UX risk from placing it within the <code>&lt;head&gt;</code>, and it is best-practice to do so. <em>source: <a href=""https://support.google.com/analytics/bin/answer.py?hl=en&amp;answer=1008080"" rel=""noreferrer"">Google Analytics Support</a></em></p>
+
+<p>@Stratboy I doubt it's the GA code that's breaking the layout. A properly tagged script - especially one that does not display any content, like GA's - would not affect the layout. I'd look elsewhere for your layout issues. Perhaps try validating it with W3C for some clues?</p>
+"
+P3-600069,"Question title: Java Memory Used
+Tags: java, memory, hashmap, jvm
+Question body: I am trying to find out the amount of RAM consumed by a map. So, I did the following;-
+
+Map<String,Double> cr = crPair.collectAsMap(); // 200+ entries
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+Map<String,Double> gen = new HashMap<>();
+gen.putAll(cr);
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+
+The response I got was:- 
+
+free memory = 940714880
+free memory = 940714880
+
+I basically wanted to see how many entries my map can support before exceeding a particular threshold. This however implies no extra bytes. What am I missing? Also, can anyone give a rough estimate as to the amount of space taken by a hashmap(order of 1000 entries).","Q: How does Bitmap allocation work on Oreo, and how to investigate their memory?
+A: <p>Looks like your app was killed by Linux OOM killer. Game developers and other people, who actively use native memory, see that happen all the time.</p>
+<p>Enabling kernel overcommit together with lifting heap-based restrictions on Bitmap allocation may result in the picture you see. You can read a bit about overcommit <a href=""https://landley.net/writing/memory-faq.txt"" rel=""nofollow noreferrer"">here</a>.</p>
+<p>Personally I would love to see an OS API for learning about app deaths, but I won't be holding my breath.</p>
+<hr />
+<blockquote>
+<ol start=""4"">
+<li>What's the correct way to get the max native memory that app is allowed to use, and print it on logs, and use it as something to decide of max ?</li>
+</ol>
+</blockquote>
+<p>Pick some arbitrary value (say, quarter of heap size) and stick with it. If you get call to <code>onTrimMemory</code> (which is directly tied to OOM killer and native memory pressure), try to reduce your consumption.</p>
+<blockquote>
+<ol start=""6"">
+<li>I guess this new behavior might affect some caching libraries, right? That's because they might depend on the heap memory size instead.</li>
+</ol>
+</blockquote>
+<p>Does not matter — Android heap size is always smaller than total physical memory. Any caching library, that used heap size as guideline, should continue to work either way.</p>
+<blockquote>
+<ol start=""7"">
+<li>How could it be that I could create so many bitmaps, each of size 20,000x20,000</li>
+</ol>
+</blockquote>
+<p>Magic.</p>
+<p>I assume, that current version of Android Oreo allows memory overcommit","Q: How to remove elements from map if it reaches a memory size limit?
+A: <ol>
+<li>In lieu of estimating the size of objects in the JVM and referencing them using strong references you can use soft references which are ""most often used to implement memory-sensitive caches"" (<a href=""http://docs.oracle.com/javase/6/docs/api/java/lang/ref/SoftReference.html"" rel=""nofollow noreferrer"">SoftReference</a>). e.g. <a href=""http://google.github.io/guava/releases/snapshot/api/docs/com/google/common/cache/CacheBuilder.html#softValues()"" rel=""nofollow noreferrer"">CacheBuilder.softValues()</a> from <a href=""https://github.com/google/guava"" rel=""nofollow noreferrer"">google/guava: Google Core Libraries for Java 6+</a>: ""Softly-referenced objects will be garbage-collected in a <em>globally</em> least-recently-used manner, in response to memory demand."" However, I'd recommend first familiarizing yourself with <a href=""https://github.com/google/guava/wiki/CachesExplained"" rel=""nofollow noreferrer"">CachesExplained · google/guava Wiki</a> (specifically the <a href=""https://github.com/google/guava/wiki/CachesExplained#reference-based-eviction"" rel=""nofollow noreferrer"">Reference-based Eviction</a> section).</li>
+<li>As a tweak to using soft references you can also try a ""victim caching approach"" as described <a href=""https://stackoverflow.com/a/693511/3255152"">here</a> which uses a ""normal cache that evicts to [a] soft cache, and recovers entries on a miss if possible"".</li>
+<li>If you are certain you want to actually estimate the size of objects then take a look at <a href=""http://www.ehcache.org/"" rel=""nofollow noreferrer"">Eh","Q: What can I do if I require more memory than there is on the heap in Java?
+A: <p>My recollection is that the JVM runs with a small initial max heap size.  If you use the -Xmx10000m you can tell the JVM to run with a 10,000 MB  (or whatever number you selected) heap.  If your underlying OS resources support a larger heap that might work.</p>
+","Q: Android - Bitmap cache takes a lot of memory
+A: <p>Images are also scaled according to the density so they can use a lot of memory.</p>
+
+<p>For example, if the image file is in the <code>drawable</code> folder (which is <code>mdpi</code> density) and you run it on an <code>xhdpi</code> device, both the width and the height would double. Maybe <a href=""http://petrnohejl.github.io/Android-Cheatsheet-For-Graphic-Designers/"" rel=""nofollow noreferrer""><strong>this link</strong></a> could help you, or <a href=""http://developer.android.com/guide/practices/screens_support.html"" rel=""nofollow noreferrer""><strong>this one</strong></a>.</p>
+
+<p>So in your example the bytes the image file would take are : </p>
+
+<blockquote>
+  <p>(1024*2)*(800*2)*4 = 13,107,200 bytes.</p>
+</blockquote>
+
+<p>It would be even worse if you ran it on an <code>xxhdpi</code> device (like the HTC one and Galaxy S4) . </p>
+
+<p>What can you do? Either put the image file in the correct density folder (<code>drawable-xhdpi</code> or <code>drawable-xxhdpi</code>) or put it in <code>drawable-nodpi</code> (or in the assets folder) and downscale the image according to your needs.</p>
+
+<p>BTW you don't have to set <code>options.inJustDecodeBounds = false</code>  since it's the default behavior. In fact you can set null for the bitmap options.</p>
+
+<p>About down scaling you can use either <a href=""http://developer.android.com/training/displaying-bitmaps/index.html""","Q: Hadoop: Heap space and gc problems
+A: <p>If you maximum memory size hasn't changed, it will be 1/4 of main memory i.e. about 3 GB plus some overhead for non-heap usage could be 3.5 GB.</p>
+
+<p>I suggest you try</p>
+
+<pre><code>export HADOOP_OPTS=""-XX:+UseParallelGC -Xmx8g""
+</code></pre>
+
+<p>to set the maximum memory to 8 GB.</p>
+
+<hr>
+
+<p>By default the maximum heap size is 1/4 of the memory (unless you are running a 32-bit JVM on Windows).  So if the maximum heap size is being ignored it will still be 3 GB.</p>
+
+<p>Whether you use one GC or another, it won't make much difference to when you run out of memory.</p>
+
+<p>I suggest you take a heap dump with <code>-XX:+HeapDumpOnOutOfMemoryError</code> and read this in a profiler, e.g. VisualVM to see why it's using so much memory.</p>
+"
+P3-880817,"Question title: How to deal with invisible c# namespaces in Unity editor?
+Tags: c#, visual-studio, namespaces, unity-game-engine
+Question body: The unity documentation recommend to use namespaces to organize your code, avoid extended class name, and make more maintainable code.
+
+ControlerCameraAction becomes Controleurs.Cameras.Action and CameraAction becomes Cameras.Action.
+However in Unity editor you can't see your namespaces, only the last class name, and this can be confusing since some class have now same name. 
+
+Editor shows now Action and Action
+
+So how to use namespaces in Unity?
+Am I doing something wrong?","Q: Unity build error: The type or namespace name 'Editor' could not be found
+A: <p>As the name suggests the <code>UnityEditor</code> namespace is only available within the Unity editor itself an completely stripped of / simply not included when compiling a build.</p>
+<p>There is usually three ways of preventing editor code to be compiled during a build</p>
+<ul>
+<li>Put your filed in a folder called <code>Editor</code> - This entire content is ignored during a build (see also <a href=""https://docs.unity3d.com/Manual/SpecialFolders.html"" rel=""noreferrer"">Special Folder Names</a>)</li>
+<li>Put your code into a folder with an <a href=""https://docs.unity3d.com/Manual/ScriptCompilationAssemblyDefinitionFiles.html"" rel=""noreferrer"">Assembly Definition</a> which is only compiled for the editor and no other target platform</li>
+<li>Use <a href=""https://docs.unity3d.com/Manual/PlatformDependentCompilation.html"" rel=""noreferrer"">Conditional Compilation</a></li>
+</ul>
+<p>In your case the simplest way would be to wrap everything related to the <code>UnityEditor</code> namespace in according <a href=""https://learn.microsoft.com/dotnet/csharp/language-reference/preprocessor-directives#conditional-compilation"" rel=""noreferrer""><code>#if - #endif</code> pre-processors</a> since you embedded the editor into the type itself.</p>
+<p>I usually would prefer the same btw since having the editor embedded yields some advantages imho:</p>
+<ul>
+<li>You can directly use <code>nameof</code> instead of hardcoded strings -&gt; error prone and maintenance intense</li>
+<li>You have access to even private serialized fields =&gt; can again use <code>nameof</code> even for those</","Q: How to avoid the same name of namespace and class in C#?
+A: <p>Why have ABC.Configuration when you can just have ABC? I mean, it will be a bit confusing not to mention long names. ABC.Configuration.Configuration, to access the Configuration class, as opposed to ABC.Configuration. I would rather apply the latter.</p>
+","Q: Code Cleanup make visual studio put usings inside namespace
+A: <p>You can edit the ""New Class"" template using the instructions suggested here:</p>
+
+<p><a href=""https://stackoverflow.com/questions/2072687/how-do-i-edit-the-visual-studio-templates-for-new-c-sharp-class-interface"">How do I edit the Visual Studio templates for new C# class/interface?</a>.</p>
+","Q: Visual Studio: Prevent, blacklist or reorder namespace suggestions
+A: <p>You can configure IntelliSense to show or hide items from unimported namespaces.</p>
+<p>Go to <code>Tools &gt; Options &gt; Text Editor &gt; C# &gt; IntelliSense</code> and look for the option <code>Show items from unimported namespaces</code>. Disabling this might help reduce the unwanted suggestions.</p>
+","Q: Should I use (otherwise optimal) class names that conflict with the .NET BCL's names?
+A: <p>The beauty of namespaces is that they allow you to create classes with identical names. You can assign an alias to a namespace when you import it into your file with a <code>using</code> statement.</p>
+
+<pre><code>using MyAlias = My.Custom.Namespace;
+</code></pre>
+
+<p>this will keep your classes separate from Microsoft's.</p>
+
+<p>you can then reference your classes as </p>
+
+<pre><code>MyAlias.Diagnostics
+</code></pre>
+
+<p>or you could alternatively assign an alias to Microsoft's namespace, but I wouldn't recommend this because it would confuse other developers.</p>
+"
+P3-448607,"Question title: How to populate a DataGridViewCombobBoxColumn with values
+Tags: c#, winforms, datagridview, combobox, datagridcomboboxcolumn
+Question body: I am using a DataGridView in a C# WinForms application and want to let the user choose between a set of values that will be the same in each cell. I suppose there needs to be a way to populate all the cells with a list of values.
+
+Using the GUI designer, I have added COL_BUSINESS_INDUSTRY, which is a DataGridViewComboBoxColumn to the DataGridView. In the constructor, I want to populate the ComboBoxes with a list of values, for which I am using the following code:
+
+COL_BUSINESS_INDUSTRY.DataSource = LoadIndustries();
+COL_BUSINESS_INDUSTRY.DataPropertyName = ""industryName"";
+COL_BUSINESS_INDUSTRY.DisplayMember = COL_BUSINESS_INDUSTRY.DataPropertyName;
+COL_BUSINESS_INDUSTRY.ValueMember = COL_BUSINESS_INDUSTRY.DataPropertyName;
+
+LoadIndustries() will return a DataTable that has two fiels: id and industryName
+
+The problem is that when I execute this, the ComboBoxes contain no values.
+
+I have also tried having LoadIndustries() return a List<string>, without setting the DataPropertyName, but that didn't work either.
+
+I also tried doing this, with LoadIndustries() returning a List<string>, but still no luck:
+
+COL_BUSINESS_INDUSTRY.Items.AddRange();
+
+Obviously I'm doing something wrong but it's been over 3 hours of looking online and I have no idea. Why are my ComboBoxes not displaying the values?
+
+EDIT: Following TaW's suggestion, I've made the following changes, which still don't work:
+
+Added the following class to contain the values:
+
+class IndustryObj
+{
+ public string theString { get; set; }
+ public string theId { get; set; }
+ public IndustryObj(string id, string s) { theId = id; theString = s; }
+ public override string ToString() { return theString; }
+}
+
+I am loading the industries in the following method. I can guarantee that loading the values in the objects is working fine:
+
+private static List<IndustryObj> LoadIndustries()
+{
+ var industries = new List<IndustryObj>();
+
+ const string sql = ""SELECT id, name FROM Industry ORDER BY name"";
+ using (var sqlQuery = new CustomSqlQuery(MyDatabases.Telemarketing, sql))
+ {
+ foreach (var record in sqlQuery)
+ {
+ industries.Add(new IndustryObj(record[0].ToString(), record[1].ToString()));
+ }
+ }
+
+ return industries;
+}
+
+This is the method where I am populating the DataGridView. All values are loading fine, except for the ones in COL_BUSINESS_INDUSTRY:
+
+private void LoadBusinesses()
+{
+ COL_BUSINESS_INDUSTRY.DataSource = LoadIndustries();
+ COL_BUSINESS_INDUSTRY.DataPropertyName = ""theString"";
+ COL_BUSINESS_INDUSTRY.DisplayMember = COL_BUSINESS_INDUSTRY.DataPropertyName;
+ COL_BUSINESS_INDUSTRY.ValueMember = ""theId"";
+
+ const string sql = ""SELECT id, company, contact, address, phone, email, status, industry, callbackDate, callbackTime, createdBy, lastUpdatedBy, lockedUntil FROM Business ORDER BY company"";
+ using (var sqlQuery = new CustomSqlQuery(MyDatabases.Telemarketing, sql))
+ {
+ var columns = new DataGridViewColumn[]
+ {
+ COL_BUSINESS_COMPANY, 
+ COL_BUSINESS_CONTACT, 
+ COL_BUSINESS_ADDRESS, 
+ COL_BUSINESS_PHONE, 
+ COL_BUSINESS_EMAIL, 
+ COL_BUSINESS_STATUS, 
+ COL_BUSINESS_INDUSTRY,
+ COL_BUSINESS_CALLBACKDATE, 
+ COL_BUSINESS_CALLBACKTIME, 
+ COL_BUSINESS_CREATEDBY, 
+ COL_BUSINESS_LASTUPDATEDBY, 
+ COL_BUSINESS_LOCKEDUNTIL
+ };
+
+ foreach (var record in sqlQuery)
+ {
+ dgv_Businesses.Rows.Add(CustomDGVRow.InitializeFromDataReader(true, record, columns));
+ }
+ }
+}
+
+EDIT 2: Following TaW's second suggestion, I've done the following. This did not help either:
+
+private List<IndustryObj> industryObjects;
+private void LoadBusinesses()
+{
+ industryObjects = LoadIndustries();
+ COL_BUSINESS_INDUSTRY.DataSource = industryObjects;
+ COL_BUSINESS_INDUSTRY.DataPropertyName = ""theString"";
+ COL_BUSINESS_INDUSTRY.DisplayMember = COL_BUSINESS_INDUSTRY.DataPropertyName;
+ COL_BUSINESS_INDUSTRY.ValueMember = ""theId"";
+...
+
+EDIT 3: Luminous actually got it, but that introduces a number of other problems. The loading method now looks like this:
+
+private void LoadBusinesses()
+{
+ // Load the records.
+ const string sql =
+ ""SELECT id, …[truncated]","Q: DataGridViewCombBoxColumn cell value and different dropdown list
+A: <p>I'm answering my own question because I've implemented my own solution to this by using custom control.</p>
+
+<p>This custom control is created by keeping a textbox above combo box in such a way that only drop down button of combobox is visible.</p>
+
+<p>Now I've created a custom column in datagridview deriving the DataGridViewEditingControl from my usercontrol.</p>
+
+<p>I've added a property in Usercontrol which will take drop down list source from the control which is hosting datagridview. </p>
+
+<p>Now in the EditingControlShowing event I'm setting this property as below</p>
+
+<pre><code>private void dataGridView2_EditingControlShowing(object sender, DataGridViewEditingControlShowingEventArgs e)
+{
+  if(dataGridView2.CurrentCell.ColumnIndex.Equals(0) &amp;&amp; e.Control is UserControl1)
+  {
+    var uscontrol = e.Control as UserControl1;
+    uscontrol.DropDownListSource = source;
+  }
+}
+</code></pre>
+
+<p>This drop down list source is used in the usercontrol to set the autocompletesource to the textbox and datasource to the combobox as below:
+Whenever I set the DropDownDataSource I'm firing an event in the usercontrol which will do the following. This is to ensure that every time EditingControlShowing event occurs for this column in DataGridView, this source is updated for textbox and combobox in usercontrol.</p>
+
+<pre><code>private void DropDownSourceChanged(object sender, EventArgs eventArgs)
+{
+  textBox1.AutoCompleteCustomSource = DropDownListSource;
+  textBox1.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+  textBox1.AutoCompleteSource = AutoCompleteSource.CustomSource;
+
+  comboBox1.DataSource = DropDownListSource;
+}
+</code></pre>
+
+<p>Now whenever user starts typing in the textbox autocomplete source will display dropdown list with 'NameWithCode' values and if user selects","Q: WPF DataGrid: DataGridComboxBox ItemsSource Binding to a Collection of Collections
+A: <p>Partial - I think there is a confusion in what you are saying. You said you need a collection of collection of strings in each row so that the combo box could show different strings for different rows. However, for a combo box to show a set of strings, you only need a collection of strings, per row, not a collection of collection of strings.</p>
+
+<p>Now since you need the collection of strings per row you might be thinking that you would need collection of collection of strings.</p>
+
+<p>Is my understanding of your question correct? If so, then your mention of collection of collection of strings is wrong.</p>
+
+<p>What you actually need is collection of StatOperations in which each StatOperation should have a collection of strings. This is exactly how you had as shown in your classes above.</p>
+
+<p>To make progress, I suggest you edit your question and point out where exactly you were stuck after fixing the binding as suggested by AndyG.</p>
+","Q: Editable DatagridComboBoxColumn in WPF using C#
+A: <p>Finally I got solution to this problem, Modified code is as below,</p>
+
+<pre><code> &lt;Style x:Key=""TextBlockComboBoxStyle"" TargetType=""{x:Type ComboBox}"" BasedOn=""{StaticResource {x:Type ComboBox}}""&gt;
+                &lt;Setter Property=""Template""&gt;
+                    &lt;Setter.Value&gt;
+                        &lt;ControlTemplate TargetType=""{x:Type ComboBox}""&gt;
+                            &lt;Label Content=""{TemplateBinding Text}"" Style=""{StaticResource {x:Type Label}}"" /&gt;
+                        &lt;/ControlTemplate&gt;
+                    &lt;/Setter.Value&gt;
+                &lt;/Setter&gt;
+            &lt;/Style&gt;
+
+            &lt;Style TargetType=""ComboBox"" x:Key=""ComboBoxEditingStyle""&gt;
+                &lt;Setter Property=""ItemsSource"" Value=""{Binding Path=DefinedFormatters}"" /&gt;
+                &lt;Setter Property=""IsDropDownOpen"" Value=""False"" /&gt;
+                &lt;Setter Property=""IsEditable"" Value=""True"" /&gt;
+            &lt;/Style&gt;
+</code></pre>
+
+<p>.cs code is,</p>
+
+<pre><code> Binding theBinding  = new Binding();
+ theBinding.Mode = BindingMode.TwoWay;
+ theBinding.UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged;
+ theBinding.ValidatesOnDataErrors = true;
+
+ DataGridComboBoxColumn colSuggestionList = new DataGridComboBoxColumn();
+
+ // theCollection is Collection&lt;string&gt;     
+ colSuggestionList.ItemsSource = theCollection;
+
+
+ colSuggestionList.SelectedValueBinding = theBinding;
+ colSuggestionList.Visibility = Visibility.Visible;   
+ colSuggestionList.EditingElementStyle = dgMainTemplate.FindResource(""ComboBoxEditingStyle"") as Style;
+
+ colSuggestionList.EditingElementStyle = dgMainTemplate.FindResource(""ComboBox","Q: DataGridViewComboBoxCell Binding - ""value is not valid""
+A: <p>Here's a complete example with a basic form and <code>DataGridView</code> added via the designer:</p>
+
+<p>Setup and bindings:</p>
+
+<pre class=""lang-cs prettyprint-override""><code>private void Form1_Load(object sender, EventArgs e)
+{
+
+    var colors = new List&lt;Code&gt;()
+    {
+        new Code() {Value= ""R"", Text = ""Red""},
+        new Code() {Value= ""G"", Text = ""Green""},
+        new Code() {Value= ""B"", Text = ""Blue""}
+    };
+
+    var users = new List&lt;User&gt;()
+    {
+        new User() {Name = ""Briana"", FavoriteColor = ""B""},
+        new User() {Name = ""Grace"", FavoriteColor = ""G""}
+    };
+
+    var colorCol = new DataGridViewComboBoxColumn();
+    colorCol.DataSource = colors;
+    colorCol.DisplayMember = ""Text"";
+    colorCol.ValueMember = ""Value"";
+    colorCol.DataPropertyName = ""FavoriteColor"";
+
+    dataGridView1.Columns.Add(colorCol);
+    dataGridView1.DataSource = users;
+
+}
+</code></pre>
+
+<p>Some classes:</p>
+
+<pre class=""lang-cs prettyprint-override""><code>public class Code
+{
+    public string Value { get; set; }
+    public string Text { get; set; }
+}
+
+public class User
+{
+    public string Name { get; set; }
+    public string FavoriteColor { get; set; }
+}
+</code></pre>
+","Q: combobox datasource binding affects other instance of combobox set by same data
+A: <p>You need to <code>Copy</code> the DataTable before assigning to datasource.<br>
+Try this:  </p>
+
+<pre><code>private void getVendorList()
+{
+  DataTable data = this.vendorService.GetAllVendors();
+  this.LoadDataGridView(data);
+
+  //set vendor combobox datasource
+  comboAddProdVendorId.DataSource = data.Copy();
+  comboAddProdVendorId.ValueMember = ""Id"";
+  comboAddProdVendorId.DisplayMember = ""Name"";
+
+  comboSearchProdVendorId.DataSource = data.Copy();
+  comboSearchProdVendorId.ValueMember = ""Id"";
+  comboSearchProdVendorId.DisplayMember = ""Name"";
+
+
+  comboAddTransacVendorId.DataSource = data.Copy();
+  comboAddTransacVendorId.ValueMember = ""Id"";
+  comboAddTransacVendorId.DisplayMember = ""Name"";
+}
+</code></pre>
+"
+P3-947470,"Question title: Using Object.keys(), map(), ...Array(), reduce() and concat() in a single const
+Tags: javascript, arrays, reactjs, object
+Question body: I'm learning React.js on Udemy. We wrote a long stateless component which used Object.keys(), map(), ...Array, reduce() and concat() in a single const.
+
+I know every method we used in this stateless component. But when I used them all in a single component I lost a track. 
+
+Like why did we put [] on reduce() method as second parameter or what does (_, i) is for on map()method?
+
+Can you explain this code step by step?
+
+const burger = (props) => {
+
+ let transformedIngredients = Object.keys( props.ingredients )
+ .map( igKey => {
+
+ return [...Array( props.ingredients[igKey] )].map( (_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ }) 
+ .reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);","Q: ...Array(something) in JS
+A: <p>The <code>... Array()</code> is what is known as a Spread Operator. This is used in arrays and objects to 'Spread' out their parts. In this case it is going through each member and creating an array Object with the value that you placed in there, the <code>props.ingredient[igKey]</code>.</p>
+
+<p><code>props</code> in this case and in the case of React is the properties that have been passed to the component. So in the case of <code>&lt;Burger ingredient={this.state.ingredient}/&gt;</code> props contains ingredient.</p>
+
+<p>So what you are ending up with is an array of Array objects there each the length of the corresponding value in <code>this.state.ingredient</code> that was passed in, such that when igKey is cheese it has created an Array object with the value assigned to cheese (2).</p>
+","Q: Dynamically adding component to a react page depending on state
+A: <blockquote>
+  <p>Can anyone explain me the existing code</p>
+</blockquote>
+
+<p>Let's start with this part:</p>
+
+<pre><code>Object.keys(props.ingredients)
+</code></pre>
+
+<p>This is used to turn the object into an array of keys. So it will be an array with <code>['meat', 'salad', 'cheese', 'bread']</code>.</p>
+
+<p>Next up, it's going to map that array of strings to turn it into a different array. The function that decides what will be in that new array is this:</p>
+
+<pre><code>(igKey) =&gt; {
+    return [...Array(props.ingredients[igKey])].map((_, i) =&gt; {
+      return &lt;BurgerIngredient key={igKey + i} type={igKey} /&gt;;
+    });
+  }
+</code></pre>
+
+<p>The first part of that to unpack is this, who's purpose is to create an array of the right length:</p>
+
+<pre><code>[...Array(props.ingredients[igKey])]
+</code></pre>
+
+<p><code>props.ingredients[igKey]</code> is going to get the value associated with a given key. So if the key is <code>'meat'</code>, then <code>props.ingredients[igKey]</code> is <code>1</code>. Or if the key is <code>'salad'</code>, the value is <code>2</code>.</p>
+
+<p>With that number in hand they next call <code>Array(1)</code> (for example). This creates an array of the right length. However, there's a problem. Due to a quirk in the way the array constructor works, if you try to call <code>.map</code> on this array,","Q: Object into Array conversion
+A: <p><code>igKey</code> is one of the keys of your ingredients, <code>bacon</code> for example. Now that is looked up in the ingredients with</p>
+
+<pre><code> props.ingredients[igKey]
+</code></pre>
+
+<p>which then results in the amount, <code>5</code> in this case. Now that is used to build up an array with that length:</p>
+
+<pre><code> Array(5) // { length: 5 }
+</code></pre>
+
+<p>Now that array is a sparse array, it has nothing in it. To be able to iterate over it with <code>map</code>, it has to be filled with not defined values, therefore that sparse array is spread into a new array, which turns it into a filled array:</p>
+
+<pre><code> [...Array(5)] // { length: 5, 0: undefined, 1: undefined, 2: ... }
+</code></pre>
+
+<p>Now that empty array with 5 entries will be mapped to an array with 5 Burger ingredients.</p>
+
+<hr>
+
+<p>By the way more elegant IMO:</p>
+
+<pre><code> Array.from(
+   { length: props.infredients[igKey] },
+   (_, i) =&gt; &lt;BurgerIngredient key={igKey + i} type={igKey}/&gt;
+ )
+</code></pre>
+","Q: React component giving no-unused-expression error in map
+A: <p>Remove the <code>{}</code> after <code>=&gt;</code>, or add a <code>return</code> after <code>{}</code></p>
+
+<pre><code>.map(... =&gt; &lt;YourComponent /&gt;) // OK
+.map(... =&gt; {return &lt;YourComponent /&gt;}) // OK
+.map(... =&gt; {&lt;YourComponent /&gt;}) // Error
+</code></pre>
+
+<pre><code>const transformedIngredients = Object.keys(props.ingredients).map(igKey =&gt; {
+  return [...Array(props.ingredients[igKey])].map((_, i) =&gt; 
+    &lt;BurgerIngredient key={igKey + i} type={igKey} /&gt;;
+  );
+});
+</code></pre>
+","Q: Object.entries.map to render react components array
+A: <p>Storing objects in a sort of ""ID map"" like this is something that is often <a href=""http://redux.js.org/docs/recipes/reducers/NormalizingStateShape.html"" rel=""nofollow noreferrer"">recommended by the Redux docs</a>. Note, the keys are the <code>ID</code>s by convention, not an arbitrary attribute like <code>title</code>.</p>
+
+<p>While you can indeed use the <code>Object.entries</code> style that you have demonstrated, you are almost always going to want to have some sort of logical sort order. </p>
+
+<p>You should not rely on JavaScript retaining sort order of keys, and for this reason, libraries like <a href=""https://github.com/paularmstrong/normalizr"" rel=""nofollow noreferrer"">normalizr</a> (which Abramov recommends) that automatically convert to this normalized structure will also return a <code>result</code> array of IDs that will retain sort order. <a href=""https://stackoverflow.com/questions/42238802/redux-many-to-many-relationship/42257112?noredirect=1#comment71675068_42257112"">Reference Here</a></p>
+
+<p>The ""Normalizing State Shape"" docs from Redux also explicitly recommend you rely on an array of IDs for sort order:</p>
+
+<blockquote>
+  <ul>
+  <li>Any references to individual items should be done by storing the item's ID.</li>
+  <li>Arrays of IDs should be used to indicate ordering.</li>
+  </ul>
+</blockquote>
+
+<p>Your state shape might look like this:</p>
+
+<pre><code>{
+  areas: {1: {id: 1, title: 'some title'}, 2: {id: 2, title: 'other title'}},
+  areaIds: [1, "
+P3-759602,"Question title: Where to store flat files in CakePHP?
+Tags: templates, cakephp, template-engine, flat-file
+Question body: I am building an application that allows a user to browse html templates. The html template will be displayed in a preview area (source code will be obfuscated), and although the template will contain inline CSS/JS, there will also be the odd linked image asset. 
+
+For this reason, I thought it might be best for me to just store them as a library of folders, and retrieve the flat file from my server for display, as opposed to storing the HTML in the database and having to organise the external assets too.
+
+My question is: Where in the CakePHP directory structure, is the best home for these files? I'd rather keep them above the webroot, and I'm thinking View. 
+
+Any ideas? Thanks.","Q: CakePHP: How to control access to downloadable files
+A: <p>You'll need to add an .htaccess file in the folder wherever you keep your pdfs to deny access to them through normal means.  <a href=""https://stackoverflow.com/questions/9282124/deny-direct-access-to-a-folder-and-file-by-htaccess"">deny direct access to a folder and file by htaccess</a>  It doesn't particularly matter where you put your pdfs, though I recommend somewhere in your webroot folder, and in their own folder.</p>
+
+<p>Then, you'll need to add a function in one of your controllers that will display the pdf, rather than just linking to it.  In CakePHP &lt; 2.3, you can do that with the mediaview class.  <a href=""http://book.cakephp.org/2.0/en/views/media-view.html"" rel=""nofollow noreferrer"">http://book.cakephp.org/2.0/en/views/media-view.html</a>  In newer versions of cakePHP, it's by sending files.  <a href=""http://book.cakephp.org/2.0/en/controllers/request-response.html#cake-response-file"" rel=""nofollow noreferrer"">http://book.cakephp.org/2.0/en/controllers/request-response.html#cake-response-file</a></p>
+","Q: What should be the better way to store images or files to folder in laravel application
+A: <p>Generally, if your files need to be publicly available you it is recommended you use the laravel ""Public Disk"" which exposes <code>yoursite.com/storage/</code> as a symbolic link to <code>your_app/storage/app/public</code>. </p>
+
+<p>You can activate the public disk by running </p>
+
+<pre><code>php artisan storage:link
+</code></pre>
+
+<p>If files uploaded do not need to be directly accessed via the web, it is recommended that you use the ""Local Driver"" - these files are kept securely inside <code>your_app/storage/app</code> - one level up from the public folder and are not directly accessible by a web browser. </p>
+
+<p>You are of course free to create any file structure in these directories as you need for your customers etc.</p>
+
+<p>The <code>Storage</code> class helper is extremely useful.</p>
+","Q: Setting up cakephp to use JQuery
+A: <p>One way to add jQuery is to add it to layout as suggested by jpdelatorre. Except instead of</p>
+
+<pre><code>$javascript-&gt;link('jquery');
+</code></pre>
+
+<p>use </p>
+
+<pre><code>$this-&gt;Html-&gt;script('jquery');
+</code></pre>
+
+<p>So now jpdelatorre edited should look like this (within the layout e.g. app/View/Layouts/default.ctp) :</p>
+
+<pre><code>&lt;head&gt;
+&lt;title&gt;&lt;?php echo $title_for_layout; ?&gt;&lt;/title&gt;
+&lt;?php echo $this-&gt;Html-&gt;script('jquery'); ?&gt;
+...
+&lt;/head&gt;
+</code></pre>
+
+<p>This also means you do not to include the javascript helper in your controller. So the helper would look like:</p>
+
+<pre><code>var $helpers = array('Html', 'Form');
+</code></pre>
+
+<p>Here is a link to the cakePHP <a href=""http://book.cakephp.org/2.0/en/core-libraries/helpers/js.html"" rel=""nofollow"">tutorial</a> on how to include jQuery.</p>
+","Q: which javascript framework is better for Cakephp
+A: <p>CakePHP 1.3 does have some <a href=""http://book.cakephp.org/view/1592/Js"" rel=""nofollow noreferrer"">helpers</a> that work with Prototype/Scriptaculous, Mootools/Mootools-more, and jQuery/jQuery UI, but I don't think that alone they are enough of a reason for choosing a JavaScript framework. (edited, thanks <a href=""https://stackoverflow.com/users/476/deceze"">deceze</a>).</p>
+
+<p>Any such MVC framework is concerned with proper structure of your application and getting the data to your view. When you get to designing your views, you are free to use whatever floats your boat, with minimal effect from/over your server-side code.</p>
+
+<p>This being said, without necessary connection to CakePHP, I suggest you take a serious look at <a href=""http://jquery.com/"" rel=""nofollow noreferrer"">jQuery</a>, it seems to be the popular choice nowadays and will help you write some nifty code.</p>
+","Q: CakePHP - Best JQuery book to learn while creating CakePHP applications
+A: <p>For jquery i suggest - jquery in Action</p>
+
+<p>For Cakephp Related jQuery - i suggest you Practical Application in CakePHP. where they show how to build mini application using cakePHP and a good amount of jQuery has been used in that.</p>
+
+<p>Also if u want to improve your cakePHP skills have a look at CakePHP 1.3 cookbook.</p>
+"

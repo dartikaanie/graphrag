@@ -1,0 +1,1098 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-409297,"Question title: How to support both kinds of URLs
+Tags: asp.net, asp.net-web-api, asp.net-mvc-routing
+Question body: I'd like to be able to call GET by both:
+
+/api/Test/Test/1
+
+/api/Test/Test?id=1
+
+public class TestController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""Test"";
+ }
+}
+
+How to configure the route?
+
+I have the default:
+
+ config.MapHttpAttributeRoutes();
+
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+ );
+
+This makes ""/api/Test/Test?id=1"" work but not ""/api/Test/Test/1""
+
+I tried to add the attribute routing on the action, which makes ""/api/Test/Test/1"" work but now ""/api/Test/Test?id=1"" doesn't work:
+
+ [HttpGet]
+ [Route(""api/test/test/{id}"")]
+ public string Test(string id)
+ {
+ return ""a"";
+ }","Q: ASP.NET/MVC : The requested resource does not support http method 'GET'
+A: <p>If you check the route you can see the default template makes use of parameter <code>{id}</code></p>
+
+<pre><code>  config.Routes.MapHttpRoute( 
+                name: ""DefaultApi"", 
+                routeTemplate: ""api/{controller}/{id}"", 
+                defaults: new { id = RouteParameter.Optional } 
+            ); 
+</code></pre>
+
+<p>So you need to change the controller signature to</p>
+
+<pre><code>public IEnumerable&lt;QuestionResponse&gt; Get(int id) 
+</code></pre>
+
+<p>Or write a Custom route to support parameter <code>parid</code></p>
+","Q: ASP.NET Web Api: The requested resource does not support http method 'GET'
+A: <p>If you have not configured any HttpMethod on your action in controller, it is assumed to be only HttpPost in RC. In Beta, it is assumed to support all methods - GET, PUT, POST and Delete. This is a small change from beta to RC. You could easily decore more than one httpmethod on your action with [AcceptVerbs(""GET"", ""POST"")]. </p>
+","Q: Request matched multiple actions resulting in ambiguity for actions with different parameters in ASP.NET 5 / MVC 6
+A: <blockquote>
+  <p>Did I do something wrong or it's not supported in the new MVC6?</p>
+</blockquote>
+
+<p>MVC Action Selector dosen't regard Action's parameters during select action. Therefore you can't have two actions correspond one route template. Except e.g actions have different Action Constraints (HttpPost, HttpGet).</p>
+
+<p><a href=""https://github.com/aspnet/Mvc/blob/6.0.0-rc1/src/Microsoft.AspNet.Mvc.Core/Infrastructure/DefaultActionSelector.cs#L37-L99"" rel=""nofollow"">Choose action logic</a> in code.</p>
+
+<p>In theory choosen logic between some actions based on parameters have to be into SelectBestActions method, but <a href=""https://github.com/aspnet/Mvc/blob/6.0.0-rc1/src/Microsoft.AspNet.Mvc.Core/Infrastructure/DefaultActionSelector.cs#L106-L109"" rel=""nofollow"">it do nothing</a></p>
+","Q: AmbiguousActionException: Multiple actions matched. The following actions matched route data and had all constraints satisfied
+A: <p>While the most up-voted answer does solve the issue, as mentioned by @B12Toaster it would violate the rules of REST. With my answer I will try to solve the problem while remaining RESTful.</p>
+
+<hr>
+
+<p><strong>TLDR</strong>: Add the Name property to your HTTP verb attribute (GET or otherwise)</p>
+
+<p>In order to get both GET to work in both controllers do this:</p>
+
+<pre><code>// ChangeEventsController
+[HttpGet(Name = ""Get an event"")]
+[Route(""{id}"")]
+public IActionResult Create(Guid id)
+
+// ProductsController
+[HttpGet(Name = ""Get a product"")]
+[Route(""{id}"")]
+public IActionResult CreateChangeEvent(Guid id)
+</code></pre>
+
+<p><a href=""https://stackoverflow.com/a/44592328/3029887"">This answer</a> explains why you can't have two paths with the same name on two different controllers in Web API. You can implement the solution discussed in the answer to avoid this problem, or you can use <a href=""https://servicestack.net/"" rel=""noreferrer"">ServiceStack</a> which I personally would recommend.</p>
+
+<hr>
+
+<p><strong>Long answer</strong>: Explaining how to be RESTful within Web API</p>
+
+<p>First: let's focus on the controller names. The controller names should be plural and nouns only. That would result in these two controllers:</p>
+
+<ul>
+<li>Events: Instead of ChangeEvents. The change can happen within a PUT, not as controller name.</li>
+<li>Products</li>
+</ul>
+
+<p><a href=""https://restfulapi.net/resource-naming/"" rel=""noreferrer"">Explanation on RESTful naming standards</a></p>
+
+<hr>
+
+<p>Second: The endpoints within a controller","Q: change api routing of an specific endpoint
+A: <p>Firstly, I don't think you can realize the version control only with some configurations but not adding a new method or new controller as I really failed to find it in official document. And if you insist on keep the method unique that you won't add a new method or file, you may take <a href=""https://learn.microsoft.com/en-us/azure/api-management/api-management-versions"" rel=""nofollow noreferrer"">azure api management</a> into consideration. It's a fantastic tool but a little expensive for production use.</p>
+<p>And as you mentioned you can still control your code in the application, I recommend you to add some code to realize the version control. Here's <a href=""https://www.c-sharpcorner.com/article/api-versioning-in-asp-net-core-web-api/"" rel=""nofollow noreferrer"">a blog</a> said about it. And it provides a similar way to realize your goal with the attribution <code>[ApiVersion(&quot;1.0&quot;)] and [Route(&quot;api/{v:apiVersion}/employee&quot;)]</code>.</p>
+<p>It also requires a nuget package <code>Microsoft.AspNetCore.Mvc.Versioning</code>, with the configuration in startup.cs</p>
+<pre><code>public void ConfigureServices(IServiceCollection services)  
+{  
+    services.AddControllers();  
+    services.AddApiVersioning(x =&gt;  
+    {  
+        x.DefaultApiVersion = new ApiVersion(1, 0);  
+        x.AssumeDefaultVersionWhenUnspecified = true;  
+        x.ReportApiVersions = true;  
+    });  
+}  
+</code></pre>
+<p>And this is my test result:</p>
+<p><a href=""https://i.sstatic.net/FwqSv.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/Fwq"
+P3-663724,"Question title: Does Login With Amazon (LWA) service produce a JWT token?
+Tags: authentication, oauth-2.0, jwt, bearer-token, login-with-amazon
+Question body: The access token produced by Login with Amazon (LWA) service produces a bearer token which doesn't seem to be a valid JWT token according to https://jwt.io/ and http://jwt.calebb.net decoders:
+
+Atza|IwEBIB2nUez1mH8PBGvzX5FbKb7zKdMJJd_isubqRPZub***sT7ubOV_IFiS-isAvrd-tIV4-1FkH8nZ3q8pjAsQ8bSpm812VdzJ2KLdHgRDRDd1F8b0oO4gYiVoW_2ROOysAT5DvEz7MzlVMVSwFgrOPLwYA_naa6qV0osBrAz4VM_rIXYWj*********_40DDEwNcz27myJvXJUTObwiG02P6jbcqqNZy1AlGG2spaz0WfIWbuX1b5XFmroB1lPavu8l0PIq3QNn5J38PdqCYqpOuZqIKvLkSVVB9YonX6E33Z4wR9cpQWGUWrEuXwcUdxVEaN0PtzbdDfXXXXXX10XsR7tgjSjBahyn40vzfSWe_P-jkuKN-7Bxy5vARughxeKSZ0el0kFeoYXdJlNR5qE8VQQpQHBe7Y-JrmA4VyGo6MyqgJvrAvFtvee5Pn8bTSV**********0t4sOQH1FzN2Rsdikp26sGnSWwPmGiD_VNvubIHCnXtkKPq62TnFMHsptl-va1I_4gVZgYt6dBylCA08-s9lKwq8orWcWvcnUtw
+
+I just wanted to verify that the above statement is a correct assertion. As well as get some clarification on the following:
+
+What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+Is it possible to convert from one format to another?
+
+Are they interchangealbe?
+
+Is LWA OpenID Connect compliant?
+
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?","Q: Debugging AWS HTTP API (beta) JWT Authorizer
+A: <p>401 means that the authentication of the user could not be established. Basically, the JWT is either faulty or is not being provided with the request in the header that API Gateway is expecting.</p>
+
+<p>Also, API Gateway is not a full blown server, so won't get to debug how API gateway is making use of the JWT. While that maybe a bummer, please do note that it does provide you a highly scalable, reliable and cheap HTTP endpoint for your backend with a built in JWT based authentication support and it just became available across most of the regions. So, I wouldn't cross it out just yet.</p>
+
+<p>Coming back to your question. Though I don't know how to help with the debug part. I can tell you the steps I took to experiment with the JWT authorizer without writing a single line of code.</p>
+
+<ol>
+<li>Created a temp JWK via <a href=""https://mkjwk.org/"" rel=""noreferrer"">https://mkjwk.org/</a> which gives you a public key and private + public key pair set using a <em>kid</em> of your choice and RS256 algo</li>
+<li>Copy the public key and insert it in your ISSUER_URL/.well-known/jwks.json. If you are not using Cognito, you can carry out the experiment with placing the file in S3 (your S3 bucket url becomes the issuer url in this case). If using S3, you will also need to create ISSUER_URL/.well_known/openid-configuration file and make these files publicly available for the duration of the experiment. These files follow a standard format (OIDC) which you can search online. Do note that the jwks.json file only contains only the public key, so it doesn't matter even if someone else gets their hands on","Q: Why doesn't Amazon Cognito return an audience field in its access tokens?
+A: <p>From my reading of the RFC I do not think that AWS is doing anything wrong, specifically (note my emphisis):</p>
+<blockquote>
+<p>If the principal processing the claim does not identify itself with a value in the &quot;aud&quot; claim <strong>when this claim is present</strong>, then the JWT MUST be rejected.</p>
+<p>Use of this claim is <strong>OPTIONAL</strong>.</p>
+</blockquote>
+<p>Which, I believe, means that AWS is fine, because it's simply omitting the claim in the case of the access token, but it <em>is</em> identifying itself (in it's own way), by setting it to <code>client_id</code> when it does make the claim on the id token.</p>
+<p>It should be noted that the access token itself <em>does</em> encode and enforce the audience; in that when you use it against AWS' APIs it will enforce that you only receive the resources available on the client_id/scope that it was issued for.</p>
+","Q: AWS ApiGateaway Cloudformation: I have a problem with JWTConfiguration when creating the authorizer
+A: <p>Judging by the <a href=""https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-apigatewayv2-authorizer-jwtconfiguration.html"" rel=""nofollow noreferrer"">documentation</a> it looks like your formatting is correct. I suggest ensuring your JWT value is compliant with RFC 7519 and able to be decoded using a website similar to <a href=""https://jwt.io/"" rel=""nofollow noreferrer"">https://jwt.io/</a></p>
+","Q: In AWS Cognito, it is recommended not to call /oauth2/token from a browser. Why?
+A: <p><strong>GET V POST</strong></p>
+<p>There is a basic answer to your question and a deeper one. The AWS docs perhaps mean that a browser GET cannot be used to access the token endpoint. Instead you need to make an HTTP POST from JavaScript code. The request does not contain a client secret since the JavaScript app is a public client.</p>
+<p><strong>XSS THREATS</strong></p>
+<p>Calling the token endpoint from a browser is not recommended for security reasons, since it involves returning tokens to the browser. In the event of a cross site scripting exploit, the threats are articulated in <a href=""https://pragmaticwebsecurity.com/talks/xssoauth.html"" rel=""nofollow noreferrer"">Philippe De Rycks's video</a> from a few years ago.</p>
+<p><strong>STRONGER COOKIES</strong></p>
+<p>Meanwhile, in the last few years, browser HTTP-only cookies have become stronger, due to the <a href=""https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis/"" rel=""nofollow noreferrer"">RFC6265bis</a> enhancements to cookies. In particular, the <code>SameSite=strict</code> setting protects against cross site request forgery, which used to be a major concern with cookies.</p>
+<p>Note that XSS remains a concern with cookies, though impact is reduced, since malicious code can only indirectly access the API message credential. Abuse of cookies is usually limited to the current window in the browser.</p>
+<p><strong>WEB OAUTH BEST PRACTICES</strong></p>
+<p>Therefore, the recommendation followed by most people who are diligent about browser security is the <code>Backend for Frontend</code> approach","Q: JSON Web Token (JWT) : Authorization vs Authentication
+A: <blockquote>
+<p>Is JWT suitable for Authorization or is it only for Authentication?</p>
+</blockquote>
+<p>The answer to this question is lying in the following lines of <a href=""https://www.rfc-editor.org/rfc/rfc7519#section-1"" rel=""nofollow noreferrer"">RFC7519</a> Standard:</p>
+<blockquote>
+<p>JSON Web Token (JWT) is a compact claims representation format
+intended for space constrained environments such as HTTP
+Authorization headers and URI query parameters.</p>
+</blockquote>
+<blockquote>
+<p>JWT doesn't seem to have any implementation that actually allows access to users to a given resource.</p>
+</blockquote>
+<p>I would say this part of your understanding needs a bit of polishing ;-)
+Indeed JWT has a structure called <a href=""https://www.rfc-editor.org/rfc/rfc7519#section-4"" rel=""nofollow noreferrer"">Claims</a> and there you can find topics related to authorization.</p>
+<p>The remaining part of your understanding is not following a correct sequence. In fact, there is a missing piece called Token Issuer. This guy is responsible to Authenticate JWT token requester and issue a JWT token if and only if the authentication process was successful and the requester was authorized. Then the issued JWT token could be verified by checking the signature, meaning that, the token that has been issued via a token issuer like an Identity Server will contain a hash code of message which will allow the consumer of the token to double-check the signature (hash code) to make sure the token has not been modified via unauthorized access during the transitions between client-server. Then if the token was a valid token the consumer at the next step can extract token (JWT) claims to process the authorization part.</p>
+"
+P3-439029,"Question title: integral2 returns 0 when it shouldn't
+Tags: matlab, integral
+Question body: I am having the following issue. I am trying to integrate a pdf function of bivariate normal over the entire support. However, Matlab returns 0 for d, which shouldn't be the case. What is wrong with my approach? 
+
+The code is below:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+
+d = integral2(pdf,-Inf,Inf,-Inf,Inf)","Q: one Dimensional gauss convolution function in Matlab
+A: <p>There is nothing wrong with the results. Your <code>support</code> vector is essentially, </p>
+
+<pre><code>[-3*sigma -2*sigma -1*sigma 0 1*sigma 2*sigma 3*sigma]
+</code></pre>
+
+<p>And if you square each element of support and multiply by -1, <code>-support.^2</code></p>
+
+<pre><code>[-9*sigma^2 -4*sigma^2 -1*sigma^2 0 -1*sigma^2 -4*sigma^2 -9*sigma^2]
+</code></pre>
+
+<p>So dividing it by <code>2*sigma^2</code> will always result in the same vector,</p>
+
+<pre><code>[-9/2 -4/2 -1/2 0 -1/2 -4/2 -9/2]
+</code></pre>
+
+<p>Or</p>
+
+<pre><code>-4.5000   -2.0000   -0.5000         0   -0.5000   -2.0000   -4.5000
+</code></pre>
+
+<p>So <strong>that's why you always get the same answer.</strong></p>
+
+<p>So you need to check your <strong>algorithm</strong> for making a one-dimensional gaussian filter. </p>
+
+<p><strong>EDIT:</strong></p>
+
+<p>Your original code is fine: <strong>except</strong> I don't  understand why you've made <code>support</code> with <code>-3*sigma:sigma:3*sigma</code> - you should change it to <code>support = -3:3</code>.</p>
+
+<p>You can also use:</p>
+
+<pre><code>","Q: Double gaussian fit with common centroid Python
+A: <p>The lowest points in your data start at around y = 4000. But your Gaussian function has no offset term, so it will always start at y = 0. You either need to normalize your data, or add an offset like this:</p>
+
+<pre><code>def _2gaussian(x, amp1, cen1, sigma1, amp2, cen2, sigma2, offset):
+    g1 = amp1 * (1 / (sigma1 * (np.sqrt(2 * np.pi)))) * (np.exp((-1.0 / 2.0) * (((x - cen1) / sigma1) ** 2)))
+    g2 = amp2 * (1 / (sigma2 * (np.sqrt(2 * np.pi)))) * (np.exp((-1.0 / 2.0) * (((x - cen2) / sigma2) ** 2)))
+    return g1 + g2  + offset # + cen2
+</code></pre>
+
+<p>Then I highly recommend using the <code>p0</code> argument in <code>curve_fit</code>, which will let you specify an initial guess for each parameter in your fitting function. In your case, your guess for <code>offset</code> will be 4000.</p>
+","Q: Solving double integral numerically in matlab
+A: <p>For a first stab at the problem, take a look at <code>dblquad</code> and/or <code>quad2d</code>. </p>
+
+<p>In the end, you'll want custom quadrature methods, so you should do something like the following: </p>
+
+<pre><code>% The integrand is of course a function of both x and y
+integrand = @(x,y) (phi_j(y) - phi_j(x))*(phi_i(y) - phi_i(x))/abs(y-x)^(2*s+1);
+
+% The inner integral is a function of x, and integrates over y
+inner = @(x) quadgk(@(y)integrand(x,y), x-lambda, x+lambda);
+
+% The inner integral is integrated over x to yield the value of the double integral 
+dblIntegral = quadgk(inner, -(1+lambda), 1+lambda)
+</code></pre>
+
+<p>where I've used <code>quadgk</code> twice, but you can replace by any other (custom) quadrature method you please. </p>
+
+<p>By the way -- what is the reason for the authors to suggest a (non-adaptive) 4-point Gauss method? That way, you have no estimation of (and/or control over) the errors made in the inner integral...</p>
+","Q: one Dimensional gauss convolution function in Matlab
+A: <p>The idea is that the filter needs to be wide enough to represent the Gaussian function. The rule of thumb is to use filter size of at least <code>6*sigma</code>.</p>
+
+<p>Since the support needs to be centered around zero, that would give you the range of <code>-3*sigma</code> to <code>+3*sigma</code> (to be more accurate, it is <code>-/+ round(6*sigma - 1)/2</code> to account for the zero in the middle). Hence:</p>
+
+<pre><code>function gaussFilter = gauss(sigma)
+    width = round((6*sigma - 1)/2);
+    support = (-width:width);
+    gaussFilter = exp( -(support).^2 ./ (2*sigma^2) );
+    gaussFilter = gaussFilter/ sum(gaussFilter);
+</code></pre>
+
+<p><strong>Example</strong>: (all the following are equivalent)</p>
+
+<pre><code>sigma = 1.2;
+width = round((6*sigma - 1)/2);
+
+gauss(sigma)
+
+normpdf( -width:width, 0, sigma )
+
+fspecial('gaussian', [1 2*width+1], sigma)
+
+h = gausswin(2*width+1)';
+h = h / sum(h)
+</code></pre>
+","Q: Calculate energy field for 2D burgers equation in matalb
+A: <p>In the past, it was recommended to use Simpson quadratures to integrate equations (the <code>quad</code> method). Now Matlab has the <code>integral</code> method: </p>
+
+<p><a href=""https://www.mathworks.com/help/matlab/ref/integral.html"" rel=""nofollow noreferrer"">https://www.mathworks.com/help/matlab/ref/integral.html</a> </p>
+
+<p>In particular, for your case, you want the <code>integral2</code> method: </p>
+
+<p><a href=""https://www.mathworks.com/help/matlab/ref/integral2.html"" rel=""nofollow noreferrer"">https://www.mathworks.com/help/matlab/ref/integral2.html</a></p>
+
+<p>From looking at the wiki page for <a href=""https://en.wikipedia.org/wiki/Burgers%27_equation"" rel=""nofollow noreferrer"">Burger's equation</a> it isn't clear to me what <code>u</code> is. To use these methods, you must have an explicit form of u in terms of the integration variables. </p>
+"
+P3-754442,"Question title: Trying to inherit three base classes and can't
+Tags: c#, inheritance, multiple-inheritance
+Question body: I have a few questions related to the design of my User class but
+they are different enough that I think they should be independent
+questions.
+
+So, the first is related to inheritance of base classes. I am currently
+inheriting two classes, ProfileBase and ISessionMgrEntry as such:
+
+public class User : ProfileBase, ISessionMgrEntry
+
+But, I also want to inherit a third class, MembershipUser, like this:
+
+public class User : ProfileBase, MembershipUser, ISessionMgrEntry
+
+However, the compiler won't let me do that. Why? And, how do I get
+around this?
+
+Thanks.
+
+PS - ASP.NET 3.5 / C#
+
+EDIT
+
+Hi. I think the below solution may work for what I am trying to acheive. It seems pretty simple and straight forward. I am doing this so I can create a complete/combined User object. Does anybody see any reason why this might cause problems? One that came up while I was ding this is overlapping properties. For example, both MembershipUser and ProfileBase share ""UserName"". Should I just chose one or the other or will this be a design flaw? Suggestions? Thanks again.
+
+public class User
+{
+ #region Constructors
+ 
+ private readonly MembershipUser _MembershipUser;
+ private readonly ProfileBase _ProfileBase;
+ 
+ #endregion
+
+ public User()
+ {
+ _MembershipUser = new MembershipUser();
+ _ProfileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _MembershipUser.Comment as string; }
+ set { _MembershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _ProfileBase.IsAnonymous as bool; }
+ } 
+
+ ....
+}","Q: How to emulate multiple inheritance in C#?
+A: <p>You can only have multiple <em>interface</em> inheritance in C#. The best you can do with these third party classes is to encapsulate an instance of each in <code>MyClass</code> and re-create each function call and pass it to the appropriate instance.</p>
+
+<pre><code>public class MyClass
+{
+    ClassA a = new ClassA();
+    ClassB b = new ClassB();
+
+    void AMethod()
+    {
+       a.AMethod();
+    }
+
+    int BMethod(int value)
+    {
+      return b.BMethod(value);
+    }
+}
+</code></pre>
+
+<p>If you need to be able to use this class in locations where a <code>ClassA</code>, say, is required, then you can add conversion operators to convert it back to <code>ClassA</code> or <code>ClassB</code>. Whether it's more appropriate at that point to return new instances of these or expose your internal ones is one you would need to carefully consider.</p>
+
+<p>Obviously, if <code>ClassA</code> or <code>ClassB</code> <em>do</em> implement any interfaces, I'd recommend you implement those on your new class also.</p>
+
+<p>But, at the end of the day, C# doesn't have multiple implementation inheritance. If you <em>need</em> such (which is a rarity), then C# isn't an appropriate language. Nor is any other CLR language, since this is a CLR limitation, not specifically a C# one.</p>
+","Q: How to emulate multiple inheritance in C#?
+A: <p>If you cannot change <code>ClassA</code> and <code>ClassB</code> I suggest creating subtypes for these classes and then aggregating.</p>
+
+<pre><code>//third party
+class ClassA
+{
+    void X();
+}
+class ClassB
+{
+    void Y();
+}
+//your code
+interface IClassA
+{
+    void X();
+}
+interface IClassB
+{
+    void Y();
+}
+
+class MyClassA : ClassA, IClassA { }
+class MyClassB : ClassB, IClassB { }
+
+class MyClass : IClassA, IClassB
+{
+    IClassA a = new MyClassA();
+    IClassB b = new MyClassB();
+    public void X()
+    {
+        a.X();
+    }
+
+    public void Y()
+    {
+        b.Y();
+    }
+}
+</code></pre>
+","Q: What is the pattern or implementation approach you’d use to achieve multiple inheritance?
+A: <p>The general solution to avoid a multi-inheritance scenario is called composition.<br />
+And because you are the author of all participating types you can even consider to refactor your types to the relevant types <code>P</code> and <code>T</code> into one inheritance tree (not recommended).</p>
+<p>We can generally say that it is not natural that a type must inherit from more than one superclass. While multi-inheritance is primarily not supported because of compiler issues (compilers are usually required to be deterministic), multi-inheritance is plainly wrong in terms of semantics.<br />
+Fore example, <code>TypeX</code> should inherit from <code>Type1</code> and <code>TypeA</code>: if <code>TypeX</code> is <code>Type1</code> and <code>TypeX</code> is also <code>TypeA</code> then both <code>Type1</code> and <code>TypeA</code> should already be children of the same inheritance tree. Usually they are not because they have nothing in common.<br />
+It is semantically wrong to inherit from both <code>Car</code> and <code>Submarine</code> to create a <code>Spaceship</code> just because you need particular functionality of each.<br />
+It's semantically wrong even when multi-inheritance would be allowed.  Inheritance is not always the solution to reuse functionality.<br />
+Inheritance is always a technique primarily meant to add <em>specialization</em> to a generalized super type and not to reuse functionality.<br />
+While <code>Car</code> is the most generalized type a <code>RaceCar</code> represents a specialization. It's therefore semantically correct to let <code>RaceCar</code> derive from <code>Car</code> because a <code","Q: Entity Framework - Multiple Project support
+A: <p>Alex is correct (+1), but I'd strongly urge you to reconsider your model. In the real world, a police officer is not a subtype of a person. Rather, it's an attribute of that person's employment. I think programmers frequently tend to over-emphasize inheritance at the expense of composition in object oriented design, but it's especially problematic in O/R mapping. Remember that an object instance can only ever have one type. When that object is stored in the database, the instance can only have that type for as long as it exists, across multiple application sessions. What if a person had two jobs, as a police officer and a teacher? Perhaps that scenario is unlikely, but the general problem is more common than you might expect.</p>
+
+<p>More relevant to your question, I think you can solve your actual problem at hand by making your mapped entity model more generic, and your application-specific data projections on the entities rather than entities themselves. Consider entities like:</p>
+
+<pre><code>public class JobType
+{
+    public Guid Id { get; set; }
+    // ...
+}
+
+public class Job 
+{
+    public JobType JobType { get; set; }
+    public string EmployeeNumber { get; set; }
+}
+
+public class Person
+{
+    public EntityCollection&lt;Job&gt; Jobs { get; set; }
+}
+</code></pre>
+
+<p>Now your law enforcement app can do:</p>
+
+<pre><code>var po = from p in Context.People
+         let poJob = p.Jobs.Where(j =&gt; j.JobType == JobType.PoliceOfficerId).FirstOrDefault()
+         where poJob != null
+         select new PoliceOfficer
+         {
+             Id = p.Id,
+             BadgeNumber = poJob.EmployeeNumber
+         };
+</code></pre>
+
+<p>Where <code>PoliceOfficer</code> is just a","Q: Why can't you do multiple inheritance in c#?
+A: <p><a href=""https://learn.microsoft.com/en-us/archive/blogs/dachou/net-and-multiple-inheritance"" rel=""nofollow noreferrer"">Link</a></p>
+<blockquote>
+<ul>
+<li>.NET was designed to support
+multiple languages, but not all
+languages can effectively support
+multiple inheritance. Or technically
+they could, but the complexities added
+in language semantics would make some
+of those languages more difficult to
+use (and less similar to their roots,
+like VB, and for backward
+compatibility reasons) and not worth
+the trade-off of being able to reuse
+code in the manner of multiple
+inheritance</li>
+<li>It would also make
+cross-language library
+interoperability (via CLS compliance)
+less of a reality than it is today,
+which is one of the most compelling
+features of .NET. There are over 50
+languages supported on .NET in over 70
+implementations today</li>
+<li>The most
+visible factor is language semantics
+complexity. In C++ we needed to add
+explicit language features in order to
+address ambiguities (such as the
+classic diamond problem) caused by
+multiple inheritance, such as the
+&quot;virtual&quot; keyword to support virtual
+inheritance to help the compiler
+resolve inheritance paths (and we had
+to use it correctly too)</li>
+<li>As we know
+code is written 20% of the time, but
+read 80% of the time. Thus advocates
+on simplicity side prefer not to add
+language features for the sake of
+keeping semantics simple. In
+comparison C# code is significantly
+simpler to read than C++ code, and
+arguably easier to write</li>
+</ul>
+</blockquote>
+"
+P3-159490,"Question title: Using rememberSaveable with mutableStateListOf
+Tags: android, android-jetpack-compose
+Question body: I'm trying to add a mutable list of parcelable objects to my composable. I also want to be able to add objects to and remove objects from it.
+
+Currently I'm using something like this:
+
+val names = remember { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+Now I want this list to survive configuration change, therefore it's perhaps a good idea to use rememberSaveable. Perhaps something like this:
+
+val names = rememberSaveable { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+But this does not work, it throws the following exception:
+
+androidx.compose.runtime.snapshots.SnapshotStateList cannot be saved
+using the current SaveableStateRegistry. The default implementation
+only supports types which can be stored inside the Bundle. Please
+consider implementing a custom Saver for this class and pass it to
+rememberSaveable().
+
+This means, that SnapshotStateList (the result of mutableStateListOf) is not saveable.
+
+So far I can think of few ways how to work around this:
+
+Actually implementing a saver for SnapshotStateList.
+
+Using something like val namesState = rememberSaveable { mutableStateOf(listOf<String>()) }.
+This does indeed work flawlessly, however updating the list requires setting the value, which is both slow and inconvenient (e.g. namesState.value = namesState.value + ""Joe"" for just adding a single element).
+
+Both these ways seem too complicated for a seemingly small task. I wonder what is the best way to do what I want. Thanks.","Q: Getting kotlin.TypeCastException when trying to use parcelable on an ArrayList variable which contains null fields
+A: <p><code>readList</code> expects a non-null argument list to which it will add elements, so you need to initialize it before calling <code>readList</code>: </p>
+
+<pre><code>favoritePlaces = mutableListOf&lt;String?&gt;()
+`in`.readList(favoritePlaces as List&lt;*&gt;, String::class.java.classLoader)
+</code></pre>
+
+<p>Or better, </p>
+
+<pre><code>favoritePlaces = `in`.createStringArrayList()
+</code></pre>
+
+<p>But in Kotlin there's basically no reason to do this manually; use <a href=""https://kotlinlang.org/docs/tutorials/android-plugin.html#parcelable-implementations-generator"" rel=""nofollow noreferrer""><code>@Parcelize</code></a> instead if possible (you'll need to move properties to the primary constructor instead of class body).</p>
+","Q: Best practice in Compose to render lots of data using mutable states
+A: <p><em>This answer specifically addresses the edit to your question and is intended as an addendum to <a href=""https://stackoverflow.com/a/79713265/6216216"">BenjyTec's answer that still applies in general</a>.</em></p>
+<p>You want to only have a <a href=""https://developer.android.com/topic/architecture/data-layer#source-of-truth"" rel=""nofollow noreferrer""><em>Single</em> Source of Truth</a> for each datum used in your app. If the User object is stored in a database, then the SSoT is usually that database. Whenever you want to change anything you must <em>only</em> modify the SSoT - in this case the database.</p>
+<p>When you architect your UI to only display what's in the database (the SSoT), then you'll have a clean way to change things while also always having a consistent state throughout your app. In a <a href=""https://developer.android.com/topic/architecture/recommendations#layered-architecture"" rel=""nofollow noreferrer"">layered app</a> you only want to pass state up from the data sources into the UI, while passing events (like the request to change a User) from the UI down to the data sources. This paradigm is called <a href=""https://developer.android.com/develop/ui/compose/architecture#udf"" rel=""nofollow noreferrer"">Unidirectional data flow (UDF)</a>.</p>
+<p>This may sound complicated at first, but Kotlin provides a great tool to handle that easily: <a href=""https://kotlinlang.org/docs/flow.html#flows"" rel=""nofollow noreferrer"">Flows</a>.</p>
+<p>You can set up your database to not only return the result of a query <em>once</","Q: Jetpack Compose - Why remembered custom object not holding changes after recomposition
+A: <p>I did a couple of improvements in your code... It should work now.</p>
+<p>In order to perform a recomposition, you must have to create a new instance of the object. In the code below this is done by calling the <code>copy</code> function just changing the params that you want (in case the class has more fields).</p>
+<pre><code>data class Book(val isFavorited: Boolean)
+
+@Composable
+fun ShowBook(book: Book, onConfirm: (Book) -&gt; Unit) {
+    // using &quot;by&quot; to avoid use the &quot;.value&quot; everywhere
+    var bookState by remember { mutableStateOf(book) }
+
+    // just an example
+    val color = if (bookState.isFavorited) Color.Red else Color.White
+
+    // changing the value of isFavorited, should do recomposition?
+    Button(onClick = { bookState = bookState.copy(isFavorited = true) }){
+        Text(&quot;add to fav&quot;)
+    }
+
+    Button(onClick = { bookState = bookState.copy(isFavorited = false) }){
+        Text(&quot;remove from fav&quot;)
+    }
+    // You don't need the &quot;invoke&quot; here. 
+    // It can be useful if the lambda is nullable:
+    // onConfirm?.invoke(bookState)
+    Button(onClick = { onConfirm(bookState) }){
+        Text(&quot;Confirm&quot;)
+    }
+}
+</code></pre>
+","Q: Avoiding Compose Recompositions When UI Data Class Variables Change
+A: <p>First thing to do decrease count of recompositions is to use Scopes. It doesn't matter if you use one MutableState or your inputs are stable if all of the variables are read in same Composable.</p>
+<p><a href=""https://stackoverflow.com/questions/70257459/jetpack-compose-scoped-smart-recomposition"">Jetpack Compose Scoped/Smart Recomposition</a></p>
+<p>And do not pass <code>State/MutableState</code> itself to these functions, pass data classes or primitives and use <a href=""https://developer.android.com/jetpack/compose/state-hoisting"" rel=""nofollow noreferrer"">state hoisting</a> here to not pass ViewModel deep down.</p>
+<p>Then instead of keeping data in one place turn your state into holder that contains other MutableState or other values such UiState as in <a href=""https://github.com/android/compose-samples/blob/00fe2156693d381c44efeb202718f3ecb8bdfc61/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/search/Search.kt#L153"" rel=""nofollow noreferrer"">JetSnack</a> or other Google samples, or standard remember functions like <a href=""https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/Scroll.kt;l=94?q=rememberScrollState&amp;ss=androidx%2Fplatform%2Fframeworks%2Fsupport"" rel=""nofollow noreferrer"">ScrollState</a> or other rememberXState functions, since you have a ViewModel you don't need a remember function for this UiState.</p>
+<pre><code>@Stable
+ class UiState(
+   ","Q: Android Parcelable casting error
+A: <blockquote>
+  <p>Key <code>UserAddress</code> expected <code>Parcelable</code> but value was a <code>java.lang.String</code>.</p>
+</blockquote>
+
+<p>That indicates that the Bundle contains a <code>String</code></p>
+
+<p>The reason is that somewhere you call </p>
+
+<pre><code>saveInto.putString(""UserAddress"", ""something"");
+</code></pre>
+
+<p>and that overrides the other value that you try to save into the Bundle.</p>
+
+<p>I would recommend using more specific keys, and declaring them in a separated config file, so you can see in one glance who uses them.</p>
+"
+P3-887696,"Question title: CORBA/Webstart application doesn't work with Java7u55 anymore
+Tags: java-7, java-web-start, corba
+Question body: My CORBA/Webstart application using an alternative ORB implementation (OpenORB) doesn't work with Java7u55 anymore.
+
+The following exception occurs:
+
+Error org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+ at org.omg.CORBA.ORB.create_impl_with_systemclassloader(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ at org.openorb.CORBA.kernel.OpenORBLoader.init(Unknown Source)
+ at org.openorb.CORBA.ORB.set_parameters(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ ...
+Caused by: java.lang.ClassNotFoundException: org.openorb.CORBA.ORBSingleton
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.security.AccessController.doPrivileged(Native Method)
+ at java.net.URLClassLoader.findClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at sun.misc.Launcher$AppClassLoader.loadClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at java.lang.Class.forName0(Native Method)
+ at java.lang.Class.forName(Unknown Source)
+ ... 17 more
+
+I think a a change in orb.omg.CORBA.ORB.init() is the reason the class for the ORB implementation wasn't found anymore as SystemClassLoader is used here now to create the ORB instance instead of current Thread's ContextClassLoader as before.
+
+As a workaround I've copied the Jar containing org.omg.CORBA API of the ORB implementation I'm using to <jre-home>/lib/endorsed/ expecting that it will be used instead but still the implementation in rt.jar is used.
+
+Any ideas how to work around this problem?","Q: Java 7 update 55 JacORB error when running via WebStart
+A: <p>I've opened a bug to Java for this (Review ID: JI-9011898). The issue is that in the org.omg.CORBA.ORB.init() method the system class loader is forced to use, while in the past the current thread's class loader was used.</p>
+
+<p>UPDATE: a valid workaround is copying the JacORB jars inside the /jre/lib/endorsed folder, so these classes can be loaded outside the webstart class loader.
+See <a href=""https://stackoverflow.com/questions/842779/java-webstart-and-endorsed-directories"">Java WebStart and endorsed directories</a> and <a href=""https://stackoverflow.com/questions/23225144/java-7u55-eclipse-system-fragment-classloader"">Java 7u55 Eclipse System Fragment Classloader</a> for details.</p>
+","Q: Java 7 update 55 JacORB error when running via WebStart
+A: <p>Did some more digging and I found a commit to ORB.java that is causing the issue.</p>
+
+<pre><code>changeset:   817:a8d27c3fc4e4
+tag:         jdk7u55-b05
+user:        msheppar
+date:        Tue Jan 21 12:46:58 2014 +0000
+summary:     8025005: Enhance CORBA initializations
+</code></pre>
+
+<p>This commit changed the way the ORB Singleton class was created.  Instead of using the Thread context class loader it is now hard coded to use the SystemClassLoader.</p>
+
+<pre><code>-                singleton = create_impl(className);
++                singleton = create_impl_with_systemclassloader(className);
+         }
+     }
+     return singleton;
+ }
+
++   private static ORB create_impl_with_systemclassloader(String className) {
++
++        try {
++            ReflectUtil.checkPackageAccess(className);
++            ClassLoader cl = ClassLoader.getSystemClassLoader();
++            Class&lt;org.omg.CORBA.ORB&gt; orbBaseClass = org.omg.CORBA.ORB.class;
++            Class&lt;?&gt; singletonOrbClass = Class.forName(className, true, cl).asSubclass(orbBaseClass);
++            return (ORB)singletonOrbClass.newInstance();
++        } catch (Throwable ex) {
++            SystemException systemException = new INITIALIZE(
++                ""can't instantiate default ORB implementation "" + className);
++            systemException.initCause(ex);
++            throw systemException;
++        }
++    }
+</code></pre>
+
+<p>Putting the JacORB classes on the endorsed dirs or ext classpath is a valid work around.  However, this definitely changes previous behavior.  </p>
+
+<p>Has anyone filed","Q: Java 7 update 55 JacORB error when running via WebStart
+A: <p>The (recently updated, as this information wasn' there before) release notes mentioned by user3054250 (thank you for this) point to another possible workaround. </p>
+
+<p>Specifying only the <code>org.omg.CORBA.ORBClass</code> property but <strong>omiting</strong> <code>org.omg.CORBA.ORBSingletonClass</code> works in my CORBA/Webstart application together with JacORB 3.4.</p>
+
+<p>it doesn't work with OpenORB (as OpenORB checks for the ""right"" instance of ORBSingleton) so I have to upgrade my application to JacORB.</p>
+
+<p>Edit: With OpenORB (and I suppose with many other ORBs too) there is the same problem as mentioned by the questioner - a ClassCastException because ORB classes not visible to the SystemClassLoader in Webstart Applications but ORBSingleton loaded using SystemClassLoader now.</p>
+
+<p>The difference to JacORB is that OpenORB checks if the ORBSingleton is of the right type when the ORB gets instantiated - which means (depending on the version) e.g. if it is of type org.openorb.CORBA.ORBSingleton.
+For me it is no problem to switch to JacORB but I wanted to mention that the approach of omiting ORBSingleton setting doesn't help with any ORB but for the questioner it could be a better solution than putting the ORB stuff into .../endorsed</p>
+","Q: java.lang.ClassNotFoundException: com.sun.corba.ee.impl.orb.ORBSingleton while using JDK 8 in Java EE 7 applications
+A: <p>Upgraded GlassFish Server to 4.1. Remote EJBs worked, when JDK had also  been upgraded to JDK 8u25 (JDK 8u20 or higher is <a href=""https://glassfish.java.net/download.html"" rel=""nofollow"">recommended</a> for GlassFish Server 4.1).</p>
+
+<blockquote>
+  <p>Java EE 7 requires JDK 7 or above, JDK 8 u20 or above is recommended
+  for GlassFish 4.1.</p>
+</blockquote>
+
+<p>EclipseLink has a <a href=""https://bugs.eclipse.org/bugs/show_bug.cgi?id=429992"" rel=""nofollow"">bug</a> in conjunction with JDK 8, if you happened to use it which is scheduled to be fixed in its version 2.6.0. This appears to be some byte code related problems in entity classes and basically only occur, when lambda expressions are used in entity classes causing the <code>java.lang.ArrayIndexOutOfBoundsException</code> to be thrown which in essence, should be a very rare requirement to have lambda expressions in entity classes and is easily avoidable as of now.</p>
+
+<hr>
+
+<p><strong>Update :</strong></p>
+
+<p><a href=""http://eclipse.org/eclipselink/downloads/"" rel=""nofollow"">EclipseLink 2.6.0</a> is now available (since March 10, 2015) in which the problem with lambda expressions (Java 8) in entity classes as mentioned earlier is not reproduced - it is fixed.</p>
+","Q: java.lang.ClassNotFoundException: com.sun.corba.ee.impl.orb.ORBSingleton while using JDK 8 in Java EE 7 applications
+A: <p>Some java JRE versions are actually 'incompatible' with Corba support in Glassfish runtimes. Actually, looks like a pair of JRE fixes related to CORBA is causing the issue. Details to be found in <a href=""https://java.net/jira/browse/GLASSFISH-21047"" rel=""nofollow"">Jira ticket GLASSFISH-21047</a></p>
+
+<p>I had myself the problem <code>org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation com.sun.corba.ee.impl.orb.ORBSingleton</code> when trying to address remote interfaces on some session beans (not necessarily singletons) using their JNDI names (declared in annotations or using explicit lookups, made no difference) from client MDB's in a separate EAR.</p>
+
+<p>That was with Glassfish 3.1.2 running on top of JRE 1.7 U<strong>60</strong>. Switching back to JRE SDK 1.7 U<strong>51</strong> elsewhere instantly solved the issue. No other tricks or configs required.</p>
+
+<p>1.7 U55, 1.7 U60, 1.8 U20 are notably reported to cause the issue.</p>
+"
+P3-101594,"Question title: microchip exception handling
+Tags: exception, microchip, pic32
+Question body: While running my program on a microchip ICD3 device, the exception handling looks weird. The program will stop response while exception occurs. While checking the code, I noticed that the default-general-exception-handler.c will create an infinite loop. It is really confusing because I cannot know where the error occurs and what is the reason. Does that mean Microchip doesn't support exception handling? Or is there a way to read the error message?
+
+infinite loop:
+
+--- \home\c11067\work\C32\builds\pic32-microchip-release-1.12-20101221-rc2-20101221\pic32-libs\libc\stubs\default-general-exception-handler.c
+9D00DD28 1000FFFF beq zero,zero,0x9d00dd28
+9D00DD2C 00000000 nop 
+
+By defining a _general_exception_handler, it works!
+
+// declared static in case exception condition would prevent
+// auto variable being created
+static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+ EXCEP_AdES, // address error exception (store)
+ EXCEP_IBE, // bus error (ifetch)
+ EXCEP_DBE, // bus error (load/store)
+ EXCEP_Sys, // syscall
+ EXCEP_Bp, // breakpoint
+ EXCEP_RI, // reserved instruction
+ EXCEP_CpU, // coprocessor unusable
+ EXCEP_Overflow, // arithmetic overflow
+ EXCEP_Trap, // trap (possible divide by zero)
+ EXCEP_IS1 = 16, // implementation specfic 1
+ EXCEP_CEU, // CorExtend Unuseable
+ EXCEP_C2E // coprocessor 2
+} _excep_code;
+
+static unsigned int _epc_code;
+static unsigned int _excep_addr;
+
+// this function overrides the normal _weak_ generic handler
+void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"" : ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"" : ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify the type of exception
+ // Examine _excep_addr to find the address that caused the exception
+ }
+}","Q: OS development: How to avoid an infinite loop after an exception routine
+A: <p>I can imagine a few situations in which one would want to respond to a GPF by parsing the failed instruction, emulating its operation, and then returning to the instruction after.  The normal pattern would be to set things up so that the instruction, if retried, would succeed, but one might e.g. have some code that expects to access some hardware at addresses 0x000A0000-0x000AFFFF and wish to run it on a machine that lacks such hardware.  In such a situation, one might not want to ever bank in ""real"" memory in that space, since every single access must be trapped and dealt with separately.  I'm not sure whether there's any way to handle that without having to decode whatever instruction was trying to access that memory, although I do know that some virtual-PC programs seem to manage it pretty well.</p>
+
+<p>Otherwise, I would suggest that you should have for each thread a jump vector which should be used when the system encounters a GPF.  Normally that vector should point to a thread-exit routine, but code which was about to do something ""suspicious"" with pointers could set it to an error handler that was suitable for that code (the code should unset the vector when laving the region where the error handler would have been appropriate).</p>
+
+<p>I can imagine situations where one might want to emulate an instruction without executing it, and cases where one might want to transfer control to an error-handler routine, but I can't imagine any where one would want to simply skip over an instruction that would have caused a GPF.</p>
+","Q: OS development: How to avoid an infinite loop after an exception routine
+A: <p>Different exceptions have different causes. Some exceptions are normal, and the exception only tells the kernel what it needs to do before allowing the software to continue running. Examples of this include a page fault telling the kernel it needs to load data from swap space, an undefined instruction exception telling the kernel it needs to emulate an instruction that the CPU doesn't support, or a debug/breakpoint exception telling the kernel it needs to notify a debugger. For these it's normal for the kernel to fix things up and silently continue.</p>
+
+<p>Some exceptions indicate abnormal conditions (e.g. that the software crashed). The only sane way of handling these types of exceptions is to stop running the software. You may save information (e.g. core dump) or display information (e.g. ""blue screen of death"") to help with debugging, but in the end the software stops (either the process is terminated, or the kernel goes into a ""do nothing until user resets computer"" state).</p>
+
+<p>Ignoring abnormal conditions just makes it harder for people to figure out what went wrong. For example, imagine instructions to go to the toilet:</p>
+
+<ul>
+<li>enter bathroom</li>
+<li>remove pants</li>
+<li>sit</li>
+<li>start generating output</li>
+</ul>
+
+<p>Now imagine that step 2 fails because you're wearing shorts (a ""can't find pants"" exception). Do you want to stop at that point (with a nice easy to understand error message or something), or ignore that step and attempt to figure out what went wrong later on, after all the useful diagnostic information has gone?</p>
+","Q: C++ exception handler on gnu arm cortex m4 with freertos
+A: <p>After successfully creating a blank project with default settings in freescales Kinetis, and <a href=""https://community.nxp.com/thread/441354"" rel=""noreferrer"">asking the same problem on the nxp community</a>, Alice_Yang , an NXP engineer (assuming by the NXP badge), told me the answer:</p>
+
+<p><a href=""https://community.nxp.com/thread/357288"" rel=""noreferrer"">By default new projects link to newlib-nano which has it exception support disabled.</a> </p>
+
+<blockquote>
+  <p><a href=""https://answers.launchpad.net/gcc-arm-embedded/+question/230716"" rel=""noreferrer"">The libstdc++ built along with newlib-nano have exception handling disabled.</a></p>
+</blockquote>
+
+<p><strong>So the solution is to link simply to newlib. This can be done by simply removing the line ""-specs=nano.specs"" in ""other linker flags""</strong> and also make sure the check box which adds the same option is also disabled. <strong>Then everything works as expected.</strong> Only the code increased by 27 kB in ROM/text size and 2kB in RAM/data. 
+<a href=""https://i.sstatic.net/1juTD.png"" rel=""noreferrer""><img src=""https://i.sstatic.net/1juTD.png"" alt=""enter image description here""></a></p>
+","Q: Structured Exception Handler catches near-zero EIP trap differently on nearly identical machines?
+A: <p>&quot;DEP for standard system processes&quot; won't help you; it's <a href=""http://support.microsoft.com/kb/875352"" rel=""nofollow noreferrer"">internally known as &quot;OptIn&quot;</a>.  What you need is the <code>IMAGE_DLLCHARACTERISTICS_NX_COMPAT</code> flag set in the PE header of your .exe file.  Or call the <code>SetProcessDEPPolicy</code> function in kernel32.dll  The <code>SetProcessMitigationPolicy</code> would be good also... but it isn't available until Windows 8.</p>
+<p>There's some <a href=""https://web.archive.org/web/20130318095449/http://blogs.msdn.com/b/ed_maurer/archive/2007/12/14/nxcompat-and-the-c-compiler.aspx"" rel=""nofollow noreferrer"">nice explanation on Ed Maurer's blog</a>, which explains both how .NET uses DEP (which you won't care about) but also the system rules (which you do).</p>
+<p>BIOS settings can also affect whether hardware NX is available.</p>
+","Q: 64bit exceptions in WndProc silently fail
+A: <p>OK, I've received a reply from Microsoft:</p>
+
+<blockquote>
+  <p>Hello,</p>
+  
+  <p>Thanks for the report. I've found out
+  that this is a Windows issue, and
+  there is a hot fix available. Please
+  see
+  <a href=""http://support.microsoft.com/kb/976038"" rel=""nofollow noreferrer"">http://support.microsoft.com/kb/976038</a>
+  for a fix that you can install if you
+  wish.</p>
+  
+  <p>@Skute: note that the Program
+  Compatibility Assistant will ask once
+  if the program should be allowed to
+  continue to execute, and after that it
+  will always be allowed, so that may be
+  the cause of the confusing behavior
+  you are seeing.</p>
+  
+  <p>Pat Brenner Visual C++ Libraries
+  Development</p>
+</blockquote>
+
+<p>So the workaround is either make sure the hotfix is installed, or wrap each WndProc in your application with a __try / __except block.</p>
+"
+P3-386008,"Question title: does Wifi direct require 802.11n supported device?
+Tags: wireless, drivers, wifi-direct, wifi
+Question body: My laptop has a wireless pci (Atheros AR242x / AR252x) that doesn't seem to support 802.11n. By default it uses the ath5k kernel drivers.From 'iw list' command I can see that it doesn't support P2P-GO/CLIENT interfaces.I know that ath9k drivers support P2P-GO/CLIENT interfaces, but ath9k is compatible with 802.11n devices only.
+
+My question is: Do I require a 802.11n supported wireless card in order to use Wifi-Direct? If it is no,then how do I get my wireless card(Atheros AR242x / AR252x) to support wifi-direct? or Is there a way where I can make it use ath9k(which support wifi-direct) instead of ath5k?","Q: Which OS support wifi direct?
+A: <p>I'm pretty sure that wifi direct requires hardware to be certified... Possibly a small addition to the MAC layer specification to support new functionality, but don't have the exact details. </p>
+
+<p>Anyway - a bunch of modern wifi chipsets are certified now... so if you have a modern computer you should be ale to find out if the chipset is compliant and if the chipset manufacturer has drivers and software.</p>
+
+<p>I can confirm that my HP elitebook 8460p running win7 x64 is able to download and install the intel wifi direct drivers and management software for its chipset. </p>
+","Q: How can i check my android device support wifi direct?
+A: <p>Checking if Wifi P2P is supported:</p>
+
+<ul>
+<li><p>In code: If you cannot get the system service, it's not supported</p>
+
+<pre><code>mManager = (WifiP2pManager) getSystemService(Context.WIFI_P2P_SERVICE);
+</code></pre></li>
+<li><p>Without code: Check whether the option is in the Settings app (Under Wifi)</p></li>
+</ul>
+
+<p>As per your second question: yes, devices connected via wifi direct communicate without any existing wifi network.</p>
+","Q: How can i check my android device support wifi direct?
+A: <p>Android 4.0 and later support Wi-Fi Direct. However, some of 4.x devices does not support Wi-Fi Direct because of it's WiFi driver</p>
+
+<p>you can check your device using the code below</p>
+
+<pre><code>mManager.discoverPeers(mChannel, new ActionListener() {
+          @Override
+          public void onSuccess() {
+                //onSuccess
+          }
+          @Override
+          public void onFailure(int reason) {
+                //onFailure
+          }
+});
+</code></pre>
+
+<p>If your device support Wi-Fi Direct, <code>onSuccess</code> will be called after a moment. Otherwise, <code>onFailure</code> will be called.</p>
+","Q: How can i check my android device support wifi direct?
+A: <p>you should check in this way, because some devices do not support WiFi direct but still keep the WifiP2pManager code in framework.</p>
+
+<pre><code>private boolean isWifiDirectSupported(Context ctx) {
+    PackageManager pm = ctx.getPackageManager();
+    FeatureInfo[] features = pm.getSystemAvailableFeatures();
+    for (FeatureInfo info : features) {
+        if (info != null &amp;&amp; info.name != null &amp;&amp; info.name.equalsIgnoreCase(""android.hardware.wifi.direct"")) {
+            return true;
+        }
+    }
+    return false;
+}
+</code></pre>
+","Q: How can i check my android device support wifi direct?
+A: <p>In addition to <a href=""https://stackoverflow.com/a/26860028/423105"">StoneLam's answer</a>, which is probably the most robust, a quicker-and-dirtier method would be to go ahead and call <a href=""https://developer.android.com/reference/android/net/wifi/p2p/WifiP2pManager.html#discoverPeers(android.net.wifi.p2p.WifiP2pManager.Channel,%20android.net.wifi.p2p.WifiP2pManager.ActionListener)"" rel=""nofollow noreferrer"">WifiP2pManager.discoverPeers()</a> as you would if WiFi Direct were supported. The latter takes an <code>ActionListener</code> with an <code>onFailure()</code> callback. The failure reason passed to <a href=""https://developer.android.com/reference/android/net/wifi/p2p/WifiP2pManager.ActionListener.html#onFailure(int)"" rel=""nofollow noreferrer"">onFailure(int reason)</a> can be <a href=""https://developer.android.com/reference/android/net/wifi/p2p/WifiP2pManager.html#P2P_UNSUPPORTED"" rel=""nofollow noreferrer"">P2P_UNSUPPORTED</a>, which would answer your question: the device doesn't support WiFi Direct.</p>
+
+<p>A call to <code>onSuccess()</code> would mean the device <strong>does</strong> support WiFi Direct. A call to <code>onFailure()</code> with other failure reasons would probably be inconclusive as to the device's capabilities.</p>
+"
+P3-873896,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.","Q: How to connect to Sybase database from .net core
+A: <p>You have a couple of options of connecting to an ASE database in .net core:</p>
+
+<ol>
+<li>Set up an ODBC Data Source for your Sybase Database and use the <a href=""https://www.nuget.org/packages/System.Data.Odbc"" rel=""noreferrer""><code>System.Data.Odbc</code></a> namespace/package on nuget. This package is currently in pre-release and targets <code>.net core 2.0+</code>.
+
+<ul>
+<li>If you can't upgrade to <code>2.0</code> or <code>2.1</code> then this option is not viable.</li>
+<li>For a while I tried using this package, but had issues when it came to retrieving return values from procedure calls. Also the lack of support for named parameters was quite annoying.</li>
+</ul></li>
+<li>Use the <a href=""https://www.nuget.org/packages/AdoNetCore.AseClient"" rel=""noreferrer""><code>AdoNetCore.AseClient</code></a> namespace/package on nuget.
+
+<ul>
+<li>I started writing this due to my frustrations in using ODBC, and seeing no alternative</li>
+<li>This is intended to support <code>.net core 1.0</code>, <code>1.1</code>, <code>2.0</code> (and <code>2.1</code> when it is released), and <code>framework 4.6</code>. The reason for <code>4.6</code> support is so that it can be a drop-in replacement.</li>
+<li>If you want to read the sources/documentation and figure out if it's the right fit for you, it's <a href=""https://github.com/DataAction/AdoNetCore.A","Q: How to connect to Sybase database from .net core
+A: <p>There is a new SQL Anywhere driver for .NET Core. Support for EF Core is unfortunately still missing.</p>
+<p>The following is the entry from SAP:</p>
+<p>SQL Anywhere .NET Core Data Provider
+The SQL Anywhere Provider for .NET Core is an ADO.NET driver that provides data access from .NET Core applications to SAP SQL Anywhere databases.</p>
+<p>The driver is Sap.Data.SQLAnywhere.Core.v2.1.dll and is available on Microsoft Windows. It is included in the SAP SAP IQ Database Client.</p>
+<p>ADO.NET Support
+Most ADO.NET features are supported by the provider. The following ADO.NET functionality is not available for .NET Core:</p>
+<ul>
+<li>Distributed transaction enlistment with a transaction coordinator</li>
+<li>SACredential class</li>
+<li>SAConnection( string connectionString,SACredential credential) method</li>
+<li>SAPermission class</li>
+<li>SAFactory.CreatePermission method</li>
+<li>Entity Framework</li>
+</ul>
+<p><a href=""https://help.sap.com/viewer/a894a54d84f21015b142ffe773888f8c/16.1.5.0/en-US/81e7c7253f0b42a0b8fb0f6f8a30de2d.html"" rel=""nofollow noreferrer"">https://help.sap.com/viewer/a894a54d84f21015b142ffe773888f8c/16.1.5.0/en-US/81e7c7253f0b42a0b8fb0f6f8a30de2d.html</a></p>
+","Q: Pull Sybase data into SQL Server
+A: <p>The question is a little vague on specifics:</p>
+
+<ul>
+<li>Is this a one time conversion or part of a repeated process.</li>
+<li>Is the source machine ""reachable"" from your destination machine (can you connect the two or do you need to read in files)</li>
+</ul>
+
+<p>With most conversions there are two parts:</p>
+
+<ul>
+<li>Physically getting data from the source into the destination.</li>
+<li>Mapping data from the source to the destination tables.</li>
+</ul>
+
+<p>It is hard to make any recommendations without more info.  What would be fine for a one time conversion would not work if you need to read in data all day every day.  Also, if the source database can not be connected to and you have to pass files, they methods change.</p>
+","Q: What are the minimum requirements for Sybase ASE 15.7?
+A: <p>All that information can be found in the <a href=""http://infocenter.sybase.com/help/index.jsp?topic=/com.sybase.infocenter.dc35888.1570/doc/html/jon1256241632272.html"" rel=""nofollow"">""Installation Guide Adaptive Server Enterprise 15.7 for Windows""</a>, under System Requirements.  From that documentation:
+Windows Requirements
+Windows X86 and X64 System Requirements Operating System Hardware Supported Protocols 
+Windows 2008 R2
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows XP Professional SP1 or higher
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows Vista
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows 7 •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows X86 memory requirements are:
+•Minimum RAM for Adaptive Server – 80MB
+•Minimum RAM per additional user, with default stack size, packet size, and user log cache size – 156KB
+•Default user stack size – 41KB
+Windows X64 memory requirements are:
+•Minimum RAM for Adaptive Server – 127MB
+•Minimum RAM per additional user, with default stack size, packet size, and user log cache size – 83KB
+•Default user stack size – 73KB
+The value of minimum RAM per additional user depends on the connection needs. See the System Administration Guide for information about configuring memory.</p>
+
+<p>Use","Q: Does Sybase ASE 12.5 support Common Table Expressions?
+A: <p>Sybase ASE 12.5 (and also 15.0) doesn't support CTE.</p>
+
+<hr>
+
+<p>You can use a inner query to solve your problem.</p>
+
+<p>A simple CTE like this:</p>
+
+<pre><code>WITH Sales_CTE (Folders_Id)
+AS
+-- Define the CTE query.
+(
+    SELECT Folders_Id FROM Folders
+)
+SELECT Folders_Id FROM Sales_CTE
+</code></pre>
+
+<p>is the same as this:</p>
+
+<pre><code>SELECT aux.Folders_Id
+FROM (SELECT Folders_Id FROM Folders) aux
+</code></pre>
+
+<p>For a litle more info, check <a href=""http://newsgroupstats.info/article/forums.sybase.com/sybase.public.ase.administration/21531/subquery-factoring.html"" rel=""nofollow"">this</a>!</p>
+"
+P3-441615,"Question title: microchip exception handling
+Tags: exception, microchip, pic32
+Question body: While running my program on a microchip ICD3 device, the exception handling looks weird. The program will stop response while exception occurs. While checking the code, I noticed that the default-general-exception-handler.c will create an infinite loop. It is really confusing because I cannot know where the error occurs and what is the reason. Does that mean Microchip doesn't support exception handling? Or is there a way to read the error message?
+
+infinite loop:
+
+--- \home\c11067\work\C32\builds\pic32-microchip-release-1.12-20101221-rc2-20101221\pic32-libs\libc\stubs\default-general-exception-handler.c
+9D00DD28 1000FFFF beq zero,zero,0x9d00dd28
+9D00DD2C 00000000 nop 
+
+By defining a _general_exception_handler, it works!
+
+// declared static in case exception condition would prevent
+// auto variable being created
+static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+ EXCEP_AdES, // address error exception (store)
+ EXCEP_IBE, // bus error (ifetch)
+ EXCEP_DBE, // bus error (load/store)
+ EXCEP_Sys, // syscall
+ EXCEP_Bp, // breakpoint
+ EXCEP_RI, // reserved instruction
+ EXCEP_CpU, // coprocessor unusable
+ EXCEP_Overflow, // arithmetic overflow
+ EXCEP_Trap, // trap (possible divide by zero)
+ EXCEP_IS1 = 16, // implementation specfic 1
+ EXCEP_CEU, // CorExtend Unuseable
+ EXCEP_C2E // coprocessor 2
+} _excep_code;
+
+static unsigned int _epc_code;
+static unsigned int _excep_addr;
+
+// this function overrides the normal _weak_ generic handler
+void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"" : ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"" : ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify the type of exception
+ // Examine _excep_addr to find the address that caused the exception
+ }
+}","Q: OS development: How to avoid an infinite loop after an exception routine
+A: <p>Different exceptions have different causes. Some exceptions are normal, and the exception only tells the kernel what it needs to do before allowing the software to continue running. Examples of this include a page fault telling the kernel it needs to load data from swap space, an undefined instruction exception telling the kernel it needs to emulate an instruction that the CPU doesn't support, or a debug/breakpoint exception telling the kernel it needs to notify a debugger. For these it's normal for the kernel to fix things up and silently continue.</p>
+
+<p>Some exceptions indicate abnormal conditions (e.g. that the software crashed). The only sane way of handling these types of exceptions is to stop running the software. You may save information (e.g. core dump) or display information (e.g. ""blue screen of death"") to help with debugging, but in the end the software stops (either the process is terminated, or the kernel goes into a ""do nothing until user resets computer"" state).</p>
+
+<p>Ignoring abnormal conditions just makes it harder for people to figure out what went wrong. For example, imagine instructions to go to the toilet:</p>
+
+<ul>
+<li>enter bathroom</li>
+<li>remove pants</li>
+<li>sit</li>
+<li>start generating output</li>
+</ul>
+
+<p>Now imagine that step 2 fails because you're wearing shorts (a ""can't find pants"" exception). Do you want to stop at that point (with a nice easy to understand error message or something), or ignore that step and attempt to figure out what went wrong later on, after all the useful diagnostic information has gone?</p>
+","Q: Exceptions constantly thrown when launching app with my custom WINAPI Debugger
+A: <ul>
+<li><code>3221356611</code> this is <code>0xC0020043</code> - <code>RPC_NT_INTERNAL_ERROR</code></li>
+<li><code>998</code> this is <code>0x3e6</code> - <code>ERROR_NOACCESS</code> (<em>Invalid access to memory
+location</em>)</li>
+</ul>
+
+<p>your main error that you unconditionally return <code>DBG_CONTINUE</code> always. but on <code>EXCEPTION_DEBUG_EVENT</code> you mast return this code only if you handle exception. otherwise (and if <code>dwFirstChance == TRUE</code> so this is first chance exception) you must return <code>DBG_EXCEPTION_NOT_HANDLED</code>. if you return <code>DBG_CONTINUE</code> - the program begin continue execute from current context. if you return <code>DBG_EXCEPTION_NOT_HANDLED</code> - the <code>KiUserExceptionDispatcher</code> will be called in target process, which call <code>RtlDispatchException</code> and where will be called exception handlers. read more - <a href=""http://bytepointer.com/resources/pietrek_crash_course_depths_of_win32_seh.htm"" rel=""nofollow noreferrer"">Structured Exception Handling</a></p>
+
+<p>but because you never return <code>DBG_EXCEPTION_NOT_HANDLED</code> - program exception handlers never called. by your 2 exceptions codes even easy locate place, where this happens:
+<a href=""https://i.sstatic.net/EYWSA.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/EYWSA.png"" alt=""enter image description here""></a></p>
+
+<p>the <code>RpcpRaiseException</code> is called,","Q: Wouldn’t handling an exception be a better idea
+A: <p>I think the person you are quoting suggests that you should let the exception bubble up the stack <em>until something higher up can make sense of it</em> or <em>until it reaches the top of the call stack</em> where you do have code that would <strong>log it, or display a error message to the user</strong> then exit your program if it is fatal, or carry on if it is not.</p>
+
+<p>Sometimes it may be better to not continue executing the program - if you get a <code>OutOfMemoryException</code> for example or some other situation where the programs actions are undefined - a potential disaster.</p>
+","Q: Causing segfault in program doesn't get caught by signal handler
+A: <p>So the explanation of this is that RTEMS does not handle signals the way that I thought it does.  </p>
+
+<p>There are some POSIX signals which are really exceptions at the hardware level. for eg. <code>SIGSEGV</code>, <code>SIGBUS</code>, and <code>SIGFPE</code>. The exact semantics of what is possible when this occurs is defined by POSIX but the magic starts with an architecture and BSP specific handler. Since the general rule is to avoid these faults in embedded systems, the default action is often something like a kernal stack trace, or other BSP specific code.  </p>
+
+<p>Some BSPs have support for installing an addition to the exception handler which will propagate the hardware fault into a software signal but this is primarily used to get <code>SIGFPE</code> in languages like Ada mapped to language specific exception handlers. </p>
+
+<p>As a general rule, POSIX signals are rarely used in embedded systems, those that originate in hardware exceptions are designed out and considered unrecoverable faults, and the software only signals may be used. </p>
+
+<p>As a summary: in order to get the desired behavior i need code that is installed which maps hardware exceptions -> POSIX signals.</p>
+","Q: Crash over unhandled first chance exception on Win7 64bit (no issue on XP 32bit, Linux 64bit)
+A: <p>A ""first chance exception"" in Windows isn't a C++ exception, it means the runtime system has detected illegal behaviour of your program, such as dereferencing an invalid pointer. In fact, ""Access violation reading location 0x00bb0000"" suggests very much that this is what's happening.</p>
+
+<p>Dereferencing an invalid pointer doesn't necessarily cause the same behaviour on different systems or even on different runs on the same machine: see questions like <a href=""https://stackoverflow.com/questions/11803784/c-code-crashes-in-windows-but-not-in-linux"">C code crashes in Windows, but not in Linux</a> for more information on that. In this case, the fault seems to be occurring inside the GL implementation, but this is probably caused by earlier application code giving it bad information.</p>
+
+<p>Check that all the enabled vertex arrays have at least <code>n_data</code> elements. (Be particularly careful to make sure they don't have only <code>n_data - 1</code> elements, and that <code>n_data</code> holds the value you expected.) You should also check that any pointers you have previously passed to GL functions were valid. There's a lot more GL state to check too, but that would be my first guess.</p>
+"

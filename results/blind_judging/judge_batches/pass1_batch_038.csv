@@ -1,0 +1,1880 @@
+row_id,question,reference_answer,generated_answer
+P1-928766,"Question title: Groovy GDSL in IntelliJ shows warning `'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'`
+Tags: intellij-idea, groovy
+Question body: When following the guide at https://github.com/jenkinsci/job-dsl-plugin/blob/master/docs/IDE-Support.md, I added the following GDSL file to my project
+
+def jobPath = /.*\/jobs\/.*\.groovy/
+
+def ctx = context(pathRegexp: jobPath)
+contributor(ctx, {
+ delegatesTo(findClass('javaposse.jobdsl.dsl.DslFactory'))
+})
+
+IntelliJ is underlining the delegatesTo call in yellow, with a warning message
+
+'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'
+
+How do I resolve the yellow underline?","This warning is harmless and can be ignored. The GDSL is correct and will work.
+
+If you still want to resolve the yellow underline, you need to add the relevant IntelliJ classes (i.e. com.intellij.psi.PsiElement and com.intellij.psi.PsiClass) into classpath of your project, so that the IDE sees the type when analyzing the file.
+
+Hero's journey
+
+If you follow the guide https://plugins.jetbrains.com/docs/intellij/tools-gradle-intellij-plugin.html#usage to enable IntelliJ plugin support for your Gradle project
+
+plugins {
+ id(""org.jetbrains.intellij"") version ""1.15.0""
+}
+
+intellij {
+ version.set(""2022.1.1"")
+ plugins.set(listOf(""com.intellij.java""))
+}
+
+then you will end-up downloading 500MB+ of artifacts,
+
+Download https://cache-redirector.jetbrains.com/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2022.1.1/ideaIC-2022.1.1.zip, took 2 m 10 s 803 ms (670.22 MB)
+Download https://cache-redirector.jetbrains.com/www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2022.1.1/ideaIC-2022.1.1-sources.jar, took 14 s 453 ms (179.92 MB)
+
+and when unzipped and put on classpath (the gradle intellij plugin does that for you), they contain the com.intellij.psi.PsiClass that makes the IDE happy.
+
+This is way too much data to download for one yellow underline, so, instead, having investigated https://www.jetbrains.com/intellij-repository/releases/, I noticed that the same file can be downloaded from https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/java/java-impl/232.8660.185/java-impl-232.8660.185.jar.
+
+This suggests to me to add project dependency on just that single jar file
+
+repositories {
+ maven(""https://www.jetbrains.com/intellij-repository/releases"")
+}
+
+dependencies {
+ implementation(""com.jetbrains.intellij.java:java-impl:232.8660.185"")
+}
+
+It's not any better than before though, because that artifact pulls in lots of transitive dependencies of its own.
+
+Final solution
+
+But, it turns out the Psi classes are in two of those dependencies, so it is enough to add
+
+repositories {
+ maven(""https://www.jetbrains.com/intellij-repository/releases"")
+}
+
+dependencies {
+ // https://stackoverflow.com/questions/76821539/groovy-gdsl-in-intellij-shows-warning-delegatesto-cannot-be-applied-to-com
+ compileOnly(""com.jetbrains.intellij.platform:core:232.8660.185"") { isTransitive = false }
+ compileOnly(""com.jetbrains.intellij.java:java-psi:232.8660.185"") { isTransitive = false }
+}","The warning you're encountering, indicating that `'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'`, suggests that IntelliJ is having trouble inferring the correct type for the argument you're passing to `delegatesTo`.
+
+The `delegatesTo` method expects a Groovy closure that points to a runtime type that has properties and methods that can be used in the context of your DSL. However, the `findClass('javaposse.jobdsl.dsl.DslFactory')` is returning a `PsiClass`, which is a representation of a class in the IntelliJ API but does not have the methods or properties you might expect in Groovy DSL usage.
+
+To resolve this issue, you can modify your GDSL file to ensure that you're passing a valid class that Groovy can work with directly, not a PSI representation. Here's how to do that:
+
+1. **Use the Correct Class Import**: Instead of using `findClass`, you should directly specify the `javaposse.jobdsl.dsl.DslFactory` class. Update your GDSL like this:
+
+ ```groovy
+ def jobPath = /.*\/jobs\/.*\.groovy/
+
+ def ctx = context(pathRegexp: jobPath)
+ contributor(ctx, {
+ delegatesTo(javaposse.jobdsl.dsl.DslFactory)
+ })
+ ```
+
+2. **Validate Your IntelliJ Setup**: Ensure that you have the Job DSL Plugin properly configured in your IntelliJ IDE. This includes:
+ - Making sure the plugin is installed and enabled.
+ - Correctly configured libraries for Groovy and the Job DSL Plugin in your project structure.
+
+3. **Rebuild the Project/Invalidate Caches**: Sometimes, IntelliJ may not reflect changes immediately. To ensure everything is up-to-date:
+ - Go to `File` -> `Invalidate Caches / Restart...` and then choose `Invalidate and Restart`.
+ - Rebuild the project after restarting.
+
+4. **Check IntelliJ GDSL Settings**: If the error persists, double-check your GDSL settings in IntelliJ to confirm that it's pointing to the correct source files and that there's no conflict with other GDSL definitions.
+
+If you've made these adjustments and still encounter issues, consider checking the Groovy DSL Plugin documentation or community forums for any updates or known issues related to your specific version of IntelliJ or the Job DSL plugin."
+P1-618019,"Question title: Script does nothing when trying to read file
+Tags: python-3.x
+Question body: I have a text file with a bunch of names separated by commas.
+
+I'm trying to read the file and then put each name into an array.
+
+The file looks like this:
+
+Billing,
+Accounting,
+Pediatrics,
+Human Resources,
+Divisional And Surgery,
+
+etc...
+
+import csv
+
+with open('MentorAffiliations.txt', newline='') as csvfile:
+ data = list(csv.reader(csvfile))
+
+print(data)
+
+when I run this, nothing happens. I don't get any errors though.
+
+What could I be doing wrong?
+
+Thanks!","Your code works for me. It prints:
+
+[['Billing', ''], ['Accounting', ''], ['Pediatrics', ''], ['Human Resources', ''], ['Divisional And Surgery', '']]
+
+If you see no console output, maybe you should go back to basics and verify that you see the expected output from print('hello world'). Then also verify that your MentorAffiliations.txt file is saved (maybe it's empty on disk?)","The issue with your script appears to be related to how the CSV file is being read. Here are steps you can take to resolve the problem:
+
+1. **Check the Delimiter**: The default delimiter for `csv.reader` is a comma (`,`), which should work for your case since your file contains names separated by commas. However, if there's an additional space after the comma or if the lines have leading/trailing whitespace, this could cause parsing issues. You might want to specify a line terminator or clean your data prior to reading it.
+
+2. **Reading the Data**: The `csv.reader` function is invoked correctly in your script. If you're not seeing results, ensure the file is correctly formatted and accessible. As shown in a similar context, you can read a file with proper handling of the header and rows with the `csv.reader`, and then collect the lines into a list. Here is a simplified example:
+
+ ```python
+ import csv
+
+ with open('MentorAffiliations.txt', newline='') as csvfile:
+ reader = csv.reader(csvfile)
+ lines = list(reader) # Collect rows in a list
+ ```
+
+ This is similar to your approach, but ensure to check how your data is structured. You can also add `for line in reader:` to iterate through the lines directly, which should yield each entry in the file (see ).
+
+3. **Return Data**: Make sure your data is being printed out correctly after reading it. You could also enhance your understanding by returning the data from a function if you're encapsulating your logic in one. An example approach could be returning the data from a function call, as seen in the example: 
+
+ ```python
+ def read_file():
+ with open('MentorAffiliations.txt', 'r') as file:
+ csv_reader = csv.reader(file) 
+ data = [] 
+ for row in csv_reader: 
+ data.append(row)
+ return data
+
+ file_data = read_file()
+ print(file_data)
+ ```
+
+ This example not only handles reading but also returning the data for further processing (see ).
+
+In summary, ensure your input file's formatting is correct, consider potentially cleaning up any whitespace in your data, and utilize a function to manage your reading process if appropriate. Related methods for reading CSVs and returning or collecting data, which should provide a clear path forward for your issue."
+P1-127560,"Question title: My custom Adapter displays things sometimes wrong
+Tags: android, xamarin, xamarin.android, adapter, baseadapter
+Question body: I did write a custom Adapter for my Android Application (Xamarin, c#) to display ""Mods"", with some values like name, game etc. Here you can see it:
+
+public class modAdapter : BaseAdapter<Mod>
+{
+ List<Mod> items;
+ Activity context;
+
+ public modAdapter(Activity context, List<Mod> items)
+ : base()
+ {
+ this.context = context;
+ this.items = items;
+ }
+
+ public override long GetItemId(int position)
+ {
+ return position;
+ }
+
+ public override Mod this[int position]
+ {
+ get { return items[position]; }
+ }
+
+ public override int Count
+ {
+ get { return items.Count; }
+ }
+
+ public override View GetView(int position, View convertView, ViewGroup parent)
+ {
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ if (items[position].favorited)
+ row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+ return row;
+ }
+}
+
+I have added an icon into the rows for the ListView which gets visible if the user has marked the mod as a favorite. The items list is correct, I debugged and checked, I have only one favorite.
+
+But strangely sometimes other mods get marked as a favorite, even though they aren't marked in the list. I think this happens when you scroll and the missing rows get viewed. I debugged and looked when the line where the icon gets visible is called, and it gets only called when the right mod is loaded. Still one other (the last in the list) gets the icon. 
+
+I am pretty new to Android Development and really hope you understand my problem and have some ideas to fix this. Thanks!","Your list elements are being recycled, so once a view is used for a ""favorite"" it sets the icon visible. When that element goes off screen, that element's layout is reused on another element. The icon is still visible from the
+
+row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+line. So add an else block and set the visibility back to hidden or gone.
+
+As a side note, you can look into RecyclerView and ViewHolder for a better understanding of recycling and to some possible improvements to your code.","The issue you're experiencing with your custom adapter affecting how items are displayed, especially regarding the visibility of the favorite icon, is likely due to how views are being reused within the `GetView` method of your adapter. 
+
+In ListViews, views are recycled for performance reasons. When you scroll, the `GetView` method is called again for previously created views, and if you don’t explicitly reset the state of these views before reusing them, it may lead to unexpected behavior, such as showing an icon for a mod that shouldn't have it.
+
+To fix this issue, you need to ensure that you always reset the visibility of the favorite icon based on the current item's state. Here’s how you can update your `GetView` method:
+
+```csharp
+public override View GetView(int position, View convertView, ViewGroup parent)
+{
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ // Reset icon state before setting it
+ ImageView favIcon = row.FindViewById<ImageView>(Resource.Id.favIcon);
+ favIcon.Visibility = items[position].favorited ? ViewStates.Visible : ViewStates.Gone;
+
+ return row;
+}
+```
+
+In this revised `GetView` method, I added a line that explicitly sets the visibility of the favorite icon to `ViewStates.Gone` when the favorite state is false. This ensures that if a view was previously marked as visible and is now being reused for an item that isn't favored, it will correctly hide the icon. 
+
+This approach addresses the scrolling issue where items may have incorrect states due to view recycling, which is a common concern when developing custom adapters with ListViews ."
+P1-478427,"Question title: Godaddy with Open XML SDK
+Tags: openxml-sdk, asp.net-development-serv
+Question body: I am trying to load the Open XML SDK library in my webpage on Godaddy.
+
+I am not able to load the dll properly.
+
+I asked the technical support, but all they said is create a folder in their IIS setting and something about ""ASP.NET application DLLs"" which I don't get.
+
+I think this library should be ok since it just manipulates XML files.
+
+The error I'm getting is:
+
+CS0246: The type or namespace name 'DocumentFormat' could not be found (are you missing a using directive or an assembly reference?)","I was able to solve the error by using the tick box ""Create Application Root"".
+
+Note that the application created using the IIS manager on GoDaddy should be the same name as the application created on GoDaddy using the FTP.
+
+This was answered using GoDaddy support.","[catatan: informasi tidak tersedia] specific steps to resolve the issue you're facing with loading the Open XML SDK library on Godaddy. However, it seems that your problem may relate to how the DLL is installed and referenced in your project.
+
+Here are a few general suggestions based on the concept of loading a DLL, particularly in relation to ASP.NET projects:
+
+1. **Ensure Correct Directory Structure**: Make sure that the Open XML SDK DLL is placed in the correct `bin` folder of your ASP.NET application. Each project should have its own `\bin\debug` (and `\bin\release`) directory structure under its project directory, but these will only be created after building the project.
+
+2. **Check Assembly Reference**: The error CS0246 indicates that the namespace or type could not be found. This often means that there is a missing assembly reference. Verify that your project correctly references the Open XML SDK DLL and that it is set to copy local if necessary. 
+
+3. **Load the DLL Properly**: If you're running into issues loading the DLL, it may also be worth checking whether COM components or external assemblies need special handling in your environment, though specific details are not provided. 
+
+4. **Consider Using Debugging Tools**: If the above steps do not resolve your issue, consider using debugging tools to inspect your application’s assemblies and ensure that the Open XML SDK is indeed being loaded as expected.
+
+While these suggestions are derived from general practices rather than specific instructions you may need to consult additional documentation or support specific to your hosting environment on Godaddy."
+P1-680933,"Question title: Efficient paging in MongoDB using mgo
+Tags: mongodb, go, pagination, mongodb-query, mgo
+Question body: I've searched and found no Go solution to the problem, not with or without using mgo.v2, not on StackOverflow and not on any other site. This Q&A is in the spirit of knowledge sharing / documenting.
+
+Let's say we have a users collection in MongoDB modeled with this Go struct:
+
+type User struct {
+ ID bson.ObjectId `bson:""_id""`
+ Name string `bson:""name""`
+ Country string `bson:""country""`
+}
+
+We want to sort and list users based on some criteria, but have paging implemented due to the expected long result list.
+
+To achieve paging of the results of some query, MongoDB and the mgo.v2 driver package has built-in support in the form of Query.Skip() and Query.Limit(), e.g.:
+
+session, err := mgo.Dial(url) // Acquire Mongo session, handle error!
+
+c := session.DB("""").C(""users"")
+q := c.Find(bson.M{""country"" : ""USA""}).Sort(""name"", ""_id"").Limit(10)
+
+// To get the nth page:
+q = q.Skip((n-1)*10)
+
+var users []*User
+err = q.All(&users)
+
+This however becomes slow if the page number increases, as MongoDB can't just ""magically"" jump to the xth document in the result, it has to iterate over all the result documents and omit (not return) the first x that need to be skipped.
+
+MongoDB provides the right solution: If the query operates on an index (it has to work on an index), cursor.min() can be used to specify the first index entry to start listing results from.
+
+This Stack Overflow answer shows how it can be done using a mongo client: How to do pagination using range queries in MongoDB?
+
+Note: the required index for the above query would be:
+
+db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+)
+
+There is one problem though: the mgo.v2 package has no support specifying this min().
+
+How can we achieve efficient paging that uses MongoDB's cursor.min() feature using the mgo.v2 driver?","Unfortunately the mgo.v2 driver does not provide API calls to specify cursor.min().
+
+But there is a solution. The mgo.Database type provides a Database.Run() method to run any MongoDB commands. The available commands and their documentation can be found here: Database commands
+
+Starting with MongoDB 3.2, a new find command is available which can be used to execute queries, and it supports specifying the min argument that denotes the first index entry to start listing results from.
+
+Good. What we need to do is after each batch (documents of a page) generate the min document from the last document of the query result, which must contain the values of the index entry that was used to execute the query, and then the next batch (the documents of the next page) can be acquired by setting this min index entry prior to executing the query.
+
+This index entry –let's call it cursor from now on– may be encoded to a string and sent to the client along with the results, and when the client wants the next page, he sends back the cursor saying he wants results starting after this cursor.
+
+Doing it manually (the ""hard"" way)
+
+The command to be executed can be in different forms, but the command name (find) must be first in the marshaled result, so we'll use bson.D (which preserves order in contrast to bson.M):
+
+limit := 10
+cmd := bson.D{
+ {Name: ""find"", Value: ""users""},
+ {Name: ""filter"", Value: bson.M{""country"": ""USA""}},
+ {Name: ""sort"", Value: []bson.D{
+ {Name: ""name"", Value: 1},
+ {Name: ""_id"", Value: 1},
+ },
+ {Name: ""limit"", Value: limit},
+ {Name: ""batchSize"", Value: limit},
+ {Name: ""singleBatch"", Value: true},
+}
+if min != nil {
+ // min is inclusive, must skip first (which is the previous last)
+ cmd = append(cmd,
+ bson.DocElem{Name: ""skip"", Value: 1},
+ bson.DocElem{Name: ""min"", Value: min},
+ )
+}
+
+The result of executing a MongoDB find command with Database.Run() can be captured with the following type:
+
+var res struct {
+ OK int `bson:""ok""`
+ WaitedMS int `bson:""waitedMS""`
+ Cursor struct {
+ ID interface{} `bson:""id""`
+ NS string `bson:""ns""`
+ FirstBatch []bson.Raw `bson:""firstBatch""`
+ } `bson:""cursor""`
+}
+
+db := session.DB("""")
+if err := db.Run(cmd, &res); err != nil {
+ // Handle error (abort)
+}
+
+We now have the results, but in a slice of type []bson.Raw. But we want it in a slice of type []*User. This is where Collection.NewIter() comes handy. It can transform (unmarshal) a value of type []bson.Raw into any type we usually pass to Query.All() or Iter.All(). Good. Let's see it:
+
+firstBatch := res.Cursor.FirstBatch
+var users []*User
+err = db.C(""users"").NewIter(nil, firstBatch, 0, nil).All(&users)
+
+We now have the users of the next page. Only one thing left: generating the cursor to be used to get the subsequent page should we ever need it:
+
+if len(users) > 0 {
+ lastUser := users[len(users)-1]
+ cursorData := []bson.D{
+ {Name: ""country"", Value: lastUser.Country},
+ {Name: ""name"", Value: lastUser.Name},
+ {Name: ""_id"", Value: lastUser.ID},
+ }
+} else {
+ // No more users found, use the last cursor
+}
+
+This is all good, but how do we convert a cursorData to string and vice versa? We may use bson.Marshal() and bson.Unmarshal() combined with base64 encoding; the use of base64.RawURLEncoding will give us a web-safe cursor string, one that can be added to URL queries without escaping.
+
+Here's an example implementation:
+
+// CreateCursor returns a web-safe cursor string from the specified fields.
+// The returned cursor string is safe to include in URL queries without escaping.
+func CreateCursor(cursorData bson.D) (string, error) {
+ // bson.Marshal() never returns error, so I skip a check and early return
+ // (but I do return the error if it would ever happen)
+ data, err := bson.Marshal(cursorData)
+ return base64.RawURLEncoding.EncodeToString(data), err
+}
+
+// ParseCursor parses the cursor string and returns the cursor data.
+func ParseCursor(c string) (cursorData bson.D, err error) {
+ var data []byte
+ if data, err = base64.RawURLEncoding.DecodeString(c); err != nil { …[truncated]","To achieve efficient pagination in MongoDB while addressing the limitations of the `mgo.v2` driver, you should consider several steps.
+
+1. **Switch to an Active Driver**: The `mgo.v2` package is no longer maintained. It is advisable to switch to either the `github.com/globalsign/mgo` driver, which has a similar API, or the official `mongodb/mongo-go-driver`. The official driver supports features like specifying the `min` parameter for queries, which is essential for efficient paging. However, you will need to adjust to the different API of the official driver if you choose that route.
+
+2. **Index Creation**: Ensure that you have a proper index for your queries. In your example, you should create an index on the fields you are querying and sorting by, as shown below:
+
+ ```javascript
+ db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+ )
+ ```
+ This index will facilitate faster access to the documents when applying your pagination logic.
+
+3. **Using Cursor.min()**: Although `mgo.v2` does not support `cursor.min()`, you can still implement efficient pagination by using an alternative approach, such as maintaining the last seen values of the indexed fields and using them in your subsequent queries. Unfortunately, the specific implementation of this feature with `mgo.v2` isn't covered.
+
+4. **Pagination Logic**: Once you switch to a driver that supports `min()`, you would adjust your query to include it for efficient pagination. Without access to the `min()` method directly in `mgo.v2`, you may need to implement your workaround using a combination of `Skip()` and maintaining state about the last document fetched.
+
+[catatan: informasi tidak tersedia] a precise implementation for achieving pagination with the `mgo.v2` driver while using the mouse features like `min()`, particularly how to efficiently handle this without those built-in features. Consider migrating to a more supported driver for enhanced functionality and performance."
+P1-700076,"Question title: Promise.race() multiple resolved promises
+Tags: javascript, promise
+Question body: The Promise.race() method returns a promise that fulfills or rejects as soon as one of the promises in an iterable fulfills or rejects, with the value or reason from that promise.
+
+Taken from MDN site.
+
+I have 5 promises and I need to know once any 2 promises are resolved, taking performance under consideration.
+
+const sleep = ms =>
+ new Promise(r => setTimeout(r, ms))
+
+async function swimmer (name) {
+ const start = Date.now()
+ console.log(`${name} started the race`)
+ await sleep(Math.random() * 5000)
+ console.log(`${name} finished the race`)
+ return { name, delta: Date.now() - start }
+}
+
+const swimmers =
+ [ swimmer(""Alice""), swimmer(""Bob""), swimmer(""Claire""), swimmer(""David""), swimmer(""Ed"") ];
+
+Promise.race(swimmers)
+ .then(({ name }) => console.log(`*** ${name} is the winner!!! ***`))
+ .catch(console.error)
+
+This will return the fastest swimmer but I would like to print once I get 2 promises resolved.
+
+How can I do it?","You could write a custom implementation of Promise.race that returns a promise that is resolved with the result of 2 promises that are resolved before others.
+
+Following code example shows an implementation:
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ // array to store the results of fulfilled promises
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ // push the promise fulfillment value to the ""results""
+ // array only if we aren't already finished
+ if (results.length < expectedCount) {
+ results.push(result);
+ 
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+Demo
+
+
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+const swimmers = [
+ swimmer('Alice'),
+ swimmer('Bob'),
+ swimmer('Claire'),
+ swimmer('David'),
+ swimmer('Ed'),
+];
+
+function customPromiseRace(promiseArr, expectedCount) {
+ return new Promise((resolve, reject) => {
+ if (promiseArr.length < expectedCount) {
+ throw new Error(`Not enough promises to get ${expectedCount} results`);
+ }
+ const results = []; 
+
+ for (const p of promiseArr) {
+ Promise.resolve(p).then(result => {
+ if (results.length < expectedCount) {
+ results.push(result);
+ if (results.length === expectedCount) {
+ resolve(results);
+ }
+ }
+ }, reject);
+ }
+ });
+}
+
+customPromiseRace(swimmers, 2).then(console.log).catch(console.error);","To achieve the goal of knowing when any two promises are resolved while considering performance, you cannot use `Promise.race()` by itself, since it only resolves as soon as the first promise fulfills or rejects. Instead, you can use a combination of `Promise.all()` with a counting mechanism to check how many promises have resolved.
+
+Here's a suggested approach to print a message once two promises are resolved:
+
+1. Create a counter to track the number of resolved promises.
+2. Use `Promise.all()` and an array of promises to wait for the completion of all swimmers (in your example).
+3. In the resolution logic, increment the counter and check if it hits two.
+
+Here is an example implementation based on your swimmer promises:
+
+```javascript
+Const sleep = ms =>
+ new Promise(r => setTimeout(r, ms));
+
+Async function swimmer(name) {
+ const start = Date.now();
+ console.log(`${name} started the race`);
+ await sleep(Math.random() * 5000);
+ console.log(`${name} finished the race`);
+ return { name, delta: Date.now() - start };
+}
+
+Const swimmers = [
+ swimmer(""Alice""), 
+ swimmer(""Bob""), 
+ swimmer(""Claire""), 
+ swimmer(""David""), 
+ swimmer(""Ed"")
+];
+
+Let resolvedCount = 0;
+Const results = [];
+
+Swimmers.forEach(s => {
+ s.then(result => {
+ results.push(result);
+ resolvedCount++;
+ if (resolvedCount === 2) {
+ console.log(""Two swimmers have finished:"");
+ console.log(results);
+ }
+ }).catch(console.error);
+});
+```
+
+In this code snippet:
+
+- The `resolvedCount` variable is used to keep track of how many promises have resolved.
+- The `results` array stores the results of the resolved promises.
+- When `resolvedCount` reaches 2, it prints a message along with the results.
+
+This way, you can effectively know once any two promises are resolved, while still allowing all promises to run concurrently. 
+
+[catatan: informasi tidak tersedia] a specific implementation for tracking multiple resolved promises as in your question. Instead, they focus on the mechanics of `Promise.race()`, the behavior of promises, and alternatives like `Promise.any()` which might not be directly applicable here. Therefore, the specific solution provided is derived from understanding promise behaviors rather than."
+P1-486831,"Question title: Handle empty recycle viewr within fragments
+Tags: java, android, android-recyclerview, android-volley
+Question body: I am trying to make an application where using Recycle View and Volley to get data from server and also I used Navigation drawer and fragments,Everything working fine except When no data on recycle-view I want to show a notice like ""there is no data!""I searched over internet multiple times but haven't get a proper solution or I couldn't understand properly because I am totally beginner.
+
+bellow is my java files
+
+1.Adapter
+
+package com.eworld.myapplication;
+
+import android.content.Context;
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+
+import com.squareup.picasso.Picasso;
+
+import java.util.List;
+
+public class ExchangesAdapter extends RecyclerView.Adapter<ExchangesViewHolder> {
+
+ private List<ExchangesSetterGetter>exchangeList;
+ private Context context;
+
+ public ExchangesAdapter(List<ExchangesSetterGetter> exchangeList, Context context) {
+ this.exchangeList = exchangeList;
+ this.context = context;
+ }
+
+ @NonNull
+ @Override
+ public ExchangesViewHolder onCreateViewHolder(@NonNull ViewGroup viewGroup, int i) {
+ View view=LayoutInflater.from(viewGroup.getContext()).inflate(R.layout.cardlayout,viewGroup,false);
+ ExchangesViewHolder viewHolder=new ExchangesViewHolder(view);
+ return viewHolder;
+ }
+
+ @Override
+ public void onBindViewHolder(@NonNull ExchangesViewHolder exchangesViewHolder, int i) {
+ String status="""";
+
+ final ExchangesSetterGetter exchangesPosition=exchangeList.get(i);
+
+ if (exchangesPosition.getStatus().equals(""1"")) {
+ status = ""Awaiting Confirmation"";
+ } else if (exchangesPosition.getStatus().equals(""2"")) {
+ status = ""Awaiting Payment"";
+ } else if (exchangesPosition.getStatus().equals(""3"")) {
+ status = ""Processing"";
+ } else if (exchangesPosition.getStatus().equals(""4"")) {
+ status = ""proceed"";
+ } else if (exchangesPosition.getStatus().equals(""5"")) {
+ status = ""Timeout"";
+ } else if (exchangesPosition.getStatus().equals(""6"")) {
+ status = ""Denied"";
+ } else if (exchangesPosition.getStatus().equals(""7"")) {
+ status = ""Canceled"";
+ } else if (exchangesPosition.getStatus().equals(""8"")) {
+ status = ""Unknown"";
+ }
+ exchangesViewHolder.gatewayFrom.setText(exchangesPosition.getAmountFrom() + "" "" + exchangesPosition.getCurrencyFrom() + "" "" + exchangesPosition.getExchangeFrom());
+ exchangesViewHolder.gatewayTo.setText(exchangesPosition.getAmountTo() + "" "" + exchangesPosition.getCurrencyTo() + "" "" + exchangesPosition.getExchangeTo());
+ exchangesViewHolder.status.setText(status);
+
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgSend()).into(exchangesViewHolder.imgSendFrom);
+ Picasso.get().load(""https://eworld.ltd/"" + exchangesPosition.getImgReceived()).into(exchangesViewHolder.imgSendTo);
+
+ }
+
+ @Override
+ public int getItemCount() {
+ return exchangeList.size();
+ }
+}
+
+2.View Holder
+
+ package com.eworld.myapplication;
+
+import android.support.annotation.NonNull;
+import android.support.v7.widget.RecyclerView;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+public class ExchangesViewHolder extends RecyclerView.ViewHolder {
+
+ ImageView imgSendFrom,imgSendTo;
+ TextView gatewayFrom,gatewayTo,status;
+ public ExchangesViewHolder(@NonNull View itemView) {
+ super(itemView);
+
+ imgSendFrom=itemView.findViewById(R.id.img1);
+ imgSendTo=itemView.findViewById(R.id.img2);
+ gatewayFrom=itemView.findViewById(R.id.tv1);
+ gatewayTo=itemView.findViewById(R.id.tv2);
+ status=itemView.findViewById(R.id.tv3);
+ }
+}
+
+3.Getter and Setter(Data model)
+
+package com.eworld.myapplication;
+
+public class ExchangesSetterGetter {
+
+ private String exchangeFrom,exchangeTo,status,imgSend,imgReceived,currencyFrom,currencyTo,amountFrom,amountTo;
+
+ public ExchangesSetterGetter(String exchangeFrom, String exchangeTo, String status, String imgSend, String imgReceived, String currencyFrom, String currencyTo, String amountFrom, String amountTo) {
+ this.exchangeFrom = exchangeFrom;
+ this.exch …[truncated]","Add an extra textview in your fragment xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<RelativeLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:orientation=""vertical"">
+
+ <TextView
+ android:id=""@+id/tv_no_data""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:layout_centerInParent=""true""
+ android:textSize=""22sp""
+ android:visibility=""gone"" />
+
+ <android.support.v7.widget.RecyclerView
+ android:id=""@+id/rv_ride_list""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+</RelativeLayout>
+
+And then in your activity
+
+JSONArray jsonArray = jsonObject.getJSONArray(""data"");
+if(jsonArray.length() > 0){
+//process data and initialize adapter
+}else{
+//Set Text view visible
+}","To handle an empty RecyclerView within your fragment and show a notice like ""there is no data!"" when the data list is empty, you can implement the following steps:
+
+1. **Modify the Fragment to Check for Empty Data:** After you load the data and before setting up the adapter, check if the `listItems` is empty. If it's empty, display a message using a TextView or a Toast.
+
+2. **Create a TextView for the Empty State:** In your layout file (e.g., `exchanges_layout.xml`), include a TextView that will display your ""there is no data!"" message. Initially, it should be set to `GONE` so it doesn't display when data is present.
+
+Here’s an outline of the necessary code changes to achieve this:
+
+### Layout Changes (exchanges_layout.xml)
+Include a TextView for the empty state:
+```xml
+<TextView
+ android:id=""@+id/emptyView""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:text=""There is no data!""
+ android:visibility=""gone""
+ android:layout_gravity=""center""/>
+```
+
+### Code Changes in the `ExchangesFrag` Fragment
+1. Declare the TextView in your Fragment:
+
+```java
+TextView emptyView; // Declare the TextView for empty state
+```
+
+2. Inside `onCreateView`, initialize the TextView:
+
+```java
+EmptyView = exchanges.findViewById(R.id.emptyView);
+```
+
+3. Modify the `loadData` method to handle display logic:
+
+```java
+@Override
+Public void onResponse(String response) {
+ try {
+ JSONObject jsonObject = new JSONObject(response);
+ JSONArray jsonArray = jsonObject.getJSONArray(""data"");
+ // Clear the existing list
+ listItems.clear();
+ for (int i = 0; i < jsonArray.length(); i++) {
+ JSONObject receive = jsonArray.getJSONObject(i);
+ ExchangesSetterGetter exchangesSetterGetter = new ExchangesSetterGetter(
+ receive.getString(""exchangeFrom""),
+ receive.getString(""exchangeTo""),
+ receive.getString(""status""),
+ receive.getString(""imgSend""),
+ receive.getString(""imgReceive""),
+ receive.getString(""sendCurrency""),
+ receive.getString(""receiveCurrency""),
+ receive.getString(""amount_send""),
+ receive.getString(""amount_receive"")
+ );
+ listItems.add(exchangesSetterGetter);
+ }
+ // Check if the list is empty
+ if (listItems.isEmpty()) {
+ emptyView.setVisibility(View.VISIBLE); // Show empty state
+ recyclerView.setVisibility(View.GONE); // Hide RecyclerView
+ } else {
+ emptyView.setVisibility(View.GONE); // Hide empty state
+ recyclerView.setVisibility(View.VISIBLE); // Show RecyclerView
+ adapter = new ExchangesAdapter(listItems, getContext());
+ recyclerView.setAdapter(adapter);
+ }
+ } catch (JSONException e) {
+ e.printStackTrace();
+ }
+}
+```
+
+### Summary of Code Steps:
+- Add a TextView to display ""there is no data!"" in the layout.
+- Check if the `listItems` is empty after parsing the data in the `onResponse` method.
+- Set the visibility of the TextView based on whether data is present or not.
+
+By following these modifications, you will be able to effectively communicate to the user when there is no data available in the RecyclerView. [catatan: informasi tidak tersedia] this implementation, so please refer to relevant Android development resources for additional guidance on implementing visibility changes and working with RecyclerView adapters."
+P1-590110,"Question title: Working with JavaScript in Visual Studio 2012
+Tags: javascript, visual-studio, visual-studio-2012
+Question body: I am working on an old website that uses the Ext framework. It has a huge .js file at its core. I'm not a front-end web guy, I usually write the server and service side code, so I'm unfamiliar with getting heavy with JavaScript in Visual Studio.
+
+In this file, there's this snippet:
+
+...
+
+// private
+onDestroy : function(){
+ if(this.manager){
+ this.manager.unregister(this);
+ }
+ Ext.Window.superclass.onDestroy.call(this);
+},
+
+...
+
+How do I find the 'manager' member there? I can't F12 to it and there's no combobox full of members at the top of the editor.
+
+Is this just how it is with JavaScript? Is it because VS has poor support? Is it something to do with the way the project/files are setup?
+
+Please don't mention alternative IDEs, or if you do, don't pass opinion on them that might get us in trouble with the SO police. Woop, woop.","Well, I gave it a while and no one piped up so, from what I've just seen on //build/ 2013, Visual Studio 2012 is pretty crap with JavaScript and its much improved in 2013, including the 'combobox full of members' at the top, CoffeeScript support and some other recent ECMAScript change support.","Finding the `manager` member in JavaScript, particularly when working with older frameworks like ExtJS in Visual Studio 2012, can indeed be tricky due to the dynamic nature of JavaScript and the limitations of the IDE's IntelliSense capabilities for JavaScript.
+
+### Steps to Find the `manager` Member:
+
+1. **Review the Context**:
+ Check the surrounding code in the same file or related files to see where `manager` might be defined or set. Often in JavaScript, properties are set in constructor functions or during object initialization.
+
+2. **Search the File**:
+ Use the ""Find in Files"" feature (Ctrl + Shift + F) in Visual Studio to search for `manager`. This can help locate any assignment or definition of `manager` throughout the project. Look for assignments like `this.manager = ...` or something similar.
+
+3. **Inspect Constructor or Initialization Code**:
+ If the `onDestroy` method is defined within a class or object, examine the constructor or any initialization function where properties are set. In many frameworks like ExtJS, properties are typically set during initialization.
+
+ Example:
+ ```javascript
+ Ext.define('MyWindow', {
+ extend: 'Ext.Window',
+ initComponent: function() {
+ this.manager = someManagerObject; // Look for something like this
+ // other code...
+ this.callParent(arguments);
+ }
+ });
+ ```
+
+4. **Look for ExtJS Configuration**:
+ If the `manager` is being injected or configured via the ExtJS framework, explore the documentation and definitions of the component or class you're dealing with. Sometimes, ExtJS components can automatically manage their state through configuration objects.
+
+5. **Debugging**:
+ If you're not able to locate the `manager` through code inspection, place breakpoints or `console.log` statements within your code to see when and how the property gets set. Using the browser's developer tools during runtime can provide insight into the state of your object.
+
+6. **Dynamic Properties**:
+ Keep in mind that JavaScript allows dynamic additions to objects. The `manager` property may not be explicitly defined beforehand but could be set at runtime by some other method or lifecycle event. Check for dynamic assignments.
+
+### Understanding Visual Studio's Limitations:
+Visual Studio 2012 does provide some support for JavaScript, but it may not be as robust as modern environments, especially with advanced frameworks like ExtJS. Here are a few reasons why you might not see IntelliSense working effectively:
+
+- **Older Version**: Visual Studio 2012 is an older version, and its JavaScript support isn’t as comprehensive as later versions or other modern IDEs.
+- **No Type Definitions**: JavaScript inherently lacks type definitions, making it difficult for IDEs to infer types and provide proper IntelliSense. This is more pronounced with frameworks that use a lot of prototypes or do dynamic dispatching.
+- **ExtJS Framework**: The way ExtJS handles component definitions and properties can obfuscate the interface compared to more straightforward JavaScript structures.
+
+### Conclusion:
+Finding dynamic properties in JavaScript can be challenging, especially in an IDE that doesn't provide comprehensive support for modern JavaScript frameworks. Your best bet is to read through the code, use the built-in search feature, and leverage debugging tools to understand how the `manager` property is being utilized. As you gain familiarity with JavaScript's nuances, you might find it easier to navigate these challenges."
+P1-942700,"Question title: UISplitViewController as child of custom tab bar controller
+Tags: ios, swift, uitabbarcontroller, uisplitviewcontroller
+Question body: I've been following this tutorial to create a custom tab bar controller for an iPad app as I would like to implement a vertical tab bar. However, I would like one of the tabs to present a UISplitViewController, whilst the others just present UIViewControllers. My questions are:
+
+1) Will this be accepted by the app store? Apple's documentation currently states adding UISplitViews as child views is not recommended but may be implemented with certain containers. Anyone had any experience with this?
+
+2) Here is an extract from my custom tab bar controller. If secondViewController is presenting the UISplitView, can I leave it as is? I mean, it seems to work find when I run it, but is it acceptable?
+
+class CustomTabBarController: UIViewController {
+
+ @IBOutlet weak var tabView: UIView!
+ @IBOutlet var tabButtons: [UIButton]!
+
+ var firstViewController: UIViewController!
+ var secondViewController: UISplitViewController!
+ var thirdViewController: UIViewController!
+ var viewControllerArray: [UIViewController]!
+ var selectedTabIndex: Int = 0
+
+ override func viewDidLoad() {
+ super.viewDidLoad()
+
+ let storyboard = UIStoryboard(name: ""Main"", bundle: nil)
+ firstViewController = storyboard.instantiateViewController(withIdentifier: ""firstVC"")
+ secondViewController = storyboard.instantiateViewController(withIdentifier: ""secondVC"") as! UISplitViewController
+ thirdViewController = storyboard.instantiateViewController(withIdentifier: ""thirdVC"")
+ viewControllerArray = [firstViewController, secondViewController, thirdViewController]
+
+ tabButtons[selectedTabIndex].isSelected = true
+ didPressTab(tabButtons[selectedTabIndex]) 
+ }
+
+3) I can't really get my head around what (if anything) needs to go in AppDelegate? Again seems to run fine but just wondering if its safe.
+
+Thanks.","1) I believe Apple is simply recommending against this as potentially bad design, since they refer you to the Human Interface Guidelines. You don't always have to agree with their recommendations and very rarely will your app get rejected for design choices- the only instances off the top of my head would be mimicking the App Store or other core OS functionality.
+
+2) If, as you say, this is working, I don't see any glaring issue.
+
+3) Again if it's working, you may not need to do anything. But here's how Apple sets up their template for a Master-Detail app:
+
+If your splitViewController is set up like this and you want the same functionality as this template, here's how you should be able to get it.
+
+First add this to the very bottom of AppDelegate.swift:
+
+extension AppDelegate: UISplitViewControllerDelegate {
+
+ func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController:UIViewController, onto primaryViewController:UIViewController) -> Bool {
+ guard let secondaryAsNavController = secondaryViewController as? UINavigationController else { return false }
+ guard let topAsDetailController = secondaryAsNavController.topViewController as? DetailViewController else { return false }
+ if topAsDetailController.detailItem == nil {
+ // Return true to indicate that we have handled the collapse by doing nothing; the secondary controller will be discarded.
+ return true
+ }
+ return false
+ }
+}
+
+Then, add this to the end of viewDidLoad in CustomTabBarController:
+
+guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else {return}
+
+let navigationController = secondViewController.viewControllers[secondViewController.viewControllers.count-1] as! UINavigationController
+navigationController.topViewController!.navigationItem.leftBarButtonItem = secondViewController.displayModeButtonItem
+
+secondViewController.delegate = appDelegate","Regarding your questions about integrating a `UISplitViewController` as a child of a custom tab bar controller, here are some insights:
+
+1) **App Store Acceptance**: It is noted that Apple's documentation advises against adding a `UISplitViewController` as a child view controller. In particular, it is mentioned that while it is technically possible to install a split view controller as a child in some container view controllers, it is not recommended in most cases, and split view controllers are normally installed at the root of your app’s window. Since Apple's guidelines typically influence App Store acceptance, implementing a `UISplitViewController` in this manner may raise concerns during the review process, despite it working as intended during development.
+
+2) **Implementation of `UISplitViewController`**: While your implementation seems to run fine when tested, it does not align with Apple's recommendations. According to the same source, the design pattern for `UISplitViewController` should be followed to avoid potential issues, suggesting that it is preferable to have it at the root level rather than embedding it within a custom tab bar controller.
+
+3) **Configuration in AppDelegate**: [catatan: informasi tidak tersedia] specific implementation details regarding what needs to go in the `AppDelegate` for your setup. Therefore, I cannot provide guidance on that aspect.
+
+It's critical to consider these recommendations and implications for your app's architecture, particularly in relation to satisfying App Store guidelines and ensuring a compliant design pattern."
+P1-678443,"Question title: error SQL70015: Keyword or statement option 'UNSAFE' is not supported for the targeted platform
+Tags: azure, azure-sql-database
+Question body: Visual Studio 2015
+
+When I try to build and publish MS SQL database to azure v12
+
+truthworthy property set to ON","There isn't a ton of detail to go off of; it appears that you might have been writing C# (which would explain your VS usage) and wanted to use pointers- which you shouldn't generally do in a managed language like C#.
+
+Aside from that: Since your error references SQL, it appears as if you may have tried to load it into a SQL DB as an assembly: Your deployment to Azure (SQL DB?) V12 would have been blocked because CLR assemblies are not allowed in the SQL DB service. 
+
+For reference on that: See the link Martyn C posted under 'Features not supported in SQL Database', you'll see '.NET Framework CLR integration with SQL Server', which is what I suspect you tried.
+
+Related (but not directly part of the answer) is CLR assemblies being safe/unsafe, here's a quite comprehensive answer.",[catatan: informasi tidak tersedia] how to specifically fix the error SQL70015 related to the 'UNSAFE' keyword or statement option in your scenario. They discuss related issues concerning Azure SQL Database deployment and the compatibility of certain features but do not address this specific error directly.
+P1-236074,"Question title: MVC 4 Web API OData Strange Results
+Tags: c#, asp.net-mvc, asp.net-web-api, odata
+Question body: I previously had my Web API controller working correctly with the following code: 
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<Lead> Get()
+ {
+ return _db.Leads;
+ }
+
+I then added a foreign Key on my Leads table. I was getting the JSON loop error. So I decided to select only the fields I need to be returned from the controller. The following is an example of the code:
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<dynamic> Get()
+ {
+ return _db.Leads.Select(x => new
+ {
+ x.FirstName,
+ x.LeadTypeID,
+ x.DateSent
+ }).AsQueryable();
+ }
+
+When I call the api through my application or terminal, the results or returned correctly. However when I paste the url in the browser (Chrome), I get a server 500 error. Guessing an XML as opposed to JSON error. It worked before adding the relationship. I would like to solve the previous issue, but it is not critical. The area of concern is that the data is returned, but my OData filters are being ignored.
+
+Your help will be much appreciated.","The built in XML serializer doesn't support anonymous types, which is why you're getting a runtime exception. There are 3 ways you can potentially solve this:
+
+Create a custom POCO to return instead of your anonymous type.
+
+You can remove the XML serializer and just have your application always return JSON. You can disable the serializer by adding: 
+GlobalConfiguration.Configuration.Formatters.XmlFormatter.SupportedMediaTypes.Clear(); to your Application_Start() method of your global.asax.cs file.
+
+You can choose a different XML Serializer that supports anonymous types. I don't know of any off hand, but I'm sure there's a few out there.","To address the issues you're experiencing with your Web API OData implementation, there are a few considerations:
+
+1. **Using `$select` with OData**: The OData `$select` query option you are trying to implement might not be fully supported in your current setup. Previously, there was an assertion that OData in Web API did not support the `$select` query, although support was expected to improve in future builds. You should check if the nightly builds or updates have been applied in your environment, as improvements to support for `$select` and `$expand` were being worked on.
+
+2. **Dynamic Queries Limitation**: By changing your method to return a `IQueryable<dynamic>`, you may be limiting the ability for the OData filters to be applied correctly. Since dynamic types do not expose the model structure in the same way that strongly typed models do, it can lead to issues with OData query options, which can cause your filters to be ignored. It's important to ensure that the model you are returning is compatible with the expectations of the OData query processor.
+
+3. **Accept Header for JSON Results**: When dealing with client requests, particularly those made via a browser, ensure that the requests have the correct `Accept` header to specify the response format, as it seems the issue might be related to a serialization problem (potentially defaulting to XML). For example, set the `Accept` header to `application/json;odata=verbose`.
+
+4. **Error Handling**: The server 500 error you are encountering could also be attributed to serialization issues, especially if your OData package versions are mismatched, as seen in your situation where different libraries may have caused errors. Ensure that you are consistently using the correct namespaces for the version of the OData library you have integrated. 
+
+In summary, consider revisiting your method's return type, ensure the right `Accept` header is used for client requests, and verify your OData library versions to resolve the issues with filters and serialization."
+P1-741674,"Question title: Change element array position to top
+Tags: javascript, arrays, node.js, sorting, ecmascript-6
+Question body: I have this function in NodeJS where i filter elements:
+
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0,0,0,0) <= eventDate.setHours(0,0,0,0);
+ }) === index)
+
+ // Remove invalid
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ return false;
+ } else {
+ return true;
+ }
+ }, result[2])
+
+ // Sort array by date
+ .sort(function(a,b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+ })
+
+ // Filter promoted
+ // PROBLEM
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ event.promoted = true;
+ console.log(filtered.indexOf(event));
+ // MOVE THIS TO TOP
+ }
+ return true;
+ }, result[4]);
+
+Now, in the last filter method I'm finding elements with ID from the lis(result [4]) and add to them property ""promoted"". 
+
+I also wanted to move all promoted events immediatly to the top of array since i have their index in array instead of firing another loop to this job.
+
+How can i do this? Because using splice for me didn't work
+
+Also any suggestion on quality of this function?
+
+Thanks :)","You shouldn't use filter to change elements of array. There is map for that.
+
+If you want to sort elements based on more than one property you could do it like this.
+
+//clean
+const invalid = result[2],
+ promoted = result[4];
+
+var data = result[0]
+ .concat(result[1], result[3])
+ .filter(dedup) //remove duplicated
+ //set promoted flag
+ .map(event => {
+ event.promoted = promoted.indexOf(event.id) > -1
+ return event
+ })
+ //sort by promoted then by start_time 
+ .sort((a, b) => (b.promoted - a.promoted) || (a.start_time - b.start_time))","To move promoted events to the top of the array in your Node.js function, you can modify the last filter method to instead collect the promoted events separately and then concatenate them with the rest of the non-promoted events. Here's an updated approach:
+
+```javascript
+// Remove duplicates and expired
+Var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0,0,0,0) <= eventDate.setHours(0,0,0,0);
+}) === index)
+
+// Remove invalid
+.filter(function(event){
+ if (~this.indexOf(event.id)) {
+ return false;
+ } else {
+ return true;
+ }
+}, result[2])
+
+// Sort array by date
+.sort(function(a, b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+})
+
+// Filter and collect promoted events
+.reduce((acc, event) => {
+ if (~this.indexOf(event.id)) {
+ event.promoted = true;
+ acc.promoted.push(event); // Collect promoted events
+ } else {
+ acc.nonPromoted.push(event);
+ }
+ return acc;
+}, { promoted: [], nonPromoted: [] })
+.then(result => result.promoted.concat(result.nonPromoted)); // Combine promoted and non-promoted arrays
+```
+
+In this approach, the `reduce` method is used to create two separate arrays: one for promoted events and one for non-promoted events. Finally, you concatenate both arrays to have the promoted events at the top.
+
+[catatan: informasi tidak tersedia] how to specifically implement moving elements in this manner, nor do they provide insights into improving the quality of the function, so I can't offer any additional guidance based on that."
+P1-190403,"Question title: Shipping SSL certificate in Mac OS X app
+Tags: macos, ssl, https, dns
+Question body: I'm writing a utility Mac OS X app that basically acts as a web server accepting incoming HTTP requests (think of it as a mock REST API server). I want to be able to support HTTPS, but ideally I'd like to remove the requirement for my users to have to purchase their own SSL certificates. 
+
+I've been thinking a little on how I might achieve this. Let's say I register a domain called myapp.com. I then purchase an SSL cert for myserver.myapp.com that is signed by a registered CA. I ship my app with those SSL cert details embedded within it. All my users have to do is update their /etc/hosts file to point myserver.myapp.com to whatever IP address my app is installed and running on.
+
+In fact, by far, the most common scenario would be my app running on the same machine as the client, so I'm considering updating the main DNS entry for myserver.myapp.com to point to 127.0.0.1, and most users wouldn't have to change anything.
+
+So, that's the basic theory. What have I missed that would make this an unworkable plan? A couple of things that have crossed my mind:
+
+I could use a self-signed cert. However, many SSL clients barf (or throw up warnings) if the cert doesn't have a valid CA chain. I'm happy to pay the money for a real cert to alleviate this inconvenience for my users.
+
+I would be embedding the private key for my SSL cert into my app. In theory, someone could extract that and use it to impersonate my app. I guess my reaction is ""so what?"" My app is a small productivity app, it isn't an e-commerce site. It doesn't collect sensitive info. It literally just simulates web server responses so devs can test their apps.
+
+Any advice/feedback would be greatly appreciated. Thanks.","This won't work - but for nontechnical reasons.
+
+Distributing an SSL certificate to your users along with its associated key will violate the issuance terms of your SSL certificate provider, and they will revoke the certificate when they discover what you have done. (This happened, for example, when Pivotal tried to offer SSL service for developers through sslip.io.) This will, of course, cause your application to stop working.
+
+If your users have administrative access to their machines, they can create and trust their own self-signed CA using Keychain Access. Once they have done so, they could create a certificate (again, using Keychain Access) and insert that into your application to enable SSL.","Here are some considerations and steps for shipping an SSL certificate in your Mac OS X app:
+
+1. **Use a Valid SSL Certificate**: Since you’re considering purchasing an SSL certificate from a registered CA for `myserver.myapp.com`, this is a good approach to ensure that users do not encounter SSL warnings. As indicated, most SSL clients reject self-signed certificates or show warnings due to the lack of a valid CA chain. Using a valid certificate will alleviate this issue for your users.
+
+2. **Consider DNS Configuration**: You plan to register a domain and point `myserver.myapp.com` to the IP address your app will be running on. For most cases, if your app runs locally on the same machine, pointing to `127.0.0.1` is a practical solution. This aligns with common practices in utilities and testing scenarios.
+
+3. **Embedding the Private Key**: While embedding the private key with your app can indeed simplify the implementation, it raises security concerns. If someone extracts the private key, they could potentially impersonate your application. Even if your app is not dealing with sensitive information, such risks should be minimized. It may be worth considering strategies for securely managing or obfuscating the private key within your app.
+
+4. **User Instructions**: You mention updating `/etc/hosts` for local DNS resolution. Providing clear instructions to the user on how to configure their local DNS settings will be essential. While this part isn't explicitly covered, it is a crucial step to ensure users can easily set up your app without confusion.
+
+In summary, if you stick to using a purchased SSL certificate from a recognized CA, handle the private key with care, and provide clear user instructions for DNS setup, your plan should work effectively. [catatan: informasi tidak tersedia] every aspect of implementation in detail, but these recommendations align with good practices shared within the context."
+P1-168941,"Question title: Applying new css to elements with jQuery, how to add transition?
+Tags: javascript, jquery, html, css
+Question body: I've got this jQuery rule to set .preloader to display none
+
+$("".preloader"").css(""display"", ""none"");
+
+I How ever I want it to disappear with fade out effect and also while it's fading zoom out, I don't know how to do zoom out effect, but I tried applying this to make it fade out
+
+$("".preloader"").css(""display"", ""none"").fadeOut(""200"");
+
+How ever that didn't work. Can you please suggest how to achieve those two effects? Also, will solution work vice versa? (fade it in, and zoom it in until it's original sizes)","$("".preloader"").toggle('hide'); and $("".preloader"").toggle('show'); should do it, but $.toggle() by itself works if you don't care what the display state is.
+
+However,
+
+$("".preloader"").stop(true,false).animate({
+ width: 'toggle',
+ height: 'toggle',
+ opacity: 'toggle'
+});
+
+is way cooler, and you only need one statement. You could use a boolean with $.toggle(yourShowStateBooleanVariableGoesHere), too.
+
+Also, I recommend you use id rather than class selectors unless it absolutely has to be applied to all classes (which I find rare).","To achieve a fade-out effect along with a zoom-out effect on the `.preloader` element, you can first apply a class that includes both the fade-out and zoom-out CSS transitions. Using jQuery, you can trigger the transition by adding this class and then removing the element from display once the animation completes.
+
+Here’s how you can do it:
+
+1. **Create CSS for the fade-out and zoom-out effect:**
+
+```css
+.preloader {
+ opacity: 1;
+ transform: scale(1);
+ transition: opacity 0.2s ease-out, transform 0.2s ease-out; /* Adjust timing as necessary */
+}
+
+.preloader.fade-out {
+ opacity: 0;
+ transform: scale(0.5); /* Adjust scale factor as necessary */
+}
+```
+
+2. **Modify your jQuery code:**
+
+```javascript
+$(function() {
+ // Trigger the fade-out effect
+ $("".preloader"").addClass(""fade-out"");
+
+ // Hide the element after the animation (0.2s equals to the CSS transition duration)
+ setTimeout(function() {
+ $("".preloader"").css(""display"", ""none"");
+ }, 200); // This value should match the transition duration
+});
+```
+
+### Explanation:
+- The CSS class `.fade-out` will change the opacity to 0 and scale it down to 50% of its original size. This is achieved through the `transform` property.
+- The jQuery code adds the `fade-out` class to the `.preloader` element, initiating the animations specified in your CSS.
+- After the animation duration (200 milliseconds, as stated in your CSS transition), the element is set to `display: none` to hide it completely.
+
+### Reverse the Process:
+To fade it in and zoom it in, you'd need to remove the `fade-out` class when you want to display it again and ensure its display style is set to a visible state before adding the class back:
+
+```javascript
+$("".preloader"").css(""display"", ""block"").removeClass(""fade-out"");
+```
+
+This code will utilize the original CSS properties of `.preloader`, allowing it to scale back to its original size and fade in.
+
+[catatan: informasi tidak tersedia] specific details on how to implement combined CSS transitions with jQuery for the zoom effect or how to structure the CSS classes. However, they do mention using the `.fadeTo()` and similar jQuery methods for opacity animations (). For jQuery's use in effects, it's common to work alongside CSS for smoother transitions (, )."
+P1-424314,"Question title: npm install warnings: babel warning message
+Tags: npm, babeljs
+Question body: My questions is what should I do with the warnings listed in the following output from npm install? It appears that the output message is asking me to run this command:
+
+npm install babel-preset-env --save-dev
+
+Is this the correct thing to do? Or can I ignore this. I am starting a React project and I do need babel functioning properly. Thank you.
+
+Here's the output I get when I run npm install in my project directory:
+
+λ npm install
+npm WARN deprecated babel-preset-latest@6.14.0: We're super � excited that you're trying to use ES2017+ syntax, but
+ instead of making more yearly presets � , Babel now has a better preset that we recommend you use instead: npm inst
+all babel-preset-env --save-dev. preset-env without options will compile ES2015+ down to ES5 just like using all the
+ presets together and thus is more future proof. It also allows you to target specific browsers so that Babel can do
+ less work and you can ship native ES2015+ to user � ! We are also in the process of releasing v7, so please give ht
+tp://babeljs.io/blog/2017/09/12/planning-for-7.0 a read and help test it out in beta! Thanks so much for using Babel
+ �, please give us a follow on Twitter @babeljs for news on Babel, join slack.babeljs.io for discussion/development
+and help support the project at opencollective.com/babel
+npm WARN deprecated babel-preset-es2017@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2016@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2015@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm notice created a lockfile as package-lock.json. You should commit this file.
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\react-scripts\node_modules\chokidar\node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+added 1143 packages in 409.143s
+
+My environment:
+
+win7 ultimate x64 (SP1)
+
+npm v5.6.0
+
+code editor: VSCode v1.19.3","That warning is because you package.json already lists other presets in it that are no longer recommended. Installing babel-preset-env and using it is the right thing to do, but you should still remove the other presets that it replaces.","To resolve the warnings you are encountering when running `npm install`, you should indeed follow the suggestion given in the output message, which is to run the command:
+
+```bash
+npm install babel-preset-env --save-dev
+```
+
+This recommendation is based on the fact that the `babel-preset-latest`, along with other older presets like `babel-preset-es2015`, `babel-preset-es2016`, and `babel-preset-es2017`, are deprecated. The Babel team suggests using `babel-preset-env` as it compiles modern JavaScript (ES2015+) down to ES5, and it is more future-proof by catering to specific browsers, allowing efficient code delivery (, ).
+
+Therefore, installing `babel-preset-env` as a development dependency is the correct course of action to ensure Babel functions properly in your React project, especially since you mentioned needing Babel for your setup."
+P1-517500,"Question title: Detect touch move event on mobile divices
+Tags: javascript, html, touch-event
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","pointer[...] events do not apply to touch. For touch you want touch[...] events.
+
+myObject.addEventListener(""touchstart"", (e) => {
+ ...
+});
+// touchstart, touchmove, touchend, touchcancel
+
+Other parts of the code is pretty much the same.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/Touch_events/Using_Touch_Events
+
+As a sidenote, pointer[...] events have been obsoleted in favour of mouse[...] events. You may wish to switch to those.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent
+
+Per OP's request, if you want the same action to happen on both events, just declare the event handler function explicitly, and pass it to addEventListener() two times. Something like this:
+
+function hdlr1(ev) {
+ // Handle event here
+}
+myObject.addEventListener(""touchstart"", hdlr1);
+myObject.addEventListener(""mousedown"", hdlr1);
+...
+
+However I personally do not recommend it in this case, since you may wish to give mouse and touch slightly different behaviours in the future. In addition, you should be careful to only use properties and functions common to mouse[...] and touch[...] events. I'm not going to explain polymorphism in this answer, but basically you should treat the event in this handler as a UIEvent, since UIEvent is the last common ancestor of MouseEvent and TouchEvent.","To detect touch move events on mobile devices and implement a horizontal drag feature, you need to enhance your current code by adding touch event listeners along with pointer events. The touch events to handle are `touchstart`, `touchmove`, and `touchend`. Here’s how you can modify your code:
+
+1. **Add Touch Event Listeners**: You need to add listeners for touch events to capture the touch movements as well as the pointer events you're already using.
+
+2. **Use `changedTouches` Property**: When handling touch events, you can access the `changedTouches` property to get the x-coordinate of the touch.
+
+Here’s a modified version of your code including the touch event listeners:
+
+```javascript
+const myObject = document.getElementById(""scroll-window"");
+play3D();
+var a = 0;
+var b = 0;
+
+function handlePointerDown(e) {
+ a = e.clientX || e.touches[0].clientX; // Use touches for mobile
+}
+
+function handlePointerMove(e) {
+ b = e.clientX || e.touches[0].clientX; // Use touches for mobile
+ var motionx = e.movementX || (b - a);
+ if (motionx >= 10) {
+ motionx = 10;
+ }
+ var moveX = b - a;
+ if (moveX > 5) {
+ console.log(moveX);
+ setImage(+1);
+ a = b;
+ } else if (moveX < -5) {
+ setImage(-1);
+ a = b;
+ }
+}
+
+function handlePointerUp(e) {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+// Pointer events
+myObject.onpointerdown = handlePointerDown;
+myObject.onpointermove = handlePointerMove;
+myObject.onpointerup = handlePointerUp;
+
+// Touch events for mobile devices
+myObject.ontouchstart = handlePointerDown;
+myObject.ontouchmove = handlePointerMove;
+myObject.ontouchend = handlePointerUp;
+```
+
+### Explanation of Changes:
+- **Combined Pointer and Touch Events**: The code now listens for both pointer events (`pointerdown`, `pointermove`, `pointerup`) and touch events (`touchstart`, `touchmove`, `touchend`).
+- **Using `touches` Property**: The x-coordinate is fetched from the `touches` property if the event is a touch event. This ensures that your code works for both desktop and mobile devices.
+
+According to , it is suggested to handle touch events like `touchstart`, `touchmove`, and `touchend` for features requiring multi-touch support. Moreover, in the context of mobile screens, it's essential to manage events using the `changedTouches` property to effectively track touch movements.
+
+With these modifications, your script should now work for both desktop and mobile devices when detecting the horizontal drag feature."
+P1-851759,"Question title: Inserting new rows to dataframe without losing format
+Tags: r, dataframe, insertion
+Question body: I am trying to create a large empty data.frame and insert a groups of row. I have seen a few similar questions on numerous forums, however I have been unable to apply any of them successfully to the specific formatting issue I am having. 
+
+I started with rbind(df,allic) # allic is the data frame I would like to insert into df # however, given the size of my dataset the operation takes 5 1/2 minutes to complete. I understand that creating the data frame at the beginning and replacing rows improves efficiency, however I have been unable to make it work for my problem. Code is as follows:
+
+Initial data:
+
+ Order.ID Product
+1 193505 Onion Rings
+2 193505 Pineapple Cheddar Burger
+3 193623 Fountain Soda
+4 193623 French Fries
+5 193623 Hamburger
+6 193623 Hot Dog
+7 193631 French Fries
+8 193631 Hamburger
+9 193631 Milkshake 
+
+The products won't match to below, however this being a formatting issue I figured it best to show the formatting that brought me to where I am now.
+
+nb$Order.ID <- as.factor(nb$Order.ID)
+plist <- aggregate(nb$Product,list(nb$Order.ID),list)
+allp <- unique(unlist(plist$x))
+allic <- expand.grid(plist$x[[1]], Var2=plist$x[[1]], Var3=1)
+
+ Var1 Var2 Var3
+1 Onion Rings Onion Rings 1
+2 Pineapple Cheddar Burger Onion Rings 1
+3 Onion Rings Pineapple Cheddar Burger 1
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger 1
+
+Now I create an empty dataframe (df) using:
+
+df <- data.frame(factor=rep(NA, rcnt), factor=rep(NA,rcnt), stringsAsFactors=FALSE)
+
+rcnt being a large, arbitrary number which I plan to trim once the operation is complete. My issue comes when I try to insert these lines using:
+
+df[1:4,] <- allic
+head(df, n=10)
+
+ factor factor.1
+1 47 47
+2 51 47
+3 47 51
+4 51 51
+5 NA NA
+6 NA NA
+7 NA NA
+8 NA NA
+
+How can I insert rows in a dataframe without losing the format of my values? I would greatly appreciate any help I can get at this point.
+
+EDIT Per comment below:
+
+>df[i] <- for(i in 1:nrow(plist)) {
+> allic <- expand.grid(plist$x[[i]], Var2=plist$x[[i]], Var3=1) 
+> df[i:nrow(allic),] <- sapply(allic, as.character)
+
+I'm still very new with R, however this was working when I was using df <- rbind(df,allic). nrow(df) is 4096.","Try wrapping allic in as.character as follows: 
+
+df[1:4,] <- sapply(allic, as.character)
+
+> df
+ factor factor.1
+1 Onion Rings Onion Rings
+2 Pineapple Cheddar Burger Onion Rings
+3 Onion Rings Pineapple Cheddar Burger
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger
+5 <NA> <NA>
+6 <NA> <NA>
+7 <NA> <NA>
+8 <NA> <NA>
+9 <NA> <NA>
+10 <NA> <NA>","To address the issue of inserting rows into a dataframe in R without losing formatting, I suggest you first ensure that you're properly managing the structure of the dataframe. When you create a dataframe and insert data into it, especially with large datasets, performance can be a concern. Here's how to do it efficiently while maintaining format:
+
+### Steps to Fix the Insertion Problem
+
+1. **Initialization of Dataframe**: When you create an empty dataframe, ensure that you define column names and types explicitly. This will help maintain the format you need.
+
+2. **Use `rbind()` Efficiently**: Instead of attempting to replace rows of the dataframe directly, use `rbind()` to combine dataframes. It might be faster than assigning rows individually.
+
+3. **Convert Factor to Character (if needed)**: If you're facing formatting issues with factors, consider converting to character format before inserting data.
+
+### Proposed Code Example
+
+Here’s how you might modify your code:
+
+```R
+# Initial data setup
+nb <- data.frame(Order.ID = c(193505, 193505, 193623, 193623, 193623, 193623, 193631, 193631, 193631),
+ Product = c(""Onion Rings"", ""Pineapple Cheddar Burger"", ""Fountain Soda"", 
+ ""French Fries"", ""Hamburger"", ""Hot Dog"", ""French Fries"", 
+ ""Hamburger"", ""Milkshake""), stringsAsFactors = FALSE)
+
+# Making Order.ID a factor (if necessary)
+nb$Order.ID <- as.factor(nb$Order.ID)
+
+# Aggregate products
+plist <- aggregate(nb$Product, by = list(nb$Order.ID), FUN = list)
+allp <- unique(unlist(plist$x))
+allic <- expand.grid(plist$x[[1]], Var2 = plist$x[[1]], Var3 = 1)
+
+# Initialize an empty dataframe with proper column names
+df <- data.frame(factor = character(0), factor.1 = character(0), Var3 = integer(0), stringsAsFactors = FALSE)
+
+# Instead of using df[i:nrow(allic),] use rbind
+for (i in 1:nrow(allic)) {
+ df <- rbind(df, allic[i,])
+}
+
+# Check the structure of the dataframe
+head(df)
+
+# Additional trim if necessary
+df <- df[complete.cases(df),]
+```
+
+### Explanation of Changes
+
+- **Data Initialization**: The empty dataframe `df` is created with specific character types for each column. This helps maintain the original type when you insert new rows.
+ 
+- **Using `rbind()`**: Instead of assigning rows to `df` directly, appending rows with `rbind()` helps to ensure that the format remains intact without coercing the data types unexpectedly.
+
+- **Avoiding `sapply(as.character)`**: This is unnecessary if you're managing the data types correctly throughout your operations.
+
+### Performance Consideration
+
+If you find yourself needing to insert data into a large dataframe frequently, consider alternatives:
+
+- **Preallocate**: If you know the number of rows you'll need beforehand, preallocate a larger dataframe and fill in the values.
+
+- **List to Dataframe**: Sometimes it may be more efficient to insert data into a list and convert it to a dataframe at the end.
+
+By following these steps, you should be able to insert rows into your dataframe without losing the desired formatting, while also improving performance."
+P1-853789,"Question title: Project boolean value if any of the nested array item satisfies a condition in mongoDB
+Tags: mongodb
+Question body: An example structure of my collection is below
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35ddd""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hello"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : true
+ }, 
+ {
+ ""name"" : ""james"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""steve"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35dde""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hey"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""john"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""roy"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+I am trying to get messages received by a particular person. In this case if we show steve's messages I need to know if it is set as favorite by him. What I need is to project the favorite flag on the outer document itself if it matches some condition
+
+I tried this but not working
+
+db.getCollection('Messages_Collection').aggregate([
+
+ {
+ $match:
+ {
+ ""to"":
+ {
+ $elemMatch:
+ {
+ ""name"":""steve""
+ }
+ }
+ }
+ 
+ },
+ {
+ $project:
+ {
+ ""_id"":1,
+ ""from"":1,
+ ""to"":1,
+ ""isfavorite"":
+ {
+ $cond:
+ {
+ if:
+ {
+ ""$to"":
+ {
+ $elemMatch:
+ {
+ ""isfavorite"":true,
+ ""name"":""david""
+ }
+ },
+ then:true,
+ else:false
+ }
+ }
+ }
+ }
+ }])
+
+Mongo version :4.0.13","You can simply use $filter to filter the particular person and get.
+
+[
+ {
+ $match: {
+ ""to.name"": ""steve""
+ }
+ },
+ {
+ $addFields: {
+ isfavorite: {
+ ""$arrayElemAt"": [
+ {
+ $filter: {
+ input: ""$to"",
+ cond: {
+ $eq: [
+ ""$$this.name"",
+ ""steve""
+ ]
+ }
+ }
+ },
+ 0
+ ]
+ }
+ }
+ },
+ {
+ $addFields: {
+ isfavorite: ""$isfavorite.isfavorite""
+ }
+ }
+]
+
+Working Mongo playground","To project a boolean value indicating if any of the nested array items satisfy a condition in your MongoDB documents, you can use the `$project` stage alongside the `$elemMatch` and `$cond` operators. Your current attempt seems to have a syntax issue and logical flaw that prevents it from working as intended.
+
+Here’s a revised version of your aggregation query:
+
+```javascript
+Db.getCollection('Messages_Collection').aggregate([
+ {
+ $match: {
+ ""to"": {
+ $elemMatch: {
+ ""name"": ""steve""
+ }
+ }
+ }
+ },
+ {
+ $project: {
+ _id: 1,
+ from: 1,
+ to: 1,
+ isfavorite: {
+ $cond: {
+ if: {
+ $gt: [
+ { $size: { $filter: { input: ""$to"", cond: { $and: [{ $eq: [""$$this.name"", ""steve""]}, { $eq: [""$$this.isfavorite"", true]}] } } } },
+ 0
+ ]
+ },
+ then: true,
+ else: false
+ }
+ }
+ }
+ }
+])
+```
+
+### Explanation:
+1. **$match** stage filters documents to only include those that have an entry in the `to` array with `name` equal to ""steve"".
+2. **$project** stage structures your output:
+ - `_id`, `from`, and `to` are included as they were.
+ - The `isfavorite` field uses `$cond` to:
+ - Check if any items in the `to` array have `name` equal to ""steve"" and `isfavorite` equal to true using `$filter`.
+ - If the size of the filtered result is greater than zero, it sets `isfavorite` to true; otherwise, it sets it to false.
+
+This logic allows you to accurately project the `isfavorite` flag based on your conditions.
+
+[catatan: informasi tidak tersedia] the specific syntax or example needed to fully validate the above MongoDB query example."
+P1-601916,"Question title: My custom Adapter displays things sometimes wrong
+Tags: android, xamarin, xamarin.android, adapter, baseadapter
+Question body: I did write a custom Adapter for my Android Application (Xamarin, c#) to display ""Mods"", with some values like name, game etc. Here you can see it:
+
+public class modAdapter : BaseAdapter<Mod>
+{
+ List<Mod> items;
+ Activity context;
+
+ public modAdapter(Activity context, List<Mod> items)
+ : base()
+ {
+ this.context = context;
+ this.items = items;
+ }
+
+ public override long GetItemId(int position)
+ {
+ return position;
+ }
+
+ public override Mod this[int position]
+ {
+ get { return items[position]; }
+ }
+
+ public override int Count
+ {
+ get { return items.Count; }
+ }
+
+ public override View GetView(int position, View convertView, ViewGroup parent)
+ {
+ View row = convertView;
+ if (row == null)
+ row = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ row.FindViewById<TextView>(Resource.Id.textView1).Text = items[position].name;
+ row.FindViewById<TextView>(Resource.Id.textView2).Text = items[position].game;
+
+ if (items[position].favorited)
+ row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+ return row;
+ }
+}
+
+I have added an icon into the rows for the ListView which gets visible if the user has marked the mod as a favorite. The items list is correct, I debugged and checked, I have only one favorite.
+
+But strangely sometimes other mods get marked as a favorite, even though they aren't marked in the list. I think this happens when you scroll and the missing rows get viewed. I debugged and looked when the line where the icon gets visible is called, and it gets only called when the right mod is loaded. Still one other (the last in the list) gets the icon. 
+
+I am pretty new to Android Development and really hope you understand my problem and have some ideas to fix this. Thanks!","Your list elements are being recycled, so once a view is used for a ""favorite"" it sets the icon visible. When that element goes off screen, that element's layout is reused on another element. The icon is still visible from the
+
+row.FindViewById<ImageView>(Resource.Id.favIcon).Visibility = ViewStates.Visible;
+
+line. So add an else block and set the visibility back to hidden or gone.
+
+As a side note, you can look into RecyclerView and ViewHolder for a better understanding of recycling and to some possible improvements to your code.","The issue you are experiencing is likely due to how views are recycled in the ListView. When you scroll through the ListView, the `GetView` method reuses existing views to improve performance. If you do not reset the state of the views before returning them, you can end up with incorrect data displayed in your views.
+
+To resolve this, you need to explicitly handle the visibility of the favorite icon based on the item's state for each row. If the item is not marked as a favorite, you should hide the icon, rather than simply leaving it alone. Here's how you can modify your `GetView` method to address the issue:
+
+```csharp
+public override View GetView(int position, View convertView, ViewGroup parent)
+{
+ View row = convertView ?? LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+
+ // Get references to the TextViews and the favorite icon
+ TextView nameTextView = row.FindViewById<TextView>(Resource.Id.textView1);
+ TextView gameTextView = row.FindViewById<TextView>(Resource.Id.textView2);
+ ImageView favIcon = row.FindViewById<ImageView>(Resource.Id.favIcon);
+ 
+ // Set the text for the TextViews
+ nameTextView.Text = items[position].name;
+ gameTextView.Text = items[position].game;
+
+ // Set the visibility of the favorite icon based on whether the item is favored or not
+ if (items[position].favorited)
+ favIcon.Visibility = ViewStates.Visible;
+ else
+ favIcon.Visibility = ViewStates.Gone; // Hide it if not favored
+
+ return row;
+}
+```
+
+### Changes Made:
+1. **Explicitly Set Visibility**: The key change is adding an `else` clause that sets the visibility of the `favIcon` to `ViewStates.Gone` when the item is not favored. This ensures that when the view is recycled, it won't incorrectly show a previous item's favorite state.
+
+2. **Local Variables for Views**: Storing references to the views (like `nameTextView`, `gameTextView`, and `favIcon`) in local variables makes the code cleaner and more maintainable.
+
+### Additional Suggestions:
+- **Optimize Performance**: If your list is particularly long or complex, consider using a `RecyclerView` instead of a `ListView`, as it offers better performance and more flexibility.
+
+- **ViewHolder Pattern**: For additional optimization, especially with more complex item layouts, you might also want to implement the ViewHolder pattern. This pattern can help reduce the number of calls to `FindViewById`, which can be costly.
+
+Here's a simple implementation of the ViewHolder pattern:
+
+```csharp
+public override View GetView(int position, View convertView, ViewGroup parent)
+{
+ ViewHolder holder;
+
+ if (convertView == null)
+ {
+ holder = new ViewHolder();
+ convertView = LayoutInflater.From(context).Inflate(Resource.Layout.modRow, null, false);
+ holder.NameTextView = convertView.FindViewById<TextView>(Resource.Id.textView1);
+ holder.GameTextView = convertView.FindViewById<TextView>(Resource.Id.textView2);
+ holder.FavIcon = convertView.FindViewById<ImageView>(Resource.Id.favIcon);
+ convertView.Tag = holder;
+ }
+ else
+ {
+ holder = (ViewHolder)convertView.Tag;
+ }
+
+ // Set values
+ holder.NameTextView.Text = items[position].name;
+ holder.GameTextView.Text = items[position].game;
+
+ // Set favorite icon visibility
+ holder.FavIcon.Visibility = items[position].favorited ? ViewStates.Visible : ViewStates.Gone;
+
+ return convertView;
+}
+
+private class ViewHolder
+{
+ public TextView NameTextView { get; set; }
+ public TextView GameTextView { get; set; }
+ public ImageView FavIcon { get; set; }
+}
+```
+
+By implementing these changes, you should find that your custom adapter works correctly and consistently displays the favorite state of each mod."
+P1-651231,"Question title: Install VsVim in Visual Studio 2013
+Tags: visual-studio-2013, vsvim
+Question body: When I try to install VsVim in Visual Studio 2013, I receive the error:
+
+The installation was unable to install the extension to all the selected products. For more information, click on the install log link at the bottom of the dialog.
+This extension is not installable on any currently installed products.
+
+11/27/2013 6:32:49 PM - Microsoft VSIX Installer
+11/27/2013 6:32:49 PM - -------------------------------------------
+11/27/2013 6:32:49 PM - Initializing Install...
+11/27/2013 6:32:49 PM - Extension Details...
+11/27/2013 6:32:49 PM - Identifier : VsVim.Microsoft.e214908b-0458-4ae2-a583-4310f29687c3
+11/27/2013 6:32:49 PM - Name : VsVim
+11/27/2013 6:32:49 PM - Author : Jared Parsons
+11/27/2013 6:32:49 PM - Version : 1.4.2.0
+11/27/2013 6:32:49 PM - Description : VIM emulation layer for Visual Studio
+11/27/2013 6:32:49 PM - Locale : en-US
+11/27/2013 6:32:49 PM - MoreInfoURL : http://blogs.msdn.com/b/jaredpar
+11/27/2013 6:32:49 PM - InstalledByMSI : False
+11/27/2013 6:32:49 PM - SupportedFrameworkVersionRange : [4.0,5.0]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Supported Products : 
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.1]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - References : 
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Searching for applicable products...
+11/27/2013 6:32:49 PM - Found installed product - Microsoft Visual Studio Express 2013 for Windows Desktop
+11/27/2013 6:32:49 PM - Found installed product - Global Location
+11/27/2013 6:32:49 PM - VSIXInstaller.NoApplicableSKUsException: This extension is not installable on any currently installed products.
+ at VSIXInstaller.App.InitializeInstall()
+ at System.Threading.Tasks.Task.InnerInvoke()
+ at System.Threading.Tasks.Task.Execute()
+
+Any ideas? I really like this extension!",You have Visual Studio Express 2013 installed. The express editions do not support extensions so VsVim cannot be installed. Only the full versions support extensions so you would to buy Visual Studio 2013 to be able to install VsVim.,"To resolve the issue of installing VsVim in Visual Studio 2013 where you are receiving the error ""This extension is not installable on any currently installed products,"" you can follow these potential solutions:
+
+1. **Check Compatibility of VsVim with Visual Studio 2013**: It seems that the version of VsVim you are trying to install may not be compatible with Visual Studio 2013. The installation log indicates that it supports various versions but may not explicitly list Visual Studio 2013, which is version [12.0]. You should ensure that the specific version of VsVim you downloaded supports Visual Studio 2013 (version [12.0]). The VsIX installer checks for supported products and specific versions ().
+
+2. **Modify the Vsix Manifest**: If the VsVim extension does not explicitly include support for Visual Studio 2013, you may try modifying the `.vsixmanifest` file of the extension. To do this:
+ - Open the `.vsix` file using a file archiver (like 7-Zip).
+ - Locate and edit the `.vsixmanifest` file.
+ - Add support for version 12.0 by including a range that accommodates it. For example, you can add:
+ ```xml
+ <SupportedProducts>
+ <Product Version=""[11.0,12.0]"" />
+ </SupportedProducts>
+ ```
+ - Save the changes and attempt to reinstall the extension ().
+
+3. **Ensure You Are Not Using Unsupported Editions**: If you are using Visual Studio Express 2013, note that some extensions may not support this edition. Investigate whether the version of VsVim you are trying to install has specific requirements regarding the edition of Visual Studio being used ().
+
+4. **Consult Extension Documentation**: If it is available, refer to documentation or user comments regarding the installation of VsVim with Visual Studio 2013 to see if others have encountered similar issues and found solutions.
+
+[catatan: informasi tidak tersedia] additional guidance on whether VsVim specifically supports Visual Studio 2013 or any unique installation procedures that might be required beyond those mentioned. Therefore, you may need to check the official VsVim site or its documentation for any updates or specific instructions."

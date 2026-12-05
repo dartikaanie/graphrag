@@ -1,0 +1,1586 @@
+row_id,question,reference_answer,generated_answer
+P1-688933,"Question title: authentication error when publishing from gradle to nexus
+Tags: java, gradle, build.gradle, nexus
+Question body: I am using gradle v3.4 and trying to publish a jar file to nexus. Relevant portions of build.gradle and error are copied below:
+
+build.gradle
+
+repositories {
+ maven {
+ credentials {
+ username project.properties['nexusUser']
+ password project.properties['nexusPassword']
+ }
+ url project.properties['nexusUrl']
+ }
+ mavenLocal()
+ mavenCentral()
+ jcenter()
+}
+
+I get the error below when I run gradle clean or gradle dependencies
+error
+
+ Could not resolve all dependencies for configuration ':classpath'.
+ > Authentication scheme 'all'(Authentication) is not supported by protocol 'file'
+
+gradle.properties
+
+nexusUrl=""http://nexus.something.com""
+nexusUser=""someone""
+nexusPassword=""somepassword""","The issue was caused because I was specifying the URL and other parameters in the properties.gradle with inverted commas:
+
+nexusUrl=""http://nexus.something.com""
+nexusUser=""someone""
+nexusPassword=""somepassword""
+
+Once I removed the inverted commas, the error went away.
+
+When I ran gradle dependencies -s while keeping the inverted commas, I got the following output:
+
+Exception is:
+
+org.gradle.api.ProjectConfigurationException: A problem occurred configuring root project 'test-something'.
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.addConfigurationFailure(LifecycleProjectEvaluator.java:94)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.doConfigure(LifecycleProjectEvaluator.java:72)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.access$000(LifecycleProjectEvaluator.java:33)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator$1.execute(LifecycleProjectEvaluator.java:53)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator$1.execute(LifecycleProjectEvaluator.java:50)
+ at org.gradle.internal.Transformers$4.transform(Transformers.java:169)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:106)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:61)
+ at org.gradle.configuration.project.LifecycleProjectEvaluator.evaluate(LifecycleProjectEvaluator.java:50)
+ at org.gradle.api.internal.project.DefaultProject.evaluate(DefaultProject.java:599)
+ at org.gradle.api.internal.project.DefaultProject.evaluate(DefaultProject.java:125)
+ at org.gradle.execution.TaskPathProjectEvaluator.configure(TaskPathProjectEvaluator.java:35)
+ at org.gradle.execution.TaskPathProjectEvaluator.configureHierarchy(TaskPathProjectEvaluator.java:60)
+ at org.gradle.configuration.DefaultBuildConfigurer.configure(DefaultBuildConfigurer.java:38)
+ at org.gradle.initialization.DefaultGradleLauncher$ConfigureBuildAction.execute(DefaultGradleLauncher.java:233)
+ at org.gradle.initialization.DefaultGradleLauncher$ConfigureBuildAction.execute(DefaultGradleLauncher.java:230)
+ at org.gradle.internal.Transformers$4.transform(Transformers.java:169)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:106)
+ at org.gradle.internal.progress.DefaultBuildOperationExecutor.run(DefaultBuildOperationExecutor.java:56)
+ at org.gradle.initialization.DefaultGradleLauncher.doBuildStages(DefaultGradleLauncher.java:160)
+ at org.gradle.initialization.DefaultGradleLauncher.doBuild(DefaultGradleLauncher.java:119)
+ at org.gradle.initialization.DefaultGradleLauncher.run(DefaultGradleLauncher.java:102)
+ at org.gradle.launcher.exec.GradleBuildController.run(GradleBuildController.java:71)
+ at org.gradle.tooling.internal.provider.ExecuteBuildActionRunner.run(ExecuteBuildActionRunner.java:28)
+ at org.gradle.launcher.exec.ChainingBuildActionRunner.run(ChainingBuildActionRunner.java:35)
+ at org.gradle.launcher.exec.InProcessBuildActionExecuter.execute(InProcessBuildActionExecuter.java:41)
+ at org.gradle.launcher.exec.InProcessBuildActionExecuter.execute(InProcessBuildActionExecuter.java:26)
+ at org.gradle.tooling.internal.provider.ContinuousBuildActionExecuter.execute(ContinuousBuildActionExecuter.java:75)
+ at org.gradle.tooling.internal.provider.ContinuousBuildActionExecuter.execute(ContinuousBuildActionExecuter.java:49)
+ at org.gradle.tooling.internal.provider.ServicesSetupBuildActionExecuter.execute(ServicesSetupBuildActionExecuter.java:49)
+ at org.gradle.tooling.internal.provider.ServicesSetupBuildActionExecuter.execute(ServicesSetupBuildActionExecuter.java:31)
+ at org.gradle.launcher.daemon.server.exec.ExecuteBuild.doBuild(ExecuteBuild.java:67)
+ at org.gradle.launcher.daemon.server.exec.BuildCommandOnly.execute(BuildCommandOnly.java:36)
+ at org.gradle.launcher.daemon.server.api.DaemonCommandExecution.proceed(DaemonCommandExecution.java:120)
+ at org.gradle.launcher.daemon.server.exec.WatchF …[truncated]","The error message you're encountering suggests that there is an issue with how the repository is configured and how authentication is being handled. It indicates that the authentication scheme is not supported by a specific protocol. The ""protocol 'file'"" portion of the error hints that Gradle might be misinterpreting the repository URL or is mixing it with local file path configurations. Here are several steps to troubleshoot and potentially resolve the issue:
+
+### 1. Repository Configuration
+Ensure that the `repositories` section is correctly configured for publishing. Since you're trying to publish artifacts, you need to specify the repository in the `publishing` section of your `build.gradle` file. 
+
+Here's a more complete configuration example:
+
+```groovy
+apply plugin: 'maven-publish'
+
+publishing {
+ publications {
+ mavenJava(MavenPublication) {
+ from components.java
+ }
+ }
+ repositories {
+ maven {
+ url project.properties['nexusUrl']
+ credentials {
+ username project.properties['nexusUser']
+ password project.properties['nexusPassword']
+ }
+ }
+ }
+}
+```
+
+### 2. Check Your URL Format
+Make sure that the URL you're using for Nexus is fully qualified. Sometimes issues arise if the URL is missing components (like the `/repository` path for your Nexus repository). Ensure your URL looks something like this:
+
+```properties
+nexusUrl=""http://nexus.something.com/repository/maven-releases/""
+```
+
+Replace `maven-releases` with the appropriate repository name.
+
+### 3. Verify Gradle Properties
+Make sure your `gradle.properties` file is located in the correct place (typically in the root of your project or in the `~/.gradle` directory) and contains no syntax errors. You can check the properties by printing them out in `build.gradle`:
+
+```groovy
+println ""Using Nexus URL: ${project.properties['nexusUrl']}""
+println ""Using Nexus User: ${project.properties['nexusUser']}""
+```
+
+### 4. Using the Correct Gradle Command
+When you are trying to publish to Nexus, you should use the `publish` task. For example:
+
+```bash
+gradle publish
+```
+
+The `clean` and `dependencies` tasks may not invoke the publishing process directly unless you've explicitly configured them to.
+
+### 5. Check Nexus Configuration
+Ensure that your Nexus repository is set up to accept the parameters you are providing (such as username/password) and that the permissions are correctly defined for the user account you’re using.
+
+### 6. Upgrade Gradle
+You are using Gradle version 3.4, which is quite outdated. Consider upgrading to a newer stable version of Gradle (e.g., 7.x or higher), as there have been numerous improvements and fixes made in later versions that may affect your builds.
+
+### Summary
+- Update the `repositories` section to the `publishing` block for proper Maven publishing configuration.
+- Verify that the Nexus URL is complete and correctly formatted.
+- Make sure your `nexusUser` and `nexusPassword` are correct and have the necessary permissions in Nexus.
+- Confirm that you're invoking the right Gradle tasks for publishing.
+- Upgrade your Gradle version if possible to take advantage of improvements and better error-handling capabilities.
+
+After making these changes, try running the publish task again and see if the authentication error persists."
+P1-211341,"Question title: How to support both kinds of URLs
+Tags: asp.net, asp.net-web-api, asp.net-mvc-routing
+Question body: I'd like to be able to call GET by both:
+
+/api/Test/Test/1
+
+/api/Test/Test?id=1
+
+public class TestController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""Test"";
+ }
+}
+
+How to configure the route?
+
+I have the default:
+
+ config.MapHttpAttributeRoutes();
+
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+ );
+
+This makes ""/api/Test/Test?id=1"" work but not ""/api/Test/Test/1""
+
+I tried to add the attribute routing on the action, which makes ""/api/Test/Test/1"" work but now ""/api/Test/Test?id=1"" doesn't work:
+
+ [HttpGet]
+ [Route(""api/test/test/{id}"")]
+ public string Test(string id)
+ {
+ return ""a"";
+ }","Working with the ASP.NET Web API template, I configured the WebApi routes like this:
+
+config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}""
+);
+
+config.Routes.MapHttpRoute(
+ name: ""ActionApi"",
+ routeTemplate: ""api/{controller}/{action}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+);
+
+You will need to be careful with the actions you include in your controller. For example, I have the ValuesController like this:
+
+public class ValuesController : ApiController
+{
+ [HttpGet]
+ public string Test(string id = """")
+ {
+ return ""test "" + id;
+ }
+}
+
+With the routes configured as shown above, the api will respond to the following requests:
+
+/api/values/2
+/api/values/test/2
+/api/values/test?id=2
+
+However, things get complicated if you add a second HttpGet action in the same controller. The server, when trying to respond to the request that maps to the first route (DefaultApi), won't be able to figure out which get action to send. The DefaultApi route kind of relies on a convention that a controller will only have 1 action to service each kind of HTTP request. If you add a second HttpGet action named Try:
+
+[HttpGet]
+public string Try(int id)
+{
+ return ""try "" + id;
+}
+
+The server will respond as follows:
+
+/api/values/test/2 -> WORKS
+/api/values/test?id=2 -> WORKS
+/api/values/try/2 -> WORKS
+/api/values/try?id=2 -> WORKS
+/api/values/2 -> DOES NOT WORK, Multiple GET methods. server can't decide which to use
+
+If you intend to use more than 1 method for each type of HTTP request in the same controller, I recommend removing the DefaultApi route and keeping only the ActionApi. Another example:
+
+// Removed ""DefaultApi""
+config.Routes.MapHttpRoute(
+ name: ""ActionApi"",
+ routeTemplate: ""api/{controller}/{action}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+);
+
+public class ValuesController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""test "" + id;
+ }
+
+ [HttpGet]
+ public string Try(int id)
+ {
+ return ""try "" + id;
+ }
+
+ [HttpGet]
+ public string Play(string str)
+ {
+ return ""play "" + str;
+ }
+}
+
+Now, the server will handle the following requests successfully:
+
+/api/values/test/3 -> WORKS
+/api/values/test?id=3 -> WORKS
+/api/values/try/3 -> WORKS
+/api/values/try?id=3 -> WORKS
+/api/values/play?str=3 -> WORKS
+
+However, these will not work:
+
+/api/values/play/3 -> DOES NOT WORK
+/api/values/play?id=3 -> DOES NOT WORK
+
+Parameter isn't called ""id"" for the method ""Play"", the server doesn't know what you want. Response:
+
+<Error>
+ <Message>
+ No HTTP resource was found that matches the request URI 'https://localhost:44327/api/values/play/3'.
+ </Message>
+ <MessageDetail>
+ No action was found on the controller 'Values' that matches the request.
+ </MessageDetail>
+</Error>
+
+/api/values/3
+
+The server expects what comes after the controller name, values in this case, to be a controller action. The 3 obviously isn't so the server doesn't know how to handle the request.
+
+<Error>
+ <Message>
+ No HTTP resource was found that matches the request URI 'https://localhost:44327/api/values/3'.
+ </Message>
+ <MessageDetail>
+ No action was found on the controller 'Values' that matches the name '3'.
+ </MessageDetail>
+</Error>
+
+I hope this post gives you enough information to configure your API however you want.","To support both kinds of URLs for your `TestController`, you can configure your Web API routes to handle both the convention-based routing and the attribute routing. Here’s how you can do it:
+
+1. **Keep your default route configuration**: Ensure that your default route allows for the `id` parameter. This currently supports URLs like `/api/Test/Test?id=1`.
+
+2. **Add an attribute route**: Define an attribute route on your action method to specifically handle the `/api/Test/Test/{id}` format.
+
+Here’s how you can implement these changes:
+
+```csharp
+public class TestController : ApiController
+{
+ // This will allow access via /api/Test/Test?id=1
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""Test"";
+ }
+
+ // This will allow access via /api/Test/Test/1
+ [HttpGet]
+ [Route(""api/Test/Test/{id}"")]
+ public string TestById(int id)
+ {
+ return ""Test with ID: "" + id;
+ }
+}
+```
+
+Additionally, ensure your route configuration is set up like this:
+
+```csharp
+public static class WebApiConfig
+{
+ public static void Register(HttpConfiguration config)
+ {
+ // Enable attribute routing
+ config.MapHttpAttributeRoutes();
+
+ // Default route configuration that supports query strings
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+ );
+ }
+}
+```
+
+### Explanation:
+- The existing default route enables `/api/Test/Test?id=1` to work.
+- The specified attribute route `[Route(""api/Test/Test/{id}"")]` allows the other URL format `/api/Test/Test/1` to be accessed as well. 
+
+This way, you will support both URL formats requested, as the attribute routing will handle the positional parameter, while the default routing will handle the query string format (, )."
+P1-434617,"Question title: android search view cursor not visible as same color of toolbar
+Tags: android, search
+Question body: <LinearLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:gravity=""right|end"">
+
+ <android.support.v7.widget.SearchView
+ android:background=""@null""
+ android:id=""@+id/searchView1""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+ </LinearLayout>
+</android.support.v7.widget.Toolbar>
+
+my colorAccent is also colorPrimary, how to change cursor color, I referred other quetions, but nothing solved my problem","You have two options.
+
+1). You can make use of these attributes in your styles.xml for changing the cursor color.
+
+<item name=""colorControlNormal"">@color/colorEditextDisabled</item>
+<item name=""colorControlActivated"">@color/colorEditextEnabled</item> // change this color to the required cursor color your need.
+<item name=""colorControlHighlight"">@color/colorEditextEnabled</item>
+
+2). Find the EditText from your SearchView and set the android:textCursorDrawable attribute to @null. This will result in android:textColor as the cursor color. But as you can't set textCursorDrawable programatically, so you have to make use of reflection in this case.
+
+ EditText etSearch= ((EditText) yourSearchView.findViewById(android.support.v7.appcompat.R.id.search_src_text));
+ try {
+ Field f = TextView.class.getDeclaredField(""mCursorDrawableRes"");
+ f.setAccessible(true);
+ f.set(etSearch, null);// set textCursorDrawable to null
+ } catch (Exception e) {
+ e.printStackTrace();
+ }
+ etSearch.setTextColor(ContextCompat.getColor(mContext, R.color.yourColor));
+
+Hopefully, any of the solutions above will work for you..!!","To fix the problem of the cursor in the `SearchView` not being visible because it is the same color as the toolbar, you can change the cursor color by customizing the cursor drawable resource.
+
+Here is how you can do it:
+
+1. **Create a custom cursor drawable:** You can define a drawable resource for the cursor. For example, you can create a file named `cursor.xml` in the `drawable` folder:
+
+ ```xml
+ <?xml version=""1.0"" encoding=""utf-8""?>
+ <shape xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:shape=""rectangle"">
+ <solid android:color=""#ffffff""/> <!-- Replace '#ffffff' with your desired cursor color -->
+ <size android:width=""2dp""/> <!-- Adjust the width as needed -->
+ </shape>
+ ```
+
+2. **Set the cursor drawable in your `onCreateOptionsMenu` method:** When you create the `SearchView`, you can use reflection to access the `mCursorDrawableRes` field and set it to your custom cursor drawable. Here’s an example of how to implement this:
+
+ ```java
+ @Override
+ public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.menu_contacts, menu);
+
+ SearchManager manager = (SearchManager) getSystemService(Context.SEARCH_SERVICE);
+ SearchView search = (SearchView) menu.findItem(R.id.action_search).getActionView();
+ search.setSearchableInfo(manager.getSearchableInfo(getComponentName()));
+
+ AutoCompleteTextView searchTextView = (AutoCompleteTextView) search.findViewById(android.support.v7.appcompat.R.id.search_src_text);
+ try {
+ Field mCursorDrawableRes = TextView.class.getDeclaredField(""mCursorDrawableRes"");
+ mCursorDrawableRes.setAccessible(true);
+ mCursorDrawableRes.set(searchTextView, R.drawable.cursor); // Set to your cursor drawable
+ } catch (Exception e) {
+ e.printStackTrace();
+ }
+ return super.onCreateOptionsMenu(menu);
+ }
+ ```
+
+This solution allows you to explicitly define a color for the cursor, which should resolve the issue of it being invisible due to matching the toolbar's color. The use of reflection is necessary here since `mCursorDrawableRes` is a private field of the `TextView` class (, ).
+
+Make sure to replace `R.drawable.cursor` with the actual resource ID of your custom cursor drawable. Note that this method involves modifying field access, so keep in mind that such practices should be used with caution, knowing they might break with future updates of the Android SDK ()."
+P1-353480,"Question title: Undocumented groupRectangles variants in OpenCV
+Tags: opencv
+Question body: In cascadedetect.cpp in OpenCV, there are several variants of groupRectangles function:
+
+void groupRectangles(std::vector<Rect>& rectList, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& weights, int groupThreshold, double eps);
+void groupRectangles(std::vector<Rect>& rectList, std::vector<int>& rejectLevels, std::vector<double>& levelWeights, int groupThreshold, double eps);
+
+But in the OpenCV document, only the first variant is documented clearly, the second variant is mentioned but the weights argument is not explained. The third isn't even mentioned.
+
+Can anyone explain the meanings of weights, rejectLevels, and levelWeights?","I read the groupRectangles source code and understood the meanings of these parameters to some degree.
+
+groupRectangles is defined in cascadedetect.cpp, which is used by traincascade project in OpenCV. This project uses viola-jones's cascaded adaboost framework to detect objects, thus it has several cascade stages, and each of them is a strong classifier. The cascade classifier by default outputs positive only if the input sample passed every stage, but you can also set it to output the index of stage at which the sample is rejected if you want to plot a ROC curve.
+
+So rejectLevels means the index of stage at which the rectangle is rejected. According to source code, the effect of weight is same as rejectLevels.
+
+The above two parameters may not be very practical for us, but levelWeights is sometimes useful. It's originally the score of the rectangle outputted by the stage which rejects it, but we can use it for a more general purpose. If every rectangle has a score(no matter where it comes from), and we want to get the scores of grouped rectangles, the documented variant of groupRectangles won't help us. We must use the third one, with rejectLevels set to zeros:
+
+vector<int> levels(wins.size(), 0);
+groupRectangles(wins, levels, scores, groupThreshold, eps);
+
+In which scores is the scores of wins. They have same size.","[catatan: informasi tidak tersedia] the specifics of the `groupRectangles` function variants in OpenCV, such as the meanings of `weights`, `rejectLevels`, and `levelWeights`. Therefore, I am unable to provide an explanation for those parameters based on the information you provided."
+P1-589131,"Question title: Nesting colour scheme classes
+Tags: css
+Question body: I need to implement multiple colour schemes into the same css file. To keep the HTML as slim as possible, I wanted to add one css class to the body, to be sure the scheme is showing up. Works fine.
+
+Now, there also needs to be the option to define colour-sets on content inside the page, with predefined colour scheme-class on the body. That doesn't always work because of the prioritizing of css rules via definition. Question is, how to prevent this, without defining the classes multiple ways, for each case.
+
+Example:
+
+
+
+<style>
+.bg-sub {
+ width: 100px;
+ height: 100px;
+ background: lightyellow;
+ }
+
+.red .bg-sub {
+ background: red;
+}
+.green .bg-sub {
+ background: green;
+}
+.blue .bg-sub {
+ background: blue;
+}
+// more scheme-classes ...
+
+</style>
+
+<div id=""thebody"" class=""green"">
+ <div class=""red"">
+ <div class=""bg-sub""></div>
+ </div>
+ <div class=""blue"">
+ <div class=""bg-sub""></div>
+ </div>
+</div>
+
+
+
+
+
+
+While ""blue"" is adopted to the div, ""red"" isn't. I want to be able to use the scheme classes nested, as well. I hope that makes clear what I want.
+
+Currently, the best way I see is using a second css file for the main-scheme, instead of the body class, and use colour-classes of the first file. That means, colour definition are made twice.
+
+Anything I oversee? What's the most elegant way?","Since the question does not mention required browser support, assuming just ""current"" browser set is sufficient, then this would be exact use case for CSS variables:
+
+
+
+.red {
+ --bg: red;
+}
+
+.green {
+ --bg: green;
+}
+
+.blue {
+ --bg: blue;
+}
+
+.bg-sub {
+ background-color: var(--bg);
+}
+
+
+/* demonstrative */
+
+div {
+ border: 1px solid black;
+ padding-left: 1em;
+ text-shadow: 0 0 10px #fff;
+ color: #000;
+ background-color: #fff;
+}
+
+div[class]::before {
+ content: '.' attr(class);
+ display: block;
+}
+
+<div class=""green"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be green)</div>
+ <div class=""red"">
+ <div class=""x"">
+ <div class=""blue"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be blue)</div>
+ </div>
+ </div>
+ </div>
+ <div class=""x"">
+ <div class=""x"">
+ <div class=""x"">
+ <div class=""bg-sub"">(should be red)</div>
+ </div>
+ </div>
+ </div>
+ </div>
+ </div>
+</div>","[catatan: informasi tidak tersedia] the specific details regarding how to implement multiple color schemes with nesting color-scheme classes while ensuring that the CSS rules work as desired. Therefore, I cannot provide a solution."
+P1-228473,"Question title: onViewCreated with compatibility library
+Tags: android, android-fragments, roboguice
+Question body: In an Android application I have a fragment implemented that overrides onViewCreated to set up some OnClickListeners once the view is there. 
+
+This all works fine when I implement. However as soon as I add the compatibility library v4 r3 it seems that the method is not called at all. 
+
+For now I am migrating my setup into onResume but that is really not ideal. So here are my questions:
+
+Is this a bug in the compatibility library? 
+
+Is there a better workaround? 
+
+After some more digging and trying different things I got this stacktrace, which lets me believe it is indeed a bug in the compatibility library.
+
+10-07 14:25:11.130: ERROR/AndroidRuntime(2964): FATAL EXCEPTION: main
+ java.lang.NoSuchMethodError: android.support.v4.app.Fragment.onViewCreated
+ at roboguice.fragment.RoboFragment.onViewCreated(RoboFragment.java:18)
+
+But even more weirdly. Looking at the compatibility library source that method is actually there but it is empty.","After much back and forth and debugging I found the problem. It turns out I was using an old version of the compatibility library in my project. I have now updated my project and things work fine. For reference the needed change is to the compatibility library dependency in the maven pom file to be like this
+
+ <dependency>
+ <groupId>android.support</groupId>
+ <artifactId>compatibility-v4</artifactId>
+ <version>r3</version>
+ </dependency>
+
+with the library deployed to your Maven repo with the Maven Android SDK Deployer. I have also updated the roboguice wiki and the linked gist on my github account.","To address the issue you are experiencing with the `onViewCreated` method not being called while using the compatibility library v4, consider the following points:
+
+1. **FragmentActivity Usage**: Ensure that your fragment is hosted in a `FragmentActivity` instead of a regular `Activity`, especially when dealing with fragments from the support library. This is crucial as it provides the necessary support to work with fragments correctly. This approach ensures compatibility across different Android versions.
+
+2. **Correct Import**: When using the support library, make sure you are importing the right classes. Use `android.support.v4.app.Fragment` and `android.support.v4.app.FragmentManager` for fragment-related operations. This practice ensures that you are leveraging the support library's capabilities correctly.
+
+3. **Fragment Class**: Since you mentioned `RoboFragment`, ensure that it correctly extends from `android.support.v4.app.Fragment` or `androidx.fragment.app.Fragment` if you are using the AndroidX library. This will enable it to inherit the correct functionality, including `onViewCreated`.
+
+If you continue to experience issues, double-check your setup and consider revisiting how the fragment lifecycle methods are called in relation to the specific library version. [catatan: informasi tidak tersedia] whether this is a bug in the compatibility library or provide a direct workaround for your situation."
+P1-380464,"Question title: Use of pattern for template suggestion doesn't work in hook_theme()
+Tags: drupal, drupal-6, drupal-theming
+Question body: I'm trying to implement pattern and template suggestion but It doesn't work.
+
+Here is the implementation of hook_theme() with my pattern:
+
+$theme['nm_home_page_zone'] = array(
+ 'pattern' => 'nm_home_page_zone__',
+ 'arguments' => array('nodes_content' => array(), 'nodes' => array()),
+ 'template' => 'zone-contenu',
+),
+
+And I call theme() with the following code:
+
+$output .= theme(array('nm_home_page_zone__'.$rowZone->model.'_'.$rowZone->weight, 'nm_home_page_zone__'.$rowZone->model, 'nm_home_page_zone'), array(), array());
+
+I got 2 template files (zone-contenu.tpl.php and zone-contenu--one.tpl.php) in my theme and my module (just to be sure).
+
+The pattern and template suggestion should use zone-contenu--one.tpl.php in my case, but it doesn't work. 
+
+What I'm missing here?","I got the answer (which is pretty simple though) : the template file must be named as the theme hook (key) 
+
+So the changes are in the hook_theme : 
+
+$theme['zone-contenu'] = array(
+ 'pattern' => 'zone-contenu__',
+ 'arguments' => array('nodes_content' => array(), 'nodes' => array()),
+ 'template' => 'zone-contenu',
+),
+
+And that's it ! You're good to play with pattern :)
+
+Keep in mind you can use dynamic template with theme() with a string like that :
+
+theme('zone_contenu__fun__here', $hello);
+
+In this example Drupal will automatically try to find zone-contenu--fun--here.tpl.php then zone-contenu--fun.tpl.php and finally zone-contenu.php
+
+If you want to control the order of suggestion, give an array like above (FIFO) :
+
+$output .= theme(array('nm_home_page_zone__'.$rowZone->model.'_'.$rowZone->weight, 'nm_home_page_zone__'.$rowZone->model, 'nm_home_page_zone'), array(), array());
+
+Hope this help !","[catatan: informasi tidak tersedia] specific details on fixing the problem with template suggestions in `hook_theme()` as described in your scenario. However, I can offer some general insights based on similar situations found.
+
+It is essential to ensure that the template files you intend to use for theming have the correct naming conventions and are appropriately placed in the theme directory. For example, it has been mentioned that a template file named `node--type.tpl.php` will automatically be called for any node of that type, and you must ensure the original `node.tpl.php` file is copied to your theme folder and caches are cleared for Drupal to identify it ().
+
+Additionally, when using theme suggestions, it is critical to append the correct suffixes, as shown in the examples provided, which indicates the importance of correctly forming your suggestions with patterns and ensuring the corresponding templates exist in the right locations within your file structure (, ).
+
+If the `hook_theme()` implementation is not yielding expected results, you may want to double-check the pattern and template names for consistency and ensure they follow any required conventions, such as using underscores or hyphens correctly, depending on the specific context you're working with. [catatan: informasi tidak tersedia] the exact implementation for `hook_theme()` that you are using. Thus, I cannot provide a concrete answer for your particular code.
+
+In summary, verify the naming conventions, ensure templates are in the correct directories, and clear the caches as the issues with template suggestions hinge on those aspects."
+P1-571435,"Question title: Fetch API SyntaxError: Unexpected token { in JSON at position 169681
+Tags: javascript, jquery, json, fetch
+Question body: Im trying to make an HTTP request using fetch, but it's blowing up with the error: ""SyntaxError: Unexpected token { in JSON at position 169681"". This is my request function:
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+} 
+
+Looking at the response at Chrome developer tools all seems fine:
+
+and after inspecting it seems I am receiving my json data as expected, and the json string is well formed, but for some reason it ""breaks"" on position 169681.
+
+Is there like a size limit on the response?!
+
+Just for the sake of my sanity I tried to make the same request using Jquery AJAX and everything runs fine!! Thing is, I don't want to use Jquery on my project. Anyone more experienced with Fetch has any idea why this is happening? 
+
+*********MY AJAX CALL********
+
+$.ajax({
+url:'https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+type: 'POST',
+data: {userId: 29188, tipoAplic: 'T'},
+success: function(data) {
+console.log(data)
+},
+error: function(xhr, status, error) {
+console.log(xhr, status, error)
+}
+})
+
+******webservice code*******
+
+Sorry if this is a duplicate question but all the issues I could find were related to ""Unexpected token < at position 0"" which is not my case.
+
+Thanks in advance
+
+Cheers","Your web service is not handling JSON requests correctly. I've created a fetch example below that uses form data that should work. $.ajax interprets the object given as form data which is why it works.
+
+What's happening is that your web service outputs BOTH data generated from JSON body and form data. It needs to be fixed to immediately return after handling JSON body, and not continuing to try to interpret form data (which in the case of a JSON body is blank).
+
+tl;dr Web service is bugged. Does not end writing response after using JSON body data to generate response. So, after .write(responseFromJSONData()) it doesn't return and break, and tries to continue to .write(responseFromFormData([blankFormData])), resulting in two JSON objects being attached to your response.
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': '*/*',
+ 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+ },
+ method: 'POST',
+ body: new URLSearchParams({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+}","The error ""SyntaxError: Unexpected token { in JSON at position 169681"" suggests that the response you are receiving is not valid JSON, or it might be due to a formatting issue with the JSON structure. Here are some steps you can take to resolve this issue:
+
+1. **Check the Response Format**: Ensure that the server is returning a proper JSON format. If your actual response starts with a JSON object (i.e., `{`), this could indicate that the JSON structure is acceptable, but there might be other non-JSON content in the response. Look for any unexpected characters or trailing data that could corrupt the JSON format.
+
+2. **Error Handling**: Implement error handling to inspect the response before attempting to parse it as JSON. You can check the response's status and inspect it in detail:
+ ```javascript
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList', {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188, tipoAplic:'T'})
+ });
+
+ if (!response.ok) {
+ const errorText = await response.text(); // Get response text to debug
+ console.error('Fetch error:', response.status, errorText);
+ throw new Error('Network response was not ok');
+ }
+
+ const data = await response.json();
+ ```
+
+3. **Server Response Structure**: If your server is returning large amounts of data, it might be beneficial to check if the server is set up to handle large JSON responses or if it is configured to correctly manage payload sizes. If the server is returning a string instead of an object or if additional HTML content is included, it can cause parsing errors (e.g., `Unexpected token {`). JSON responses should ideally start with either an object or an array.
+
+4. **Alternative Library**: Consider using a library like Axios, which can sometimes handle certain edge cases more gracefully than the Fetch API. This suggestion aligns with the advice found which mentions that switching from fetch to a library such as Axios might be beneficial (see ).
+
+5. **Content-Type Header**: Ensure that the `Content-Type` header in the response from the server is correctly set to `application/json`. If the server is incorrectly serving JSON with a wrong content type, it may cause the client to misinterpret the data.
+
+[catatan: informasi tidak tersedia] any specifics regarding the server-side implementation or limitations on response size, so you will need to explore these aspects independently if the above suggestions do not resolve your issue."
+P1-359961,"Question title: Version 1.8 of project facet java does not exist
+Tags: java, eclipse, maven, m2eclipse, java-8
+Question body: I'm trying to build a Dynamic Web Application in eclipse using Java 8 (and Wildfly appServer if that matters) but I'm unable to make Eclipse Luna M5 use Java 8 (I do have Java 8 BETA support installed and it works on JavaSE projects). 
+
+In my POM I set the level to Java 8:
+
+<plugin>
+ <artifactId>maven-compiler-plugin</artifactId>
+ <version>3.1</version>
+ <configuration>
+ <source>1.8</source>
+ <target>1.8</target>
+ </configuration>
+</plugin>
+
+But after I do maven -> update project I get the following error:
+
+Could not update project ExampleApp configuration
+Version 1.8 of project facet java does not exist.
+
+And indeed there is no java 1.8 project facet under project->preferences->project facets->java
+
+Can I manually create such facet and add It to to eclipse or I'll have to wait until java 8 is released and the eclipse guys decide to add it ?","There are additional patches available for Kepler SR2 officially.
+In ecliplse, go to ""Help"" --> ""Market Place"" --> Search for java 8 kepler.
+Then choose and install the following.
+
+install Java 8 support eclipse kepler sr2,
+
+Java 8 Facets for web tools eclipse kepler sr2
+
+Java 8 support for m2e for Eclipse Kepler SR2 (if required)
+
+Reference: http://www.eclipse.org/downloads/java8/
+
+After this, my multi-module maven project with java 8 is building fine without any error in eclipse kepler SR2.
+
+UPDATE: If you are using Spring Tool Suite (STS), then version 3.5.1 has included these features.","To fix the issue where ""Version 1.8 of project facet Java does not exist"" in Eclipse when trying to build a Dynamic Web Application using Java 8, you can follow these steps:
+
+1. **Install Necessary Components**: Go to the Eclipse Marketplace and install the following:
+ - Java 8 support for Eclipse (specifically for your version)
+ - Java 8 Facet for Web Tools for Eclipse .
+
+2. **Change the Java Project Facet Version**:
+ - Right-click on the project and go to `Properties`.
+ - Navigate to `Project Facets` and check if the Java version is set correctly. If not, change it to Java 1.8 .
+
+3. **Adjust Compiler Compliance Level**: If you still encounter issues, you might need to change the compiler compliance level. Right-click on the project, go to `Properties`, click on the `Java Compiler` tab, uncheck `Enable Project Specific Settings`, then configure the workspace settings to ensure that the compiler compliance level is set to Java 8 .
+
+By following these steps, you should be able to resolve the error and successfully update your Maven project in Eclipse for use with Java 8."
+P1-247720,"Question title: Configured default locale not taken into account?
+Tags: java, jsf, locale
+Question body: I configured a default locale, and set up a text.properties + text_de.properties.
+
+<application>
+ <locale-config>
+ <default-locale>en</default-locale>
+ </locale-config>
+ <resource-bundle>
+ <base-name>text</base-name>
+ <var>text</var>
+ </resource-bundle>
+</application>
+
+Now, if I go to the website with german locale settings, the text is taken from text_de! Even though it is not configured as supported language!?
+
+It that intended by jsf?","Here is the precedence list of JSF local sources:
+
+Search for a match between request locales (Header Accept-Language) and supported locales
+
+Application default locale of the faces config file
+
+JVM default locale
+
+(From here: http://www.i-coding.de/www/en/jsf/application/locale.html)
+
+Note that request local has a highere precedence than default locale, and - as it seems - there is no need to put it into the support locales node.","Here are some points that may help address your issue with the configured default locale not being taken into account:
+
+1. **Check the Browser's Locale Preference**: When you access the website, the browser identifies itself with its preferred locale through the `Accept-Language` header. If your browser is set to German, it will select `text_de.properties`, regardless of the default locale you configured as English (`en`). JSF will default to the language indicated by the browser if it is one of the supported languages. If you want to test the default locale effect, try changing your browser's preferred language settings to English temporarily.
+
+2. **Locale Configuration**: Ensure that your `locale-config` and `resource-bundle` tags are set up correctly. Although you have set `/locale-config/default-locale` to `en`, JSF behavior respects the browser's locale when determining which properties file to use. If German (or any other language) is present in the browser's settings, JSF will prioritize it over your default setting.
+
+3. **Master Template Locale Management**: To maintain consistent locale settings across all views, you should set the locale dynamically in the master template using a bean, like so:
+ ```html
+ <f:view locale=""#{localeBean.lang}"">
+ ```
+ This helps ensure that locale changes persist across the entire application, not just for individual requests.
+
+In summary, your issue appears to stem from your browser’s locale settings overriding your application’s locale configurations. Adjusting those settings and utilizing dynamic locale management in the JSF views might help solve your concern. These claims."
+P1-201514,"Question title: Using Object.keys(), map(), ...Array(), reduce() and concat() in a single const
+Tags: javascript, arrays, reactjs, object
+Question body: I'm learning React.js on Udemy. We wrote a long stateless component which used Object.keys(), map(), ...Array, reduce() and concat() in a single const.
+
+I know every method we used in this stateless component. But when I used them all in a single component I lost a track. 
+
+Like why did we put [] on reduce() method as second parameter or what does (_, i) is for on map()method?
+
+Can you explain this code step by step?
+
+const burger = (props) => {
+
+ let transformedIngredients = Object.keys( props.ingredients )
+ .map( igKey => {
+
+ return [...Array( props.ingredients[igKey] )].map( (_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ }) 
+ .reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);","Object.keys( props.ingredients )
+
+retrieves an array of ingredients names. 
+
+ .map( igKey => {
+
+maps that array to a new array, were each element contains 
+
+ [...Array( props.ingredients[igKey] )]
+
+an array that has as many entries as the value related to the ingredient in the passed object. 
+
+ .map( (_, i) => {
+
+then maps that inner array, ignores the value (which is undefined for an empty array anyways) and only takes the index and maps it to
+
+ <BurgerIngredient key={igKey + i} type={igKey} />;
+
+Now we do have a 2D array of BurgerIngredients, and 
+
+ .reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);
+
+flattens that to an array of BurgerIngredients. Reducing means that we start with the initial value ([]) and .concat every value (inner array) of the original array to it. 
+
+I'd write that as:
+
+ const Burger = ({ ingredients }) => {
+ const list = [];
+
+ for(const [ingredient, amount] of Object.entries(ingredients)) {
+ for(let count = 0; count < amount; count++) {
+ list.push(<BurgerIngredient key={ingredient + count} type={ingredient} />);
+ }
+ }
+
+ return <div className=""burger"">
+ Ingredients:
+ {list}
+ </div>;
+};","Certainly! Let's break down the code step by step while explaining each method used.
+
+```javascript
+Const burger = (props) => {
+ let transformedIngredients = Object.keys(props.ingredients)
+.map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ }) 
+.reduce((arr, el) => {
+ return arr.concat(el);
+ }, []);
+```
+
+1. **`Object.keys(props.ingredients)`**: This method retrieves an array of the keys from the `ingredients` object of `props`. For example, if `props.ingredients` has keys like `'meat'`, `'salad'`, `'cheese'`, etc., the result will be `['meat', 'salad', 'cheese']`.
+
+2. **`.map(igKey => {... })`**: The `map()` function iterates over each key obtained from `Object.keys()`. For each `igKey`, it executes the function provided. This will transform each ingredient key into a set of corresponding components. 
+
+3. **`[...Array(props.ingredients[igKey])]`**: Here, an array of the length specified by the value of `props.ingredients[igKey]` is created. If `props.ingredients[igKey]` is `2`, then `Array(2)` would normally produce an empty (sparse) array of length 2, and using the spread operator `[...]` fills it with `undefined` values, making it usable for mapping.
+
+4. **`.map((_, i) => { return <BurgerIngredient key={igKey + i} type={igKey} />; })`**: In this nested `map()`, the first argument `_` represents the current item (which is ignored, as we only need the index), while `i` is the index of the current iteration. Here, the function returns a `<BurgerIngredient>` component for each undefined value in the filled array, using the index combined with `igKey` for a unique key for React's reconciliation process.
+
+5. **`.reduce((arr, el) => { return arr.concat(el); }, []);`**: This `reduce()` function combines the arrays of `<BurgerIngredient>` components generated by the earlier `map()`. It takes an accumulator `arr` and concatenates each element `el` (which is an array of components) into it. The second parameter `[]` initializes `arr` as an empty array.
+
+In conclusion, this code snippet dynamically generates a collection of ingredient components based on the properties provided to the `burger` component. Each step utilizes JavaScript array methods to transform the data and produce the desired output efficiently.
+
+If you have any specific parts of the methods you'd like to delve deeper into, or if there are aspects not covered please let me know!"
+P1-153063,"Question title: Win32: Graphical debugger that supports symbol server?
+Tags: winapi, debugging
+Question body: i'm trying to debug a program, that i don't have the source code for: explorer.exe
+
+It's a native Win32 application from Microsoft, and symbols are avilable.
+
+All i need now is a (graphical) debugger that supports symbols.
+
+OllyDbg is a graphical debugger, but doesn't support symbols.
+
+Delphi is a graphical debugger, but doesn't support symbols.
+
+WinDbg is not a graphical debugger, which supports symbols.
+
+Visual C# Express Edition is not Win32 a debugger.
+
+Process Explorer supports symbols, but isn't a debugger
+
+Process Monitor supports symbols, but isn't a debugger
+
+Have any new graphical debuggers that support Microsoft's symbols server, been written in the last 6 months that i don't know about?
+
+A graphical debugger is one where you can see the disassembly, and can Step Into and Stop Over instructions, e.g.:
+
+Delphi
+
+OllyDebug:
+
+IDA Pro 
+
+alt text http://www.hex-rays.com/idapro/linux/remotedebugger2.gif
+
+WinDbg does not show you a series of instructions:
+
+alt text http://windowsitpro.com/Files/11/21217/Figure_01.gif","Well, compared to cdb, WinDbg is a graphical debugger, albeit not the most friendly one in the world!
+
+Visual Studio Pro is certainly a graphical debugger and supports symbol server, so you could try Visual Studio C++ Express.","[catatan: informasi tidak tersedia] the specific request for a new graphical debugger that supports Microsoft's symbol server and has been released in the last six months. However, I can provide the following relevant information:
+
+1. **OllyDbg** is listed as a graphical debugger, but it does not support symbols.
+2. **Delphi** is also a graphical debugger but does not support symbols.
+3. **WinDbg** is not a graphical debugger, and while it supports symbols, it does not fit the requirement for a graphical interface.
+4. **Visual C# Express Edition** is mentioned as not being a Win32 debugger.
+5. **Process Explorer** and **Process Monitor** support symbols but are not debuggers.
+
+If you are looking for a new graphical debugger that meets all of your requirements, [catatan: informasi tidak tersedia] that specific information."
+P1-404309,"Question title: Uncaught ReferenceError: firebase is not defined in Flutter
+Tags: firebase, flutter, dart, firebase-authentication, flutter-web
+Question body: I am not able to initialize Firebase in my Flutter project I have tried importing the firebase-app.js ,firebase-auth.js and firebase-analytics.js but nothing worked I am currently using Firebase 9.0.1, I am tired of solving this error its not been solved from 1 week and I have tried everything on Stackoverflow and searched the documentation on Firebase and Flutter I have attached screenshot of the error check below which I get when build and run,
+
+Also I have enabled firebase functions in my firebase console so does it needs to be imported to my project as of now I ain't using it but is it mandatory to so?
+
+First time when run flutter run -d chrome the Error Output is,
+
+main.dart:
+
+import 'package:flutter/material.dart';
+import 'package:devcom/auth.dart';
+import 'package:devcom/auth_provider.dart';
+import 'package:devcom/root_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+void main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ await Firebase.initializeApp();
+ runApp(MyApp());
+}
+
+class MyApp extends StatelessWidget {
+ @override
+ Widget build(BuildContext context) {
+ return AuthProvider(
+ auth: Auth(),
+ child: MaterialApp(
+ title: 'Flutter login demo',
+ theme: ThemeData(
+ primarySwatch: Colors.blue,
+ ),
+ home: RootPage(),
+ ),
+ );
+ }
+}
+
+index.html:
+
+<!DOCTYPE html>
+ <html>
+ <head>
+ 
+ <meta charset=""UTF-8"">
+ <meta content=""IE=Edge"" http-equiv=""X-UA-Compatible"">
+ <meta name=""description"" content=""A new Flutter project."">
+ 
+ <!-- iOS meta tags & icons -->
+ <meta name=""apple-mobile-web-app-capable"" content=""yes"">
+ <meta name=""apple-mobile-web-app-status-bar-style"" content=""black"">
+ <meta name=""apple-mobile-web-app-title"" content=""devcom"">
+ <link rel=""apple-touch-icon"" href=""icons/Icon-192.png"">
+ 
+ <!-- Favicon -->
+ <link rel=""shortcut icon"" type=""image/png"" href=""favicon.png"" />
+ 
+ <title>Devcom</title>
+ <link rel=""manifest"" href=""manifest.json"">
+ </head>
+<body > 
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js"" type=""module""> </script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-firestore.js"" type=""module""></script>
+ <!-- The core Firebase JS SDK is always required and must be listed first --><script> var firebaseConfig = {
+ apiKey: ""..."",
+ authDomain: ""......"",
+ databaseURL: ""....."",
+ projectId: ""..."",
+ storageBucket: """",
+ messagingSenderId: """",
+ measurementId: """",
+ appId: ""1:.........:web:..........."",
+ };
+ firebase.initializeApp(firebaseConfig); // the error is pointing out this line for the cause 
+ firebase.analytics();
+</script><script>
+var serviceWorkerVersion = null;
+var scriptLoaded = false;
+function loadMainDartJs() {
+ if (scriptLoaded) {
+ return;
+ }
+ scriptLoaded = true;
+ var scriptTag = document.createElement('script');
+ scriptTag.src = 'main.dart.js';
+ scriptTag.type = 'application/javascript';
+ document.body.append(scriptTag);
+}
+
+if ('serviceWorker' in navigator) {
+ // Service workers are supported. Use them.
+ window.addEventListener('load', function () {
+ // Wait for registration to finish before dropping the <script> tag.
+ // Otherwise, the browser will load the script multiple times,
+ // potentially different versions.
+ var serviceWorkerUrl = 'flutter_service_worker.js?v=' + serviceWorkerVersion;
+ navigator.serviceWorker.register(serviceWorkerUrl)
+ .then((reg) => {
+ function waitForActivation(serviceWorker) {
+ serviceWorker.addEventListener('statechange', () => {
+ if (serviceWorker.state == 'activated') {
+ console.log('Installed new service worker.');
+ loadMainDartJs();
+ }
+ });
+ }
+ if (!reg.active && (reg.installing || reg.waiting)) {
+ // No active web worker and we have installed or are 
+ installing
+ // one for the first time. Simply wait for it to activate.
+ waitForActivation(reg.installing ?? reg.waiting);
+ } else if 
+ (!reg.active.scriptURL.endsW …[truncated]",The problem cause was Auth used in Myapp class in main.dart it works fine if we remove the AuthProvider widget from there and also the version needs to be changed from 9 to version 8.7.1 as Flutter bindings are built on that and the support for version 9 is yet to come.,"To address the ""Uncaught ReferenceError: firebase is not defined"" error in your Flutter project using Firebase, here are some steps to consider:
+
+1. **Initialization Method**: Ensure that you initialize Firebase correctly in your `index.html` file. Instead of using the default `firebase.initializeApp(firebaseConfig);`, you should use the modular approach or adjust your imports to avoid conflicts. [catatan: informasi tidak tersedia] specific recommendations on initializing Firebase in your setup directly, so you may need additional information not found.
+
+2. **Importing Firebase SDKs**: Make sure that you are using the correct Firebase imports in your HTML file. You have imported the Firebase libraries using the 'module' type, which means you need to use the correct modular syntax. If you're using Firebase 9 with the previous setup, you might consider using the compat libraries, which enable you to maintain compatibility with the older API, though you will miss some size benefits of the new modular API.
+
+3. **Avoid Multiple Imports**: Be cautious with your script tags. Having multiple imports for Firebase can cause issues. You might want to remove redundant imports and ensure you're not accidentally loading conflicting versions of Firebase libraries.
+
+4. **Firebase Initialization Position**: The initialization of Firebase should ideally be done early in your application lifecycle, as you've done in the `main` function of your Dart code. However, it's crucial to ensure that the `firebase.initializeApp();` method is called correctly and that your HTML includes the Firebase configuration and initialization scripts at the correct order.
+
+5. **Firebase Functions**: As for whether you need to import Firebase Functions even if you're not currently using them, the sources do not clarify that specific requirement. Therefore, you may need to check additional documentation regarding Firebase usage in Flutter for detailed advice on this.
+
+6. **Check Package Versions**: Verify that the versions specified in your `pubspec.yaml` file are compatible. [catatan: informasi tidak tersedia] specific versioning guidance, but ensuring that you have matching versions of `firebase_core`, `firebase_auth`, and their web counterparts could help resolve issues.
+
+7. **Error Handling**: In your Dart code, consider adding error handling for your Firebase initialization. You are currently checking for errors with a simple `FutureBuilder`, which is good, but ensure you log any errors that occur there for easier troubleshooting.
+
+By following these steps and ensuring that your integration aligns with the specified recommendations and instructions, you should be able to resolve the ""firebase is not defined"" error. If issues persist, further investigation might include looking at the latest Firebase and Flutter documentation for any major breaking changes or updates."
+P1-502810,"Question title: How to set up IIS 7 application pool identity correctly?
+Tags: c#, asp.net, asp.net-mvc-3, iis-7, ninject
+Question body: Having deployed my website to IIS7.5 I found one strange behaviour: when application pool identity is left to be ApplicationPoolIdentity by default (as recommended in IIS Application Pool Identities), Ninject seems to be ignored, as I get the following error, while creating the very first controller:
+
+ System.InvalidOperationException: An error occurred when trying to
+ create a controller of type
+ '..MainController'. Make sure
+ that the controller has a parameterless public constructor. --->
+ System.DirectoryServices.DirectoryServicesCOMException: An operations
+ error occurred.
+
+I tried to grant FullAccess to IIS AppPool\<MySiteAppPool> to the folder, containing the site (including all subfolders and files), but this did not change anything.
+
+However, when I set the application pool identity to any domain account (even a simple one, without administrative privilages, as well as without any access to the folder with the site), it works normally.
+
+Ninject is installed according to Setting up an MVC3 application tutorial through the NuGet package.
+
+I am not sure, if it's relevant, the site is supposed to work in a domain intranet with windows authentication.
+
+So, the only problem seems to be with the application pool identity. As far as I am eager to use the recommended way, I'd love to have the ApplicationPoolIdentity, not a domain account.
+
+What can this be connected with? Is it possible to mix all these together?
+
+Here is an SO thread with a similar issue: ASP.NET MVC 4 + Ninject MVC 3 = No parameterless constructor defined for this object. However no suitable answer there at all either.
+
+As a deleted comment suggested, I tried using NetworkSerive as the identity. And it worked properly. However, I guess this is not much better, than a non-privileged domain account.
+
+EDIT
+
+Suddenly found another dependency: the application pool identity is used for the windows authentication on sql server, though I expected the client-side user's credentials to be used there.
+
+Based on comments
+
+Agree that a remote sql server can be accessed with the authenticated credentials via impersonation.
+
+However it is still not clear what the problem is with ApplicationPoolIdentity and Ninject.
+
+The article mentiond at the very top of this question made me suppose that this could be caused by the fact, that virtual account has no user profile. This aspect remains unclear to me, as one can still enable IIS to load the user profile with the LoadUserProfile attribute. I can't get, what is IIS going to load, if there is no profile for the virtual account?
+
+It is said there:
+
+ IIS doesn't load the Windows user profile, but certain applications
+ might take advantage of it anyway to store temporary data. SQL Express
+ is an example of an application that does this. However, a user
+ profile has to be created to store temporary data in either the
+ profile directory or in the registry hive. The user profile for the
+ NETWORKSERVICE account was created by the system and was always
+ available. However, with the switch to unique Application Pool
+ identities, no user profile is created by the system. Only the
+ standard Application Pools (DefaultAppPool and Classic .NET AppPool)
+ have user profiles on disk. No user profile is created if the
+ Administrator creates a new Application Pool.
+
+ 
+ However, if you want, you can configure IIS Application Pools to load
+ the user profile by setting the ""LoadUserProfile"" attribute to ""true"".
+
+I found the following thread on serverfault.com:
+
+How can I assign active directory permission to the default app pool identity
+
+There it is also stated that app pool identity is unable to work as a network service, in particular, query the AD.","From the detail in the question, it sounds a lot like a permissions problem causing a COMException to be thrown, which is preventing Ninject from instantiating MainController. The exception is related to System.DirectoryServices which are the classes used to query Active Directory.
+
+When IIS is running under the normal app pool accounts, those accounts don't have permissions to make queries against Active Directory and a COMException can be thrown. I think the actual message in the exception (can't find a parameterless constructor) is a bit of a red herring and is Ninject trying to fall back to another constructor since the normal one didn't work.
+
+That would explain why when you change the IIS app pool to run as a domain account it suddenly works, because that account does have permission to query the domain.
+
+It's not clear from the question whether or not you are using System.DirectoryServices yourself or whether Ninject/IIS/ASP is using them. If you are using them yourself though, make sure none of the constructors in your AD classes can throw exceptions (catch them and log them or something) which will prevent your app from crashing on start-up. You'll probably find out what I said above about permissions.
+
+If you need IIS to run as the normal app pool account (which is a good idea) but still query AD as a domain user then you can specify the credentials to DirectoryEntry and use a DirectorySearcher to do the AD search. If you're on .Net 4 or higher then I'd recommend using the new System.DirectoryServices.AccountManagement classes instead (which also allow you to specify credentials).
+
+With that method, you won't need any impersonation for AD queries and your app pool can still run as the normal app pool accounts.","The issue you're encountering seems to be related to how the **ApplicationPoolIdentity** interacts with Windows Authentication and the dependencies of your ASP.NET MVC application, particularly when using Ninject for dependency injection.
+
+### What is happening?
+When you use **ApplicationPoolIdentity**, the application runs under a virtual account that does not have a user profile. This can cause issues when the application tries to access resources that require a user profile or when it interacts with certain Windows services like Active Directory, where you may need user credentials to access information.
+
+### Steps to Fix the Issue:
+
+1. **Load User Profile**:
+ Allow IIS to load the user profile by setting the `Load User Profile` attribute to `True` for the application pool:
+ - Open **IIS Manager**.
+ - Select your application pool (the one under which your application is running).
+ - Click on **Advanced Settings**.
+ - Find the `Load User Profile` setting and set it to `True`.
+
+2. **Grant Appropriate Permissions**:
+ You should ensure that the Application Pool Identity has the necessary permissions to access whatever resources it needs. If needed, modify permissions for both the web application files and the specific resources being accessed (like a database or Active Directory).
+
+ - Right-click the folder containing your application, go to **Properties** → **Security** tab.
+ - Click on **Edit**, then **Add...** and enter `IIS AppPool\<YourAppPoolName>`. Grant this identity **Read**, **Write**, or **Modify** as necessary.
+
+3. **Service Accounts Instead**:
+ If setting the user profile didn't solve the issue, consider using a dedicated domain account (service account) with the least privileges necessary for your application. Ensure that:
+ - The domain account has the necessary permissions on the resources it needs to access.
+ - The application pool identity is set to this domain account instead of ApplicationPoolIdentity.
+ 
+4. **Impersonation**:
+ If your application needs to run under the context of the user accessing it, configure impersonation in your web.config:
+ ```xml
+ <system.web>
+ <identity impersonate=""true"" />
+ </system.web>
+ ```
+ This way, the application runs under the user's identity, provided that the user has the necessary access rights.
+
+5. **Investigate Dependencies**:
+ Investigate any dependencies you might have that could require user-specific data, such as SQL connections or access to Active Directory. Make sure those configurations are aligned with the application's execution context.
+
+6. **Check Ninject Configuration**:
+ Ensure that Ninject is set up properly and not being affected by the context under which the application is running. Sometimes, issues may arise from misconfiguration in dependency injection leading to the controller not being able to instantiate properly.
+
+### Conclusion
+In many cases, the **ApplicationPoolIdentity** is a good security practice, but it can lead to complications in scenarios where user profiles or specific permissions are required. The steps above should help in troubleshooting and resolving your issue while maintaining good security practices in your application. If you still encounter problems, consider checking further logs to get more detailed error messages, which can guide you to the root cause."
+P1-745270,"Question title: MVC 4 Web API OData Strange Results
+Tags: c#, asp.net-mvc, asp.net-web-api, odata
+Question body: I previously had my Web API controller working correctly with the following code: 
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<Lead> Get()
+ {
+ return _db.Leads;
+ }
+
+I then added a foreign Key on my Leads table. I was getting the JSON loop error. So I decided to select only the fields I need to be returned from the controller. The following is an example of the code:
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<dynamic> Get()
+ {
+ return _db.Leads.Select(x => new
+ {
+ x.FirstName,
+ x.LeadTypeID,
+ x.DateSent
+ }).AsQueryable();
+ }
+
+When I call the api through my application or terminal, the results or returned correctly. However when I paste the url in the browser (Chrome), I get a server 500 error. Guessing an XML as opposed to JSON error. It worked before adding the relationship. I would like to solve the previous issue, but it is not critical. The area of concern is that the data is returned, but my OData filters are being ignored.
+
+Your help will be much appreciated.","The built in XML serializer doesn't support anonymous types, which is why you're getting a runtime exception. There are 3 ways you can potentially solve this:
+
+Create a custom POCO to return instead of your anonymous type.
+
+You can remove the XML serializer and just have your application always return JSON. You can disable the serializer by adding: 
+GlobalConfiguration.Configuration.Formatters.XmlFormatter.SupportedMediaTypes.Clear(); to your Application_Start() method of your global.asax.cs file.
+
+You can choose a different XML Serializer that supports anonymous types. I don't know of any off hand, but I'm sure there's a few out there.","Here are some insights and potential steps to troubleshoot and fix the issue you are encountering with your MVC 4 Web API OData:
+
+1. **$select and $expand Support**: it is noted that the Web API does not fully support the OData `$select` query as of the time referenced, primarily allowing fewer query string parameters such as `$top`, `$skip`, `$filter`, and `$orderby` (). This may explain why your OData filters are being ignored when you attempt to filter or select specific fields.
+
+2. **Error Type**: Regarding the 500 server error when accessing the API via a browser, it is suggested that the response format may play a role. The error could stem from the fact that content negotiation may lead to an unexpected format being returned. The context points out that the XML formatter in OData does not support `$select` and `$expand`, suggesting that if your response is set to XML, it might not work as intended ().
+
+3. **Using Accept Header**: If you are looking to rectify the response format for your API to ensure that JSON is returned instead of XML, you can use the `Accept` header in your request. Setting it to `Accept=application/json;odata=verbose` should return a more explicit JSON format that is compatible with OData ().
+
+4. **Maintaining Relationships**: Given that you added a foreign key and encountered a JSON loop error before addressing the selection of fields, you might want to explore ways to handle these relationships properly. This could involve controlling serialization settings or using DTOs (Data Transfer Objects) to avoid serialization issues with navigation properties.
+
+In summary, while the data is returned correctly when you call the API directly, the use of browser access may inadvertently trigger an XML response that does not accommodate your specifications. Adjusting the `Accept` header to request JSON and ensuring you are aware of the limitations regarding `$select` should help you move forward. However, some aspects of your specific issue may not be fully covered in the aforementioned sources."
+P1-538446,"Question title: Chunked Transfer Encoding not working, response completely buffered by GFE
+Tags: google-cloud-run
+Question body: Cloud Run / the ""Google Frontend"" seems to completely buffer responses from a Cloud Run application, even when using chunked transfer encoding for the response. This is bad for incremental rendering.
+
+I have a Java web app based on com.sun.net.HttpServer which supports chunked encoding for the response. Especially flushing the output stream creates a chunk, so I can do:
+
+write response line
+
+flush
+
+compute for 10s
+
+write more response lines
+
+Locally, this results in a chunked response:
+
+HTTP/1.1 200 OK
+Date: Sat, 07 Mar 2020 17:08:10 GMT
+Transfer-encoding: chunked
+Content-type: text/plain;charset=utf-8
+
+1c
+<first output>
+
+14
+<next output>
+
+17
+<next output>
+
+0
+
+Using curl, I can see the output appear incrementally.
+
+In contrast, when deploying the same app in Cloud Run, the response gets fully buffered and returned in full, no matter how long the pause (many seconds), how many chunks or how much content is returned (I've tested up to several megabytes):
+
+curl -v https://...
+< HTTP/2 200 
+< content-type: text/plain;charset=utf-8
+< x-cloud-trace-context: 3872abb809e97a76298f4c46b9217656;o=1
+< date: Sat, 07 Mar 2020 17:18:48 GMT
+< server: Google Frontend
+< content-length: 2450359
+
+(Example has 50k chunks!)
+
+Is there a way to have the GFE pass through the chunked encoding?","Cloud Run does not support streaming responses where data is sent in incremental chunks to the client while a request is being processed. All data from your service is sent as a single HTTP response.
+
+Also, the 'Content-Length' and 'Transfer-Encoding' headers are removed from responses your application may serve. Those headers are then added by the Google Front End and finally, the response is served.
+
+Source of information:
+
+1) Internal conversations with the Cloud Run engineering team.
+
+2) Google Cloud Security Whitepaper that details the GFE (Google Frontend) which sits in front of Cloud Run Managed.
+
+https://services.google.com/fh/files/misc/security_whitepapers_march2018.pdf","[catatan: informasi tidak tersedia] specific solutions for issues related to Cloud Run and chunked transfer encoding, such as how to ensure the Google Frontend (GFE) passes through chunked encoding."
+P1-360330,"Question title: Fetch API SyntaxError: Unexpected token { in JSON at position 169681
+Tags: javascript, jquery, json, fetch
+Question body: Im trying to make an HTTP request using fetch, but it's blowing up with the error: ""SyntaxError: Unexpected token { in JSON at position 169681"". This is my request function:
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+} 
+
+Looking at the response at Chrome developer tools all seems fine:
+
+and after inspecting it seems I am receiving my json data as expected, and the json string is well formed, but for some reason it ""breaks"" on position 169681.
+
+Is there like a size limit on the response?!
+
+Just for the sake of my sanity I tried to make the same request using Jquery AJAX and everything runs fine!! Thing is, I don't want to use Jquery on my project. Anyone more experienced with Fetch has any idea why this is happening? 
+
+*********MY AJAX CALL********
+
+$.ajax({
+url:'https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+type: 'POST',
+data: {userId: 29188, tipoAplic: 'T'},
+success: function(data) {
+console.log(data)
+},
+error: function(xhr, status, error) {
+console.log(xhr, status, error)
+}
+})
+
+******webservice code*******
+
+Sorry if this is a duplicate question but all the issues I could find were related to ""Unexpected token < at position 0"" which is not my case.
+
+Thanks in advance
+
+Cheers","Your web service is not handling JSON requests correctly. I've created a fetch example below that uses form data that should work. $.ajax interprets the object given as form data which is why it works.
+
+What's happening is that your web service outputs BOTH data generated from JSON body and form data. It needs to be fixed to immediately return after handling JSON body, and not continuing to try to interpret form data (which in the case of a JSON body is blank).
+
+tl;dr Web service is bugged. Does not end writing response after using JSON body data to generate response. So, after .write(responseFromJSONData()) it doesn't return and break, and tries to continue to .write(responseFromFormData([blankFormData])), resulting in two JSON objects being attached to your response.
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': '*/*',
+ 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+ },
+ method: 'POST',
+ body: new URLSearchParams({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+}","The error ""SyntaxError: Unexpected token { in JSON at position 169681"" suggests that the response being parsed as JSON is not valid JSON at that point in the string. This could be due to various reasons.
+
+1. **Check the Response Format**: Ensure that the response from your API is formatted as valid JSON. If the API is returning HTML or another format, it will throw an error when attempting to parse it as JSON. This issue is similar to cases discussed where a response might be JSONP instead of JSON, which would cause a parsing issue ().
+
+2. **Debugging**: Use `console.log()` to log the full response before parsing it as JSON. You can check if the entire response is indeed what you expect. The details about debugging involve examining the response closely, as one of ensuring the first clause of the `then` chain is debugging ().
+
+3. **Proper API URL**: Ensure that you are using the correct API endpoint. If you are calling a relative URL, it might not lead to the intended resource, as shown in another source where a fetch call was made to a relative path that resulted in an error due to the constructed URL not existing ().
+
+4. **Change Response Handling**: You can also consider handling the response differently based on its content type. If the server can return different formats based on headers or the request method, make sure you are handling the possible variations properly.
+
+5. **Cross-Origin Issues**: If you are encountering any cross-origin request issues, consider that CORS can result in different responses. Although this specific scenario does not directly relate to a CORS issue, ensuring proper implementation can help avoid additional problems.
+
+To summarize, review the actual response data using `console.log()` before parsing, check if the API endpoint is correct, and make sure the response format is valid JSON. The details regarding the potential issues with JSON formatting and response checks may guide your debugging process. [catatan: informasi tidak tersedia] specific instructions on how to fix size limit issues or additional debugging strategies tailored to request size, so you may need to experiment further based on your API and circumstances."
+P1-267457,"Question title: How can I compare two arrays and run a function depending on the number of matching items (regardless of index)?
+Tags: javascript
+Question body: I had a previous solution with .forEach that didn't consider the fact that the answers can be selected in the wrong order, so the items at to be at the same exact index. If it was selected in the wrong order it wouldn't match (even though it was the right answer).
+
+Now I'm trying a solution with .every, but it's not changing score when the button ""check answers"" is clicked. In case you'd like to check the entire code here it is (it's a bit too much to type in - I'm new to stackoverflow so lmk if a better method is suggested to share multiple components): https://replit.com/@arshia93/Quizzical#sections/QuizData.jsx
+
+function scoreQuiz(allCorrectAnswers, selections) {
+ let totalScore = 0;
+ if(allCorrectAnswers.length === selections.length) {
+ return allCorrectAnswers.every((element, index) => {
+ element === selections[index] ? totalScore++ : totalScore
+ })
+ setScore(totalScore) 
+ } 
+ setFinished(!finished)
+}","What alonealgorithm said is true that you should not return the .every() call, since you want to perform a state update after it is complete. However, I don't think .every() is the array method you want to use here. It will check every item and perform the totalScore++, but it is not the most declarative way to do so.
+
+I would recommend using the .reduce() method, since that is essentially what you're trying to do here. This should help you out:
+
+const totalScore = selections.reduce((score, selection) => 
+ score + (allCorrectAnswers.includes(selection) ? 1 : 0)
+, 0);
+
+setScore(totalScore);
+
+Note! If it is possible for 2 questions to have the same answer option, then this will not work and incorrectly identify a correct answer. In order to accommodate for this, you would need to replace the selection at a particular index (rather than appending each one as it is selected), or match each selection to a question id.","[catatan: informasi tidak tersedia] the specific problem of comparing two arrays to count matching items regardless of index and running a function depending on the number of matches. They also do not address issues related to using `.every` in that context.
+
+However, based on the general knowledge and JavaScript practices, if you want to check for matches regardless of their order, you could use a combination of array methods like `.filter()` or a frequency map strategy. Here's an outline of a potential solution that you might consider implementing:
+
+1. **Create a Frequency Map**: Count occurrences of each answer in both arrays.
+2. **Compare the Count**: Check whether the count of each answer in the selections matches that in the correct answers.
+
+[catatan: informasi tidak tersedia] specific details or code related to the issue you're experiencing, please refer to them for concepts relevant to working with arrays in quiz contexts, such as the basics of comparing answers in quizzes, but they do not offer a solution for your particular problem."
+P1-952993,"Question title: multiple canvas layers memory leak
+Tags: javascript, memory, canvas, layer
+Question body: I am trying to add multiple canvas layers into the DOM and am finding that while adding many layers is not an issue if I use .fillText to add content to the layers I suddenly get a lot of memory being used, often to the point that firefox crashes and brings down the entire machine. If anyone out there can see that I am doing something inthe wrong way I would appreciate any advice you might give - thanks tb!
+
+Code below - this is a simplified version of the real thing but demonstrates the issue - if I increase the number of times the loops run I very quickly encounter problems. If I comment out the .fillText code however, I seem to be able to add many layers but as soon as I try and .fillText them my memory use goes through the roof....
+
+ <!DOCTYPE html>
+<head>
+ <meta charset=""utf-8"">
+ <meta http-equiv=""X-UA-Compatible"" content=""IE=edge,chrome=1"">
+
+ <title>.</title>
+</head>
+
+<body>
+ <div id=""canvasCont""></div>
+
+ <script type=""text/javascript"" src=""http://ajax.googleapis.com/ajax/libs/jquery/1.10.2/jquery.min.js""></script>
+
+ <script>
+
+ $(function () {
+ var id = 1;
+ var top = 100;
+
+ for ( i = 0; i < 5; i++ ) {
+ var left = 100;
+
+ for ( a = 0; a < 5; a++ ) {
+
+ $('#canvasCont').append(
+ ""<canvas width='1300px' height='1300px' style='position: absolute; border: 1px solid black;' id='canvas_"" + id + ""'>"" +
+ ""Your browser does not support canvas"" +
+ ""</canvas>""
+ );
+
+ var context = document.getElementById( 'canvas_' + id ).getContext( '2d' );
+
+ context.font = ""10px Verdana"";
+ context.fillStyle = ""red"";
+ context.fillText(
+ id,
+ left,
+ top
+ );
+
+ left += 55;
+ id++;
+ }
+
+ top = top + 55;
+ }
+
+}
+});
+</script>
+</body>
+</html>","FillText uses A LOT of memory to display, since it's vector-based drawing.
+(I would suggest using images, if you intend on displaying always the same text)
+
+I'll also add that you're creating mutliple canvases with quite high resolution, which can be tough for your machine.","To address the memory leak issue you're experiencing with multiple canvas layers when using `.fillText`, consider the following points:
+
+1. **Garbage Collection Issues with the Canvas Dev-Tools**: When you create multiple canvas elements and interact with them using dev-tools, it may keep references to these elements, preventing the garbage collector from reclaiming the memory. This can lead to increased memory usage and potentially cause crashes, especially when many canvases are added. It is advisable to test your code with the dev-tools closed to see if the problem persists, as this can affect memory used significantly ().
+
+2. **Unbinding Event Handlers**: If you are attaching any event handlers to your canvases or their parent elements, make sure to unbind and destroy them before removing nodes. Failing to do so can lead to memory leaks, as lingering references in closures may prevent the garbage collector from cleaning up ().
+
+3. **Memory Management**: Monitor your application's memory usage to ensure that it aligns with expectations. Tools are available to trace memory leaks. If you're on browsers like Chrome, use the built-in Memory and Performance profiling tools to analyze allocations and identify leaks (, ).
+
+4. **Code Optimization**: In the code sample you provided, you're continuously creating new canvas elements and filling text into them within nested loops. If the textual content does not need to change frequently or if the number of canvas layers can be reduced, consider ways to minimize the number of created canvases or reuse existing ones.
+
+Although these suggestions can help mitigate memory issues, specific strategies tailored to your unique situation may be required. Guidance on potential causes and solutions but may not cover all aspects of your specific implementation."
+P1-443341,"Question title: integral2 returns 0 when it shouldn't
+Tags: matlab, integral
+Question body: I am having the following issue. I am trying to integrate a pdf function of bivariate normal over the entire support. However, Matlab returns 0 for d, which shouldn't be the case. What is wrong with my approach? 
+
+The code is below:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+
+d = integral2(pdf,-Inf,Inf,-Inf,Inf)","As @Andras Deak commented, the ""exponentials cut off very fast away from the peak"".
+As a matter of fact, you can visualize it:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+figure
+fsurf(pdf,[90 110 490 510])
+figure
+fsurf(pdf,[0 200 400 600])
+
+In the first figure, the limits are close to the means you provided. You can see the shape of the bivariate normal:
+
+If you extend the limits, you will see what it looks like a discontinuity:
+
+The built-in integral functions try to evaluate the integrals, but if your limits are -inf and inf, your function is zero almost everywhere, with a discontinuity close to the means.
+
+To treat singularities, you should break your domain, as suggested by MATLAB. Since the function is zero almost everywhere, you can integrate only around the means:
+
+d = integral2(pdf,90,110,490,510)
+
+> d =
+> 
+> 1.0000
+
+You can also write it as a function of your variables. The empirical rule states that 99.7% of your data is within 3 standard deviations from the means, so:
+
+d = integral2(pdf,mu1-3*sigma1,mu1+3*sigma1,mu2-3*sigma2,mu2+3*sigma2)
+
+> d =
+> 
+> 0.9948
+
+which will get you a pretty good result.
+We can elaborate more. In the wikipedia page of the empirical rule, the expression
+
+erf(x/sqrt(2))
+
+will give the ""Expected fraction of population inside range mu+-x*sigma"". For the short precision shown as standard in MATLAB, if you choose, say x=5, you will get:
+
+x = 5;
+erf(x/sqrt(2))
+
+> ans =
+> 
+> 1.0000
+
+Pretty much every data is contained within 5 standard deviations. So, you may neglect the domain outside this range in the double integration to avoid the (almost) singularity.
+
+d = integral2(pdf,mu1-x*sigma1,mu1+x*sigma1,mu2-x*sigma2,mu2+x*sigma2)
+
+> d =
+> 
+> 1.0000","[catatan: informasi tidak tersedia] the specific details of your issue with the `integral2` function returning 0 for a bivariate normal PDF integration. However, here are some possible suggestions to investigate based on common issues with numerical integration in MATLAB that might help you troubleshoot:
+
+1. **Handling Infinite Limits**: MATLAB's `integral2` function may have issues dealing with infinite limits. When using `-Inf` and `Inf`, ensure that the PDF is appropriately defined for those ranges. If the PDF has significant contributions only in a finite range, it may be beneficial to limit the integration bounds to that range.
+
+2. **Vectorization Concerns**: Ensure that your PDF function can handle vectorized inputs. [catatan: informasi tidak tersedia] specific guidelines for your particular case, it does mention the importance of using elementwise operations (as indicated by the error messages observed in other instances). Make sure that your PDF function respects these operations.
+
+3. **Check PDF Normalization**: [catatan: informasi tidak tersedia] your specific PDF, you should verify if your PDF function is normalized over the specified integration limits. A common issue with probability density functions is that they may not integrate to 1 over their support, so any discrepancies in the form or parameters may lead to integration returning unexpected results. 
+
+Unfortunately, without more specific context on the implementation or errors faced, I cannot provide targeted solutions. If you could provide additional context or specific error messages, that may lead to a more detailed analysis."

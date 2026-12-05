@@ -1,0 +1,884 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-472985,"Question title: How to facilitate OCamljava compilation of ocaml library with C function calls?
+Tags: java, c, build, ocaml
+Question body: I'm using ocamljava, and it's working beautifully. It's very natural, admitting the whole of the ocaml language with a simple compiler name exchange in most cases being all that is required in order to compile to java byte-code and then produce a workable jar.
+
+So, I need to use java for the libraries that it has, but ocaml has a very respectable library that I want to take advantage of. I don't want to redo any work at all really. The problem is, as far as I know, ocamljava doesn't support callbacks into C code from ocaml using the simple process admitted by each of the ocamlc and ocamlopt compilers. So compilation is stuck; but am I wrong-is it true that ocamljava does not have this support yet? It seems clear to me that java can call into C, it should be possible to generate java-byte-code that makes this call equivalently.","Q: Is OCaml suitable to write networking servers?
+A: <p><strong>Performance:</strong> probably not. OCaml's threads do not provide parallel execution, they are only a way to structure your program. The OCaml runtime itself is not thread-safe, so the only code that could possibly execute in parallel of a single OCaml thread would be interfaced C code (without callbacks to OCaml!).</p>
+
+<p>Implementation-wise, there is a mutex on the run-time, which is released when calling blocking C primitives, and could also be released when calling C functions that do significant work.</p>
+
+<p><strong>Ease of implementation:</strong> it wouldn't be world-changing. You would have the comfort of OCaml and a pthread-like library on the side. If you are looking for new things to discover while leveraging what you have learnt of OCaml, I recommend <a href=""http://jocaml.inria.fr/"" rel=""noreferrer"">Jocaml</a>. It goes in and out of sync with OCaml, but there was a (re-)re-implementation quite recently, and even when it is slightly out of sync, it is a lot of fun, and a completely new perspective of concurrent programs.</p>
+
+<p>Jocaml is implemented on top of OCaml. What with the run-time not being concurrent and all, I am almost sure it uses separate processes and message-passing. But for the application that you mentioned it should be able to do fine.</p>
+","Q: How do I compile/build against Ocamlodbc
+A: <h2>TL;DR</h2>
+
+<pre><code>ocamlbuild -use-ocamlfind -pkg odbc test.native
+</code></pre>
+
+<h2>Description</h2>
+
+<p><code>-use-ocamlfind</code> tells <code>ocamlbuild</code> to use <code>ocamlfind</code> system to find libraries on your system.  Otherwise, without this flag, you need to provide flags with concrete locations and also take care of the package dependencies. So, it is a good idea to always use <code>ocamlfind</code>. </p>
+
+<p>If this command still doesn't work for you, then make sure, that you chose the right package name. You can use <code>ocamlfind list</code> to look at the set of all packages available on your system.</p>
+
+<h2>Further reading</h2>
+
+<p>While the above is ok for small programs, I would suggest to use <code>OASIS</code> system to handle all the flags for you. </p>
+
+<p>You can start from <a href=""https://stackoverflow.com/a/26207629/2625442"">this</a> example, adapting dependency list to your neeeds.</p>
+","Q: What is the preferred way to structure and build OCaml projects?
+A: <p>good question. I would tend to say :</p>
+
+<p>1) ocamlbuild
+It is likely to be the standard way to compile, because it is efficient, fast, and the default tool given by the official distribution. The fact that it is in the official distribution is good point, because it is more likely to remain with time. Furthermore, it has ocamlfind enabled, so it can manage packages installed with ocamlfind, another standard for installing packages (ocamlfind is a bit like pkg-config for C)</p>
+
+<p>2) But it won't be enough for your project. The integration with C is basic with ocamlbuild. So here I would maybe advise you to use oasis to finally answer your question. I also tried OMake, but did not like it.</p>
+
+<p>3) However, your build scripts are not likely to work straight if you wan't other people to be able to download and build your project on their own machine. Furthermore, oasis does not handle pkg-config. For those reasons, I would tend to advise you to use ocaml-autoconf (ocaml macros for autotools). Because autotools are the standard for managing C libraries and it is well known by package maintainers. It can also handle cross-compilation...</p>
+
+<p>=> ocaml-autoconf with ocamlbuild</p>
+","Q: What is the preferred way to structure and build OCaml projects?
+A: <p>+1 for OMake.</p>
+
+<p>We revamped our build infrastructure a few years ago and chose OMake for the following reasons:</p>
+
+<ul>
+<li>our products are composed of mixture of C, C++, Managed C++, Ruby and OCaml.</li>
+<li>we target both Linux and Windows.</li>
+<li>we interact with databases at build time.</li>
+<li>for some productions we had to use OCaml 3.10.</li>
+<li>our original build system used autoconf/automake.</li>
+<li>we require out-of-source builds*.</li>
+</ul>
+
+<p>To be honest I don't know if we could have done it with ocamlbuild, I haven't tested it. The tool is in use for sure since there is some activity around it in OCaml's bugtracker. If you opt for ocamlbuild, make sure you have an up-to-date version of OCaml.</p>
+
+<p>*<em>OMake supports out-of-source builds in a bit non-obvious way. It also has some issues when sources are read-only. We had to patch and rebuild our Windows version of OMake.</em></p>
+","Q: How can I maintain a language boostrap?
+A: <p>It depends what is the target language of your compiler.</p>
+
+<p>A general advice is to keep some translated variant of your compiler. Read about <a href=""https://en.wikipedia.org/wiki/Tombstone_diagram"" rel=""nofollow noreferrer"">Tombstone diagrams</a> and <a href=""https://en.wikipedia.org/wiki/Partial_evaluation"" rel=""nofollow noreferrer"">partial evaluation</a> (notably Futamura projections).</p>
+
+<p>Ocaml contains a bytecode variant (running on a quite stable bytecode virtual machine) and is keeping the (portable) bytecode of the <code>ocamlc</code> compiler in its <code>git</code> or <code>svn</code> repository (see <a href=""https://github.com/ocaml/ocaml/blob/trunk/boot/ocamlc"" rel=""nofollow noreferrer""><code>boot/ocamlc</code></a> from the official repository).</p>
+
+<p>In my <a href=""http://gcc-melt.org/"" rel=""nofollow noreferrer"">GCC MELT</a> (which is a Lisp-like language translated to C++ suitable as GCC plugin, sadly I don't have time to maintain it), I kept the translated and generated C++ code in <code>generated/</code> sub-directory in the <code>svn</code> repository.</p>
+
+<p>Many compilers generating  C code (e.g. <a href=""https://www-sop.inria.fr/indes/fp/Bigloo/"" rel=""nofollow noreferrer"">bigloo</a>, <a href=""https://www.call-cc.org/"" rel=""nofollow noreferrer"">chicken</a>, ...) are keeping the generated C code (even in the version control repository). C is so universal (and can be viewed as a nearly portable assembler) that it is often used as the target"
+P3-852636,"Question title: Returning value via javascript on form
+Tags: javascript, forms
+Question body: I'm very new to JavaScript and I'm trying to get a form that asks for a user's favorite number via form and then returns that value to them (just in the console for now). I also would like it to validate that the value entered was a number. Here is my code:
+
+<div class=""form"">
+ <form name=""firstForm"" action=""#"" onsubmit=""results()"">
+ <input type=""text"" name=""inputbox"" placeholder=""number""/>
+ <input type=""submit"" name=""submit"" value=""submit""/>
+ </form>
+
+<script>
+function results(form) {
+ var favNum = form.getElementByName(""inputbox"").value;
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ }
+ else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+ }
+ </script>
+
+link for reference: radmint.github.io/wk3-bonus-4fun 
+
+and here's the repository github.com/radmint/wk3-bonus-4fun","Q: Using 2 functions at the same time to validate form
+A: <p>Simpler version</p>
+
+<pre><code>&lt;script type=""text/javascript"" language=""JavaScript""&gt;
+function checkForm(f) {
+  var val = f.elements['val1'].value; 
+  if (val.length==0) { // blank
+    alert(""Por favor insere o valor"");
+    return false;
+  }
+  if (isNaN(val)) { // not numeric
+    alert(""Por favor insere o valor correcto do subsidio"");
+    return false;
+  }
+  // here the value is a number and filled in
+  return true; // no need for else after a return
+}
+&lt;/script&gt;
+
+&lt;form method=""post"" onSubmit=""return checkForm(this);"" action=""&lt;?php echo $_SERVER['PHP_SELF']; ?&gt;""&gt;
+</code></pre>
+","Q: How to perform form validation on HTML form using JavaScript?
+A: <p>Rami I like your answer, but I did manage to figure this out myself based on a few of the comments.</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang=""en""&gt;
+&lt;head&gt;
+&lt;meta charset=""utf-8"" /&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;form id=""myForm"" name=""myForm""&gt;
+    &lt;input type=""text"" name=""firstname"" placeholder=""First Name""&gt;&lt;br&gt;
+    &lt;input type=""text"" name=""lastname"" placeholder=""Last Name""&gt;&lt;br&gt;
+    &lt;input type=""email"" name=""email"" size=""32"" maxLength=""32"" required pattern="".+@apus.com"" placeholder=""APUS Email"" /&gt;
+    &lt;br&gt;&lt;br&gt;
+    Please choose your favorite subject:
+    &lt;br&gt;
+        &lt;select name=""subjects""&gt;
+        &lt;option&gt;Math&lt;/option&gt;
+        &lt;option&gt;Science&lt;/option&gt;
+        &lt;option&gt;History&lt;/option&gt;
+        &lt;option&gt;English&lt;/option&gt;
+        &lt;option&gt;Art&lt;/option&gt;
+        &lt;/select&gt;&lt;br&gt;&lt;br&gt;
+&lt;input type=""submit"" value=""Submit Data"" onclick=""return checkForm(this.form);"" /&gt;
+&lt;/form&gt;
+
+&lt;script&gt;
+    function checkForm()
+    {
+        var str = '';
+        var elem = document.getElementById('myForm').elements;
+        for(var i = 0; i &lt; elem.length; i++)
+        {
+           if(elem[i].value.length &lt; 1)
+{
+alert(""Enter","Q: JavaScript if and else if statement not working properly
+A: <p>There was a typo: the property is <code>.innerHTML</code>, not <code>.innerhtml</code>.  Working example:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>function testfun() { //used in HTML
+  var voip = document.getElementById(""voipLines"").value,
+      clickerTest = document.getElementById(""clickerTest"");
+        
+  if (voip &lt; 1) //voiplines verification 
+    return clickerTest.innerHTML = ""&lt;div&gt;&lt;p&gt;Make Sure VoIP Lines is within the range of 1 to 1000&lt;/p&gt;&lt;/div&gt;"";
+  
+  else if (voip &gt; 1000)
+    return clickerTest.innerHTML = ""&lt;div&gt;&lt;p&gt;Make Sure VoIP Lines is within the range of 1 to 1000&lt;/p&gt;&lt;/div&gt;""; 
+  
+  else {
+    
+    var voipGuide = clickerTest.innerHTML = '&lt;h2&gt;Clicker Successful!!!&lt;/h2&gt;    &lt;p&gt;Please click the link below to start &lt;b&gt;' + voip + ' test&lt;/b&gt;&lt;/p&gt;    &lt;p&gt;To change the amount of tests to run &lt;a href= '
+    '&gt;Click Here&lt;/a&gt;&lt;/p&gt;';
+    document.getElementById('preT').style.display = 'none';
+    document.getElementById(""canvascon"").innerHTML = '&lt;div id=""canvas-container""&gt;&lt;canvas id=""canvs3""","Q: JavaScript if and else if statement not working properly
+A: <p>Here is a working version in Codepen.
+<a href=""https://codepen.io/riza-khan/pen/YzwwRLQ?editors=1011"" rel=""nofollow noreferrer"">https://codepen.io/riza-khan/pen/YzwwRLQ?editors=1011</a></p>
+
+<p>There were some bad practices in your code. Namely, it is better to use eventListeners then to call a function via a onclick in the HTML tags.</p>
+
+<p>Secondly, there were some spelling mistakes, which are corrected in the codepen version.</p>
+
+<p>With the corrections, the IF/ELSEIF block wouldn't even be required but I left it there anyway. </p>
+
+<pre><code>&lt;div class=""preT"" id=""preT""&gt;
+    &lt;form&gt;
+        &lt;label for=""voipLines""&gt;VoIP Lines&lt;/label&gt;
+        &lt;input type=""number"" id=""voipLines"" name=""voipLines"" required min=""1"" max=""1000"" value=""1""&gt;
+    &lt;/form&gt;
+    &lt;div class=""voipbutton"" id=""voipbutton""&gt;
+        &lt;button class=""button""&gt;Test Clicker&lt;/button&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
+&lt;div id=""duringT""&gt;
+    &lt;p Id=""clickerTest""&gt;&lt;/p&gt;
+&lt;/div&gt;
+
+document.querySelector("".button"").addEventListener(""click"", () =&gt; {
+    let voip = document.querySelector(""#voipLines"").value;
+    if (voip &lt; 1) {
+        document.querySelector(""#clickerTest"").innerHTML =
+            ""&lt;div&gt;&lt","Q: Javascript validation nightmare
+A: <p>One way would be getting your input by <code>id</code> and then validate its value</p>
+
+<p><strong>HTML</strong></p>
+
+<pre><code>&lt;input type=""text"" id=""username"" /&gt;
+&lt;input type=""password"" id=""password"" /&gt;
+</code></pre>
+
+<p><strong>JS</strong></p>
+
+<pre><code>function validateForm()
+{
+    if(!document.getElementById(""username"").value) // true if input value is null, undefined or """"
+    {
+        alert(""Username field is required!"");
+    }
+    else if(!document.getElementById(""password"").value)
+    {
+        alert(""Username field is required!"");
+    } 
+}
+</code></pre>
+
+<p>(i strongly recommend you to use more attractive ways of giving users feedback than JS alerts)</p>
+"
+P3-605064,"Question title: The POST method is not supported for this route. Supported methods: GET, HEAD, How to solve this error ? Im using vue js and laravel 7
+Tags: laravel
+Question body: This is my my vue component
+
+export default {
+ data(){
+ return{
+ form:new Form({
+ district: '',
+ province: '',
+ name: '',
+ })
+ }
+ },
+ methods: {
+ createHousehold(){
+ this.form.post('api/household');
+
+ }
+ },
+ mounted() {
+ console.log('Component mounted.')
+ }
+}
+
+This is the api route.
+
+Route::apiResource('household','APIController/HouseholdController');
+
+When I check the route list 'api/household' has get for index and post for storing, but I get this error and not able to figure out where do I specify the post method other than in the vue method. Also I tried adding csrf in the head section of my master blade","Q: The POST method is not supported for this route. Supported methods: GET, HEAD."",…
+A: <p>API Resource Routes doesn't Support the function for create and Edit i mean POST or PUT method. apiResource method automatically exclude these two routes(Create and Edit).If you want to store or update something, you may specify another route with its corresponding function or use resource routes rather then API resource route like as,</p>
+
+<p>Route::resource(['user' => 'API\UserController']);</p>
+
+<p>please go through the documentation <a href=""https://laravel.com/docs/5.8/controllers#restful-partial-resource-routes"" rel=""nofollow noreferrer"">https://laravel.com/docs/5.8/controllers#restful-partial-resource-routes</a></p>
+","Q: The GET method is not supported for this route. Supported methods: POST. But my method is post
+A: <p>As per your problem, The GET method is not supported for this route and your back-end route is the post so when you hit this API you may not use the post method. You must need to use the post method for sending data to the backend. You can follow the below example in jquery but you have to apply it in your angular project context like Axios or anything else:</p>
+<p>Client-side request =&gt;</p>
+<pre><code>$.ajax({
+        type: &quot;POST&quot;,
+        url: &quot;{{route('check_inventory_product')}}&quot;,
+        data: data,
+       success: function (response) { 
+        console.log(response);
+       }
+  });
+</code></pre>
+<p>backend route =&gt;</p>
+<pre><code>Route::post('check_inventory_product'[InventoryController::class,'check_inventory_product'])-&gt;name('check_inventory_product');
+</code></pre>
+<p>See here I used ajax request type POST and route method type post.</p>
+","Q: Laravel The GET method is not supported for this route. Supported methods: POST
+A: <p>I check your code, which you provided and everything is fine. I guess, there is a probability you make two <code>routes</code> one get the form and second for post route for posting your data to the server.</p>
+
+<p>and perhaps by mistake, you give same alias to both routes.</p>
+
+<p>You give method <code>post</code> so whether you give same alias it should work, perhaps you forget to close <code>form tag</code> or by mistake, you have another form inside your <code>form</code>.
+Perhaps there is some issue with route cache.
+so clear it with artisan command.</p>
+
+<pre><code>php artisan route:clear
+</code></pre>
+
+<p>Perhaps This will work, there is some probability you did something wrong, so I suggest you recheck all part I included in the answer.</p>
+","Q: The POST method is not supported for this route. Supported methods: GET, HEAD. - Laravel
+A: <p>As mentioned above, try changing the form action line to the following:</p>
+<pre><code>&lt;form action=&quot;/images_update&quot; method=&quot;post&quot;&gt;
+</code></pre>
+<p>Please also be aware that you can use <a href=""https://laravel.com/docs/8.x/routing#named-routes"" rel=""nofollow noreferrer"">Named Routes</a> Within Laravel (I have included an example of their usage below). These provide you with access to the route helper, which will prevent the need for you to manually enter the URL for each page.</p>
+<p><strong>student_edit.blade.php</strong></p>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+   &lt;head&gt;
+      &lt;title&gt;Sample view&lt;/title&gt;
+      &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css&quot;&gt;
+   &lt;/head&gt;
+   &lt;body&gt;
+      &lt;form action=&quot;{{ route('images.update') }}&quot; method=&quot;post&quot;&gt;
+      {{ csrf_field() }}
+      &lt;div class=&quot;container&quot;&gt;
+         &lt;div class=&quot;row&quot;&gt;
+            &lt;div class=&quot;com-md-4&quot;&gt;
+               &lt;div class=&quot;form-group&quot;&gt;
+                  &lt;input type=&quot;hidden&quot; name=&quot;id&quot; value=&quot;{{ $student['id'] }}&quot;&gt;
+                  &lt;label&gt;Name:&lt;/label","Q: The POST method is not supported for this route. Supported methods: GET, HEAD. Laravel
+A: <p>I know this is not the solution to OPs post. However, this post is the first one indexed by Google when I searched for answers to this error. For this reason I feel this will benefit others.</p>
+
+<p>The following error...</p>
+
+<blockquote>
+  <p>The POST method is not supported for this route. Supported
+  methods: GET, HEAD.</p>
+</blockquote>
+
+<p>was caused by not clearing the routing cache</p>
+
+<pre><code>php artisan route:cache
+</code></pre>
+"
+P3-698196,"Question title: Microsoft Access support for checkbox column against linked Oracle table
+Tags: oracle-database, ms-access, checkbox, boolean, linked-tables
+Question body: I have an access file that is using a linked Oracle table.
+
+When I open the linked table in Access, I want to have a column display as a checkbox, like the YES/NO Access datatype does.
+
+Does anyone know how I can accomplish this? Any help would be greatly appreciated.","Q: MS Access column-level security
+A: <p>As a general approach for relational databases, I would just suggest a view creation (which would contain only columns available for particular users) and then just allowing access to the views and forbidding access to the tables.</p>
+","Q: MS Access column-level security
+A: <p>The Access Database Engine is not designed to manage security in the way that you have described<sup>*</sup>. You could restrict access to certain items at the application level, but users would still be able to open the back-end database file directly and see things that you apparently don't want them to see.</p>
+
+<p>If this sort of security really is important then you should use a client/server back-end database and set permissions on various objects at the database level. For example, any edition of Microsoft SQL Server, even the Express Edition, can do this.</p>
+
+<p><sup>*</sup>(The older Access <code>.mdb</code> database format supported user-level security, but that security model has been deprecated.)</p>
+","Q: Jet(Access) DB and Expression based columns?
+A: <p>In a comment, Jonathan Holland asked:</p>
+
+<blockquote>
+  <p>I'm wondering if Jet DB's can have
+  embedded VBscript in them like you can
+  do in Access</p>
+</blockquote>
+
+<p>Why would you want to do something like that in the back end, and not in your ASP front end? Access has saved queries, which are like views, but when used via ODBC, they cannot include VBA functions in them (though there are a few commands that Jet supports directly that <em>may</em> be accessible via ODBC, such as IIf() and Nz() -- but that's a big <em>if</em>).</p>
+
+<p>Retrieve your recordset in ASP and perform your row-by-row calculations. That's the only way to do it if you're using Jet via ODBC (I don't think ADO would work any better, BTW).</p>
+","Q: Programming Check Box in MS Access
+A: <p>You are making unnecessary work for yourself and a more confusing interface for your users.  You are collecting two <em>discrete</em> pieces of data: LandCoverType (a Text field) and IsDisturbed (a Yes/No field, aka boolean or bit field) so I see no reason to combine them in an input form.  You are not providing the user with any additional information by wrapping the land cover types in ""ds()"".  I would suggest two alternative approaches:</p>
+
+<p><strong>Two separate fields</strong> <em>(preferred method)</em></p>
+
+<ul>
+<li>create a LandCoverType field (Text); bind your combobox to this field (in the ComboBox ControlSource enter <code>LandCoverType</code>)</li>
+<li>create an IsDisturbed field (Yes/No); bind your checkbox to this field (same way as above)</li>
+<li>if you want to display the ""ds()"" on a report, then do that as part of the formatting of the report field (eg, <code>=IIf([IsDisturbed], ""ds("" &amp; [LandCoverType] &amp; "")"", [LandCoverType])</code>)</li>
+</ul>
+
+<p><strong>One combined field</strong></p>
+
+<ul>
+<li>create a single LandCoverType field (text)</li>
+<li>change the RowSource of your combobox to include all of your LandCoverType's with and without the <code>ds()</code> (eg, if your RowSource is a value list: <code>b1, b2, c1, ds(b1), ds(b2), ds(c1)</code>)</li>
+</ul>
+","Q: MS Access user able to enter data but not modify it
+A: <p>You can set form properties as suggested to limit what a user can do with that form.  (Another possibility is the ""Data Entry"" property ... setting it to Yes would prevent them from displaying previous data in the form.)</p>
+
+<p>However, if your goal is broader (""only allow a user to enter new data through a form""), you need to prevent them from opening tables in datasheet view, editable queries in datasheet view, etc.</p>
+
+<p>You can distribute your application as an MDE or ACCDE format database and lock down the user interface so they can only access those features you provide with your forms and custom menus (or ribbons in 2007 or 2010).</p>
+
+<p>Access also offers ULS (user level security) in the MDB database format. ULS is not supported in the newer ACCDB format ... but Access 2007 and 2010 can still use MDB format databases.  The drawbacks are that ULS is kind of fiddly to set up and not very secure.  If security is important for your application consider storing the data in a more securable database such as SQL Server. </p>
+
+<p>I would choose any of those options over creating an Excel spreadsheet for data entry into an Access database.</p>
+"
+P3-206044,"Question title: How to disable the PhpStorm debugger cues from appearing
+Tags: ide, phpstorm, jetbrains-ide
+Question body: I don't know how I enabled this feature, but I can't seem to get rid of it. Every time I click a button in the debugger that little window appears, and flashes for a few seconds. It looks like an accessibility feature, but I can't figure out how to get rid of it. Any suggestions?","Q: PHPStorm 9 + XAMPP + xdebug, debugger not working
+A: <p>Without the <code>xdebug.remote_autostart = 1</code> option, you have to enable xdebug for every domain. You can do this by adding a new bookmark to the site you want to debug.</p>
+
+<p>As helper tools, I can recommend the following:</p>
+
+<ul>
+<li><a href=""https://www.jetbrains.com/phpstorm/marklets/"" rel=""nofollow"">https://www.jetbrains.com/phpstorm/marklets/</a> - Cross browser bookmarklet, just drag&amp;drop it to your bookmark bar and press Start debugger if you want to enable it.</li>
+<li><a href=""https://addons.mozilla.org/hu/firefox/addon/the-easiest-xdebug/"" rel=""nofollow"">https://addons.mozilla.org/hu/firefox/addon/the-easiest-xdebug/</a> - For firefox</li>
+<li><a href=""https://chrome.google.com/webstore/detail/xdebug-helper/eadndfjplgieldjbigjakmdgkmoaaaoc"" rel=""nofollow"">https://chrome.google.com/webstore/detail/xdebug-helper/eadndfjplgieldjbigjakmdgkmoaaaoc</a> - For chrome</li>
+</ul>
+","Q: Disable code completion for a shortcut in PhpStorm
+A: <p>From <a href=""https://youtrack.jetbrains.com/issue/IDEA-266239"" rel=""nofollow noreferrer"">https://youtrack.jetbrains.com/issue/IDEA-266239</a></p>
+<blockquote>
+<p>The pop up was created to make specification of code fence language easier and to enable automatic code injection. We can’t disable it since it would affect a lot of users using it for fast code injection.</p>
+</blockquote>
+<p><code>angular2html</code> is the first entry in your case. Somebody else may have another language ID (e.g. <code>aidl</code>).</p>
+<p>Right now it cannot be disabled or customized. So you will have to either use your own workaround (with Live Template) or press <kbd>Esc</kbd> before hitting <kbd>Enter</kbd>.</p>
+<p>Other than that: watch that <a href=""https://youtrack.jetbrains.com/issue/IDEA-266239"" rel=""nofollow noreferrer"">IDEA-266239 ticket</a> (star/vote/comment) to get notified with any progress. No better suggestions right now.</p>
+","Q: How to configure Xdebug for JetBrains PhpStorm 2020.1?
+A: <p>The upgrade that's catching you out here is not PhpStorm, it's XDebug: XDebug 3.0 <a href=""https://xdebug.org/announcements/2020-11-25"" rel=""nofollow noreferrer"">came out a couple of weeks ago</a>, and has completely overhauled the settings. As mentioned in one of the messages in your screenshot <a href=""https://xdebug.org/docs/upgrade_guide"" rel=""nofollow noreferrer"">there is an upgrade guide on the XDebug site</a></p>
+<p>It looks like PhpStorm's checking script isn't fully updated yet, so it's recommending a confusing mixture of old and new settings.</p>
+<p>The most important changes are:</p>
+<ul>
+<li>The new <code>xdebug.mode</code> setting toggles a whole bunch of settings at once rather than having to remember the right combination. Some settings are simply no longer needed because of this.</li>
+<li>The default port is now 9003 instead of 9000, because of some other popular software using the same port.</li>
+<li>A lot of remaining settings have been renamed to be clearer.</li>
+</ul>
+<p>Looking down your old config:</p>
+<pre class=""lang-ini prettyprint-override""><code>zend_extension = &quot;e:\coding\Web_development\php\php\ext\php_xdebug-3.0.1-7.3-vc15-x86_64.dll&quot;
+   ; this tells PHP to load the XDebug extension
+   ; note that the file name includes the version number, confirming that you're using v3
+xdebug.remote_enable=1 
+   ; now implied by xdebug.mode=debug
+xdebug.remote_host=127.0.0.1 
+   ; renamed xdebug.client_host
+xdebug.remote","Q: phpStorm 7 Code completion stopped working
+A: <p>I had to configure it in the Setting (Select PhpStorm → Settings on macOS or File → Settings on Windows and Linux from the main menu. Alternatively, you can press Ctrl+Alt+S to show the IDE settings)</p>
+<p>Configure: Settings/Preferences → Editor → General → Code Completion
+and enable the <strong>&quot;Show suggestions as you type&quot;</strong> option.
+<a href=""https://i.sstatic.net/GkOJ1.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/GkOJ1.png"" alt=""PHPStorm - Code completion"" /></a></p>
+<p>If you are using a different version of PHPStorm than mine and don't see this option, you can select your version in the link and get it configured.
+<a href=""https://www.jetbrains.com/help/phpstorm/2020.2/auto-completing-code.html"" rel=""nofollow noreferrer"">PHPStorm - Code completion</a></p>
+<p>Hope this helps.</p>
+","Q: PhpStorm nodemon debug - don't stop on breakpoints
+A: <p>Must be related to <a href=""https://youtrack.jetbrains.com/issue/WEB-42932"" rel=""nofollow noreferrer"">https://youtrack.jetbrains.com/issue/WEB-42932</a>;
+Note that the officially supported way to debug applications started with nodemon is using <a href=""https://www.jetbrains.com/help/phpstorm/2019.3/run-debug-configuration-node-js-remote-debug.html"" rel=""nofollow noreferrer"">Attach to a Node.js/Chrome</a> debug configuration - see <a href=""https://www.jetbrains.com/help/phpstorm/2019.2/running-and-debugging-node-js.html#nodemon"" rel=""nofollow noreferrer"">https://www.jetbrains.com/help/phpstorm/2019.2/running-and-debugging-node-js.html#nodemon</a>:</p>
+
+<ul>
+<li>start your app with <code>npm run serve-debug</code></li>
+<li>create an <em>Attach to a Node.js/Chrome</em> debug configuration with Port set to 9229, debug</li>
+</ul>
+
+<p>I'd also suggest changing the option in your script from <code>--inspect</code> to <code>--inspect=brk</code> to make sure that the execution is suspended until the debugger is attached</p>
+"
+P3-397459,"Question title: MS Teams Bot -- Is it possible to invoke a botMessagePreview from a task/submit activity as opposed to from a composeExtension/submitAction activity?
+Tags: javascript, node.js, botframework, microsoft-teams
+Question body: I am building a messaging extension in Teams that uses task modules and sends adaptive cards.
+
+I want to invoke the same task module from both a messaging extension command and from a button on an adaptive card that is sent to the user.
+
+The intended flow through the application is the following:
+
+End user launches a task module containing a react page by clicking a messaging extension command under the compose box -> user finds an object in the task module -> user clicks an 'export to chat' button on the react page -> microsoftTeams.tasks.submitTask() is triggered on the react page -> task module closes -> in the bot activity handler handleTeamsMessagingExtensionSubmitAction returns a botMessagePreview like shown here -> user is able to preview the adaptive card and can send it as a message from the bot to the chat.
+
+The adaptive card contains a button ""View Object"":
+
+ {
+ type: ""Action.Submit"",
+ title: ""View Object"",
+ data: {
+ msteams: {
+ type: ""task/fetch"",
+ },
+ goToUrl: url,
+ },
+ }
+
+From the adaptive card, I am able to invoke a task module, but this time I have to use handleTeamsTaskModuleFetch instead of handleTeamsMessagingExtensionFetchTask. This means that once the end user submits the task module they will not see the botMessagePreview because that functionality seems to be exclusive to the messaging extension. Is there any way I can work around this?
+
+So far I have tried duplicating my logic from the messaging extension handlers in handleTeamsTaskModuleFetch and handleTeamsTaskModuleSubmit but I haven't found a way to avoid side effects that crash my app or a way to display the botMessagePreview.","Q: Buttons on Adaptive card, posted via Graph API, are not sending event to messaging endpoint in MS Team
+A: <p>The only card action supported on cards sent through Graph is openurl.</p>
+<p>Action.Submit and other actions are not supported when card is being sent through Graph API.</p>
+","Q: How do you handle CardAction Button Clicks in Bot Framework .NET for Teams?
+A: <p>The <code>ImBack</code> action is designed to simulate a message as if the user had sent it to you by text. They are intended to be used as an alternative to your user typing a message, so the behavior above is sort of the expected norm.</p>
+<p>That being said, you have a few options to achieve what you're going for. The first would be to usethe <code>messageBack</code> action type for you buttons. That would give you more control and make it easier to determine button click v's text message.</p>
+<p>The second option would be to use Adaptive Cards, and their actions (in this case either <code>action.submit</code> or <code>action.execute</code> depending on your desired behavior), rather than a Hero Card. This would probably be my suggested solution for Teams, as Adaptive Cards give you vastly more flexibility than Hero Cards.</p>
+<p>The full documentation for card actions in Teams can be found here: <a href=""https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-actions"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-actions</a>, but I've also given an example <code>messageBack</code> action below.</p>
+<pre><code>{
+  &quot;buttons&quot;: [
+    {
+    &quot;type&quot;: &quot;messageBack&quot;,
+    &quot;title&quot;: &quot;My MessageBack button&quot;,
+    &quot;displayText&quot;: &quot;I clicked this button&quot;,
+    &quot;text&quot;: &quot;User just clicked the MessageBack button&quot;,
+    &quot;value&quot;: &quot;{\&quot;","Q: Suggested Actions throwing error in teams using Bot Framework Composer
+A: <p>Suggested actions enable your bot to present buttons that the user can select to provide input. Suggested actions enhance user experience by enabling the user to answer a question or make a choice with selection of a button, rather than typing a response with a keyboard.
+To add suggested <a href=""https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference?view=azure-bot-service-4.0"" rel=""nofollow noreferrer"">actions</a> to a message, set the suggestedActions property of the Activity object to specify the list of <a href=""https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference?view=azure-bot-service-4.0"" rel=""nofollow noreferrer"">CardAction</a> objects that represent the buttons to be presented to the user.</p>
+<p>Here some code snippet -</p>
+<pre><code> private static async Task SendSuggestedActionsAsync(ITurnContext turnContext, CancellationToken cancellationToken)
+    {
+        var reply = MessageFactory.Text(&quot;What is your favorite color?&quot;);
+        reply.SuggestedActions = new SuggestedActions()
+        {
+            Actions = new List&lt;CardAction&gt;()
+            {
+                new CardAction() { Title = &quot;Red&quot;, Type = ActionTypes.ImBack, Value = &quot;Red&quot; },
+                new CardAction() { Title = &quot;Yellow&quot;, Type = ActionTypes.ImBack, Value = &quot;Yellow&quot; },
+                new CardAction() { Title = &quot;Blue&quot;, Type = ActionTypes.ImBack, Value = &quot;Blue&quot; },
+            },
+            To = new List&lt;string&gt; { turnContext.Activity.From.Id },
+        };
+
+        await turnContext.SendActivityAsync(reply, cancellationToken);
+    }
+</","Q: Proactively send message to a Team chat in Microsoft Teams using Microsoft Bot Framework V4
+A: <p>Teams does not yet officially support Bot Framework 4.0.</p>
+","Q: Microsoft Teams Bot - User cannot initiate conversation
+A: <p>Your bot only has the ""team"" scope enabled.</p>
+
+<ol>
+<li>Open your <code>manifest.json</code> in App Studio.</li>
+<li>Go to the Bots section</li>
+<li>Click Edit</li>
+<li>Enable the Personal scope</li>
+</ol>
+
+<p><a href=""https://i.sstatic.net/yyqlJ.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/yyqlJ.png"" alt=""enter image description here""></a></p>
+
+<p>Alternatively, you can just add the scope manually, then re-sideload/publish your bot.</p>
+
+<pre><code>{
+    ""$schema"": ""https://developer.microsoft.com/en-us/json-schemas/teams/v1.3/MicrosoftTeams.schema.json"",
+    ""manifestVersion"": ""1.3"",
+    ""version"": ""1.0.0"",
+    ""id"": ""{app_id}"",
+    ""packageName"": ""com.package.name"",
+    ""developer"": {
+        ""name"": ""HeyAxel"",
+        ""websiteUrl"": ""https://heyaxel.com"",
+        ""privacyUrl"": ""https://www.heyaxel.com/files/Privacy_Policy.pdf"",
+        ""termsOfUseUrl"": ""https://www.heyaxel.com/files/Privacy_Policy.pdf""
+    },
+    ""icons"": {
+        ""color"": ""color.png"",
+        ""outline"": ""outline.png""
+    },
+    ""name"": {
+        ""short"": ""Axel"",
+        ""full"": ""Axel""
+    },
+    ""description"": {
+        ""short"": ""shortdesc"",
+        ""full"": ""fulldesc""
+    },
+    ""accentColor"": ""#F9F9FA"",
+    ""bots"": [
+        {
+            ""botId"": ""{bot_id}"",
+            ""scopes"": [
+                ""team"",
+"
+P3-466425,"Question title: how to validate not null elements using with schemaValidation in JAX-WS/JAXB
+Tags: jaxb, jax-ws
+Question body: I am implementing java-first web services using JAX-WS and trying to use the @SchemaValidation to validate required elements that are in my webMethod parameters.
+here is how I declare my required attribute;
+
+@XmlElement(required=true) maps my wsdl schema perfectly(minOccur is not 0 anymore) but the schemaValidation in not validating the passed null elements. 
+
+@XmlElement(required=true, nillable=false)
+public String getClubName() {
+ return clubName;
+}
+
+Any client that uses my API can pass null elements. I don't have a way to prevent this using JAXB.
+
+On the other hand bean validation is working as follows. However not for String fields
+
+@Column(name = ""FOUNDATION_YEAR"", nullable = false) 
+private Integer foundationYear; //schemaValidation validates
+
+@Column(name = ""CLUB_NAME"", length=100, nullable = false)
+private String clubName; //schemaValidation does not validate
+
+How can I use schemaValidation to validate string values? One way is to put restrictions but you can not do that when using java-first web services
+
+<xsd:simpleType name=""NotEmptyString"">
+ <xsd:restriction base=""xsd:string"">
+ <xsd:minLength value=""1""/>
+ </xsd:restriction>
+</xsd:simpleType>
+
+related posts;
+
+Validation for generated JAXB Classes (JSR 303 / Spring)
+
+How to enable schema validation so that JAXB rejects empty element?","Q: JAX-WS request validation using JAXB
+A: <p>It is a good practice to validate the incoming request xml as is the case with every MVC system. (MVC might not fit here but in principle, its same just that the view is XML). If the mentioned annotation (<code>@SchemaValidation</code>) is not supported, then one way out is is use handler which will validate the incoming request using <a href=""http://blog.bdoughan.com/2010/12/jaxb-and-marshalunmarshal-schema.html"" rel=""nofollow"">JAXB Validation</a>.  </p>
+","Q: Practical validation of JAXB data with JAX-RS?
+A: <p>Using a MessageBodyReader as the excellent @Blaise Doughan suggests gives you lots of flexibility.
+Obviously, if you had you @Consumes Annotation and your JAXB-annotated class already, I can see how this looks verbose.</p>
+
+<p>It's really up to your comfort level. I note that you didn't define an XML schema, so you created your JAXB classes by hand, and it seems logical to code the validation logic in the same classes (or an external custom validator).</p>
+
+<p>I would personally consider writing that XML Schema, especially if your validation rules are easily expressed. It could be a good investment for your project: you can generate the JAXB classes automatically from then on, and get the validation automatically, so you should have a better maintainability going forward. </p>
+","Q: How to strictly validate XML in CXF / JAXB
+A: <p>CXF supports schema validation; you can configure this like so:</p>
+
+<pre><code>&lt;jaxrs:server address=""/""
+    serviceClass=""myEndpoint""&gt;
+    &lt;jaxrs:schemaLocations&gt;
+        &lt;jaxrs:schemaLocation&gt;classpath:path/myschema.xsd&lt;/jaxrs:schemaLocation&gt;
+    &lt;/jaxrs:schemaLocations&gt;
+&lt;/jaxrs:server&gt;
+</code></pre>
+","Q: Which @NotNull Java annotation should I use?
+A: <p>If you are building your application using Spring Framework I would suggest using <code>javax.validation.constraints.NotNull</code> comming from <a href=""http://beanvalidation.org"" rel=""noreferrer"" title=""Bean Validation framework"">Beans Validation </a> packaged in following dependency:</p>
+
+<pre><code>    &lt;dependency&gt;
+        &lt;groupId&gt;javax.validation&lt;/groupId&gt;
+        &lt;artifactId&gt;validation-api&lt;/artifactId&gt;
+        &lt;version&gt;1.1.0.Final&lt;/version&gt;
+    &lt;/dependency&gt;
+</code></pre>
+
+<p>The main advantage of this annotation is that Spring provides support for both method parameters and class fields annotated with <code>javax.validation.constraints.NotNull</code>. All you need to do to enable support is:</p>
+
+<ol>
+<li><p>supply the api jar for beans validation and jar with implementation of validator of jsr-303/jsr-349 annotations (which comes with Hibernate Validator 5.x dependency):</p>
+
+<pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;javax.validation&lt;/groupId&gt;
+    &lt;artifactId&gt;validation-api&lt;/artifactId&gt;
+    &lt;version&gt;1.1.0.Final&lt;/version&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.hibernate&lt;/groupId&gt;
+    &lt;artifactId&gt;hibernate-validator&lt;/artifactId&gt;
+    &lt;version&gt;5.4.1.Final&lt;/version&gt;
+&lt;/dependency&gt;
+</code></pre></li>
+<li><p>provide MethodValidationPostProcessor to spring's context</p>
+
+<pre><code>  @Configuration
+  @ValidationConfig
+  public class ValidationConfig implements My","Q: Jaxb2Marshaller schema validation doesn't seem to be working
+A: <p>I had the same problem when configuring <code>Jaxb2Marshaller</code> at runtime. The proposed solution to set the schema via Spring XML got me thinking: What's the difference between my code setting the property and Spring?</p>
+
+<p>The answer is simple: <code>Jaxb2Marshaller</code> implements <code>org.springframework.beans.factory.InitializingBean</code> which defines the lifecycle method <code>afterPropertiesSet()</code> and this method is called by Springs <code>BeanFactory</code> after the properties have been set.</p>
+
+<p>So the Solution is to call <code>afterPropertiesSet()</code> after <code>setSchema()</code> has been used to set the schema property. Because in that method the schema property (which is a <code>org.springframework.core.io.Resource</code> array) is actually used to set the internal schema field of type <code>javax.xml.validation.Schema</code> which is later used for schema validation.</p>
+
+<p><strong>Example:</strong></p>
+
+<pre><code>Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
+Resource schema = new ClassPathResource(""fruit.xsd"");
+marshaller.setSchema(schema);
+marshaller.setContextPath(""com.fruit.xml.jaxb"");
+// manually call Spring lifecycle method which actually loads the schema resource
+marshaller.afterPropertiesSet();
+// use marshaller...
+</code></pre>
+"
+P3-899986,"Question title: Creating a promise without the new keyword
+Tags: javascript, promise
+Question body: After watching fun fun function, I decided not to use the new keyword.
+
+But here is a foundational example of how to use promises:
+
+var promise = new Promise(function(resolve, reject) {
+ // do a thing, possibly async, then…
+
+ if (/* everything turned out fine */) {
+ resolve(""Stuff worked!"");
+ }
+ else {
+ reject(Error(""It broke""));
+ }
+});
+
+Q: How do I create a promise without the use of the new keyword?","Q: Write a promise
+A: <p>There's ample documentation on promises out in the world, but here's the skinny:</p>
+
+<pre><code>var promise = new Promise(function(resolve, reject) {
+  // do a thing, possibly async, then…
+
+  if (/* everything turned out fine */) {
+    resolve(""Stuff worked!"");
+  }
+  else {
+    reject(Error(""It broke""));
+  }
+});
+</code></pre>
+
+<p>and then: </p>
+
+<pre><code>promise.then(function(result) {
+  console.log(result); // ""Stuff worked!""
+}, function(err) {
+  console.log(err); // Error: ""It broke""
+});
+</code></pre>
+
+<p><a href=""http://www.html5rocks.com/en/tutorials/es6/promises/"" rel=""nofollow"">http://www.html5rocks.com/en/tutorials/es6/promises/</a> that might help! good luck</p>
+","Q: Strange Unhandled promise rejection
+A: <p>One of the key things about <code>then</code> and <code>catch</code> is <em>they create new promises</em>. (See <a href=""https://promisesaplus.com/#the-then-method"" rel=""nofollow noreferrer"">the Promises/A+ spec</a>* and <a href=""http://www.ecma-international.org/ecma-262/8.0/index.html#sec-promise.prototype.then"" rel=""nofollow noreferrer"">the JavaScript spec</a> [""NewPromiseCapability"" is the spec's way of saying ""create a new promise""].) The promise the <code>then</code> handler in your second example is creating is rejected because its underlying promise is rejected, and that rejection is never handled.</p>
+
+<p>The usual way to do it with <code>catch</code> would be a chain:</p>
+
+<pre><code>promise
+    .then(v =&gt; {
+        debug(""resolve"", v);
+    })
+    .catch(e =&gt; {
+        debug(""catch: "", e);
+    });
+</code></pre>
+
+<p>That way, there is no unhandled rejection (and errors thrown in the <code>then</code> callback, if any, are propagated as a rejection to the <code>catch</code>).</p>
+
+<hr>
+
+<p>* Promises/A+ allows <code>then</code> to return the same promise provided the implementation meets all the other requirements, but JavaScript's Promises don't.</p>
+","Q: Break promise chain and call a function based on the step in the chain where it is broken (rejected)
+A: <p>Found <a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/catch#Examples"" rel=""nofollow noreferrer""><code>Promise.prototype.catch()</code> examples on MDN</a> below very helpful.</p>
+
+<p>(The accepted answer mentions <code>then(null, onErrorHandler)</code> which is basically the same as <code>catch(onErrorHandler)</code>.)</p>
+
+<blockquote>
+  <h3>Using and chaining the catch method</h3>
+
+<pre><code>var p1 = new Promise(function(resolve, reject) {
+  resolve('Success');
+});
+
+p1.then(function(value) {
+  console.log(value); // ""Success!""
+  throw 'oh, no!';
+}).catch(function(e) {
+  console.log(e); // ""oh, no!""
+}).then(function(){
+  console.log('after a catch the chain is restored');
+}, function () {
+  console.log('Not fired due to the catch');
+});
+
+// The following behaves the same as above
+p1.then(function(value) {
+  console.log(value); // ""Success!""
+  return Promise.reject('oh, no!');
+}).catch(function(e) {
+  console.log(e); // ""oh, no!""
+}).then(function(){
+  console.log('after a catch the chain is restored');
+}, function () {
+  console.log('Not fired due to the catch');
+});
+</code></pre>
+  
+  <h3>Gotchas when throwing errors</h3>
+
+<pre><code>// Throwing an error will call the catch method most of the time
+var p1 = new Promise(function(resolve, reject) {
+  throw 'Uh-oh!';
+});
+
+p1.catch(function(e) {
+  console.log(e); // ""Uh-oh!""
+});
+
+// Errors thrown inside asynchronous functions will act like","Q: How to not run a Promise before I ask to
+A: <p>If you want something to run only (i.e. not before) a ""then()"" handler is attached, then you can use plain then-ables ( <a href=""https://promisesaplus.com/"" rel=""nofollow noreferrer"">https://promisesaplus.com/</a> )</p>
+
+<pre><code>var runLater = { 
+  then: function(resolve, reject) { 
+    var p = new Promise (...); // Creating a promise is optional
+    resolve(p);  // you can return a plain value
+  }
+}
+</code></pre>
+
+<p>Note this is not a Promise, so it does not have a ""catch"" method.</p>
+
+<p>But it can be given to any function expecting a promise:</p>
+
+<ul>
+<li>`Promise.all([runLater])</li>
+<li>return as result from a then handled <code>.then(function() { return runLater; })</code></li>
+<li><code>Promise.resolve(runLater)</code> => Now it is a promise with then/catch</li>
+</ul>
+
+<p>Any of those will call the runLater.then method.</p>
+","Q: Promise enters .then() and also on .catch()
+A: <p>There can be a problem regarding <code>.then</code> and <code>.catch</code>. According to mdn, the promise.<a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then"" rel=""nofollow noreferrer"">then</a> takes two callbacks, one for success and other for rejection. If you'll specify a catch after <code>then</code> then it might well be the case that your code is breaking in <code>then</code>'s first callback. e.g.</p>
+
+<pre><code>someAPICall()
+   .then(() =&gt; {//if code breaks here it'll go in catch too})
+   .catch(() =&gt; {//can come here})
+</code></pre>
+
+<p>But if you want to write code for promise rejection. You must provide <code>then</code> a second callback as :</p>
+
+<pre><code>someAPICall()
+       .then(() =&gt; {
+            //success
+       }, () =&gt; {
+           //rejection
+       });
+</code></pre>
+
+<p>I'm sorry I didn't read your whole code and it might as well be the case that this isn't the primary reason. If the answer doesn't help please comment. Hope that helps. </p>
+"
+P3-883846,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>There is a fully functional chip in the SmartWatch 3. It is today acting according to the spec linked by CM787 (<a href=""http://www-support-downloads.sonymobile.com/swr50/whitepaper_EN_swr50_smartwatch3_2.pdf"" rel=""nofollow"">here's a new one</a> as the old one seems dead).</p>
+
+<p>When Android Wear officially expands on the support for NFC, the SmartWatch 3 will be able to follow.</p>
+","Q: Is there an NFC API for the Smartwatch 3 (SWR50)
+A: <p>I finally got my hands on one of those smart watches. This is what I found so far.</p>
+
+<ol>
+<li><p>Scanning the SWR50 as a tag:</p>
+
+<p>The SWR50 is identified as an NFC Forum Type 2 Tag manufactured by Broadcom. The 7-byte-UID of the watch that I tested is <code>2e020d00000000</code>. Both, the fact that I could not find any dedicated Type 2 tags from Broadcom and the many zeros in the UID, make me think that this might be a tag emulated using some NFC controller.</p>
+
+<p>The tag has 122 blocks (times 4 bytes makes 488 bytes in total) containing the following data:</p>
+
+<pre>
+ 0: 2e 02 0d 0c     1: 00 00 00 00
+ 2: 00 00 ff ff     3: e1 11 3c 0f
+ 4: 00 00 00 01     5: 03 78 30 35
+ 6: 03 31 d4 0f     7: 1f 61 6e 64
+ 8: 72 6f 69 64     9: 2e 63 6f 6d
+10: 3a 70 6b 67    11: 63 6f 6d 2e
+12: 67 6f 6f 67    13: 6c 65 2e 61
+14: 6e 64 72 6f    15: 69 64 2e 77
+16: 65 61 72 61","Q: Is there an NFC API for the Sony SmartWatch 2?
+A: <p>The NFC in the SW2 is only used for pairing it to a phone. Sony does not support any API to read tags or transfer data using the NFC in the watch. </p>
+","Q: Access NFC tag from a clock app in Android wear
+A: <p>Besides the fact that NFC discovery intents (for reading NFC tags) are activity intents and, consequently, do not trigger services or broadcast receivers, there currently is no Android Wear device with real NFC support. Even the NFC support in the Sony Smartwatch 3 is limited to the watch emulating a static Type 2 tag (though the hardware itself would be capable of performing the full NFC functionality, see <a href=""https://stackoverflow.com/q/26769864/2425802"">Is there an NFC API for the Smartwatch 3 (SWR50)</a>).</p>
+","Q: Huawei Watch 2 NFC FEATURE not available?. Android Wear 2.0
+A: <p>Based on this <a href=""http://www.channelpostmea.com/2017/07/03/review-huawei-watch-2/"" rel=""nofollow noreferrer"">documentation</a>, NFC feature is supported in Huawei Watch 2 and it also features Android Wear 2.0.</p>
+
+<p>However, the error <a href=""https://docs.oracle.com/javase/7/docs/api/java/lang/UnsupportedOperationException.html"" rel=""nofollow noreferrer""><code>java.lang.UnsupportedOperationException</code></a> means that the method isn't implemented yet by the framework authors, so you might contact the support team for clarifications. See this <a href=""https://stackoverflow.com/a/17312302/5832311"">link</a>.</p>
+"
+P3-838476,"Question title: Setting up CDN in a linux server
+Tags: nginx, cdn, digital-ocean, server-administration, content-delivery-network
+Question body: I'm trying to set up a CDN for my website. I've hosted it in my virtual server on Digital Ocean but I can't find an howto for configuring all the necessary. Have anyone some suggestions?","Q: May I use CDN for whole website (PHP, Apache, MySQL) or just for images and CSS, JS files?
+A: <p>CDN hosting is purely for static content only - it is never advised to host a dynamic application on CDN. </p>
+
+<p>CDN is a content delivery network - your hosting company has edge servers on various locations across the globe. <strong>Job of these edge servers is to cache your content</strong> and deliver to your clients. If edge server doesn't have cached your content, <strong>they pull these content from the source server</strong> and deliver to your visitor. If they have cached copy, they deliver that immediately. This cache is usually refreshed every 12 hours - it varies host by host.</p>
+
+<p>Since edge servers deliver cached copy, <strong>it is never advised to host dynamic websites</strong> on CDN Hosting. </p>
+
+<p>Question: </p>
+
+<blockquote>
+  <p>What's the best choice? cloud-hosting or dedicated-hosting? Does CDN
+  has that support?</p>
+</blockquote>
+
+<p>Answer:</p>
+
+<p>Cloud hosting is superior by infrastructure. It has redundant array of disk drives and processors. You will enjoy almost 100% uptime on Cloud hosting.</p>
+
+<p>Question:</p>
+
+<blockquote>
+  <p>Witch hosting you suggest me the best - the fastest, stablest 100%
+  uptime, CDN, not expensive at all?</p>
+</blockquote>
+
+<p>Answer: From my professional experience, <strong>CDN hosting is the fastest</strong>, <strong>Cloud hosting is stable and 100% uptime</strong> and <strong>VPS Hosting is not expensive</strong>. If you want to make a choice of of these three, <strong>Cloud hosting is stable and cost-effective</strong>.</p>
+","Q: semi dynamic cdn
+A: <p>I know it's been a while since you asked, but this is something I've been recently investigating as well.  I had a live-chat with VoxCast earlier today and they support a mix of static and dynamic content. </p>
+
+<p>How I believe it works is you set up a server (or use their hosting) and this becomes the 'origin server'.  Then using some server config (Apache, they also provide a mod to assist this) it caches static content as appropriate and leaves other requests to come straight through to your origin server.  You need to be able to differentiate between the static and dynamic content using a regex though.</p>
+
+<p><a href=""http://www.voxel.net/voxcast-cdn"" rel=""nofollow"">http://www.voxel.net/voxcast-cdn</a></p>
+
+<p>Hope that helps.</p>
+","Q: How to enable CDN for a subdomain with external web server?
+A: <p>You can use Netlify's Proxy Rewrites: <a href=""https://docs.netlify.com/routing/redirects/rewrites-proxies/"" rel=""nofollow noreferrer"">https://docs.netlify.com/routing/redirects/rewrites-proxies/</a> to add some level of CDN to your site. However, it will totally be upto Netlify to decide how much time your content will stay in cache. If it's not in Netlify's cache, there won't be much of a performance boost by doing this - so I'd advise against it, unless absolutely necessary.</p>
+","Q: Storage account with Firewall and CDN
+A: <p>Azure Does Not Currently Support Restricted Service Endpoints for Storage Accounts being used by App Services Web Apps (different story with App Service Environments ASE).  So basically you can't block and IP filter the traffic coming into your storage account without explicitly associating it with a VNet in Azure.  </p>
+
+<p>App Service Environments are a special kind of App Service configuration that does have your own private VNet.  So you could potentially explore this configuration with that approach.  (Higher costs)</p>
+","Q: Asp.Net MVC Site with more Images - Need CDN recommendation
+A: <p>Yes, You need to move content to CDN. Because CDN provides very huge speed over network and it will reduce traffic to your web server. </p>
+
+<p>There are very high range of CDN's available in market. I would suggest some of those for your purpose. </p>
+
+<ol>
+<li>CDN77</li>
+<li>Azure</li>
+<li>MAXCDN</li>
+<li>Akamai</li>
+</ol>
+
+<p>From all above, CDN77 and Azure are less costly than others as per my experience. </p>
+
+<p>and also you should try CDN77 14days free trial for testing purpose.</p>
+
+<p>Thanks,
+Hayat S.  </p>
+"

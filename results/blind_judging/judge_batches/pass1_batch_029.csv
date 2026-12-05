@@ -1,0 +1,1267 @@
+row_id,question,reference_answer,generated_answer
+P1-311383,"Question title: Switching from Android Camera API to Camera2 API
+Tags: android, android-camera, android-service, android-camera2
+Question body: I'm using a tablet running Android 5.1. I have implemented a service using the Camera API for recording the front cam in the background. The code is shown below. Now I would like to change it to Camera2 API. In addition I would like to manually set the apperture and the exposure time (which is only possible with Camera2 API but not Camera API I think). How can I adapt my code?
+
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.hardware.Camera;
+import android.media.CamcorderProfile;
+import android.media.MediaRecorder;
+import android.os.IBinder;
+import android.support.v7.app.NotificationCompat;
+import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.WindowManager;
+import inf.ethz.ch.affectivestudy.MainActivity;
+
+public class RecorderService extends Service implements SurfaceHolder.Callback {
+ private WindowManager windowManager;
+ private SurfaceView surfaceView;
+ private Camera camera = null;
+ private MediaRecorder mediaRecorder = null;
+
+ @Override
+ public void onCreate() {
+ windowManager = (WindowManager) this.getSystemService(Context.WINDOW_SERVICE);
+
+ surfaceView = new SurfaceView(this);
+ WindowManager.LayoutParams layoutParams = new WindowManager.LayoutParams(
+ 1, 1,
+ WindowManager.LayoutParams.TYPE_SYSTEM_OVERLAY,
+ WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+ PixelFormat.TRANSLUCENT
+ );
+ layoutParams.gravity = Gravity.LEFT | Gravity.TOP;
+ windowManager.addView(surfaceView, layoutParams);
+ surfaceView.getHolder().addCallback(this);
+ }
+
+ @Override
+ public int onStartCommand(Intent intent, int flags, int startId) {
+ Intent notificationIntent = new Intent(this, MainActivity.class);
+
+ PendingIntent pendingIntent = PendingIntent.getActivity(this, 0,
+ notificationIntent, 0);
+
+ Notification notification = new NotificationCompat.Builder(this)
+ //.setSmallIcon(R.mipmap.app_icon)
+ .setContentTitle(""Background Video Recorder"")
+ .setContentText("""")
+ .setContentIntent(pendingIntent).build();
+
+ startForeground(MainActivity.NOTIFICATION_ID_RECORDER_SERVICE, notification);
+
+ return Service.START_NOT_STICKY;
+ }
+
+ @Override
+ public void surfaceCreated(SurfaceHolder surfaceHolder) {
+ camera = Camera.open(1);
+ mediaRecorder = new MediaRecorder();
+ camera.unlock();
+
+ mediaRecorder.setPreviewDisplay(surfaceHolder.getSurface());
+ mediaRecorder.setCamera(camera);
+ mediaRecorder.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
+ mediaRecorder.setVideoSource(MediaRecorder.VideoSource.CAMERA);
+ mediaRecorder.setProfile(CamcorderProfile.get(CamcorderProfile.QUALITY_720P));
+
+ mediaRecorder.setOutputFile(""/storage/emulated/0/Study/Camera/test.mp4"");
+
+ try { mediaRecorder.prepare(); } catch (Exception ignored) {}
+ mediaRecorder.start();
+ }
+
+ @Override
+ public void onDestroy() {
+ mediaRecorder.stop();
+ mediaRecorder.reset();
+ mediaRecorder.release();
+
+ camera.lock();
+ camera.release();
+
+ windowManager.removeView(surfaceView);
+ }
+
+ @Override
+ public void surfaceChanged(SurfaceHolder surfaceHolder, int format, int width, int height) {}
+
+ @Override
+ public void surfaceDestroyed(SurfaceHolder surfaceHolder) {}
+
+ @Override
+ public IBinder onBind(Intent intent) { return null; }
+}","Camera2 is quite different, so adapting is not straightforward.
+
+I'd recommend you look at Google's sample apps, especially Camera2Video, to see how to do recording with camera2.
+
+Once you have that running, you can look at using manual controls on devices that support it (have capability MANUAL_SENSOR); though note that very few phones actually have a variable aperture.","To switch from the deprecated Camera API to the Camera2 API for your background video recording application, you'll need to make several adjustments to your code. Here’s how you can modify your existing service:
+
+1. **Use CameraManager**: Use `CameraManager` to access the cameras. You'll need to iterate through available cameras and get their characteristics using the cameraId. This will allow you to determine which camera to open and its capabilities (e.g., front or back camera).
+
+2. **Initialize Camera2 API**:
+ - Replace `Camera.open()` with `CameraManager.openCamera()`.
+ - Create a `CameraCaptureSession` that allows you to configure capture settings and initiate recordings.
+
+3. **Surface Preparation**: When creating your `SurfaceView` for previews, you will need to set it up using the `SurfaceTexture` class or directly to a `Surface`, as Camera2 operates differently compared to the Camera API. 
+
+4. **Recording Video**: Since you're interested in manually setting the aperture and exposure time:
+ - Use `CaptureRequest.Builder` to configure your camera settings before starting the recording. You can set the exposure and focus manually in this builder.
+ - Implement the video recording using `MediaRecorder` similarly but ensure it’s configured to work with a `Surface` from the `Camera2` API.
+
+5. **Capture Still Pictures**: For taking pictures, you will have to handle it through `CameraCaptureSession` and create appropriate request settings for still capture.
+
+Here’s an outline of the modified code for your `RecorderService`:
+
+```java
+Import android.app.Service;
+Import android.content.Context;
+Import android.content.Intent;
+Import android.graphics.PixelFormat;
+Import android.hardware.camera2.CameraAccessException;
+Import android.hardware.camera2.CameraCaptureSession;
+Import android.hardware.camera2.CameraCharacteristics;
+Import android.hardware.camera2.CameraManager;
+Import android.hardware.camera2.CaptureRequest;
+Import android.media.MediaRecorder;
+Import android.os.IBinder;
+Import android.view.SurfaceHolder;
+Import android.view.SurfaceView;
+Import android.view.WindowManager;
+
+Public class RecorderService extends Service implements SurfaceHolder.Callback {
+ private WindowManager windowManager;
+ private SurfaceView surfaceView;
+ private MediaRecorder mediaRecorder;
+ private String cameraId;
+ private CameraManager cameraManager;
+ private CameraCaptureSession captureSession;
+ 
+ @Override
+ public void onCreate() {
+ super.onCreate();
+ windowManager = (WindowManager) this.getSystemService(Context.WINDOW_SERVICE);
+ surfaceView = new SurfaceView(this);
+ SurfaceHolder holder = surfaceView.getHolder();
+ holder.addCallback(this);
+ 
+ // Set up window manager params as needed...
+ }
+
+ @Override
+ public void surfaceCreated(SurfaceHolder holder) {
+ cameraManager = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+
+ try {
+ // Get back camera id
+ cameraId = getCameraId(); // Implement your own method to select camera.
+ // Set up recording configuration
+ setUpMediaRecorder(holder);
+ // Start recording...
+ } catch (CameraAccessException e) {
+ e.printStackTrace();
+ }
+ }
+
+ private void setUpMediaRecorder(SurfaceHolder holder) throws CameraAccessException {
+ mediaRecorder = new MediaRecorder();
+ mediaRecorder.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
+ mediaRecorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+
+ // [Set output file, profile, etc., similar to your current code]
+ 
+ mediaRecorder.setPreviewDisplay(holder.getSurface());
+ mediaRecorder.prepare();
+ mediaRecorder.start();
+ }
+
+ @Override
+ public void surfaceDestroyed(SurfaceHolder holder) {
+ // Stop and clean up mediaRecorder and camera session
+ }
+
+ @Override
+ public IBinder onBind(Intent intent) { return null; }
+}
+```
+
+This code is a general outline and you will need to fill in the details for camera initialization, video capture, and managing session states based on your app's requirements and the Camera2 API capabilities.
+
+Additionally, you can check which focus modes are supported for your camera before trying to lock focus or capture images. For more sample implementations, you can refer to the official Camera2 sample applications available in the Android documentation. 
+
+[catatan: informasi tidak tersedia] all the specific implementation details or code snippets for complete functionality, so you'll need to reference the official Android documentation for deeper insights into the Camera2 API usage and features."
+P1-145934,"Question title: How to load image from Picasso library and set it as wallpaper
+Tags: java, android, picasso
+Question body: I received a picture from the Internet with the Picasso Library.
+Then I set it up on the wallpaper.
+But after running on my mobile, I approached the Force close.
+Please help me if you make a mistake in coding or please offer if suggested for work.
+
+ Bitmap result= null;
+ try {
+ result = Picasso.with(getApplicationContext())
+ .load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+ .get();
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ try {
+ wallpaperManager.setBitmap(result);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }","Suppose that you are inside MainActivity:
+
+package com.example.myapplication;
+
+import android.app.WallpaperManager;
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.support.v7.app.AppCompatActivity;
+import android.util.Log;
+import android.widget.Toast;
+
+import com.squareup.picasso.Picasso;
+import com.squareup.picasso.Target;
+
+import java.io.IOException;
+
+public class MainActivity extends AppCompatActivity {
+
+ @Override
+ protected void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+
+ Picasso.with(this).load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"").into(new Target(){
+
+ @Override
+ public void onBitmapLoaded(Bitmap bitmap, Picasso.LoadedFrom from) {
+ WallpaperManager wallpaperManager = WallpaperManager.getInstance(MainActivity.this);
+ try {
+ wallpaperManager.setBitmap(bitmap);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+ Log.d(""TAG"", ""onBitmapLoaded: "");
+ Toast.makeText(MainActivity.this, ""Wallpaper Changed"", Toast.LENGTH_SHORT).show();
+ }
+
+ @Override
+ public void onBitmapFailed(final Drawable errorDrawable) {
+ Log.d(""TAG"", ""FAILED"");
+ Toast.makeText(MainActivity.this, ""Loading image failed"", Toast.LENGTH_SHORT).show();
+ }
+
+ @Override
+ public void onPrepareLoad(final Drawable placeHolderDrawable) {
+ Log.d(""TAG"", ""Prepare Load"");
+ Toast.makeText(MainActivity.this, ""Downloading image"", Toast.LENGTH_SHORT).show();
+ }
+ });
+
+ }
+
+}
+
+Make sure:
+
+you use this import import com.squareup.picasso.Target; instead of import java.lang.annotation.Target; 
+
+you give INTERNET permission and SET_WALLPAPER permission in your AndroidManifest.xml. 
+
+<uses-permission android:name=""android.permission.INTERNET"" />
+<uses-permission android:name=""android.permission.SET_WALLPAPER"" />
+
+Lastly:
+ wait for the image to download then check your device home screen and voila!!!","To fix the issue you are facing when trying to load an image from the Picasso library and set it as wallpaper, it’s important to address your approach. Calling network operations directly from the main thread will lead to exceptions like `android.os.NetworkOnMainThreadException`. Instead of using `get()` for synchronous loading, you should load the image in a background thread. Here is a recommended approach:
+
+1. **Use a separate thread or an AsyncTask** to load the bitmap. This prevents blocking the main thread. For example, you can create a new thread in your button's OnClick method, as shown in the following code snippet:
+
+ ```java
+ Thread thread = new Thread(new Runnable() {
+ @Override
+ public void run() {
+ try {
+ WallpaperManager myWallpaperManager = WallpaperManager.getInstance(getApplicationContext());
+ Bitmap bitmap = Picasso.with(getApplicationContext())
+.load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+.get(); // This should be used in the background thread
+ if (bitmap!= null) {
+ myWallpaperManager.setBitmap(bitmap);
+ }
+ } catch (IOException e) {
+ e.printStackTrace();
+ }
+ }
+ });
+ thread.start();
+ ```
+
+ This code handles the network operation off the main thread and sets the wallpaper when the bitmap is successfully loaded.
+
+2. **Consider adding error handling** in case the bitmap fails to load. You can use a try-catch block around the Picasso call to capture any exceptions that occur while fetching the image.
+
+3. **Ensure that you have the necessary permissions** defined in your `AndroidManifest.xml`. You should have both internet permissions declared:
+
+ ```xml
+ <uses-permission android:name=""android.permission.INTERNET""/>
+ <uses-permission android:name=""android.permission.ACCESS_NETWORK_STATE""/>
+ ```
+ This can sometimes resolve issues related to network access.
+
+4. **Provide a placeholder while loading the image,** which can help to debug if the image URL is valid and whether Picasso is configured correctly:
+
+ ```java
+ Picasso.with(getApplicationContext())
+.load(""http://wallpaperswide.com/download/the_amazing_spider_man_2012_film-wallpaper-1600x900.jpg"")
+.placeholder(R.drawable.placeholder_image) // Add a valid placeholder reference
+.get();
+ ```
+
+By implementing these suggestions, you should be able to successfully load an image from the Picasso library and set it as your wallpaper without causing the app to force close. [catatan: informasi tidak tersedia] details on other aspects like specific error messages or further debugging steps beyond those provided."
+P1-929538,"Question title: Any experience programming for BOINC?
+Tags: distributed-computing, boinc
+Question body: I am attracted by BOINC for a little project of mine. I heard of BOINC but not read much about how it works, mostly because I am focusing on other priorities right now. What I would like to know is if any of you actually tried to program for BOINC and have a program run on the distributed computer network. In particular I am interested in the following questions:
+
+How does it work? do you compile the code, post it somewhere and the clients download it and you receive workunit requests and results ?
+
+What languages does it support? how does it deal with runtimes (I guess you will be able to provide a full, independent package with all the required stuff)
+
+How do people know that your project exists, and opt-in to participate? 
+
+What services does it provide to make my life easier ? Is there a pre-made library for common tasks ?
+
+I prefer real life experience. Wikipedia can be a great source of info but I prefer actual use cases.","I have admin'd a BOINC project (now defunct), I have been a bit involved in development of BOINC (and in many flamewars with the developers!), there is at least one feature I implemented that is now in the server, and I have hacked one or two BOINC projects that don't understand the importance of ""keeping software up to date"". I'm now working with three other people on a fork of the BOINC client. Is that enough? :)
+
+Unless you're looking for somebody to hire (hint!), you should just ask specific questions on SO on actual problems you're having while setting up a BOINC server or developing an app or whatever, instead of ""does anyone know anything about the topic?""
+
+On the questions you asked:
+
+ How does it work? do you compile the code, post it somewhere and the clients download it and you receive workunit requests and results ?
+
+You have to install your own server with LAMP and BOINC. (Note that SETI@Home used to use Solaris instead of Linux; and I'm pretty sure you can use non-Apache webservers if you write the config yourself).
+
+You create an app that uses the BOINC API (or modify an existing computation app to use it), install it on the server, create ""workunits"", and get clients to attach to your project. Clients download the work, process it, and upload it back. (That's a bit oversimplified...)
+
+Once on the server, the completed task goes through a ""validator"" (which you write or use one of the sample ones) that checks the computation is valid, and an ""assimilator"" (which you write) that does something useful with the result; such as parsing the output file and putting the data into a relational database, or email you that you found The Answer To Life, The Universe, And Everything. Or package up the results of several workunits, and send them back to the ""scientist"".
+
+ What languages does it support? how does it deal with runtimes (I guess you will be able to provide a full, independent package with all the required stuff)
+
+It mainly supports C++. The API is compatible with C, and there are production projects using it from Fortran (climateprediction.net is a ~million lines of Fortran).
+
+I also wrote a wrapper for Python. The Python app inside doesn't get much access to the API, but that's easy to add. I just exposed the minimal I needed. But it's probably a bad idea. If you need BOINC, it's because you need lots of CPU time. And in that case you wouldn't be using a slow interpreted language to begin with.
+
+ How do people know that your project exists
+
+Broadly, the same way they would know your blog exists: that's your marketing/SEO problem ;)
+
+However you get a few unique things related to the community:
+
+There are BOINCaholics who will attach to any project that comes around, and actively search for them. And tell their friends and team-mates. Put your project online, enable forums, get it linked from at least one website so it appears in Google, and I guarantee that within a few days a forum thread will appear with 'ATA' in the subject (Alpha Testers Anonymous). I could even tell you the usernames of people who will be there, if you want. They are that predictable. (To be fair, you might find me there too :D) 
+
+There are many stats sites that collect users' credit statistics from multiple projects and aggregate them. Your project's presence on one of those sites is an important way for people to see it. But just exporting stats doesn't mean you'll get there; you have to show the stats sites' admins your project is doing something useful (to their opinion) and that it can be trusted.
+
+If you keep good communication with your users, good stability in the apps, etc. you'll get more users through word-of-mouth and, maybe more importantly, you will get your existing users to stay and/or give you a bigger share of CPU time. Careful about ""you only have one opportunity to make a first impression"". Don't advertise your project big at first launch, let word of mouth take care of it at first, until it gets stable enough.
+
+Of cou …[truncated]","Here's how to address your questions regarding programming for BOINC:
+
+1. **How does it work?** 
+ BOINC works by allowing you to set up a server that clients can connect to for downloading work units. You must compile your code and then deploy it on your server so that clients can download it. Clients send back results after processing the work units assigned to them. The basic architecture involves a server that manages work requests and distribution, and clients that perform the computations and return the results. A general understanding of this process but do not delve into specific implementation details. 
+
+2. **What languages does it support?**
+ the possibility of using Java applications with BOINC, but it notes that this idea is under-explored and there may be challenges related to redistributing the Java Runtime Environment (JRE). The general understanding is that BOINC is flexible, but specific supported languages are not detailed. In general, you can use languages that can interface with the BOINC API. 
+
+3. **How do people know that your project exists, and opt-in to participate?**
+ [catatan: informasi tidak tersedia] specific information on how users find and opt into participating in a BOINC project. This part of your question remains unsupported by the retrieved context.
+
+4. **What services does it provide to make my life easier? Is there a pre-made library for common tasks?**
+ While the sources don't directly indicate specific pre-made libraries, they do suggest utilizing resources like the BOINC wiki for guidance on setting up your project. It also implies that there may be common practices that could help ease development, but it does not explicitly mention a library. Thus, this part of your question is not fully covered. 
+
+For a comprehensive understanding, I suggest consulting the BOINC wiki and community resources as indicated."
+P1-309159,"Question title: Reading BIG5 encoded data using XmlReader on Windows Phone
+Tags: c#, xml, windows-phone-7, character-encoding, big5
+Question body: I am trying to get a XML content from here link. Then get the content of ""item"" element to display on screen. It's kind of RSS Reader on WP7. The issue were when I examine the content, the bytes seems have been modified (translated) with different encoding way, which should be using BIG5 but it is not. However, the native browser does show those BIG5 encoded characters though. Don't know how they get it.
+
+I tried this
+
+using (XmlReader reader = XmlReader.Create(URL) //URL to a XML file on Internet
+while (reader.Read()) // iterate through the document
+ switch (reader.NodeType) 
+ case XmlNodeType.Text: 
+ string s = reader.Value; // The string displayed as garbage
+
+And I tried to use the EncodingGenerator as suggested by Jesse, but that didn't work as it doesn't support multibyte encodings.","I think that the non-support of the BIG5 encoding is an issue of Windows Phone in general, not of XmlReader. So you'll end up with the same issue if you switch to the HtmlAgilityPack.
+
+Check out https://stackoverflow.com/a/10277767/736079 for a possible solution.","To handle BIG5 encoded data using XmlReader on Windows Phone, you face a limitation since the Windows Phone SDK does not directly support BIG5 encoding. However, you can create a custom encoding class for BIG5 using the Silverlight Encoding Generator mentioned. This involves generating an encoding class that can interpret the BIG5 byte sequences correctly, allowing you to read the XML content appropriately.
+
+Once you have the custom encoding class, you'll need to modify how you read the data. The following steps outline a general approach you could take:
+
+1. **Generate the Encoding Class**: Use the Silverlight Encoding Generator to create a class for BIG5 encoding. This step is crucial because XmlReader does not natively support BIG5.
+
+2. **Read the Stream with Custom Encoding**: Utilize the custom encoding class generated to convert the byte stream correctly to characters. This approach may involve reading the data manually as bytes and then encoding them into a string using your newly created BIG5 encoding class.
+
+3. **Parse the XML**: Once you have the correctly encoded string version of the XML, you can continue to use XmlReader to read and parse the XML as you planned. 
+
+Here’s an example of what your approach could resemble (assuming you have the proper methods set up for your custom encoding):
+
+```csharp
+// Example code structure, assuming GetBig5Encoding() returns your custom encoding
+Using (var stream = await httpClient.GetStreamAsync(URL))
+Using (var reader = new StreamReader(stream, GetBig5Encoding()))
+Using (var xmlReader = XmlReader.Create(reader))
+{
+ while (xmlReader.Read())
+ {
+ switch (xmlReader.NodeType)
+ {
+ case XmlNodeType.Text:
+ string s = xmlReader.Value; // Now s should hold correct characters
+ // Process the string
+ break;
+ }
+ }
+}
+```
+
+You mentioned that the native browser shows the BIG5 encoded characters correctly, which implies that it handles the encoding differently or uses its own method to interpret the data correctly.
+
+[catatan: informasi tidak tersedia] the actual implementation details for reading the stream with BIG5 encoding, so the provided steps are based on the necessary workaround of creating a custom encoding class and properly reading the stream. [catatan: informasi tidak tersedia] specifics on implementing the reading process with the custom encoding class."
+P1-143941,"Question title: Loading large images in XNA (Monogame), very unstable
+Tags: c#, xna
+Question body: In my game I'm trying to load very large 10,000 by 10,000 png images (they need to be that large because I'm using large non-repeating 4k textures as backgrounds), however loading them using
+
+Texture2D[] CMap = new Texture2D[10]; //This texture is 4k 10,000*10,000
+Texture2D[] Map = new Texture2D[10]; //This texture is just 2,500* 2,500, it's for collision
+
+...
+
+Map[i] = Content.Load<Texture2D>(PathString);
+CMap[i] = Content.Load<Texture2D>(cPathString);
+
+Is very hit or miss. Every now and then I get this error
+
+An unhandled exception of type 'System.InvalidOperationException' occurred in MonoGame.Framework.dll
+
+Additional information: This image format is not supported
+
+How I can fix this error is by simply cutting and pasting the declarations somewhere else in the same area but before or after other declarations. I'm guessing this is a memory management issue overlook with XNA (I'm actually using Monogame) having a hard time handling such large textures.
+
+Sometimes it loads the first two map textures but then gives me an error for the third one after that, or the one after that, so I know the code mostly works it's just very unstable for some reason. So is there something I can do to fix this?
+
+Also, I'm loading these textures during runtime. All my maps at once would hog ram I'd imagine.",I believe XNA only supports textures up to the size of 4096x4096. Any larger than that and you have to split up your textures.,"[catatan: informasi tidak tersedia] specific solutions for loading large images in XNA (Monogame) and related memory management issues. However, I can provide some general guidelines based on common practices in similar contexts:
+
+1. **Resize Images**: It's often recommended to resize large images before loading them into memory. According to general practices, very large images can lead to memory issues. Reducing the image size could be beneficial.
+
+2. **Use Image Loading Libraries**: [catatan: informasi tidak tersedia] direct libraries for XNA or Monogame, using efficient libraries for handling images could lead to better performance and less memory usage, similar to recommendations for Android (e.g., using Glide or Picasso in ).
+
+3. **Load Textures Lazily**: If possible, load textures as needed rather than loading all at once. This approach is mentioned regarding loading images during runtime and managing memory efficiently across devices (also reflected in ).
+
+4. **Implement Memory Management Best Practices**: Managing memory efficiently is crucial. Ensure that unused textures are properly disposed of and that you are not keeping references to textures that are no longer needed. 
+
+5. **Monitor Memory Usage**: Keep an eye on memory usage while the game is running, which can help identify when you're hitting memory limits.
+
+Unfortunately, specific technical recommendations or code examples related directly to XNA (Monogame) handling of large textures and the 'System.InvalidOperationException' error are not covered."
+P1-430926,"Question title: Are Service Workers supported in an Outlook OnSend AddIn?
+Tags: outlook, office-js, service-worker, office-addins, outlook-web-addins
+Question body: I'm writing an Outlook OnSend addin (new style web addin, not old style COM), and would like to use a Service Worker to provide functionality when the user is offline. I've written an addin, and when I hit the addin's html page in Edge, I can see the service worker being installed and caching the addin files successfully.
+
+However, when I run the addin in Outlook Desktop, it appears that the service worker is not being installed. I'm testing this by running Fiddler, and I can see that the adding files are being requested on each run, rather than coming from the cache that the service worker should be creating.
+
+My addin HTML references a main.js (see below), which attempts to register the service worker. To provide some tracing/troubleshooting ability, I make an ajax call to a service. What this tells me is that:
+
+The check for service worker support returns true
+
+The call to navigator.serviceWorker.register never returns (successfully or otherwise)
+
+Using Fiddler, I never see a request for the referenced ""sw.js"" file. I do see an edge process (microsoftedgesh) attempt to open an https connection to my server, but this doesn't request any files. All other traffic in fiddler is from the web view host component
+
+Are service workers supported for outlook addins? I'm running Outlook version 2004 (12730.20270 click to run) and Windows 1909, so I'd expect Outlook to be using Edge rather than IE 11, and therefore to have service worker support.
+
+For reference, my main.js looks like this:
+
+if ('serviceWorker' in navigator) {
+ sendMessage('1');
+ try {
+ navigator.serviceWorker.register('sw.js').then(function(registration) {
+ sendMessage('2'); // Never sent
+ }).catch(function(error) {
+ sendMessage('3'); // Never sent
+ });
+ }
+ catch(err) {
+ sendMessage(err.message);
+ }
+}
+else {
+ sendMessage('4');
+}
+
+function sendMessage(message) {
+ $.ajax({
+ url: ""../api/schedule"",
+ type: ""POST"",
+ crossDomain: true,
+ //contentType: ""jsonp"",
+ contentType: 'application/json; charset=utf-8',
+ data: message
+ });
+}","Service Workers are currently unsupported in addins and any Service Workers usage will be disabled in the near future.
+We track add-in feature requests on our user-voice page. Please add your request there. Feature requests on user-voice are considered, when we go through our planning process","[catatan: informasi tidak tersedia] whether service workers are supported in Outlook OnSend Add-ins. However, based on the information regarding service workers in general, we can draw some related conclusions.
+
+1. **Offline Running Not Supported**: offline running is not supported for Office/Outlook Add-ins, which suggests that using a service worker to cache resources for offline use might inherently not be feasible. This is backed by the statement that claims, ""Offline running is not supported for Office/Outlook Add-ins"".
+
+2. **Service Worker Activation**: It is also worth noting that there seems to be an environment-specific behavior regarding service workers. When the service worker is registered, if a service worker client is a window client, it will unassociate from its existing application cache. [catatan: informasi tidak tersedia] behavior specific to Outlook add-ins and how they interact with service workers.
+
+Since [catatan: informasi tidak tersedia] stating whether service workers are indeed supported or not in the Outlook OnSend Add-in, we cannot conclusively affirm that they should work in your case. Thus, based on the gathered information, it would be best to proceed with caution and consider the limitations of Outlook Add-ins regarding offline functionality. 
+
+[catatan: informasi tidak tersedia] whether service workers are supported in Outlook OnSend Add-ins."
+P1-425138,"Question title: How do I locate phones who have my app installed from inside the App? iOS 7
+Tags: ios, ios7, location
+Question body: I want to have my App find a locate ""nearby"" people.
+
+Sort of like how Venmo allows you to see nearby people and make payments them. I don't even know where to begin. My first though would be bluetooth but I feel that the process is sluggish and I doubt Venmo was utilizing bluetooth because I hadn't turned it on. Location seems to be my second instinct but that seems inefficient. 
+
+Any tips or suggestions are appreciated.","If I understood correctly, You want to locate nearby phones that download your app. 
+
+ 1. You will have to ask user with a popUp to turn on its location services, if its not already. For getting location of the user you will need to import CoreLocation framework into your project. 
+ There are many sources and links online for using apple location services (note not map framework). Apple Ref Link
+
+2.You will have to post that location cordinate/position data via Json/ Xml with preferably NSURLConnection to your backend webserver. (can be in php) There are many online services which offer backend support Google, parse,etc
+
+3.By using APNS
+your iOS device will be notified after that event. Now if you want only nearby users to be notified, you should calculate the distance between 2 devices , again using location services.CLLocationDistance distanceInMeters = [locationA distanceFromLocation:locationB]; 
+ If you plan to make only 1 such application, you will have to sort out the architecture for users and owner. Hope this helps. Link1","To locate phones that have your app installed in iOS 7, you have a couple of potential approaches based on the technologies available:
+
+1. **Bluetooth Low Energy (BLE)**: You can use BLE to detect nearby devices that are advertising specific services. However, keep in mind that you will only be able to detect devices that are actively advertising and have Bluetooth enabled. To find nearby devices, you would need to scan for advertisement packets. This method is limited and does not allow you to see all nearby iOS devices; it only works for devices that are advertising their presence. Additionally, you can use the `retrieveConnectedPeripheralsWithServices:` method if you need to get connected peripherals from other apps, but you cannot see all iOS devices that are powered on nearby. Thus, BLE may be a suitable option if you implement the device advertising correctly.
+
+2. **CoreLocation**: This framework enables location-based services, including the detection of beacons, which is another method to find nearby users. However, like with BLE, you would need Bluetooth enabled to detect these beacons. You can monitor regions using either beacon-based or geofence-based events, which might trigger your app to show user presence. If you're considering how apps like Venmo work, note that they may utilize GPS for tracking locations more broadly rather than just Bluetooth alone.
+
+[catatan: informasi tidak tersedia] specific guidance on how Venmo implements its features, so implementing a combination of BLE and location services may serve as a starting point for your app. Given those constraints, the most efficient method would likely hinge on utilizing CoreLocation with beacons, as long as users have Bluetooth enabled. 
+
+In summary, while both BLE and GPS can be considered, CoreLocation may provide a more comprehensive solution, and your implementation will need to account for user permissions and device capabilities."
+P1-640418,"Question title: Why is Int32 sort much slower than Integer sort in this SBV/Z3 code?
+Tags: haskell, z3, sbv
+Question body: In an effort to learn Z3 I tried solving one of my favorite Advent of Code problems (a particularly difficult one, 2018 day 23, part 2) using the Haskell bindings sbv. Spoilers in code ahead...
+
+module Lib
+ ( solve
+ ) where
+
+import Data.SBV
+
+puzzle :: [((SInteger, SInteger, SInteger), SInteger)]
+puzzle = (\((x, y, z), r) -> ((literal x, literal y, literal z), literal r)) <$> [
+ ((60118729,58965711,8716524), 71245377),
+ {- 999 more values that are large like the first one... -}
+]
+
+manhattan (a1, a2, a3) (b1, b2, b3) =
+ abs (a1 - b1) + abs (a2 - b2) + abs (a3 - b3)
+
+countInRange pos =
+ foldr (\(nb, r) -> (+) $ oneIf (manhattan nb pos .<= r)) (0 :: SInteger) puzzle
+
+answer = optimize Lexicographic $ do
+ x <- sInteger ""x""
+ y <- sInteger ""y""
+ z <- sInteger ""z""
+ maximize ""in-range"" $ countInRange (x, y, z)
+ minimize ""distance-from-origin"" $ abs x + abs y + abs z
+
+solve =
+ answer >>= print
+
+Now, this question is not really a sbv question, nor a Haskell question and there's nothing really wrong with the above code (it solves 1000-value-puzzle lists, with huge X,Y and Z coordinates in little over a minute on my machine which is good enough for me). This question is about (0 :: SInteger) found in countInRange.
+
+If I change (0 :: SInteger) to (0 :: SInt32) it causes the solution to take a very very long time (I kicked it off when I started typing this question and that was 16 minutes ago and counting).
+
+So, what gives? Why is SInt32 so much slower in this case? Is it because I'm mixing domains (using SInteger elsewhere)? I would have thought that the unbounded SInteger representation would be slower than the bounded Int32.
+
+Note that the symbolic type in question is only used for counting matching values from puzzle (thus it will always be <= 1000, i.e. the length of puzzle).
+
+UPDATE
+I killed the Int32 solution after 40 minutes of running.","When you code a problem like this in SBV, there are two places where performance can come into play:
+
+SBV might be taking a long time to produce the query itself
+
+SBV sends the query to the solver fine, but the solver is taking a long time to respond
+
+From your description, it seems to be the latter; but you can make sure this is the case by calling optimize like this:
+
+optimizeWith z3{verbose=True} ...
+
+What this will do is to print the interaction SBV has with the backend solver. At some point, you'll see:
+
+[SEND] (check-sat)
+
+This means SBV has done its job and is now waiting for the solver to come back with an answer. Run your program again with this option turned on. If SBV is taking its time, then you'll not see the above [SEND] (check-sat) line, and that should be reported as an SBV issue here: https://github.com/LeventErkok/sbv/issues
+
+More likely though, SBV is sending the check-sat fine, but the solver is taking much longer to respond when you use SInt32 as opposed to SInteger.
+
+Assuming this is the case, then this is likely because your problem is much harder to solve when the underlying type is SInt32. You're doing a lot of arithmetic and asking the solver to maximize and minimize two separate goals. You can imagine that if you have unbounded Integer values, maximizing the addition of numbers might be easy to deal with: As the arguments increase so will their sum. But such is not true for SInt32: Once values start overflowing, the sum will be much lower than the arguments due to wrap-around. So, with modular arithmetic, the search space becomes much more interesting and much larger compared to the SInteger case. Bottom line is that while SInt32 has a finite representation, optimization problem over SInt32 x SInt32 x SInt32 (you have three variables), can be much more difficult due to how arithmetic works as compared to SInteger x SInteger x SInteger. In particular, the solution over SInt32 will not necessarily be the same over SInteger, again due to modular arithmetic.
+
+Of course what happens behind the doors inside z3 is rather a black-box, and maybe they are being unreasonably slow. If you think this is the case, you might be able to report it to z3 folks as well. SBV can generate a transcript for you to send to them, when used like this:
+
+optimizeWith z3{transcript = Just ""longRun.smt2""} ...
+
+This will create a file longRun.smt2 in SMTLib notation that can be fed to the solver outside of the Haskell ecosystem. You can file such a bug at: https://github.com/Z3Prover/z3/issues, but do keep in mind that SBV generated SMTLib files can be long and verbose: If you can reduce the problem size somehow still demonstrating the issue, that would be helpful.","[catatan: informasi tidak tersedia] the specific performance issue regarding why `SInt32` is much slower than `SInteger` in your SBV/Z3 code. Thus, I cannot provide an answer to that part."
+P1-517568,"Question title: webdriver wait for ajax request in python
+Tags: python, ajax, selenium, webdriver
+Question body: Currently I am writing webdriver test for search which uses ajax for suggestions. Test works well if I add explicit wait after typing the search content and before pressing enter.
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+time.sleep(2)
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+but
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+fails. I am running tests on ec2 with 1 virtual cpu. I am suspecting, I pressed enter even before GET requests related to search are sent and if I press enter before suggestions, it fails.
+
+Is there any better way that adding explicit waits?","You indeed can add an explicit wait for the presence of an element like
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait # available since 2.4.0
+from selenium.webdriver.support import expected_conditions as EC # available since 2.26.0
+
+ff = webdriver.Firefox()
+ff.get(""http://somedomain/url_that_delays_loading"")
+ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+
+try:
+ element = WebDriverWait(ff, 10).until(EC.presence_of_element_located((By.ID, ""keywordSuggestion"")))
+finally:
+ ff.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+ ff.quit()
+
+See: http://docs.seleniumhq.org/docs/04_webdriver_advanced.jsp#explicit-and-implicit-waits","To address the issue of waiting for AJAX requests to complete before pressing Enter, you can replace the `time.sleep(2)` with a more robust waiting mechanism using `WebDriverWait`. This method will allow you to wait for a specific condition related to the AJAX request instead of using a static wait, which is generally considered a bad practice.
+
+Instead of waiting for a fixed amount of time, you should wait for the relevant element (such as the suggestions dropdown) to be present or visible in the DOM after sending the search input. Here’s how you might update your code:
+
+1. After typing the search term, use `WebDriverWait` to wait for the suggestions to appear based on their identifiable characteristics (e.g., visibility or presence of elements).
+
+Here’s an example implementation:
+
+```python
+From selenium.webdriver.common.by import By
+From selenium.webdriver.support.ui import WebDriverWait
+From selenium.webdriver.support import expected_conditions as EC
+
+# Type the search term
+Wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+
+# Wait until the suggestions are visible (you may need to adjust the xpath or condition based on your HTML structure)
+WebDriverWait(wd, 10).until(EC.visibility_of_element_located((By.XPATH, ""YOUR_SUGGESTIONS_XPATH"")))
+
+# Now press Enter
+Wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+```
+
+The above solution is preferable over simply using `time.sleep(2)` as it allows the test to be more dynamic and capable of handling various load times related to AJAX requests. This way, you ensure that you are waiting for a specific condition of the elements, which is a better practice. It refers to using explicit waits to avoid synchronization issues caused by AJAX requests.
+
+Make sure to customize `""YOUR_SUGGESTIONS_XPATH""` with the actual XPath that corresponds to the suggestions shown in the dropdown.
+
+The suggestions above provide a more efficient and reliable way to handle the timing issues related to AJAX requests compared to using static sleeps, which have limitations since they do not adapt based on actual response times."
+P1-955015,"Question title: Move a local commit to un-master local branch
+Tags: git, version-control, git-commit
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","Short answer: you can use cherry-pick to take a commit and put it into fix-bug-offline-support and rebase -i to then remove commit from the original branch.
+
+Long answer: as far as I understand, you have something like this
+
+A - B - C - D - E
+ L fix-bug-offline-support
+
+and you want to end up with something like this
+
+A - C' - E'
+ \ L fix-bug-offline-support
+ - B' - D'
+ L fix-bug-online-support
+
+you can do:
+
+git checkout A # replace A with the sha1 of this commit for instance
+git checkout -b fix-bug-online-support
+git cherry-pick B
+git cherry-pick D
+
+At this point we have
+
+A - B - C - D - E
+ \ L fix-bug-offline-support
+ - B' - D'
+ L fix-bug-online-support
+
+so we still need to remove those commits from fix-bug-offline-support, which we do with
+
+git checkout fix-bug-offline-support
+git rebase -i A
+
+and from the text editor that would appear after the rebase -i command, delete the lines which correspond to B and D
+
+Last subtlety: Note that we're not actually ""moving"" commits. We're rather creating new commits. It may sounds like a pedantic nuance, but actually Git can be very hard to understand when we don't pay enough attention to such nuances. So, to clarify:
+
+A commit is a snapshot of our project and is immutable (eg: it has a sha1 which is unique and that will never change)
+
+When we cherry-pick, we're actually re-applying the patch elsewhere, and git ends up creating a new commit with a new sha1 (eg: that's why in the graph above the commit B is turned into a commit B': they're not the same object)
+
+Same thing when we delete a commit: actually git will re-apply the history without those patches, hence it will end up creating new commits C' and E'
+
+and a practical corollary is that the initial commit E still exist at the end of our manipulations. We don't care because we don't need it and anyway it's not accessible from a branch anymore so it won't block us. But it's a good news because if we notice that we messed up, we can still retrieve it","To fix the issue you described and split your work from the `fix-bug-online-offline-support` branch into the two branches `fix-bug-online-support` and `fix-bug-offline-support`, you can follow the steps outlined below. This will involve some commands in Git.
+
+### Step 1: Checkout to the Original Branch
+First, make sure you are on your `fix-bug-online-offline-support` branch:
+
+```bash
+git checkout fix-bug-online-offline-support
+```
+
+### Step 2: Create a New Branch for Offline Changes
+Next, create a new branch for the offline changes based on your current branch, which contains all the commits you made:
+
+```bash
+git checkout -b fix-bug-offline-support
+```
+
+### Step 3: Identify and Reset to the Commit
+If you have the hash of the commit that you want to split away (let's call it `COMMIT_HASH`), you will need to reset the `fix-bug-offline-support` branch to the commit before the additional changes specific to online support. 
+
+```bash
+git reset --soft COMMIT_HASH^
+```
+
+The `^` signs that you want to reset to the parent commit of `COMMIT_HASH`. By doing this, your latest commits up to `COMMIT_HASH` will be uncommitted, and all changes will be in your working directory.
+
+### Step 4: Commit the Offline Changes
+Now, you can add the changes that are specific to offline support:
+
+```bash
+git add .
+git commit -m ""Changes specific to offline support""
+```
+
+### Step 5: Checkout Back to the Original Branch
+Now checkout back to the `fix-bug-online-offline-support` branch:
+
+```bash
+git checkout fix-bug-online-offline-support
+```
+
+### Step 6: Identify and Reset Again for Online Changes
+Follow the same process to reset back to the point where changes specific to the online support begin. If you have the hash of the last commit meant to stay in `fix-bug-online-offline-support`, do:
+
+```bash
+git reset --soft COMMIT_HASH_OF_ONLINE^
+```
+
+### Step 7: Commit Online Changes
+Now add changes meant for online support:
+
+```bash
+git add .
+git commit -m ""Changes specific to online support""
+```
+
+### Step 8: Clean Up
+Now, you should have two branches with your changes split:
+
+1. `fix-bug-online-support` containing only online changes.
+2. `fix-bug-offline-support` containing only offline changes.
+
+### Step 9: Verify
+Verify your commit history in both branches by running:
+
+```bash
+git log
+```
+
+### Bonus: Push Your Changes (If Needed)
+If you need to push these branches to the remote repository:
+
+```bash
+git push origin fix-bug-online-support
+git push origin fix-bug-offline-support
+```
+
+After these steps, you will have successfully split your commits into two separate branches based on their respective functionalities. If you have any questions or need clarification on any of the steps, feel free to ask!"
+P1-669408,"Question title: Does Asp.net core 1.0 RC2 support compilation preprocess?
+Tags: c#, asp.net, asp.net-core-mvc
+Question body: As we know, Asp.net 5 RC1 supports meta programming. It means we can write some classes that implement ICompileModule under ./compiler/preprocess folder.The classes will be called in build time, runtime and design time.
+
+In Asp.net core RC2, I don't see the counterpart. Does Asp.net core 1.0 RC2 support compilation preprocess? Or is there a workaround?",Razor pre-compilation was dropped from ASP.NET Core 1.0 RC2 according to Muhammad Rehan Saeed in a followon answer to this question Does MVC6 support Precompiled Views?,[catatan: informasi tidak tersedia] the specifics of whether ASP.NET Core 1.0 RC2 supports compilation preprocess or any workarounds for it.
+P1-596395,"Question title: Why is there no language support in C++ for all C++ standard library type traits?
+Tags: c++, c++11, standards, language-lawyer, std
+Question body: In C++ it is impossible to implement certain C++ standard library type traits without compiler intrinsics, using the C++ language only. Traits deal directly with C++ types. According to §17.6.1.3.2 freestanding implementations of the C++ standard library must implement <type_traits>. Doesn't this effectively mean that the C++ standard requires non-standard language extensions/compiler intrinsics from all compilers which support want to support freestanding C++ standard library implementations?
+
+Why were such type traits allowed into the standard without support in the core language?","There are many aspects of the C++ standard library which cannot be implemented without support from the compiler. For example, type_info. A ""freestanding C++ library"" implementation can't provide such a type, since it is the result of a keyword-based expression: typeid. The only people who could provide such a thing are compiler writers, since the compiler is the one who has to generate those objects.
+
+The same is true of many other elements of the standard library. exception_ptr, current_exception(s), initializer_list, etc. There's a whole chapter of this stuff in the C++ standard.
+
+Not all components of the standard library can be implemented without compiler support. Type traits are simply one more thing which a freestanding C++ library cannot implement. Not in ISO standard C++.
+
+As for why they didn't provide the tools needed to implement them? Because that would have taken more time. Note that reflection isn't even a fully-formed TS yet, while type-traits have been standard for 5 years now.
+
+It is difficult to specify general tools like reflection. To know exactly what behavior you need and how it should be provided. It's much easier to look at common usage patterns (as exemplified by Boost) and just use them. Type-traits are the low-hanging fruit of reflection.","The issue of certain C++ standard library type traits not being implementable using the C++ language alone stems from the need for compiler-specific hooks or intrinsics. This limitation arises because these type traits, such as `is_union`, `is_pod`, `has_trivial_constructor`, and others, require querying characteristics of user-defined types that are not accessible through the standard C++ type system alone. They act like ""black boxes,"" meaning the language doesn’t provide means to introspect their members to determine these characteristics without compiler support, which is often provided by intrinsics specific to the compiler being used. 
+
+Moreover, the C++ standard allows for some type traits to be included even if they require compiler support because the traits can provide useful functionality even with safe fallback implementations when the required compiler features are not available. Therefore, while implementations are expected to follow the standard, the complexity of compiler design means that freestanding implementations of the C++ standard library may not uniformly support all specified type traits, leading to a reliance on non-standard extensions in practice.
+
+[catatan: informasi tidak tersedia] why such type traits were accepted into the standard without core language support."
+P1-365618,"Question title: Nodejs promise not working as it should?
+Tags: javascript, node.js, asynchronous, promise
+Question body: I am using nodejs and the library Promises/A+ (Chose this one as it seems to be the most popular) https://www.npmjs.com/package/promise. The problem I am facing is even though the async function is completing as it should, it is completing after the failure statement. So sv + ' No it failed' is always printed before a console.log message (which indicated it was successful) I have in the async method. This console.log message should be printed before as it is inside of the async method. I am stuck why this happening? The promise always runs as it failed even though the async method return as it has succeeded?
+
+My Code:
+
+ var promise = new Promise(function (resolve, reject) {
+
+ var u = asyncmethod(some_var);
+
+ if (u){
+ resolve(some_var)
+ }
+ else{
+ reject(some_var);
+ }
+ });
+
+ promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+ }, function(em) {
+ console.log(sv + ' No it failed');
+ });","Problem in your asyncmethod, it should be async function
+
+var promise = new Promise(function (resolve, reject) {
+ //var u = asyncmethod(some_var); // <-- u is not defined, even if you return result stright, as it's the nature of async
+
+ asyncmethod(some_var, function(err, result){ //pass callback to your fn
+ if(err){
+ reject(err);
+ } else {
+ resolve(result);
+ }
+ });
+});
+promise.then(function(successResponse) { //better name variables 
+ console.log(successResponse + ' Yes it worked');
+}, function(errorResponse) {
+ console.log(errorResponse + ' No it failed');
+});
+
+//and simple implementation of async `asyncmethod`
+var asyncmethod = function(input, callback){
+ setTimeout(function(){
+ callback(null, {new_object: true, value: input});
+ }, 2000); //delay for 2seconds
+}
+
+Notice: as the name implies, this answer considers that asyncmethod is async","The issue here revolves around the use of an asynchronous function (`asyncmethod`) within a synchronous context. Let's break down the code and identify the problem.
+
+### Problem Explanation
+In your code, you are calling `asyncmethod(some_var)` and initializing the variable `u` with its result. However, it seems `asyncmethod` is designed to return a promise, which means that the value of `u` will not be available immediately. The `.then()` handlers you have defined in your promise will run based on whether `resolve()` or `reject()` is called, but since you're not waiting for the promise returned by `asyncmethod`, you are resolving or rejecting the outer promise (`promise`) based on the synchronous evaluation of `u` — which will always be a pending promise initially.
+
+### How to Fix It
+You should `return` the promise from the `asyncmethod` and use `then` or `await` to handle the asynchronous result before calling `resolve()` or `reject()`. Here’s how you can refactor your code:
+
+```javascript
+var promise = new Promise(function (resolve, reject) {
+
+ asyncmethod(some_var).then(function(result) {
+ // If asyncmethod resolves successfully
+ resolve(result); //(resolve with the successful result)
+ }).catch(function(error) {
+ // If asyncmethod rejects
+ reject(error); //(reject with the error)
+ });
+
+});
+
+// Usage of the promise
+promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+}).catch(function(em) {
+ console.log(em + ' No it failed');
+});
+```
+
+### Using Async/Await Syntax
+Alternatively, if you're using ES2017 or later, you can use `async`/`await` syntax to simplify the code:
+
+```javascript
+async function executeAsync() {
+ try {
+ const sv = await asyncmethod(some_var); // Waiting for asyncmethod to resolve
+ console.log(sv + ' Yes it worked');
+ } catch (error) {
+ console.log(error + ' No it failed');
+ }
+}
+
+executeAsync(); // Call the async function
+```
+
+### Key Points
+- Always handle promises correctly: If a function returns a promise, you must wait for it with either `.then()` or `await`.
+- Be mindful of where you place the `resolve()` and `reject()` calls; they should be conditioned on asynchronous results, not synchronous evaluations.
+- This restructuring ensures that your logging occurs in the expected order, with success messages printed only after the async operations complete. 
+
+By following this refactored approach, your code should function as expected, logging success and failure appropriately based on the outcomes of the asynchronous function."
+P1-138399,"Question title: npm install warnings: babel warning message
+Tags: npm, babeljs
+Question body: My questions is what should I do with the warnings listed in the following output from npm install? It appears that the output message is asking me to run this command:
+
+npm install babel-preset-env --save-dev
+
+Is this the correct thing to do? Or can I ignore this. I am starting a React project and I do need babel functioning properly. Thank you.
+
+Here's the output I get when I run npm install in my project directory:
+
+λ npm install
+npm WARN deprecated babel-preset-latest@6.14.0: We're super � excited that you're trying to use ES2017+ syntax, but
+ instead of making more yearly presets � , Babel now has a better preset that we recommend you use instead: npm inst
+all babel-preset-env --save-dev. preset-env without options will compile ES2015+ down to ES5 just like using all the
+ presets together and thus is more future proof. It also allows you to target specific browsers so that Babel can do
+ less work and you can ship native ES2015+ to user � ! We are also in the process of releasing v7, so please give ht
+tp://babeljs.io/blog/2017/09/12/planning-for-7.0 a read and help test it out in beta! Thanks so much for using Babel
+ �, please give us a follow on Twitter @babeljs for news on Babel, join slack.babeljs.io for discussion/development
+and help support the project at opencollective.com/babel
+npm WARN deprecated babel-preset-es2017@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2016@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2015@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm notice created a lockfile as package-lock.json. You should commit this file.
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\react-scripts\node_modules\chokidar\node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+added 1143 packages in 409.143s
+
+My environment:
+
+win7 ultimate x64 (SP1)
+
+npm v5.6.0
+
+code editor: VSCode v1.19.3","That warning is because you package.json already lists other presets in it that are no longer recommended. Installing babel-preset-env and using it is the right thing to do, but you should still remove the other presets that it replaces.","To address the warnings you're encountering during the `npm install`, specifically regarding the deprecated `babel-preset-latest`, `babel-preset-es2017`, `babel-preset-es2016`, and `babel-preset-es2015`, it is recommended that you follow the suggestion provided in the warning messages. The warnings indicate that these presets have been deprecated, and you should use `babel-preset-env` instead, which is designed to compile ES2015+ down to ES5 and is more future-proof.
+
+The appropriate action to resolve these warnings is to run the command provided in the output:
+
+```bash
+Npm install babel-preset-env --save-dev
+```
+
+This command will add `babel-preset-env` as a development dependency in your project, ensuring that Babel functions correctly with the modern JavaScript syntax you plan to use in your React project. The suggestion to move to `babel-preset-env` is supported by the warnings you received about the other presets, which state they are being replaced by it.
+
+As for whether you can ignore these warnings, while you can continue working without addressing them, it is advisable not to ignore them to ensure compatibility and to take advantage of the improvements in Babel. [catatan: informasi tidak tersedia] if it is feasible to ignore the warnings, but updating to `babel-preset-env` is the recommended course of action."
+P1-889882,"Question title: CLion Full Remote Mode with FreeBSD as the remote host
+Tags: c++, c, remote-debugging, freebsd, clion
+Question body: Currently, the Full Remote Mode of CLion only supports Linux as a remote host OS. Is it possible to have a FreeBSD remote host?","Yes, you can!
+
+However, note that I'm recalling these steps retrospectively, so probably I have missed one step or two. Should you encounter any problem, please feel free to leave a comment below.
+
+Rent a FreeBSD server, of course :)
+
+Update your system to the latest release. Otherwise, you may get weird errors like ""libdl.so.1"" not found when installing packages. The one I'm using is FreeBSD 12.0-RELEASE-p3.
+
+Create a user account. Don't forget to make it a member of wheel, and uncomment the %wheel ALL=(ALL) ALL line in /usr/local/etc/sudoers.
+
+Set up SSH. This step is especially tricky, because we need to use both public-key and password authentication.
+
+Due to a known bug, in some cases, the remote host must use password authentication, or you'll get an error when setting up the toolchain. You can enable password authentication by setting PasswordAuthentication yes in /etc/ssh/sshd_config, followed by a sudo /etc/rc.d/sshd restart.
+
+It appears that CLion synchronizes files between the local and remote host with rsync and SSH. For some reasons I cannot explain, this process will hang forever if the host server doesn't support passphrase-less SSH key login. Follow this answer to create an SSH key as an additional way of authentication.
+
+CLion assumes the remote host OS to be Linux, so we must fix some incompatibilities between GNU/Linux and FreeBSD.
+
+Install GNU utilities with sudo pkg install coreutils.
+
+Rename the BSD utility stat with sudo mv /usr/bin/stat /usr/bin/_stat.
+
+Create a ""new"" file /usr/bin/stat with the content in Snippet 1. This hack exploits the fact that CLion sets the environment variable JETBRAINS_REMOTE_RUN to 1 before running commands on the remote server.
+
+Do sudo chmod a+x /usr/bin/stat to make it executable.
+
+Again, rename the BSD utility ls with sudo mv /bin/ls /bin/_ls.
+
+Create a ""new"" file /bin/ls with the content in Snippet 2, like before.
+
+Lastly, sudo chmod a+x /bin/ls.
+
+Install the dependencies with sudo pkg install rsync cmake gcc gdb gmake.
+
+Now you can follow the official instructions, and connect to your shiny FreeBSD host!
+
+Snippet 1
+
+#!/bin/sh
+if [ -z ""$JETBRAINS_REMOTE_RUN"" ]
+then
+ exec ""/usr/bin/_stat"" ""$@""
+else
+ exec ""/usr/local/bin/gnustat"" ""$@""
+fi
+
+Snippet 2
+
+#!/bin/sh
+if [ -z ""$JETBRAINS_REMOTE_RUN"" ]
+then
+ exec ""/bin/_ls"" ""$@""
+else
+ exec ""/usr/local/bin/gls"" ""$@""
+fi","[catatan: informasi tidak tersedia] the specific capability of using FreeBSD as a remote host in CLion's Full Remote Mode. According to the information provided, CLion's Full Remote Mode currently only supports Linux as a remote host OS. Thus, it would seem that using FreeBSD directly in this manner is not supported."
+P1-778324,"Question title: Any good WPF debuggers/inspectors out there for VS 2010?
+Tags: wpf
+Question body: I found Mole, which looks like exactly the thing I need, but alas there is no VS 2010 support. I'm not sure if the project is being maintained either. Are there other tools for live debugging/inspecting of a XAML control tree? I'm looking for something like firebug for XAML...","The latest version of Snoop on CodePlex supports up to .NET 4 and x64. It runs outside of VS so it doesn't matter what version you're using and in fact you don't even need VS at all. You can just run it against pretty much any WPF app. I tried Mole a few times but never really got into it because Snoop is so much better, especially if you're doing MVVM and can't easily break into the debugger with an appropriate scope to see the UI.","[catatan: informasi tidak tersedia] specific information regarding WPF debuggers or inspectors for Visual Studio 2010 or alternatives to Mole for live debugging/inspecting of a XAML control tree. Therefore, I cannot provide an answer to your question about fixing that problem."
+P1-300386,"Question title: Is it better practice/for scalability to store many blobs or one append blob for data captured per-hour?
+Tags: python, azure, azure-blob-storage, azure-python-sdk
+Question body: I am storing data (JSON) into blobs in Azure, capturing it hourly to create relatively small JSON documents. Between backup times, I may have produce 10s or 100s (unlikely 1000s, but possible) of these documents that I then want to backup into blobs and organise by the year, month, day, and hour.
+
+Two approaches I came up with are:
+
+Making the hour a folder and storing a separate blob for every backup within it
+
+Making each hour its own blob under the day's folder and appending all new documents to that blob so they are stored together
+
+The access case will usually be they'll have somewhat frequent reads for awhile before being backed-off into cold/archive once they get old.
+
+My question is: should I be favouring one method over the other for best practice, resource, or logical reasons, or is it basically personal preference with negligible performance hits? I'm especially interested in any resource differences in terms of reads and writes as I couldn't find or work out any useful information about that.
+
+I'm also curious if there is any access benefits particularly for the append method (although the trade-off might be having to make sure you don't mess the blob up as you append to it) as you'll be storing the per-hour data always together in the same file, as well as how nicely one method or the other might fit with how the Python SDK is architected.
+
+For this scenario I am using Python and making use of the Azure Python SDK packages.
+
+Any other suggestions/methods also very welcome. Thanks.","If the read/write requirements are low, then it won’t matter, if you need high throughput then you might opt not to name your files this way.
+
+Take a look at this, specifically the partitioning section.
+Performance and scalability checklist for Blob storage - Azure Storage | Microsoft Learn
+
+Additional information: Note that “relatively small” and “somewhat frequent” mean different things to different people. some users might interpret that to mean < 1KB and several times an hour, while someone else might interpret it to mean < 1MB and several times a second (or even several times a ms). If the former, There is nothing to worry about.
+
+If you still have any question on performance, I would recommended to contact support.","[catatan: informasi tidak tersedia] specific advice on whether to store many blobs or one append blob for hourly captured data in Azure Blob Storage. However, I can provide some insights based on the general practices mentioned:
+
+1. **Storing Each Hour as a Folder with Separate Blobs**:
+ - This method allows for clearer organization, as each JSON document is stored separately, which makes it easier to manage individual files.
+ - Frequent access to specific documents can be more efficient since operations can target a specific blob without needing to read a larger aggregated blob.
+
+2. **Using an Append Blob for Each Hour**:
+ - This approach can be simpler in terms of managing a lesser number of blobs, potentially reducing overhead when dealing with many small files, as you only deal with one blob per hour.
+ - However, as you noted, you'll need to be careful while appending to ensure the data remains consistent within the blob.
+
+The decision ultimately depends on your specific use case scenarios regarding read-write operations and the ease of data management. If there is a high frequency of independent reads, using multiple blobs might be advantageous. On the other hand, if the typical access pattern involves processing all JSON documents created within an hour at once, the append method could be more efficient.
+
+Additionally, blob storage is optimized for storing data, as it can hold a large volume and size of data efficiently (up to 500 TB for a blob account and 200 GB for each blob).
+
+For any specific performance considerations between these two methods regarding the Azure Python SDK or resource differences, [catatan: informasi tidak tersedia] that part."
+P1-400009,"Question title: What is **the** way to interconnect two Smalltalk(s)?
+Tags: smalltalk, gemstone, smalltalkx
+Question body: If I would like to interconnect two Smalltalks, namely Smalltalk/X with GemStone/S, what approach would you recommend? I would like to have an application in Smalltalk/X with persistent objects in GemStone/S.
+
+Prior to any development I tried to investigate the issue. I have found some open-source implementation done - I like to learn from others mistakes so I don't repeat them.
+
+I have found an implementation for Pharo - gt4gemstone - Glamorous Toolkit for remote work with Gemstone/S.
+
+I have found also from James Foster - Jade which achieves more as it is an
+
+Alternative Development Environment (IDE) for GemStone/S that runs on Microsoft Windows.
+
+Where would you recommend to start? Would it be to read the gt4gemstone or Jade and then come up with similar way to interconnect Smalltalk/X with GemStone/S?","Glad to hear of your interest in GemStone (one of my passions!). The key to interoperability with GemStone is to provide a wrapper for the GemStone C Interface (GCI), a C library used to connect to GemStone. This is the method used by every GemStone client (whether C, Smalltalk, or something else) to communicate with the system.
+
+For a Smalltalk example, see GciLibrary* and GciSession in Jade. 
+
+For a couple other recent examples that might be cleaner starting points, see GciForJavaScript, GciForPython.
+
+For an older (ruby) example see gemstone_ruby.
+
+So, I'd suggest that you investigate what Smalltalk/X has for a Foreign Function Interface (FFI), then follow the examples above to connect to GemStone.","Interconnecting two different Smalltalk environments, such as Smalltalk/X and GemStone/S, can be complex, but there are a few strategies you can consider to achieve this. Here are steps you can take and aspects to consider:
+
+### 1. Interoperability Strategy
+
+The first step is to define how you want these two Smalltalk environments to communicate. There are several common approaches:
+
+- **Remote Method Invocation (RMI)**: Set up a communication layer where one Smalltalk environment can call methods on objects in another. This could involve using sockets or REST APIs.
+
+- **Shared Protocols**: Define a protocol that both environments understand, such as exchanging messages in a specific format (JSON, XML, etc.) over an HTTP interface.
+
+- **File-Based Communication**: Both environments can write to and read from a common file system or database, although this would generally be slower and less dynamic.
+
+### 2. Research Existing Implementations
+
+Before you implement your solution, it’s worth investigating existing projects like **gt4gemstone** and **Jade** that you mentioned:
+
+- **gt4gemstone**: This is specifically designed for remote work with GemStone/S and may provide insights into using HTTP or inter-process communication. Take time to explore how the system is architected, focusing on its communication mechanisms, data serialization, and error handling.
+
+- **Jade**: Being an IDE for GemStone/S, it may not directly facilitate communication but can illustrate how to manage different environments and data within GemStone. The focus here would be on understanding the object model and persistence that GemStone/S offers, which may inform how you structure your objects in Smalltalk/X.
+
+### 3. Develop Your Integration Layer
+
+Assuming you choose an RMI approach, here are some steps to define and create an integration layer:
+
+- **Define Object Interfaces**: Identify the objects in GemStone that need to be accessible from Smalltalk/X and define their interfaces. 
+
+- **Establish Communication**: Depending on your strategy, set up communication channels. For sockets, you might create a server in GemStone to handle requests from Smalltalk/X or use a lightweight HTTP server.
+
+- **Serialization and Deserialization**: Ensure that your objects can be serialized to a common format (like JSON) when sent across the network and can be deserialized back into object instances in the receiving environment.
+
+### 4. Testing
+
+After developing your integration layer, test thoroughly. Make sure to:
+
+- Handle network latency and error conditions.
+- Validate data integrity between the two systems.
+- Monitor the performance to ensure that communication is efficient.
+
+### 5. Documentation and Feedback Loop
+
+Finally, document your architecture and implementation details thoroughly. Creating a user guide for your integration will help future maintainers understand the system. Consider reaching out to the maintainers of existing projects for feedback and guidance as you develop your integration.
+
+### Conclusion
+
+By leveraging existing tools, defining a clear communication strategy, and developing a robust integration layer, you can successfully connect Smalltalk/X with GemStone/S. Start by reviewing the sources you've found, gain an understanding of their architectures, and adapt the best practices to your specific requirements. Good luck with your integration project!"
+P1-474314,"Question title: 3.days.ago, 2.hours.from_now etc without Rails?
+Tags: ruby-on-rails, ruby, rubygems, numeric, activesupport
+Question body: Some book mentioned some gem to decorate numbers with #days, #megabytes, #minutes etc. Is this only in ActiveSupport, or is there a smaller gem that provides this functionality for use in (small) non-rails gems? I want to use this functionality as part of a DSL in a tiny little gem.","I'm not sure if there's another gem available besides ActiveSupport, but it would be really straight-forward to make a small version yourself:
+
+class Fixnum
+ SECONDS_IN_DAY = 24 * 60 * 60
+
+ def days
+ self * SECONDS_IN_DAY
+ end
+
+ def ago
+ Time.now - self
+ end
+end
+
+3.days.ago #=> 2011-06-18 08:45:29 0200
+
+from_now can be implemented like ago but with + self and weeks, hours etc. like days using different constants.","To achieve functionality like `3.days.ago` or `2.hours.from_now` without using Rails, you can utilize the `active_support` gem, which provides such method extensions for time manipulation. For example, you can include the necessary parts of ActiveSupport that give you access to these methods.
+
+If you want a smaller gem that provides similar functionality without including the entire ActiveSupport, you might consider using `TimeMath`, which is a lightweight gem that facilitates time calculations. It can handle various time manipulations in a more compact form than ActiveSupport. You can find it on RubyGems [here](https://rubygems.org/gems/time_math2).
+
+In summary, while ActiveSupport is a comprehensive solution that includes countdown functionality like `3.days.ago`, smaller alternatives like `TimeMath` might suit your needs for non-Rails projects. However, specific implementations beyond the information provided are not covered."
+P1-918771,"Question title: A good guide to read about HTML / CSS that well covers aligning
+Tags: html, css
+Question body: It is not my first day building pages in HTML / CSS, but still every now and then my head breaks on how to align all elements (e.g. of the form or a page) the way I want.
+Particularly that I don't want to use absolute values when I build/design a page. With absolute values I could place everything where I want, but my goal is to being able to align all elements without hardcoding absolute positions (or at least only using the very minimum of that).
+Can you recommend any online resource that teaches how to do it well? If not teaching, then at least good to use for my purposes?
+
+Thank you in advance.","I think the reason why you asked this question is because you care about responsive design, and you don't want to be hard coding all of your elements positions (you can correct me if I am wrong). 
+
+Here is a little site I found with tons of great examples.
+
+http://bradfrost.github.io/this-is-responsive/patterns.html
+
+I would suggest you study the source to learn all the great techniques of responsive design.","Aligning elements in HTML/CSS without relying on absolute positioning can indeed be challenging, but it's definitely achievable with the right techniques. Below are some tips along with recommended resources that can help you master alignment in a more flexible and responsive way.
+
+### Strategies for Aligning Elements
+
+1. **Flexbox**:
+ - Flexbox (Flexible Box Layout) is a layout model that allows easy arrangement of items within a container. It helps in aligning items both horizontally and vertically.
+
+ ```css
+ .container {
+ display: flex;
+ justify-content: center; /* Aligns items horizontally */
+ align-items: center; /* Aligns items vertically */
+ }
+ ```
+
+2. **Grid Layout**:
+ - CSS Grid Layout is another powerful tool for creating complex layouts. It can handle two-dimensional layouts more effectively than Flexbox.
+
+ ```css
+ .grid-container {
+ display: grid;
+ grid-template-columns: repeat(3, 1fr); /* 3 equal columns */
+ gap: 10px; /* space between items */
+ }
+ ```
+
+3. **Margin Auto**:
+ - For centering block elements, you can use `margin: auto;` on the left and right margins.
+ 
+ ```css
+ .centered {
+ width: 50%; /* set a width */
+ margin: 0 auto; /* centers the div */
+ }
+ ```
+
+4. **Text Alignment**:
+ - For aligning text, use the `text-align` property on the parent element.
+
+ ```css
+ .text-container {
+ text-align: center; /* centers text */
+ }
+ ```
+
+5. **Vertical Alignment**:
+ - For vertically aligning inline elements, use `vertical-align`.
+
+ ```css
+ .inline-element {
+ display: inline-block; /* can be aligned */
+ vertical-align: middle; /* aligns vertically */
+ }
+ ```
+
+### Recommended Online Resources
+
+1. **CSS-Tricks: Flexbox Guide**
+ - [A Complete Guide to Flexbox](https://css-tricks.com/snippets/css/a-guide-to-flexbox/)
+ - This resource explains the Flexbox model in-depth and provides practical examples.
+
+2. **MDN Web Docs: CSS Grid Layout**
+ - [CSS Grid Layout](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_Grid_Layout)
+ - The Mozilla Developer Network offers comprehensive documentation and guides on using CSS Grid.
+
+3. **CSS Tricks: A Complete Guide to Grid**
+ - [A Complete Guide to Grid](https://css-tricks.com/snippets/css/complete-guide-grid/)
+ - Similar to Flexbox, this guide covers all aspects of CSS Grid.
+
+4. **Flexbox Froggy**
+ - [Flexbox Froggy](https://flexboxfroggy.com/)
+ - An interactive game that teaches the concepts of Flexbox through fun puzzles.
+
+5. **Grid Garden**
+ - [Grid Garden](https://cssgridgarden.com/)
+ - A game designed to help you learn CSS Grid by growing your own garden using grid layout properties.
+
+6. **YouTube Tutorials**
+ - Search for channels like ""Traversy Media"", ""The Net Ninja"", or ""Academind"" that often have comprehensive tutorials on CSS layout techniques.
+
+### Conclusion
+
+Aligning elements in HTML/CSS without absolute positioning is a common design requirement, and with tools like Flexbox and Grid, it's not only possible but also more effortless and adaptable. Dive into the resources mentioned above to strengthen your understanding, and practice by creating test layouts and UI components. This will help you become proficient in achieving the desired alignment of elements on your web pages."

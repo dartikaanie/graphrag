@@ -1,0 +1,1199 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-213199,"Question title: How to allow null date in Spring 3 MVC
+Tags: date, spring-mvc, formatter
+Question body: I've defined a global formatter for date bindings:
+
+<annotation-driven conversion-service=""conversionService"" />
+
+<beans:bean id=""conversionService""
+ class=""org.springframework.format.support.FormattingConversionServiceFactoryBean"">
+ <beans:property name=""converters"">
+ <beans:list>
+ ...
+ </beans:list>
+ </beans:property>
+ <beans:property name=""formatters"">
+ <beans:set>
+ <beans:bean id=""dateFormatter""
+ class=""org.springframework.format.datetime.DateFormatter"">
+ <beans:constructor-arg><beans:value>dd/MM/yyyy</beans:value></beans:constructor-arg>
+ </beans:bean>
+ </beans:set>
+ </beans:property>
+</beans:bean>
+
+This is working fine but now I also need that a particular date field can be left blank. How can I configure the formatter (or this very field) to accept null value?
+
+Thanks! :)","Q: Why isn't spring using my Converter<String, Date>?
+A: <p>I can give you a hint:
+The Exception is thrown from the class ´org.springframework.beans.SimpleTypeConverter´.
+This class belongs to the PropertyEditor Support (Framwork) but not to the ConversionService Framework.</p>
+
+<p>So it seam that mixing both does not work like you want, or the ConversionService is not enabled:</p>
+
+<p><a href=""http://static.springsource.org/spring/docs/3.0.x/spring-framework-reference/htmlsingle/spring-framework-reference.html#core-convert-Spring-config"" rel=""nofollow"">5.5.5 Configuring a ConversionService</a></p>
+
+<blockquote>
+  <p>If no ConversionService is registered with Spring, the original PropertyEditor-based system is used. </p>
+</blockquote>
+","Q: Why isn't spring using my Converter<String, Date>?
+A: <p>I also got </p>
+
+<pre><code>2012-06-26 12:41:55,215 DEBUG DefaultHandlerExceptionResolver - Resolving exception from handler [public org.springframework.http.ResponseEntity&lt;Resource&lt;java.lang.Object&gt;&gt; StatisticsController.getStats(java.util.Date)]: org.springframework.beans.ConversionNotSupportedException: Failed to convert value of type 'java.lang.String' to required type 'java.util.Date'; nested exception is java.lang.IllegalStateException: Cannot convert value of type [java.lang.String] to required type [java.util.Date]: no matching editors or conversion strategy found 
+</code></pre>
+
+<p>when trying to call to my controller method</p>
+
+<pre><code>public ResponseEntity&lt;Resource&lt;Object&gt;&gt; getStats(@RequestParam Date fromDate)
+</code></pre>
+
+<p>Reading about ConversionServiceFactoryBean on </p>
+
+<p><a href=""http://static.springsource.org/spring/docs/3.0.x/spring-framework-reference/html/mvc.html"" rel=""nofollow"">http://static.springsource.org/spring/docs/3.0.x/spring-framework-reference/html/mvc.html</a></p>
+
+<p>indicates that date support requires JODA time which we didn't want. So I tried to add my own converter (that implements Converter)  to ConversionServiceFactoryBean </p>
+
+<pre><code>&lt;bean id=""conversionService""
+      class=""org.springframework.context.support.ConversionServiceFactoryBean""&gt;
+    &lt;property name=""converters""&gt;
+        &lt;list&gt;
+            &lt;bean class=""MyStringToDateConverter""/&gt;
+        &lt;/list&gt;
+    &lt;/property&gt;
+&lt;/bean&gt;
+</code></pre>
+
+<p>and also bound this to the mvc-annotation driven","Q: Issue with Spring mvc:annotation-driven
+A: <p>Injecting a custom java interface in spring handler is not possible without providing appropriate <a href=""https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/method/support/HandlerMethodArgumentResolver.html"" rel=""nofollow noreferrer""><code>HandlerMethodArgumentResolver</code></a>. Please note the word ""custom"" as Spring can inject implementations of other interfaces like HttpServletRequest,HttpServletResponse,Reader,Writer etc. In these cases Spring injects the appropriate concrete implementation. For custom java class ( if it is only interface ) the reason this is not possible can be seen from the stacktrace of error you are getting. If there is no custom handler resolver for your interface, the resolving logic fallbacks on the  default ModelAttributeMethodProcessor which tries to find a constructor in all case for the mentioned interface class but since in java the interface cannot have constructor it fails ( note the line with FAILS HERE)</p>
+
+<pre><code>public class ModelAttributeMethodProcessor {
+
+protected Object createAttribute(String attributeName, MethodParameter parameter,
+            WebDataBinderFactory binderFactory, NativeWebRequest webRequest) throws Exception {
+
+        MethodParameter nestedParameter = parameter.nestedIfOptional();
+        Class&lt;?&gt; clazz = nestedParameter.getNestedParameterType();
+
+        Constructor&lt;?&gt; ctor = BeanUtils.findPrimaryConstructor(clazz);
+        if (ctor == null) {
+            Constructor&lt;?&gt;[] ctors = clazz.getConstructors();
+            if (ctors.length == 1) {
+                ctor = ctors[0];
+            }
+            else {
+                try {
+                    ctor = clazz.getDeclaredConstructor(); // FAILS HERE
+                }
+                catch (NoSuchMethodException ex) {
+                    throw new IllegalStateException(""No primary or default constructor found for "" + clazz, ex);
+                }
+            }
+        }
+......................................
+......................................
+</code></pre>
+
+<p>I","Q: Issue with Spring mvc:annotation-driven
+A: <p>I built a project like yours and it worked well, but I have no idea what properties are in your bean.
+You can adjust by your real code</p>
+
+<pre><code>public interface TableContext {
+
+    Long getDate();
+}
+
+public class TableContextImpl implements TableContext{
+
+    private Long date;
+
+    private String tableName;
+    //getter setter ...
+}
+</code></pre>
+
+<p>controller</p>
+
+<pre><code>public String testOne(@RequestParam(""tableContext"") TableContext tableContext)
+</code></pre>
+
+<p>configuration</p>
+
+<pre><code>    &lt;context:annotation-config/&gt;
+
+    &lt;context:component-scan base-package=""com.test.controller""/&gt;
+
+    &lt;mvc:annotation-driven conversion-service=""conversionService""/&gt;
+
+    &lt;bean id=""conversionService"" class=""org.springframework.context.support.ConversionServiceFactoryBean""&gt;
+        &lt;property name=""converters""&gt;
+            &lt;set&gt;
+                &lt;ref bean=""tableContextFormatter""/&gt;
+           &lt;/set&gt;
+        &lt;/property&gt;
+    &lt;/bean&gt;
+
+    //this one is your custom formatter
+    &lt;bean id=""tableContextFormatter"" class=""com.test.controller.TableContextFormatter""&gt;&lt;/bean&gt;
+</code></pre>
+
+<p>formatter </p>
+
+<pre><code>public class TableContextFormatter implements Converter&lt;String, TableContext&gt; {
+
+
+    @Override
+    public TableContext convert(String s) {
+        TableContext tc = null;
+        if ( null != s ){
+            tc = new TableContextImpl();
+            //your formatting rules here
+            ((TableContextImpl) tc).setDate(Long.parseLong(s));
+        }
+    return tc;
+    }
+</code></pre>
+
+<p>}</p>
+","Q: How do I display a user friendly error when Spring is unable to validate a model's java.util.Date field?
+A: <pre><code>`class DateBinderImpl` extends PropertyEditorSupport {
+
+
+
+ public void setAsText(String text)
+        throws IllegalArgumentException
+    {
+if(text.isEmpty()){
+
+        Datelistener dateString = new Datelistener ();
+        dateString.setValue("""");
+        setValue(dateString); setValue is method of PropertyEditorSupport
+return;
+    }
+// for other date check condition use SimpleDateFormat class
+
+public String getAsText()
+    {
+        Datelistener dateString = (Datelistener) getValue();
+        if(dateString.getDate.isEmpty()){
+            return """";
+
+}
+
+
+public class   Datelistener {
+private String date;
+public Datelistener ()
+    {
+
+    }
+//setter and getter for date;
+
+}
+
+public class TestModel{
+  private Datelistener date;
+// gettter and setter for date
+
+
+
+
+}
+@InitBinder
+ public void initBinder(WebDataBinder binder)
+    {
+        binder.registerCustomEditor(Datelistener, new DateBinderImpl());
+
+    }
+
+private boolean checkClientSideValidation(TestModel model, BindingResult bindingResult) {
+Datelistener  dateobject=model.getDate(); // now you can obtained binded date value.
+dateobject.getDate().isEmpty(){
+ bindingResult.rejectValue(""date;"", """", new Object[] {""""}, """");
+            return true;
+}
+</code></pre>
+
+<p>You can see this link for more 
+<a href=""http://forum.springsource.org/showthread.php?58933-Handle-excpetions-from-custom-property-editor-spring-2-5"" rel=""nofollow"">http://forum.springsource.org/showthread.php?58933-Handle-excpetions-from-custom-property-editor-spring-2-5</a>
+<a href=""http://www.codercorp.com/blog/spring/registering-propertyeditorss-with-spring-for-custom-objects-example.html"" rel=""nofollow"">http://www.codercorp"
+P3-368185,"Question title: Do I need business objects?
+Tags: c#, asp.net
+Question body: I'm learning to program using C# and ASP.NET with a SQL Server database. I have developed a system to store and view trades taken on a financial market. Basic functionality is:
+
+Add/Update/Delete an Order
+
+Add/Update/Delete a Trade (a trade comprises one or more orders)
+
+View trades
+
+View orders
+
+There are other entities as well, things like Brokers, Accounts, Strategies, etc that support the main Order and Trade entities.
+
+I have designed my program to have a Database utility class called DBUtil which has all the interfaces to the database. For example to add a new trade I would call DBUtil.InsertTrade(<params>), to add an order DBUtil.InsertOrder(<params>), to update a trade, DBUtil.UpdateTrade(<params>), etc. I was wondering if it would be better to create a Trade class, an Order class, a Broker class, etc. Would that improve the elegance, quality and maintainability of the program? It seems like adding a lot more code for no benefit, well, I can't see the benefits right now of taking such an approach.
+
+As far as I can see adding a Trade class would simply create an extra layer of code, because I would have to call DBUtil.InsertTrade() from the Trade class anyway when adding a trade, for example.","Q: What is an ""Object Database"" and when is it beneficial to use one?
+A: <p>The main idea behind an object database is that you would be storing the objects <strong>as is</strong> inside your database, e.g. not breaking them up into relational constructs like tables with rows and columns.</p>
+
+<p>The basic premise is that retrieving an object from such an object database would be much simpler - just ""grab"" the object, no mapping, no translation or anything needed.</p>
+
+<p>See some links for more information:</p>
+
+<ul>
+<li><a href=""http://www.db4o.com/about/productinformation/db4o/"" rel=""nofollow"">db4o (db4objects)</a> - maker of an object database for .NET and Java (open source)</li>
+<li><a href=""http://www.odbms.org/"" rel=""nofollow"">ODMBS.org</a> - site with lots of good (and freely useable) information on ODBMS</li>
+</ul>
+
+<p>The biggest challenge for OO-DB is making the finding and retrieving of those objects stored as simple as possible, and also provide good performance. And their lack of widespread use also hinders their adoption.</p>
+","Q: Why do we need entity objects?
+A: <p>@jdecuyper, one maxim I repeat to myself often is ""if your business logic is not in your database, it is only a recommendation"".  I think Paul Nielson said that in one of his books.  Application layers and UI come and go, but data usually lives for a very long time.</p>
+
+<p>How do I avoid entity objects?  Stored procedures mostly.  I also freely admit that business logic tends to reach through all layers in an application whether you intend it to or not.  A certain amount of coupling is inherent and unavoidable.</p>
+","Q: Should I read a book on specifically SQL Server, ADO, ADO.NET or ADO.NET Entities to learn to persist data for an ASP.NET MVC app?
+A: <p>I'd suggest that you'd probably be best focusing on LINQ-to-???, where ??? could be Entities, nHibernate, or SQL.  I don't think it would be particularly useful to go back and look at DataTables, DataReader, etc.  You'll need to be aware of how things work under the hood with Connections, Transactions, etc., but any reasonable treatment of the LINQ-to-??? stuff should cover enough of this to get you started.  If you run into issues where knowing the underlying implementations using lower-level constructs is required, you can always dig in then.</p>
+","Q: DAL and BLL in .NET
+A: <p><strong>pros:</strong>
+<br/>- simple approach and some of the data mapping is done for you with the datatable's.
+<br/>- offers some conveniences for firing Select, Add, Update and Delete queries.
+<br/>- might be suitable for very simple design with few tables.
+<br/>- suitable for non-self-referencing ER degigns or ER's with few lookup tables and simple/few joins
+<br/>- suitable where simple data store is required. ie. where complex OO ideas should be applied to the ""business objects"" this pattern would make things more difficult.</p>
+
+<p><strong>cons:</strong>
+<br/>- large OO models will struggle in this pattern
+<br/>- complex ER designs with many tables, complex relationships or OO object requirements will not fit this pattern. the datatables dont provide much assistance for in-code object querying like LINQ.
+<br/>- most queries need to be written by hand in SQL (this includes joins). yes, you can use the query designer, but this dont help much.
+<br/>- there is a lot of code duplication in this approach. as in you will write lots of CRUD methods in your BLL classes (which you also need to write from scratch).</p>
+
+<p><strong>conclusion:</strong>
+it really depends on your requirements. if your implementation is small/simple then this might be a good idea. but growing on a small idea will be hard with this approach. a more OO approach will set you up much better for refactoring/expanding later.
+this pattern is also older/antiquated. object querying IQueryable/LINQ is more popular and will become a wider standard shortly. i'd suggest u jump on board this wagon. it will be better for your personal development in the long run too. :D</p>
+
+<p><strong>some links:</strong></p>
+
+<ul>
+<li>try asp","Q: Need Architectural Advice for Large scale .Net MVC Project
+A: <p>For a domain-centric architecture where it's easy to add another type of UI or change persistence technology and where business classes are easily testable in isolation, here's what I'd do :</p>
+
+<ul>
+<li><p>Business layer with no dependencies. Defines business types and operations.</p></li>
+<li><p>Data layer with data access objects/repositories that map from database to business types. You can also put your third party API accessors and adapters here. Depends on Business layer where repository <em>interfaces</em> are declared.</p></li>
+<li><p>No Shared layer. Business types are the basic ""currency"" that flows through your system.</p></li>
+<li><p>UI layer depending on the data access interfaces declared in the Business, but not on the Data layer. To decouple UI further, you can introduce an additional UI-agnostic Application layer.</p></li>
+</ul>
+
+<p>You can read more about this at <a href=""http://jeffreypalermo.com/blog/the-onion-architecture-part-1/"" rel=""nofollow"">Onion Architecture</a> or <a href=""http://alistair.cockburn.us/Hexagonal+architecture"" rel=""nofollow"">Hexagonal Architecture</a>.</p>
+
+<p>As it is, your architecture is pretty much data-driven (or Telerik Data driven) since the business and UI layers are tightly coupled to the Telerik schema. There's nothing wrong with that, but as I said in my comment, it enables other things such as quick development from an existing database schema, over full domain decoupling, framework agnosticism and testability.</p>
+
+<p>Whether your Telerik generated model lives in the Data or Shared module makes little difference in that scenario IMO. It is still the reference model throughout your application and your controllers will be coupled to it anyway. The only"
+P3-904783,"Question title: RethinkDB (Python) Change Feed - How to avoid blocking?
+Tags: rethinkdb, rethinkdb-python
+Question body: New to RethinkDB and want to make sure I'm getting this right.
+
+Is a change feed in RethinkDb always blocking?
+
+The following example is given in the docs (https://rethinkdb.com/docs/changefeeds/python/)
+
+feed = r.table('users').changes().run(conn)
+for change in feed:
+ print change)
+
+running this in the main thread will block the thread forever. So basically I now have it running in a separate thread with a sleep timer. 
+
+This starts to feel a whole lot like polling, isn't the whole idea to not have to do that?
+
+So here's the questions:
+
+Is there a callback version of this I've missed?
+
+Is running the change feed loops in threads what's suggested? Any problems with doing so?
+
+Is it the same in node.js? (remember seeing a some callbacks in the node.js examples, but perhaps that was just the async .run call)
+
+Haven't been able to find any real-world examples of this in use, the docs simply tells you to open a separate terminal window / python process and run it there.
+
+Appreciate any help / clarification, thanks!","Q: How do I unsubscribe or change a changefeed in rethinkdb?
+A: <p>Don't know what library are you using for JS. With rethinkdb + rethinkdb-pool you can use this syntaxes:</p>
+
+<pre><code>r.table(""users"").getAll(r.args(favorites), {index:""name""})
+                .changes().run(connection, function(err, cursor) {
+
+
+     cursor.each(function(err,row) {
+         if (err) console.error(err);
+         var prefix = row.new_val ? 'added' : 'deleted';
+         var msg =  row.new_val ?  row.new_val :  row.old_val;
+         console.log(prefix + ': ' +  msg.name);
+     });
+}
+</code></pre>
+
+<p>So after that you can just <a href=""http://rethinkdb.com/api/javascript/close-cursor/"" rel=""nofollow"">close cursor</a> to stop receiving changes:</p>
+
+<pre><code>cursor.close();
+</code></pre>
+
+<p>Or you can <a href=""http://rethinkdb.com/api/javascript/close/"" rel=""nofollow"">close connection</a>, and it will automatically close all cursors associated with a connection:</p>
+
+<pre><code>connection.close();
+</code></pre>
+","Q: Options to write a Python Server that will check database consitently for updates and changes
+A: <p>The <a href=""https://www.djangoproject.com/"" rel=""nofollow noreferrer"">Django web framework</a> implements something called <a href=""https://docs.djangoproject.com/en/dev/topics/signals/"" rel=""nofollow noreferrer"">Signals</a> which at the <a href=""https://docs.djangoproject.com/en/dev/topics/db/"" rel=""nofollow noreferrer"">ORM</a> level lets you detect changes to specific database objects and attach handlers to those changes. Since it is an open source project, you might want to <a href=""https://github.com/django/django/tree/master/django/dispatch"" rel=""nofollow noreferrer"">check the source code</a> to understand how Django does it while supporting multiple database backends (Mysql, postgres, oracle, sqlite).</p>
+
+<p>If you directly want to listen to database changes then most databases have some kind of a system that logs every transactional change. For example <a href=""http://www.databasejournal.com/features/article.php/3903646/Inside-MySQL-Binary-Logs.htm"" rel=""nofollow noreferrer"">MySql has the binary log</a> you can keep reading from to detect changes to the database.</p>
+
+<p>Also while Twisted is great I would recommend you use <a href=""http://www.gevent.org/gevent.html"" rel=""nofollow noreferrer"">Gevent/Greenlet</a> + <a href=""http://sdiehl.github.com/gevent-tutorial/"" rel=""nofollow noreferrer"">this</a>. If you want to integrate with Django, <a href=""https://stackoverflow.com/questions/10964571/how-to-combine-django-plus-gevent-the-basics"">how to combine django plus gevent the basics?</a> would help</p>
+","Q: What is a good option for a Non-Blocking ""Database"" (Using a TCP Socket Server)
+A: <p>I suggest you use any DB you like (<a href=""http://docs.python.org/library/sqlite3.html"" rel=""noreferrer"">sqlite</a> comes with Python and will probably serve you well!): just have a dedicated thread that accesses said DB, taking requests from a <a href=""http://docs.python.org/library/queue.html?highlight=queue#Queue.Queue"" rel=""noreferrer"">Queue</a> (and using another Queue, passed in as part of the request, to return results if needed). Threads aren't so bad if you have a small number, and they never share access to any structure or system that isn't read-only, communicating only by queues (which are intrinsically thread-safe).</p>
+","Q: Python Twisted and database connections
+A: <p>Have you considered borrowing a page from <a href=""http://en.wikipedia.org/wiki/Continuation-passing_style"" rel=""nofollow noreferrer"">continuation-passing style</a>?  Stackless Python <a href=""http://www.stackless.com/spcpaper.htm"" rel=""nofollow noreferrer"">supports continuations directly</a>, if you're using it, and the approach appears to have <a href=""http://www.google.com/search?q=twisted+stackless+python"" rel=""nofollow noreferrer"">gained some interest</a> already.</p>
+","Q: In memory database with socket capability
+A: <p>SQLite doesn't allow remote ""connections"" as far as I know, it only supports being invoked as an in-process library. However, you could try to use MySQL which, while heavier, supports remote connections and does have in-memory tables.
+See <a href=""http://dev.mysql.com/doc/refman/5.5/en/memory-storage-engine.html"" rel=""nofollow noreferrer"">http://dev.mysql.com/doc/refman/5.5/en/memory-storage-engine.html</a></p>
+"
+P3-381213,"Question title: How can I use Twilio queues without agents having to dial in?
+Tags: twilio
+Question body: I'd like to have a support queue and a sales queue that call an available agent when there's someone in the queue. The way queue functionality is described in the Twilio docs, it seems that the only way to connect an agent and a caller is to have the agent call into the queue. Well, that's no good for a queue that would be empty for most of the time -- how would they know when to dial in?
+
+Is there a way for an agent to be called and then connected to the queue when someone is waiting?","Q: How best to signal dequeue caller that call is now bridged with Twilio?
+A: <p>Twilio Developer Evangelist here,</p>
+
+<p>It looks like the problem you're having could be solved by adding in some more <a href=""https://www.twilio.com/docs/api/twiml?utm_source=stackoverflow&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Twiml verbs</a> to alert the caller. You can do this with the <a href=""https://www.twilio.com/docs/api/twiml/say&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Say</a> command by having a robot voice read text over the phone line, or by using the <a href=""https://www.twilio.com/docs/api/twiml/play&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Play</a> command to play a prerecorded sound. </p>
+
+<p>An example of this using some raw Twiml could look like:</p>
+
+<pre><code>&lt;Response&gt;
+    &lt;Say&gt;You are now being bridged to a caller&lt;/Say&gt;
+    &lt;Dial&gt;
+        &lt;Queue url=""about_to_connect.xml""&gt;support&lt;/Queue&gt;
+    &lt;/Dial&gt;
+&lt;/Response&gt;
+</code></pre>
+
+<p>If you need any more help with the Queue verb, you can check out our <a href=""https://www.twilio.com/docs/howto/callqueue&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Call Queue How-To</a>, which includes example code and Twiml.</p>
+","Q: Twilio connecting an agent to a call in a queue
+A: <p>So, after some more research, I have this working now. Since I already started a bounty, I'll update with the answer that worked for me...</p>
+
+<p>My <code>javascript</code> ""Connect Agent to Call"" button should NOT have been calling my own endpoint to connect. Here's what it changed to:</p>
+
+<pre><code>Twilio.Device.connect({ To: 'Support', From: 'Agent' });
+</code></pre>
+
+<p>Then, that routes the call back through my ""Call"" controller, where I had to add this logic:</p>
+
+<pre><code>else if (to == ""Support"" &amp;&amp; from == ""Agent"")
+                {
+                    response.Say(""Connecting you to the first caller"");
+                    var queueDial = new Dial().Queue(""Support"");
+                    response.Append(queueDial);
+                }
+</code></pre>
+
+<p>That immediately connected me to my personal cell phone that was in the support queue.</p>
+
+<p>By the way, in order to have the button call the <strong>client</strong> Support, I had to save my ""Twiml App"" name to Support.</p>
+","Q: Twilio - Is there a way to bypass voicemail
+A: <p>I had a look into this and unfortunately it does not look like you can nest <code>&lt;Dial&gt;</code> within <code>&lt;Gather&gt;</code> otherwise this might be possible.</p>
+
+<p>What I would recommend is when you receive an inbound call, play a message along the lines of ""Please wait a moment while we connect an available developer"", then <code>&lt;Enqueue&gt;</code> the call.</p>
+
+<p>At this point your application can start calling the developers and when the line connects ask them to press #, when this happens you can <code>&lt;Dial&gt;</code> the developers call into the queue ID Twilio proved in the last call to you app, and the calls will be bridged. If the developer did not press # then you can assume that it went to voicemail, at which point <code>&lt;Hangup&gt;</code> and initiate a call to the next dev on call.</p>
+
+<p>Hope that helps.</p>
+","Q: Twilio Call routing
+A: <p>Twilio developer evangelist here.</p>
+
+<p>This is a feature we call ""click to call"". We actually recommend that the flow is the other way around, that you dial your customer support rep first, then they will be waiting on the phone when your customer answers.</p>
+
+<p>We actually have a full in depth tutorial on building a click to call system including example code. I don't know what language you're building in, but your previous SO activity suggests maybe Ruby? So, check out the <a href=""https://www.twilio.com/docs/tutorials/walkthrough/call-tracking/ruby/rails"" rel=""nofollow noreferrer"">Click to Call in Ruby on Rails tutorial</a>. If I'm wrong then just check out the <a href=""https://www.twilio.com/docs/tutorials?filter-product=voice"" rel=""nofollow noreferrer"">tutorials section</a> and pick your favourite language.</p>
+
+<p>Let me know if this helps at all!</p>
+","Q: Twilio: respond to incoming call by ringing forever
+A: <p>Even though this was answered a long time ago, some additional insight.</p>
+<p>Typically, the ring time before either disconnecting or changing to busy, then disconnecting is 30-45 seconds for mobile and 60-120 seconds for a landline. Depending on the carriers, this may not apply to everyone reading this response.</p>
+<p>Unless you use the reject function, you will pay for the duration of the Twilio call while it's ringing; so, disconnecting after about two minutes will sound normal to the caller for a non-answered/no voice mail call and will save you some Twilio money.</p>
+"
+P3-354850,"Question title: why the timestamp comparison in 'if' statement not working as per the logic applied in my python program?
+Tags: python, automation, python-3.6
+Question body: On my prod server, I will be executing a python prog through a cron tab that'll monitor a cloud location and if there is any new file available, it will be pulled and install on the server from where the python prog is running. However, there are possibilities that the cloud repo might not get the new file for days. So, in that case, the last updated file would remain the latest file for the python program until a new file comes. So, one way is to keep comparing the timestamp of a file with some flag in the code, i.e. if the timestamp of a Debian file doesn't change then the python program compares the timestamp of a file with the flag and then exit/pass, or else execute the business logic. Below is the code snippet that I am trying to work with:
+
+import os 
+import subprocess 
+import glob 
+
+src_path = glob.iglob('path_to/*.deb')
+trgt_path = '<Path>' 
+
+try:
+ for i in src_path:
+ ltst_file = max(i, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ flag = 0
+ while True:
+ if flag == time_stamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = time_stamp
+ break
+except (ValueError, Exception, FileNotFoundError) as foo:
+ print(""Program couldn't bring the file from ab20"", foo)
+
+1) First time program will always go to the ""else"" block because the value of the flag and the time_stamp would be different.However, it should go to ""if"" block the 2nd time if the source location doesn't get updated with any new file. But it never goes to the ""if"" block in my case. 
+
+2)To further troubleshoot I ran the prog without 'break'. This time it again went to the 'else' block and updated the target location with the same file that came to the source location couple of days back, but for a change, it went to the ""if"" block after doing it and remains there forever. So, ideally, it fulfills the partial requirement but not completely as it should directly go to the 'if' block and exit/pass instead of going to 'else' block to copy the file to the target location in the first place as the file is same days old. I have used try and except block to catch any error, 
+
+3) With the 'break' statement in the program, the code just gives below message.
+
+Program couldn't bring the file from ab20 [Errno 2] No such file or directory: 'g'
+Process finished with exit code 0
+
+I am not sure what is the logic I am missing on, please suggest.
+
+Error:
+
+Traceback (most recent call last):
+ File ""x20.py"", line 7, in <module>
+ ltst_file = max(src_path, key=os.path.getmtime)
+ValueError: max() arg is an empty sequence
+
+Adding empty list error:
+
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+
+I am able to cd to the cloud location through CLI,and can confirm that there are 5 debian files.
+
+Couple of concerns:
+
+1) Our plan is to execute the code through cron job. So, if my understanding right, then each time cron job executes, the value of ""latest_timestamp_processed"" will always default to None. So, in case the cloud location is not updated even for couple of hours, then the code will always consider the already available file as latest file, and it would continue working on the same file again and again. Please correct me if I am wrong. Is there anyway, we can address this issue by modifing the existing code somehow? or if you have some alternate suggestion do let me know.
+
+2) I am planning to execute the code in the background and generate logs through python logging module. I have modified the code to use the logging module, as logs are required. So, yes executing the code continuously in the background will generate huge logs, which I can definitely run a cron to delete them at certain interval. This part I just wanted to let you know.
+
+Otherwise, your code is working as desired.","Q: Truncating files and logging in Python
+A: <p>I am not sure where the mentioned database comes into play, you seem only to be working on filenames in a filesystem.</p>
+
+<ul>
+<li><p>You are using <code>os.path.isfile()</code> which I would only use for testing if something that exist is a file (and not a directory, a link, etc.). It returns False (I had to look that up) if the name does not exists in the filesystem, so it works. But I would have expected it to throw an IOError.
+My recommendation is to use <code>os.path.exists()</code> instead.</p></li>
+<li><p>be carefull with comparing <code>date()</code> and <code>datetime()</code>, they are not the same. And to get the <code>datetime()</code> from a timestamp use <code>.fromtimestamp</code></p></li>
+<li><p>I hope you realise that the script always looks for the 'donotdelete.txt' in the directory that you start the script from. <code>os.walk</code> does not do a <code>os.chdir</code>. If that is not what you want (and have the <code>donotdelete.txt</code> as a safeguard for certain specific directories by having one in each directory not to truncate, you should test for <code>os.path.exists(os.path.join(dirpath, 'donotdelete.txt'))</code></p></li>
+<li><p><code>len(files)</code>? Do you mean <code>len(filenames)</code>, to see if all the files in the directory are old enough by comparing to <code>count</code>?</p></li>
+<li><p>You correctly construct a <code>current_path</code> from the <code>dirpath</code> and the <code>filename</code> in the for","Q: Never-ending file existence check loop
+A: <p>I think what you are looking for is a folder monitor which performs actions based on the event handling in the folder. I recommend using the <strong>'watchdog'</strong> library in python to monitor the folder for incoming or outgoing files while the <strong>'subprocess'</strong> library executes actions like reading and deleting. Refer to the code below</p>
+<p><strong>Code:</strong></p>
+<pre><code>import subprocess
+import time
+import os
+
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+
+def on_created(event):
+    print(&quot;A File is arrived&quot;,os.path.basename(event.src_path))
+    time.sleep(10)
+    os.remove(event.src_path)
+
+def on_deleted(event):
+    print(&quot;File Deleted&quot;)
+
+if __name__ == &quot;__main__&quot;:
+
+    event_handler= FileSystemEventHandler()
+
+    event_handler.on_created=on_created
+    event_handler.on_deleted=on_deleted
+
+    path=&quot;A:/foldername&quot; #&quot;Enter the folder path&quot; you want to monitor here
+
+    observer= Observer()
+    observer.schedule(event_handler,path,recursive=False)  #If recursive is set to be True it will check in the subdirectories for contents if a folder is added to our path
+    observer.start()
+
+    try:
+        while True:
+            time.sleep(15)  # Sleeps for 15 seconds
+    except KeyboardInterrupt:
+        observer.stop()   # The code terminates if we hit any key in the folder or else it keeps running for ever
+    observer.join()
+    
+</code></pre>
+<p>Also, if you want to read the file before deleting then add the file reading code in the on_created method before <em>&quot;os.remove&quot;</em> and the code should work fine for you now!</p>
+","Q: How to save datetime to file in Python for use in script automation
+A: <p>Your solution looks fine.</p>
+<p>The only thing that I would like to suggest to take out reading and writing last run time stamp logic in two separate functions and move those two functions in a separate module file. This is same as per suggestion from @Tomalak in the above reply. Below is the example with code.</p>
+<p>Module file: last_run.py</p>
+<pre><code>import datetime
+
+fmt = &quot;%Y-%m-%d %H:%M:%S&quot;
+
+
+def get_last_run_time_stamp():
+    &quot;&quot;&quot;
+    Get last run time stamp\n
+    ====\n
+    When this function called\n
+    AND  last_run.txt file is present\n
+    Then open the file and read the time-stamp stored in it\n
+    ====\n
+    When this function is called\n
+    AND last_run.txt file is not present\n
+    Then print the following message on console: &quot;last_run.txt file is not available&quot;\n
+    &quot;&quot;&quot;
+    # try loading the datetime of the last run, else print warning
+    try:
+        with open(&quot;last_run.txt&quot;, mode=&quot;r&quot;) as file:
+            return datetime.datetime.strptime(file.read(), fmt)
+    except:
+        # Return with current time-stamp if last_run.txt file is not present
+        return datetime.datetime.now().strftime(fmt)
+
+
+# ... run script code using the last_run variable as input ...
+
+def save_last_run_time_stamp():
+    &quot;&quot;&quot;
+    Save last run time stamp\n
+    ====\n
+    When this function called\n
+    AND  last_run.txt file is present\n
+    Then Open the file, save it with current time stamp and close the file\n
+    ====\n
+","Q: read a csv file and validate whether input parameter is in the csv file then bypass the purge process otherwise initiate purge process using python
+A: <p>I achieved solution to above problem using below approach:</p>
+<pre><code>def check_process_cd(self, process_cd):
+        self.logger.debug(datetime.now())
+        self.logger.debug('check_process_cd')
+        purge_process_flag = 0
+
+        reader = csv.reader(purge_process_codes_file)
+        for row in reader:
+                if process_cd == row[0]:
+                    self.logger.debug(&quot;Perform stage purge process.&quot;)
+                    purge_process_flag = 1
+        return purge_process_flag
+</code></pre>
+<p>based on flag perform the function call</p>
+<pre><code>if self.purge_process_flag == 1:
+            self.complete_stage_purge_process(self.targetCnxn, self.targetTable, self.processCode)
+        else:
+            self.logger.debug('Do not perform purge process')
+</code></pre>
+","Q: Download only yesterday's file with FTP in Python
+A: <p>Based on <a href=""https://stackoverflow.com/q/19851301/850848"">Python Datetime: All Items From Yesterday</a>, this should do:</p>
+<pre><code>yesterday = date.today() - timedelta(days=1)
+
+for file_data in ftp.mlsd():
+    file_name,meta = file_data
+    last_modified = datetime.strptime(meta.get(&quot;modify&quot;), &quot;%Y%m%d%H%M%S&quot;)
+    if last_modified.date() == yesterday:
+        ftp.retrbinary(&quot;RETR &quot; + file_name, open(file_name, 'wb').write)
+</code></pre>
+<hr />
+<p>If the server does not support <code>MLSD</code> command, you will have to use less efficient options with <code>LIST</code> or <code>MDTM</code>. See:</p>
+<ul>
+<li><a href=""https://stackoverflow.com/q/74573297/850848"">Python to download file from FTP Server if file has been added into FTP server in last N hour ago?</a></li>
+<li><a href=""https://stackoverflow.com/q/29026709/850848"">How to get FTP file&#39;s modify time using Python ftplib</a></li>
+</ul>
+"
+P3-680679,"Question title: Android - redefining class removed from support library (AsyncTaskCompat)
+Tags: java, android, android-appcompat
+Question body: Firstly, apologies if I have not included all the required info for this question to be answered. I am somewhat new to Android development and am still getting my head around the build tools, API levels etc. So please let me know if there is any additional info I should provide to help you help me!
+
+After updating my Android project compile sdk version to 27, I realised that version 27.0.2 of com.android.support:support-v4 no longer includes AsyncTaskCompat (that class has been deprecated & removed).
+
+I have a third party library that is not open source, not easily replaceable, is no longer supported and still uses AsyncTaskCompat.
+
+Since AsyncTaskCompat is open source, I was thinking I could simply reintroduce it somehow by redefining it in my project. 
+
+I've tried redefining it under my project in com.android.support.v4.os but even though the project compiles without any issues, when I run the section of the app that uses the third party library I get a crash with a class not found error for AsyncTaskCompat.
+
+Is there something obvious I might be missing?","Q: new intent in AsyncTask onPostExecute error
+A: <p>update your older library to newer one.
+Like</p>
+
+<pre><code>compile 'com.android.support:design:23.1.1'
+</code></pre>
+
+<p>to</p>
+
+<pre><code>compile 'com.android.support:design:24.2.0'
+</code></pre>
+
+<p>And also update <code>compileSdkVersion</code> to 24, <code>buildToolsVersion</code> to 24.0.1, <code>targetSdkVersion</code> to 24. </p>
+
+<p>Hope it helps.</p>
+","Q: Changing api compiling version
+A: <p>Change this -:</p>
+
+<pre><code>implementation 'com.android.support:design:26.1.0'
+</code></pre>
+
+<p>To-:</p>
+
+<pre><code>implementation 'com.android.support:design:23.3.0'
+</code></pre>
+","Q: The AsyncTask API is deprecated in Android 11. What are the alternatives?
+A: <p>Android deprecated <s>AsyncTask</s> API in Android 11 to get rid of a share of problems to begin with. </p>
+
+<h1>So, what's now?</h1>
+
+<ul>
+<li>Threads</li>
+<li>Executers</li>
+<li>RxJava</li>
+<li>Listenable Futures</li>
+<li>Coroutines </li>
+</ul>
+
+<h2>Why Coroutines?</h2>
+
+<blockquote>
+  <p>Coroutines are the Kotlin way to do asynchronous programming. Compiler
+  support is stable since Kotlin 1.3, together with a
+  <a href=""https://github.com/Kotlin/kotlinx.coroutines"" rel=""noreferrer""><code>kotlinx.coroutines</code></a> library -</p>
+</blockquote>
+
+<ul>
+<li>Structured Concurrency</li>
+<li>Non-blocking, sequential code</li>
+<li>Cancellation propagation</li>
+<li>Natural Exception Handling</li>
+</ul>
+","Q: this suport libary should not use a lower version (21) than the target SDK 23
+A: <p>Change:</p>
+
+<pre><code>compile 'com.android.support:support-v13:21.0.2'
+</code></pre>
+
+<p>to:</p>
+
+<pre><code>compile 'com.android.support:support-v13:23.1.1'
+</code></pre>
+
+<p>so that the major version number of the support library (23) matches your <code>compileSdkVersion</code> (23).</p>
+","Q: Why AsyncTaskLoader is deprecated in Android P?
+A: <blockquote>
+  <p>Can anyone tell me why they are deprecated</p>
+</blockquote>
+
+<p>The framework implementation of <code>Loader</code> is deprecated, along with the framework implementation of <code>Fragment</code>.</p>
+
+<blockquote>
+  <p>what alternative should we used instead? </p>
+</blockquote>
+
+<p>Use <a href=""https://developer.android.com/reference/android/support/v4/content/AsyncTaskLoader.html"" rel=""noreferrer"">the Support Library edition of <code>AsyncTaskLoader</code></a>.</p>
+"
+P3-492792,"Question title: How to add multi colored percentage bar that changes colors according to its progress?
+Tags: jquery, html, css
+Question body: Jquery that i use to get the progress and add the percentage!
+
+/* getting the percentage of the multi step verification */
+
+$('.track').change(function(e) {
+ update_percentage();
+});
+// supports any number of inputs and calculates done as %
+function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+
+ $('.meter').width(done + ""%"");
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+
+This is where the progress meter is shown in a bar as well as in percentage
+
+<div class=""progress-meter"">
+ <h5>Profile Strength <span class='perc'>0</span>%</h5>
+ <span class=""meter""></span>
+ <br>
+ </div>
+
+CSS
+
+.meter {
+ display: inline-block;
+ width: 0;
+ height: 20px;
+ margin-bottom: 10px;
+ background-color:green;
+}
+
+I am getting the percentage of the number of input that are filled in a form! i have put the value i take into a progress bar .. but now what need the to change the colors of the progress bar once they reach certain values.
+
+And sorry if i am unclear!","Q: Is there any way to breakout the jquery UI progress bar into different sections as well as support > 100%?
+A: <p>here is a basic and <strong>Css Free</strong> override for <strong>jqueryUi</strong> progressbar:</p>
+
+<ul>
+<li><strong>multimize</strong> gets progressbar id and an Array of favorite colors, this function breaks the original progress bar to a new version with multi bars according colors array length.</li>
+<li><strong>multiUpdate</strong> calling this method for update progress bar, this function gives <code>progressbarId</code> and an <code>Array</code> of bars values.</li>
+</ul>
+
+<p><strong>a short of what I did:</strong>
+just cloning the original bar to many other and using a table to show stats on each Bar. the length of code is because of included styles but you can compress it to at least 30% of this.</p>
+
+<h2>Edit:</h2>
+
+<p>added support of Numbers > 100</p>
+
+<hr>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code> // this method overrides jqueryUi progress bar
+ // the length of &lt;colors&gt; will be number of breakes
+ // this method also add a table that presents percentage in position 
+function multimize(progressBarId, colors, max) {
+ var pbar = $(""#""+progressBarId);
+ pbar.progressbar({ value: 100 });
+ pbar.data('max', max);
+ pbar.css(""position"", ""relative"");
+ $(""#""+progressBarId+"" div"").css({""position"": ""absolute"", ""background"": colors[colors.length-1],""border"":""none""}).attr(""id"", progressBarId+""_sub""+","Q: multiple colors on progress bar with css or jquery based on width percentage
+A: <p>How about using HTML canvas? Refer <a href=""https://jsfiddle.net/y8m8pk1m/"" rel=""nofollow noreferrer"">https://jsfiddle.net/y8m8pk1m/</a> for an example.</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;body&gt;
+
+&lt;canvas id=""myCanvas"" width=""300"" height=""150"" style=""border:1px solid #d3d3d3;""&gt;
+Your browser does not support the HTML5 canvas tag.&lt;/canvas&gt;
+
+&lt;script&gt;
+
+var c = document.getElementById(""myCanvas"");
+var ctx = c.getContext(""2d"");
+ctx.fillStyle = ""blue"";
+ctx.fillRect(20, 20, 70, 20);
+ctx.stroke();
+
+ctx.fillStyle = ""red"";
+ctx.fillRect(90, 20, 50, 20);
+ctx.stroke();
+
+ctx.fillStyle = ""black"";
+ctx.fillRect(140, 20, 50, 20);
+ctx.stroke();
+
+&lt;/script&gt; 
+
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+</div>
+</div>
+</p>
+
+<p>If you are looking for a slightly complex example on this refer, <a href=""https://github.com/anurag-sinha/utils/tree/master/widgets/Gauges/analog"" rel=""nofollow noreferrer"">https://github.com/anurag-sinha/utils/tree/master/widgets/Gauges/analog</a> which is an Analog gauge to represent a scalar quantity (you can download and just run Analog.html in Chrome). You basically just need the","Q: update progress indicator within javascript function
+A: <p>The best solution is to use Web Workers. This lets you run your processing in a completely different thread to the UI updates. If you need to support browsers without web workers you need to use setTimeout to give the GUI update a chance to run.</p>
+
+<p>If using the timeout method you'll get the best experience by setting a max time you'll let it run before breaking out of your loop and calling setTimeout. This will let the GUI repaint.</p>
+
+<p>An example is here : <a href=""http://jsfiddle.net/kPRky/6/"" rel=""nofollow"">http://jsfiddle.net/kPRky/6/</a></p>
+
+<p>You can speed it up/slow it down by adding/removing zeros in the somethingSlow method.</p>
+","Q: update progress indicator within javascript function
+A: <p>How about this?</p>
+
+<pre><code>var height = 300;
+var width = 1000;
+var totalpixels = height * width; //used for calculating loading percentages;
+var currentpixel = 0; //used for calculating loading percentages;
+
+incrementAndUpdate(currentpixel, totalpixels);
+
+function incrementAndUpdate(currentValue, totalPixels) {
+    $(""#log"").html((currentValue / totalPixels) * 100 + ""%"");
+    if (currentValue &lt; totalPixels) {
+        setTimeout(function () { incrementAndUpdate(currentValue + 1, totalPixels); }, 1);
+    }
+}
+</code></pre>
+
+<p>​</p>
+
+<p>Given the slow speed of this, I suggest that you maybe call this with less frequency and do more work units with each attempt at a setTimeout/html update call.  Maybe create a queue of work to do, and in your <code>incrementAndUpdate</code> function, choose to either call the function directly, or via setTimeout.</p>
+
+<p>Something like so...</p>
+
+<pre><code>function incrementAndUpdate(currentValue, totalPixels) {
+    $(""#log"").html((currentValue / totalPixels) * 100 + ""%"");
+
+    // do a bit of work.
+
+    if (currentValue &lt; totalPixels) {
+        var workFunction = function () { incrementAndUpdate(currentValue + 1, totalPixels); }
+        if (currentValue % 100 == 0)
+            setTimeout(workFunction, 1);
+        else
+            workFunction();
+    }
+}
+</code></pre>
+
+<p>This does the same amount of work, but it does it faster with fewer <code>setTimeout</code> calls.  You could tweak the frequency with which the setTimeout is called in order to optimize the user experience as much as possible.</p>
+
+<p>Here's an update to your fiddle: <a href=""","Q: Indeterminate progress bar in HTML+CSS
+A: <h1>NO, NO, NO! It is possible</h1>
+
+<p>Using CSS <code>overflow: hidden</code> and <code>keyframe</code>, it can be possible.</p>
+
+<p>For the keyframe, I used from <code>left:-120px</code>(width of the glowing object) to <code>left:100%</code></p>
+
+<p><s>The structure I used:</p>
+
+<pre><code>&lt;div class=""loader""&gt;
+&lt;div class=""loader-bg left""&gt;&lt;/div&gt;
+&lt;div class=""loader-bg right""&gt;&lt;/div&gt;
+&lt;div class=""greenlight""&gt;&lt;/div&gt;
+&lt;div class=""gloss""&gt;&lt;/div&gt;
+&lt;div class=""glow""&gt;&lt;/div&gt;
+&lt;/div&gt;
+</code></pre>
+
+<p></s></p>
+
+<p>The updated, compact structure using <code>:before</code> and <code>:after</code>:</p>
+
+<pre><code>&lt;div class=""loader7""&gt;
+    &lt;span&gt;&lt;/span&gt;
+    &lt;div class=""greenlight""&gt;&lt;/div&gt;
+&lt;/div&gt;
+</code></pre>
+
+<p>The gradient, masking, glowing and all the effects cost an expensive structure. If anyone has a better idea, please let me know.</p>
+
+<p><s>At this date, webkit only solution(the ellipse mask for the glow): </s></p>
+
+<p><strong>Added SVG mask for Firefox and other browsers that do not support <code>-webkit-mask-image</code>:</strong> <a href=""http://jsfiddle.net/danvim/8M24k/"" rel=""noreferrer"">http://jsfiddle"
+P3-610793,"Question title: Why precision_recall_fscore_support returns 2 values?
+Tags: machine-learning, precision-recall
+Question body: I am using precision_recall_fscore_support for the first time
+
+precision, recall, fscore, support = score(y_test, y_pred)
+
+print('precision: {}'.format(precision))
+print('recall: {}'.format(recall))
+print('fscore: {}'.format(fscore))
+print('support: {}'.format(support))
+
+But I get 2 values for each
+
+precision: [0.67420814 0.67032967]
+recall: [0.62343096 0.71764706]
+fscore: [0.64782609 0.69318182]
+support: [239 255]
+
+Why do I have 2 values for each evaluation?
+
+and how I would get the standard precision/recall/f1score?","Q: Why the value of precision and recall is almost the same as precision and recall of the underrepresented class
+A: <p>Looking closely at the documentation of both <a href=""https://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_score.html"" rel=""nofollow noreferrer""><code>precision_score</code></a> and <a href=""https://scikit-learn.org/stable/modules/generated/sklearn.metrics.recall_score.html#sklearn.metrics.recall_score"" rel=""nofollow noreferrer""><code>recall_score</code></a> you will see two arguments - <code>pos_label</code>, with a default value of <code>1</code>, and <code>average</code>, with a default value of <code>'binary'</code>:</p>
+<blockquote>
+<p><strong>pos_label : <em>str or int, 1 by default</em></strong></p>
+<p>The class to report if <code>average='binary'</code> and the data is binary.</p>
+<p><strong>average : *string, [None, ‘binary’ (default), ‘micro’, ‘macro’, ‘samples’, ‘weighted’</strong>]*</p>
+<p><strong><code>'binary'</code></strong>:</p>
+<p>Only report results for the class specified by <code>pos_label</code>. This is
+applicable only if targets (<code>y_{true,pred}</code>) are binary.</p>
+</blockquote>
+<p>In other words, as explained clearly in the docs, these two functions return respectively the precision and recall of one class only - the one designated with the label <code>1</code>.</p>
+<p>From what you show, it would seem that this class is what you call 'second class' here, and the results indeed are consistent with what you report.</p>
+<p>In contrast, the <code>precision_recall_f","Q: How are the outputs of precision_recall_fscore_support in sklearn ordered?
+A: <p><code>precision,recall,fscore,support = precision_recall_fscore_support(y_train,y_train_pred,labels=[0,1,2])</code></p>
+
+<p>Gives you 0, 1, 2 from left to right. Just like</p>
+
+<p><code>precision,recall,fscore,support = precision_recall_fscore_support(y_train,y_train_pred,labels=['dog','bird','fish'])</code></p>
+
+<p>Gives you 'dog','bird','fish' from left to right.</p>
+","Q: How to return average score for precision, recall and F1-score from Sklearn Classification report?
+A: <p>Its documented <a href=""http://scikit-learn.org/stable/modules/generated/sklearn.metrics.classification_report.html"" rel=""nofollow noreferrer"">here in the classification_report page</a>:</p>
+
+<blockquote>
+  <p>The reported averages are a prevalence-weighted macro-average across
+  classes (equivalent to <a href=""http://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_fscore_support.html#sklearn.metrics.precision_recall_fscore_support"" rel=""nofollow noreferrer"">precision_recall_fscore_support</a> with
+  average='weighted').</p>
+</blockquote>
+
+<p>So to get the avg score you can do:</p>
+
+<pre><code>precision, recall, f1, _ = precision_recall_fscore_support(test_y, predicted, 
+                                                          average='weighted')
+</code></pre>
+","Q: Scikit-learn: precision_recall_fscore_support returns strange results
+A: <p>I am not sure what the problem is, but in my case there seems to be a mismatch between the classes learned by the classifier and the ones occurring in the test data. One can force the the function to compute the performance measures for the right classes by explicitly naming them.</p>
+
+<pre><code>prec, rec, fbeta, supp = precision_recall_fscore_support(y_test, y_pred, labels=classifier.classes_)
+</code></pre>
+","Q: Can't figure out class ordering in precision_recall_fscore_support return values in scikit-learn
+A: <p>The labels are in sorted order. <a href=""http://scikit-learn.org/stable/modules/generated/sklearn.metrics.precision_recall_fscore_support.html"" rel=""nofollow noreferrer"">Quoting the documentation</a> :-</p>
+
+<blockquote>
+  <p>By default, all labels in y_true and y_pred are used in sorted order</p>
+</blockquote>
+
+<p>The order of classes is decided by the <code>labels</code> parameter in <code>precision_recall_fscore_support</code>. If not supplied any, then the default behaviour is to collect all classes in <code>y_pred</code> and <code>y_true</code> and arranged in sorted order.</p>
+
+<p>Documentation Example:</p>
+
+<pre><code>y_true = np.array(['cat', 'pig', 'dog', 'cat', 'dog', 'pig'])
+y_pred = np.array(['cat', 'dog', 'pig', 'cat', 'cat', 'dog'])
+
+precision_recall_fscore_support(y_true, y_pred)
+</code></pre>
+
+<p>Output:</p>
+
+<pre><code>(array([ 0.66666667,  0.        ,  0.        ]),
+ array([ 1.,  0.,  0.]),
+ array([ 0.8,  0. ,  0. ]),
+ array([2, 2, 2]))
+</code></pre>
+
+<p>The above tuple have 4 arrays (precision, recall, f_score and support) and each array has 3 elements, one each for 'cat', 'dog' and 'pig'. (As you can yourself calculate that the metrics are arranged according to sorted classes 'cat', 'dog', 'pig'). </p>
+
+<p>Even if you change the order of labels here:-</p"
+P3-816602,"Question title: Hamburgers and sidebarEffects Collision
+Tags: jquery, html, css, hamburger-menu
+Question body: I've tried countless things on this one piece of code that doesn't seem to want to work. I combine the following CSS and JavaScript libraries in my project:
+
+Materialize; Normalize; Icons; Component; Hamburgers CSS; Modernizr (custom); jQuery; Classie.js; sidebarEffects.js; and SweetAlert.
+
+Here is my code snippet I am running into problems with:
+
+<div class=""sideMenu"">
+ <button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.toggleClass('is-active);""></button>
+ <div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+ </div>
+</div>
+
+The problem is that whenever you click the button (hamburger icon), the menu shows up, though the icon doesn't transition to the appropriate ""is-active"" icon and/or class! I actually tested it, and even with the ""is-active"" class put in place, the icon still doesn't change.
+
+The ""sideMenu"" class that is active, this is the CSS code to it:
+
+div.sideMenu {
+ margin-top: 5%;
+ width: 15%;
+ height: 10%; 
+ position: fixed; 
+ margin-left: 5%;
+}
+
+Please help, and thanks so much in advance!","Q: jquery toggleclass issues not collapsing
+A: <p>You do not need to define <code>.collapse</code> as a class because <code>toggleClass</code> expects a class.</p>
+
+<p>Try </p>
+
+<pre><code>    $(document).ready(function(){
+       $("".hamburger"").click(function(){
+       $("".wrapper"").toggleClass(""collapse"");
+       });
+    });
+</code></pre>
+","Q: Why does my styled components transitions are not working?
+A: <p>You can pass the property to your styled component like so:</p>
+<p>JSX:</p>
+<pre><code>return (
+  &lt;BurgerStyled
+    onClick={() =&gt; setIsBurgerOpen(!isBurgerOpen)}
+    open={isBurgerOpen}
+  &gt;
+    &lt;span /&gt;
+    &lt;span /&gt;
+    &lt;span /&gt;
+  &lt;/BurgerStyled&gt;
+);
+</code></pre>
+<p>Style:</p>
+<pre><code>const BurgerStyled = styled(({ open, ...restProps }) =&gt; &lt;div {...restProps} /&gt;)`
+  ${({ open }) =&gt; open ? ` styles open here ` : ` styles closed here `};
+`;
+</code></pre>
+<p>What you do here: you pass the <code>open</code> prop to your styled component, and then pass all other props to the div. The <code>open</code> prop is now available in your style template string. This prevents the <code>open</code> prop to be passed to the DOM-element, because a <code>&lt;div&gt;</code> DOM-element has no <code>open</code> property, so passing it through to the DOM would result in warnings.</p>
+","Q: Why does my styled components transitions are not working?
+A: <p>You can try <code>svg</code> and transition to have the desired output. Check my sample code below, it might help you.</p>
+<pre><code>  import { motion } from './framer-motion'; //install it with npm     
+  
+  const [isBurgerOpen, setIsBurgerOpen] = useState(false);
+  const HamburgerMenuContainer = styled.div`
+     display:flex;
+  `;
+
+  const MenuContainer = styled.div`
+  min-width:300px;
+  width:100%;
+  max-width:44%;
+  height:100%;
+  background-color: #fff;
+  box-shadow: -2px 0 2px rgba(15,15,15,0.3);
+  z-index:90;
+  position:fixed;
+  top:0;
+  right:0;
+  user-select:none;
+  padding: 1em 2.5em;
+  `;
+
+  const Button = styled.button`
+  z-index:99;
+  cursor:pointer;
+  `;
+  
+  const Path = props =&gt;{
+    &lt;motion.Path fill=&quot;transparent&quot; strokeLinecap=&quot;round&quot; strokeWidth=&quot;3&quot; {...props}/&gt;
+  }
+
+const transition = {duration: 0.3};
+  return (
+    &lt;&gt;
+      &lt;HamburgerMenuContainer&gt;
+        &lt;Button onClick={() =&gt; setIsBurgerOpen(true)}&gt;
+        &lt;svg width=&quot;23&quot; height=&quot;23&quot; viewBox=&quot;0 0 23 23&quot;&gt;
+          &lt;Path animate={isBurgerOpen ? &quot;open&quot; : &quot;closed&quot;} initial={false} variants={{
+            closed: {d: &quot;M 2 2.","Q: Why does my styled components transitions are not working?
+A: <p>I could fix the problem. My Burger component was outside the header, like this:</p>
+<pre><code>function Header() {
+    const Burger = () =&gt; {
+        // Burger component
+    }
+
+    return (
+        &lt;Burger /&gt;
+    )
+}
+</code></pre>
+<p>I just put it like this and it worked:</p>
+<pre><code>function Header() {
+    return (
+        &lt;BurgerStyled ...&gt;
+            &lt;span /&gt;
+            &lt;span /&gt;
+            &lt;span /&gt;
+        &lt;/BurgerStyled&gt;
+        // Content header
+    )
+}
+</code></pre>
+<p>Now the animation works, thanks for your answers!</p>
+","Q: CSS Styling other element when checkbox is checked doesn't work
+A: <p>You just have to put the <code>&lt;label&gt;</code> <strong>above</strong> the <code>&lt;input&gt;</code>:</p>
+<pre><code>    &lt;label for='hamburgerCheckbox' style=&quot;position: absolute;&quot;&gt;&lt;/label&gt;
+    &lt;input type='checkbox' name='hamburgerCheckbox' id='hamburgerCheckbox'&gt;
+    &lt;div id=&quot;hamburger&quot; class=&quot;hamburgerIndex&quot;&gt;
+
+        &lt;div class=&quot;hamburgerIndexTop&quot;&gt;&lt;/div&gt;
+        &lt;div class=&quot;hamburgerIndexMiddle&quot;&gt;&lt;/div&gt;
+        &lt;div class=&quot;hamburgerIndexBottom&quot;&gt;&lt;/div&gt;
+    &lt;/div&gt;
+</code></pre>
+<p>Explanation:</p>
+<p>The <code>&lt;div id=&quot;hamburger&quot;&gt;</code> must come immediately after the <code>&lt;input&gt;</code> because the CSS uses the <code>+</code> selector, which targets the next sibling only.</p>
+"
+P3-207417,"Question title: Undefined offset: 0 in mail_queue.php | CentOS Web Panel
+Tags: php, centos, postfix-mta
+Question body: I am using Postfix. The mails are being sent and received properly but I am getting below PHP notice on CentOS Web Panel's mail queue page:
+
+ Notice: Undefined offset: 0 in
+ /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php on
+ line 0
+
+ 
+ Notice: Undefined offset: 0 in
+ /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php on
+ line 0
+
+Below is the content of /usr/local/cwpsrv/htdocs/resources/admin/modules/mail_queue.php:
+
+<?php //003ed
+// Copyright CentOS WebPanel, Decoding is FORBIDDEN
+// All Rights Reserved. www.centos-webpanel.com
+if(!extension_loaded('ionCube Loader')){$__oc=strtolower(substr(php_uname(),0,3));$__ln='ioncube_loader_'.$__oc.'_'.substr(phpversion(),0,3).(($__oc=='win')?'.dll':'.so');if(function_exists('dl')){@dl($__ln);}if(function_exists('_il_exec')){return _il_exec();}$__ln='/ioncube/'.$__ln;$__oid=$__id=realpath(ini_get('extension_dir'));$__here=dirname(__FILE__);if(strlen($__id)>1&&$__id[1]==':'){$__id=str_replace('\\','/',substr($__id,2));$__here=str_replace('\\','/',substr($__here,2));}$__rd=str_repeat('/..',substr_count($__id,'/')).$__here.'/';$__i=strlen($__rd);while($__i--){if($__rd[$__i]=='/'){$__lp=substr($__rd,0,$__i).$__ln;if(file_exists($__oid.$__lp)){$__ln=$__lp;break;}}}if(function_exists('dl')){@dl($__ln);}}else{die('The file '.__FILE__."" is corrupted.\n"");}if(function_exists('_il_exec')){return _il_exec();}echo('No Loader is installed. Please contact support.');exit(199);
+?>
+some encryption key here
+
+How can I resolve this?","Q: PHP's mail() function messes up HTML in email message
+A: <pre><code>$headers .= ""...[snip]... boundary=\""----=MIME_BOUNDRY_message_parts\""\n""; 
+                                    ^--here                          ^--here
+</code></pre>
+
+<p>You're embedding quotes into the boundary string, but not using the quotes for the actual boundaries.</p>
+
+<p>The boundary portion on of the content-type header should not have quotes in it.</p>
+
+<p>For multi-line string generation, particularly with embedded quotes (e.g. HTML), I <strong>STRONGLY</strong> suggest you use a HEREDOC:</p>
+
+<pre><code>$message .= &lt;&lt;&lt;EOL
+&lt;font class=""Apple-style-span"" face=""'Courier New'"" size=""5""&gt;
+bbbbb&lt;b&gt;bbbb&lt;i&gt;bbb&lt;u&gt;bbb&lt;font class=""Apple-style-span"" color=""#000099""&gt;
+bbbbb&lt;span class=""Apple-style-span"" style=""background-color: rgb(102, 255, 204);""&gt;bbbbbb&lt;/span&gt;&lt;/font&gt;&lt;/u&gt;&lt;/i&gt;&lt;/b&gt;&lt;/font&gt;
+EOL;
+</code></pre>
+
+<p>is far more legible than the repeated concatenation method, and doesn't need ANY escapes on the quotes. As a bonus, you can even embed variables into the string as you would with any other normal double-quoted string in PHP.</p>
+","Q: Wierd characters at the end of any email: PHP MAIL
+A: <p>Can you try it with following $headers ( only \n ).</p>
+
+<pre><code>$headers  = ""MIME-Version: 1.0\n"";
+$headers .= ""Content-Type: text/plain; charset = \""ISO-8859-1\"";\n"";
+$headers .= ""Content-Transfer-Encoding: 8bit\n"";
+$headers .= ""From: support@phycraft.co.uk\n""; 
+$headers .= ""\n"";
+
+mail($to, $subject, $message, $headers); 
+</code></pre>
+
+<p>and 2. try it without</p>
+
+<pre><code>$headers .= ""Content-Transfer-Encoding: 8bit\n"";
+</code></pre>
+","Q: mail header in php not working
+A: <p>I don't like php mail.  I recommend use XpertMailer: <a href=""http://www.xpertmailer.com/"" rel=""nofollow"">http://www.xpertmailer.com/</a> do an excellent work.</p>
+","Q: Email from PHP has broken Subject header encoding
+A: <h1>TL;DR</h1>
+<pre><code>$preferences = ['input-charset' =&gt; 'UTF-8', 'output-charset' =&gt; 'UTF-8'];
+$encoded_subject = iconv_mime_encode('Subject', $subject, $preferences);
+$encoded_subject = substr($encoded_subject, strlen('Subject: '));
+mail($to, $encoded_subject, $message, $headers);
+</code></pre>
+<p>or</p>
+<pre><code>mb_internal_encoding('UTF-8');
+$encoded_subject = mb_encode_mimeheader($subject, 'UTF-8', 'B', &quot;\r\n&quot;, strlen('Subject: '));
+mail($to, $encoded_subject, $message, $headers);
+</code></pre>
+<h1>Problem and solution</h1>
+<p>The <code>Content-Type</code> and <code>Content-Transfer-Encoding</code> headers apply only to the body of your message. For headers, there is a mechanism for specifying their encoding specified in <a href=""https://www.rfc-editor.org/rfc/rfc2047"" rel=""noreferrer"">RFC 2047</a>.</p>
+<p>You should encode your <code>Subject</code> via <a href=""http://php.net/manual/en/function.iconv-mime-encode.php"" rel=""noreferrer""><code>iconv_mime_encode()</code></a>, which exists as of PHP 5:</p>
+<pre><code>$preferences = [&quot;input-charset&quot; =&gt; &quot;UTF-8&quot;, &quot;output-charset&quot; =&gt; &quot;UTF-8&quot;];
+$encoded_subject = iconv_mime_encode(&quot;Subject&quot;, $subject, $preferences);
+</code></pre>
+<p><sup>Change <code>input-charset</","Q: PHP E-Mail Encoding?
+A: <p>As far as I know PHP does not support UTF-8 as default encoding for its strings. You need to use the relevant encoding/handling functions for the encoding you would prefer.</p>
+
+<p>Also add a <code>Content-Type:text/html;charset=utf-8</code> to your email headers so the email clients will display the characters correctly (or replace with your encoding of choice).</p>
+"

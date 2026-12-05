@@ -1,0 +1,1600 @@
+row_id,question,reference_answer,generated_answer
+P1-675462,"Question title: Enable SSO for application on AWS by integrating with on-premise AD
+Tags: amazon-web-services, active-directory, single-sign-on, kerberos, adfs
+Question body: For a reporting application deployed on AWS it is required to enable SSO for the users to access it -
+
+The users are to access the application from their office PCs only within the company network.
+
+The application endpoints are protected by an API gateway to only allow access from internal company network.
+
+Once the user clicks on the URL for the reporting application, the app should authenticate the logged in user with the enterprise AD to ensure that the logged in user is a valid one and that they belong to the correct AD groups that are allowed access to the application. 
+
+If the authentication and authorization check is passed then the application should allow access to the user or else prompt up a login page to enter the credentials manually.
+
+Can you advise what would be the best approach to set this up ? We have ADFS deployed on our company infrastructure (not sure of the version) so was wondering if we could use that or instead rely on Windows Kerberos authentication to get tokens to allow the user access.
+What would be a better approach or more importantly what would be faster to setup. Completely new to SSO and ADFS in general so appreciate your responses.
+
+Thanks!
+Raunak","I would recommend you to use ADFS as it is much easier to integrate web apps with ADFS compare to Kerberos.
+
+Kerberos might be tricky. I see you mentioned the reporting app will only be used from company's internal network, but you may still get into the troubles with Kerberos because it requires certain browser setup on the end user machines. On Windows you will have to ensure some IE settings:
+
+IE -> Internet Options -> Security -> Local intranet -> Custom Level -> Make sure you have ""Automatic logon only in Intranet zone"" is selected.
+
+IE -> Internet Options > Advanced -> make sure ""Enable Integrated Windows Authentication"" is on
+
+It is very likely that you will also need to add your reporting application URL to the list of intranet sites and trusted sites on each user's PC (in case you use a custom domain name for your app, i.e. not an local server name in your domain)
+
+Other browsers than IE may need a different setup, you can read more details here
+
+I believe it is also a bit more complicated to work with the AD groups as you can only get a user name from a Kerberos token. Then you will have to make an additional call directly to AD to find user's groups. With ADFS you can get groups right from the token (as claims).
+
+Here is a good manual on how to integrate your web app with ADFS: https://auth0.com/docs/connections/enterprise/adfs","To enable SSO for your reporting application on AWS by integrating it with your on-premise Active Directory (AD) using ADFS, follow the steps outlined below:
+
+1. **Use ADFS for SSO**: Since you have ADFS deployed in your company infrastructure, it is recommended to use ADFS for single sign-on with Active Directory. It integrates well with AWS for this purpose through SAML 2.0, allowing authentication against your enterprise AD (SO-47064671).
+
+2. **Configure ADFS**: You will need to configure ADFS for your application. This involves determining which claims your application requires from the AD and ensuring that ADFS is set to provide these attributes (SO-38774126). 
+
+3. **Set Up AWS IAM**: Create an IAM role for the AD groups that will have access to the reporting application. AWS uses specific naming conventions for group roles (e.g., group names starting with ""AWS-"") to manage privileges. You need to map the AD groups to these IAM roles, as IAM does not import users from AD directly (SO-47064671).
+
+4. **Implement Security with API Gateway**: Since your application endpoints are protected by an API gateway, ensure that it only allows requests from your internal company network. You may need to configure the API Gateway to accept SAML assertions from ADFS to verify the users' identities as they access the application.
+
+5. **Create SAML Identity Provider**: In your AWS environment, register ADFS as a SAML Identity Provider. You will need to create a SAML Identity Provider in the IAM section of your target AWS account (SO-67703886).
+
+6. **User Access Flow**: When users access the application via the internal network:
+ - If they are already authenticated in AD, ADFS should automatically issue a SAML token to allow access.
+ - If authentication fails or the user is not part of the allowed AD groups, redirect them to a login page to enter their credentials manually (SO-48391164).
+
+While using Windows Kerberos authentication is a valid approach, leveraging ADFS through SAML may be faster and more straightforward, especially if you are new to SSO and ADFS configuration (as ADFS directly manages the claims and integration with AWS) (SO-48391164).
+
+The response provided is. The specifics regarding the steps to configure ADFS might require further details that are not covered."
+P1-862560,"Question title: Object into Array conversion
+Tags: javascript, arrays, reactjs, object, ecmascript-6
+Question body: I have this state Object in a class: 
+
+state = {
+ ingredients: {
+ salad: 1,
+ bacon: 5, 
+ cheese: 2, 
+ meat: 2
+ }
+}
+
+and want to convert it into an array that gets also the value number, like this: 
+
+const burger = (props) => {
+const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+ });
+
+ console.log(transformedIngredients)
+ return(
+ <div className={classes.Burger}> 
+ <BurgerIngredient type=""bread-top"" />
+ <BurgerIngredient type=""cheese"" />
+ <BurgerIngredient type=""meat"" />
+ <BurgerIngredient type=""bread-bottom"" />
+ </div>
+ );
+};
+export default burger;
+
+I succeeded in doing it following a tutorial and to be honest I do not completely understand what is happening here. especially this part: 
+
+return [...Array(props.ingredients[igKey])].map((_,i)=>{
+ return <BurgerIngredient key={igKey + i} type={igKey}/>
+ });
+
+any help would be greatly appreciated! Thank you!","igKey is one of the keys of your ingredients, bacon for example. Now that is looked up in the ingredients with
+
+ props.ingredients[igKey]
+
+which then results in the amount, 5 in this case. Now that is used to build up an array with that length:
+
+ Array(5) // { length: 5 }
+
+Now that array is a sparse array, it has nothing in it. To be able to iterate over it with map, it has to be filled with not defined values, therefore that sparse array is spread into a new array, which turns it into a filled array:
+
+ [...Array(5)] // { length: 5, 0: undefined, 1: undefined, 2: ... }
+
+Now that empty array with 5 entries will be mapped to an array with 5 Burger ingredients.
+
+By the way more elegant IMO:
+
+ Array.from(
+ { length: props.infredients[igKey] },
+ (_, i) => <BurgerIngredient key={igKey + i} type={igKey}/>
+ )","Certainly! Let's break down the code that converts the `ingredients` object into an array of React components, and I'll explain each part in detail.
+
+### Given State Object
+You have a state object structured like this:
+
+```javascript
+state = {
+ ingredients: {
+ salad: 1,
+ bacon: 5, 
+ cheese: 2, 
+ meat: 2
+ }
+}
+```
+
+### Goal
+You want to transform this object into an array of `BurgerIngredient` components where the number of components corresponds to the number associated with each ingredient.
+
+### Code Breakdown
+Here's the relevant code from your function:
+
+```javascript
+const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ });
+```
+
+#### Step 1: Get the Keys of the Ingredients
+`Object.keys(props.ingredients)` retrieves an array of the ingredient keys, which in this case would be:
+
+```javascript
+['salad', 'bacon', 'cheese', 'meat']
+```
+
+#### Step 2: Map Through Each Key
+The first `.map(igKey => { ... })` iterates over each key (ingredient type) in the `ingredients` object. So for each ingredient key (like `'salad'`), you proceed to the next step.
+
+#### Step 3: Create an Array for Each Ingredient Count
+Inside this map function, you have:
+
+```javascript
+return [...Array(props.ingredients[igKey])].map((_, i) => { ... });
+```
+
+Here’s what happens:
+
+- `props.ingredients[igKey]` gives you the value for the current ingredient key. For instance, if `igKey` is `'bacon'`, then `props.ingredients[igKey]` would give you `5`.
+ 
+- `Array(props.ingredients[igKey])` creates a new array with a length equal to the value of the current ingredient. In the case of bacon, it creates an array of length `5`.
+
+- Using the spread operator `[...]`, you convert that array-like structure into an actual array.
+
+#### Step 4: Generate Components for Each Ingredient
+Now that you have an array of the correct length, you use `.map((_, i) => { ... })` to iterate through it. Here, `_` signifies that you don't need the first argument (the current element), but you do need the index `i`, which indicates the position within the array.
+
+```javascript
+return <BurgerIngredient key={igKey + i} type={igKey} />;
+```
+This constructs a `BurgerIngredient` component for each instance, with a unique `key` (combining `igKey` and `i`) to help React identify which items have changed, been added, or been removed — essential for optimal rendering.
+
+### Final Consolidation
+The result of this entire transformation would be a nested array of `BurgerIngredient` components, where each type of ingredient appears the number of times indicated by its value from the `ingredients` object. 
+
+### Sample Output
+For the given state, `transformedIngredients` might look like this:
+
+```jsx
+[
+ [<BurgerIngredient key=""salad0"" type=""salad"" />],
+ [<BurgerIngredient key=""bacon0"" type=""bacon"" />, <BurgerIngredient key=""bacon1"" type=""bacon"" />, ... up to 5 total],
+ [<BurgerIngredient key=""cheese0"" type=""cheese"" />, <BurgerIngredient key=""cheese1"" type=""cheese"" />],
+ [<BurgerIngredient key=""meat0"" type=""meat"" />, <BurgerIngredient key=""meat1"" type=""meat"" />]
+]
+```
+
+### How to Fix Your Original Component Return
+To return these transformed ingredients within your component, you will need to flatten the array (since the outer map creates an array of arrays). You can achieve this by using a combination of the `flat()` method:
+
+```javascript
+const burger = (props) => {
+ const transformedIngredients = Object.keys(props.ingredients)
+ .map(igKey => {
+ return [...Array(props.ingredients[igKey])].map((_, i) => {
+ return <BurgerIngredient key={igKey + i} type={igKey} />;
+ });
+ })
+ .flat(); // Flatten the array here to merge all the arrays into one
+
+ return (
+ <div className={classes.Burger}>
+ <BurgerIngredient type=""bread-top"" />
+ {transformedIngredients}
+ <BurgerIngredient type=""bread-bottom"" />
+ </div>
+ );
+};
+```
+
+This modification ensures that `transformedIngredients` contains all `BurgerIngredient` components in a single array, and they will be rendered correctly within your JSX.
+
+If you have any further questions, feel free to ask!"
+P1-738457,"Question title: how to assign a value to the 'Tensor' object in Keras?
+Tags: python, tensorflow, keras
+Question body: I want to assign value to a tensor variable in the following manner. However, I get an error saying: ""'Tensor' object does not support item assignment"". 
+
+I am trying to convert these python codes to tensorflow in Keras. However, the second line gives the error
+
+s1 = tf.zeros([5:256:256:3], tf.float64) 
+s1[:,:,:,2] = -1
+
+#depth is in shape [5:256,256,1]
+lamda = -(depth/s2[:,:,:,2])
+
+x_c = np.around(lamda * s1[:,:,:,0]/step,decimals=2) 
+y_c = np.around(lamda * s1[:,:,:,1]/step,decimals=2) 
+
+Please let me know how to fix this issue? Thank you in advance.","A TensorFlow tensor object is not assignable.
+
+This question and this might be helpful. 
+
+import tensorflow as tf
+
+s1 = tf.Variable(tf.zeros([5,256,256,3], tf.float64))
+s2 = tf.Variable(-tf.ones([5,256,256,3], tf.float64)) 
+
+assign_op = tf.assign(s1[:,:,:,2], s2[:,:,:,2])
+
+init = tf.global_variables_initializer()
+sess = tf.Session()
+sess.run(init)
+result = sess.run(assign_op)
+
+print(result)
+
+[[[[ 0. 0. -1.]
+ [ 0. 0. -1.]
+ [ 0. 0. -1.]
+ ...
+ [ 0. 0. -1.]
+ [ 0. 0. -1.]
+ [ 0. 0. -1.]]
+
+ [[ 0. 0. -1.]
+ [ 0. 0. -1.]
+ [ 0. 0. -1.]
+ ...","In TensorFlow (and, by extension, Keras), tensors are immutable, which means that you cannot assign values to a slice of a tensor directly as you would with a regular NumPy array. Instead, you need to perform operations that result in new tensors.
+
+Here's how you can modify your code to avoid the error `'Tensor' object does not support item assignment'` and properly set the required values:
+
+1. **Creating TensorFlow Tensors:** Make sure you're initializing your tensors correctly.
+2. **Avoid inplace assignment:** Since you cannot assign values directly, you might want to create a new tensor with the desired values.
+
+Here’s your fixed code:
+
+```python
+import tensorflow as tf
+import numpy as np
+
+# Create s1 tensor with shape (5, 256, 256, 3)
+s1 = tf.zeros([5, 256, 256, 3], dtype=tf.float64)
+
+# Instead of trying to assign -1 to s1[:,:,:,2], 
+# create a new tensor where the third channel is -1.
+s1 = tf.tensor_scatter_nd_update(s1, tf.constant([[i, j, k, 2] for i in range(5) for j in range(256) for k in range(256)]), tf.fill([5 * 256 * 256], -1))
+
+# Assuming depth is defined elsewhere with the shape [5, 256, 256, 1]
+# Ensure depth is a TensorFlow tensor
+depth = tf.zeros([5, 256, 256, 1], dtype=tf.float64) # Example placeholder for depth
+
+# We assume that s2 is derived from s1; you might have some calculations to get it.
+s2 = s1 # This will be just for the example. Modify as needed according to your logic.
+
+# Calculate lamda
+lamda = -(depth / s2[:, :, :, 2:3]) # Ensure s2[:,:,:,2] has shape (5, 256, 256, 1)
+
+# Calculate x_c and y_c using tf.round and tf.math
+step = 1.0 # Define step as needed
+x_c = tf.round(lamda * s1[:, :, :, 0:1] / step) # Ensure correct shape for broadcasting
+y_c = tf.round(lamda * s1[:, :, :, 1:2] / step) # Ensure correct shape for broadcasting
+
+# Convert x_c and y_c to numpy arrays if you need to, otherwise you can work with them as tensors
+x_c_np = x_c.numpy()
+y_c_np = y_c.numpy()
+
+# Print values or further processing
+print(x_c_np)
+print(y_c_np)
+```
+
+### Key Changes:
+1. **`tf.zeros` Correction:** Changed the shape definition to use commas instead of colons.
+2. **Direct Assignment Avoided:** Used `tf.tensor_scatter_nd_update` to set the values at the indices you need, allowing you to create a new tensor with the desired values.
+3. **Slicing:** When you access only one channel, I used slicing with `:3` or `:1` to maintain dimensions for broadcasting during mathematical operations.
+
+This modified code will now work without throwing the 'Tensor' object does not support item assignment error."
+P1-653408,"Question title: Rijndael algorithm (How to create our own Key )
+Tags: c#, windows-mobile, compact-framework
+Question body: All the samples for Rijndael algorithm are defining the key from the Rijndael class itself, can't we provide the Key of our own. Any hint on this will help me a lot.
+
+The sample application we are creating is for windows mobile and it doesn't support PasswordDeriveBytes
+
+Thanks in advance
+Geetha
+
+Update on this topic:
+As per the code sample provided below, we have tried it and it seems to be working but there is a small hiccup in this. when we decrypt the data there is a 8 bit padding up on the right side of the value for the example, we are encrypting a Unique key for transaction and it looks like this :
+
+Before encryption: 
+MI03112009044625000000000000008024754008
+
+After Decryption:
+MI03112009044625000000000000008024754008揞⑁㋬㓠⥳空⠜資
+
+can anyone help on this right padding happening in the original value.
+
+thanks
+Geetha","You can try something like this, based on the RijndaelManaged Class MSDN article that I also recommend you to read.
+
+var plainText = ""This will be encrypted."";
+var aesAlg = new RijndaelManaged();
+aesAlg.Key = new byte[32] { 118, 123, 23, 17, 161, 152, 35, 68, 126, 213, 16, 115, 68, 217, 58, 108, 56, 218, 5, 78, 28, 128, 113, 208, 61, 56, 10, 87, 187, 162, 233, 38 };
+aesAlg.IV = new byte[16] { 33, 241, 14, 16, 103, 18, 14, 248, 4, 54, 18, 5, 60, 76, 16, 191};
+ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
+
+msEncrypt = new MemoryStream();
+using (CryptoStream csEncrypt = new CryptoStream(msEncrypt, encryptor, CryptoStreamMode.Write)) {
+ using (StreamWriter swEncrypt = new StreamWriter(csEncrypt)) {
+ swEncrypt.Write(plainText);
+ }
+}
+
+return msEncrypt.ToArray();","To create your own key for the Rijndael algorithm, you can directly use a byte array of the appropriate size instead of relying on the Rijndael class to generate it for you. For instance, if you define the key size to be 128 bits, you will need a key that is exactly 16 bytes long. Here’s a code snippet illustrating how to define such a key:
+
+```csharp
+Byte[] key = new byte[16] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+```
+This will create a valid key that can be used for the Rijndael encryption process.
+
+Regarding the issue of unwanted padding upon decryption, the padding problem you are encountering could be related to the way the encryption and decryption processes are set up. If your decryption leads to unexpected characters at the end of the decrypted string, it could be that the padding signature does not match the expected value, which is often a result of using incorrect keys or initialization vectors, or potentially reusing the encryption or decryption transform object. 
+
+You should also ensure that the padding mode is set appropriately. If you are implementing your own encryption and decryption, consider setting the padding mode to `PaddingMode.None` during the operation if you intend to handle padding yourself.
+
+[catatan: informasi tidak tersedia] details about the specific implementation on Windows Mobile or how to resolve padding issues specific to its environment, so further adjustments may be needed based on the specific constraints of your application."
+P1-543814,"Question title: MS Teams Bot -- Is it possible to invoke a botMessagePreview from a task/submit activity as opposed to from a composeExtension/submitAction activity?
+Tags: javascript, node.js, botframework, microsoft-teams
+Question body: I am building a messaging extension in Teams that uses task modules and sends adaptive cards.
+
+I want to invoke the same task module from both a messaging extension command and from a button on an adaptive card that is sent to the user.
+
+The intended flow through the application is the following:
+
+End user launches a task module containing a react page by clicking a messaging extension command under the compose box -> user finds an object in the task module -> user clicks an 'export to chat' button on the react page -> microsoftTeams.tasks.submitTask() is triggered on the react page -> task module closes -> in the bot activity handler handleTeamsMessagingExtensionSubmitAction returns a botMessagePreview like shown here -> user is able to preview the adaptive card and can send it as a message from the bot to the chat.
+
+The adaptive card contains a button ""View Object"":
+
+ {
+ type: ""Action.Submit"",
+ title: ""View Object"",
+ data: {
+ msteams: {
+ type: ""task/fetch"",
+ },
+ goToUrl: url,
+ },
+ }
+
+From the adaptive card, I am able to invoke a task module, but this time I have to use handleTeamsTaskModuleFetch instead of handleTeamsMessagingExtensionFetchTask. This means that once the end user submits the task module they will not see the botMessagePreview because that functionality seems to be exclusive to the messaging extension. Is there any way I can work around this?
+
+So far I have tried duplicating my logic from the messaging extension handlers in handleTeamsTaskModuleFetch and handleTeamsTaskModuleSubmit but I haven't found a way to avoid side effects that crash my app or a way to display the botMessagePreview.","This seems to be not possible to invoke a botMessagePreview from a task/submit activity.
+
+botMessagePreview functionality is not supported for task/submit activity.
+
+This functionality supported in Messaging extension.
+
+Ref Doc: https://learn.microsoft.com/en-us/microsoftteams/platform/resources/messaging-extension-v3/create-extensions?tabs=typescript","[catatan: informasi tidak tersedia] this particular scenario regarding invoking a botMessagePreview from a task/submit activity versus a messaging extension/submitAction activity in Microsoft Teams. Therefore, I cannot provide a specific solution."
+P1-216587,"Question title: Does ie support first-child and last-child?
+Tags: internet-explorer, internet-explorer-8, internet-explorer-7, internet-explorer-9, internet-explorer-6
+Question body: Does any body know first-child and last-child support old IE like IE6 and IE7.
+
+I think when using jQuery it works, is that right ?
+
+is it problem with CSS only ?","From http://www.quirksmode.org/css/contents.html :
+
+first-child: IE6: No. IE7/8: Yes with caveats. IE9+: yes.
+
+last-child: IE6/7/8: No. IE9+: Yes.
+
+jQuery supports them everywhere.","IE8 supports the `:first-child` selector, which is equivalent to `:nth-child(1)` (). However, there is no mention of support for `:last-child` so it is unclear whether older versions like IE6 and IE7 support it. 
+
+Regarding the use of jQuery, [catatan: informasi tidak tersedia] specific information about how jQuery interacts with these pseudo-selectors in older IE versions, so I cannot confirm whether jQuery would resolve any issues with support for `:first-child` or `:last-child` in those browsers.
+
+In summary, while `:first-child` is supported in IE8, [catatan: informasi tidak tersedia] support for `:last-child` in IE6 or IE7, nor do they address the performance of jQuery in relation to these selectors in older IE versions."
+P1-913875,"Question title: How to support both kinds of URLs
+Tags: asp.net, asp.net-web-api, asp.net-mvc-routing
+Question body: I'd like to be able to call GET by both:
+
+/api/Test/Test/1
+
+/api/Test/Test?id=1
+
+public class TestController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""Test"";
+ }
+}
+
+How to configure the route?
+
+I have the default:
+
+ config.MapHttpAttributeRoutes();
+
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+ );
+
+This makes ""/api/Test/Test?id=1"" work but not ""/api/Test/Test/1""
+
+I tried to add the attribute routing on the action, which makes ""/api/Test/Test/1"" work but now ""/api/Test/Test?id=1"" doesn't work:
+
+ [HttpGet]
+ [Route(""api/test/test/{id}"")]
+ public string Test(string id)
+ {
+ return ""a"";
+ }","Working with the ASP.NET Web API template, I configured the WebApi routes like this:
+
+config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}""
+);
+
+config.Routes.MapHttpRoute(
+ name: ""ActionApi"",
+ routeTemplate: ""api/{controller}/{action}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+);
+
+You will need to be careful with the actions you include in your controller. For example, I have the ValuesController like this:
+
+public class ValuesController : ApiController
+{
+ [HttpGet]
+ public string Test(string id = """")
+ {
+ return ""test "" + id;
+ }
+}
+
+With the routes configured as shown above, the api will respond to the following requests:
+
+/api/values/2
+/api/values/test/2
+/api/values/test?id=2
+
+However, things get complicated if you add a second HttpGet action in the same controller. The server, when trying to respond to the request that maps to the first route (DefaultApi), won't be able to figure out which get action to send. The DefaultApi route kind of relies on a convention that a controller will only have 1 action to service each kind of HTTP request. If you add a second HttpGet action named Try:
+
+[HttpGet]
+public string Try(int id)
+{
+ return ""try "" + id;
+}
+
+The server will respond as follows:
+
+/api/values/test/2 -> WORKS
+/api/values/test?id=2 -> WORKS
+/api/values/try/2 -> WORKS
+/api/values/try?id=2 -> WORKS
+/api/values/2 -> DOES NOT WORK, Multiple GET methods. server can't decide which to use
+
+If you intend to use more than 1 method for each type of HTTP request in the same controller, I recommend removing the DefaultApi route and keeping only the ActionApi. Another example:
+
+// Removed ""DefaultApi""
+config.Routes.MapHttpRoute(
+ name: ""ActionApi"",
+ routeTemplate: ""api/{controller}/{action}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+);
+
+public class ValuesController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""test "" + id;
+ }
+
+ [HttpGet]
+ public string Try(int id)
+ {
+ return ""try "" + id;
+ }
+
+ [HttpGet]
+ public string Play(string str)
+ {
+ return ""play "" + str;
+ }
+}
+
+Now, the server will handle the following requests successfully:
+
+/api/values/test/3 -> WORKS
+/api/values/test?id=3 -> WORKS
+/api/values/try/3 -> WORKS
+/api/values/try?id=3 -> WORKS
+/api/values/play?str=3 -> WORKS
+
+However, these will not work:
+
+/api/values/play/3 -> DOES NOT WORK
+/api/values/play?id=3 -> DOES NOT WORK
+
+Parameter isn't called ""id"" for the method ""Play"", the server doesn't know what you want. Response:
+
+<Error>
+ <Message>
+ No HTTP resource was found that matches the request URI 'https://localhost:44327/api/values/play/3'.
+ </Message>
+ <MessageDetail>
+ No action was found on the controller 'Values' that matches the request.
+ </MessageDetail>
+</Error>
+
+/api/values/3
+
+The server expects what comes after the controller name, values in this case, to be a controller action. The 3 obviously isn't so the server doesn't know how to handle the request.
+
+<Error>
+ <Message>
+ No HTTP resource was found that matches the request URI 'https://localhost:44327/api/values/3'.
+ </Message>
+ <MessageDetail>
+ No action was found on the controller 'Values' that matches the name '3'.
+ </MessageDetail>
+</Error>
+
+I hope this post gives you enough information to configure your API however you want.","To support both types of URLs in your ASP.NET Web API setup, you can utilize attribute routing alongside your existing route configuration. This approach allows you to define multiple endpoint patterns for a single controller action.
+
+Here's how you can achieve that:
+
+1. **Keep your Default Route**: Retain the default route configuration to support the query string approach.
+
+2. **Use Attribute Routing**: You can specify multiple routes using attribute routing to handle the path-based request.
+
+### Updated Controller
+
+Here’s how you can modify your `TestController` to achieve this:
+
+```csharp
+public class TestController : ApiController
+{
+ // This will support /api/Test/Test/1
+ [HttpGet]
+ [Route(""api/Test/Test/{id}"")]
+ // Use 'int' for the id parameter so that it matches the method signature.
+ public string Test(int id)
+ {
+ return ""Test with id = "" + id;
+ }
+
+ // This will support /api/Test/Test?id=1
+ [HttpGet]
+ [Route(""api/Test/Test"")] 
+ public string TestFromQuery([FromUri] int id) // Argument is extracted via query string
+ {
+ return ""Test with id = "" + id;
+ }
+}
+```
+
+### Route Configuration
+
+Your routing configuration remains largely unchanged, but ensure attribute routing is set up correctly in your `WebApiConfig`:
+
+```csharp
+public static class WebApiConfig
+{
+ public static void Register(HttpConfiguration config)
+ {
+ // Enable attribute routing
+ config.MapHttpAttributeRoutes();
+
+ // The default route for other APIs
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{action}/{id}"",
+ defaults: new { action = ""Get"", id = RouteParameter.Optional }
+ );
+ }
+}
+```
+
+### Explanation
+
+- **Attribute Routing for Path-Based URLs**: The first route `[Route(""api/Test/Test/{id}"")]` captures the URL pattern `/api/Test/Test/1`, allowing the id to be passed as a URL parameter.
+
+- **Handling Query String**: The second route `[Route(""api/Test/Test"")]` captures requests that use the query string and uses `[FromUri]` to bind the query parameter to the action's `id` parameter.
+
+- This way, both types of requests (`/api/Test/Test/1` and `/api/Test/Test?id=1`) will be handled correctly by separate methods or the same method if preferred.
+
+### Testing the Endpoints
+
+Once you've set this up, you should be able to make GET requests for both URL formats successfully. You can use tools like Postman or Swagger to test the endpoints and confirm that both paths return the expected data. 
+
+Feel free to adjust the return types or error handling as needed based on your application's requirements!"
+P1-402096,"Question title: Android constraintlayout vertical textview alignment
+Tags: android, android-constraintlayout
+Question body: I have following layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+
+The problem is that green textview takes too much space and ignores top and bottom constraints. If I set green text view height to 0dp
+I get this:
+
+Which is almost what I want, but if I only have very little text I get:
+
+Here my red textview is left at the bottom, even though green text view has enough free space to shrink and let red textview go up.
+
+Basically I want my red view to always be bellow green view, but when red hits the bottom of parent window it should stop there and also stop green textview from expanding.
+
+How do I achieve this?","Try this
+
+(I set layout_width to match_parent..., you can change it if you want)
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:orientation=""vertical""
+ android:paddingEnd=""16dp""
+ android:paddingStart=""16dp""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@id/three""
+ app:layout_constrainedHeight=""true""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""match_parent""
+ android:layout_height=""0dp""
+ android:background=""#f00""
+ android:lines=""1""
+ app:layout_constraintHeight_min=""20dp""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>","To fix the vertical alignment issue of the TextView elements in your ConstraintLayout, you need to make a few adjustments to how you define the constraints and dimensions for your TextViews. Here’s a step-by-step guide:
+
+1. **Set the Height of the Green TextView:** Instead of using `wrap_content` for the height of the green TextView (`@+id/two`), set its height to `0dp`. This allows the TextView to use the available space based on constraints, while also preventing it from expanding too much when there's little text. You need to define its height constraints properly so that it respects the available space in the parent layout.
+
+ Example:
+ ```xml
+ android:layout_height=""0dp""
+ app:layout_constraintHeight_default=""wrap""
+ app:layout_constraintHeight_percent=""0.5"" <!-- adjust this percentage as needed -->
+ ```
+
+2. **Ensure Proper Constraints for the Red TextView:** The red TextView (`@+id/three`) should always remain below the green TextView. You already have the constraints set for this; however, it's essential that you also set a constraint for the red TextView's bottom to the parent to ensure it stays within bounds.
+
+ Example:
+ ```xml
+ app:layout_constraintBottom_toBottomOf=""parent""
+ ```
+
+3. **Set Constrained Height for the Green TextView:** If you want the green TextView to enforce a maximum height to allow space for the red TextView when text is less, consider using:
+ ```xml
+ app:layout_constrainedHeight=""true""
+ ```
+
+4. **Vertical Chains:** You might consider using horizontal or vertical chains in ConstraintLayout, which can help manage how views expand or contract with respect to each other. You can set up your TextViews as a vertical chain to help them behave better with respect to available space.
+
+5. **Avoid `match_parent`:** ConstraintLayout does not support `match_parent` for child views effectively, which could lead to unexpected behavior. Always use `0dp` width with appropriate constraints for horizontal alignment instead (, ).
+
+By applying these changes, you can ensure that the green TextView does not expand unnecessarily and the red TextView respects the space below it, maintaining correct vertical alignment throughout various text lengths. Guidance on dealing with view properties, constraints, and best practices for using ConstraintLayout effectively."
+P1-349183,"Question title: Microsoft Access support for checkbox column against linked Oracle table
+Tags: oracle-database, ms-access, checkbox, boolean, linked-tables
+Question body: I have an access file that is using a linked Oracle table.
+
+When I open the linked table in Access, I want to have a column display as a checkbox, like the YES/NO Access datatype does.
+
+Does anyone know how I can accomplish this? Any help would be greatly appreciated.","If you're opposed to using a form with a check box control for the linked table, you can modify the linked table's TableDef. Add a DisplayControl property to your numeric field with property value as 106 for a check box.
+
+I ran the following example in the Immediate window. dbo_foo is linked to a SQL Server table since I don't have Oracle available. The field a_number is interpreted by Access as Long Integer (not Yes/No data type).
+
+set db = currentdb
+set fld = db.TableDefs(""dbo_foo"").Fields(""a_number"")
+fld.Properties.Append fld.CreateProperty(""DisplayControl"", dbInteger, 106)
+' verify property created with correct value ...
+? fld.Properties(""DisplayControl"")
+ 106 
+
+If for some reason your target field already has a different DisplayControl value set, just change that value (instead of .Append with .CreateProperty).
+
+fld.Properties(""DisplayControl"") = 106
+
+After setting the property, my a_number field is displayed as a check box when dbo_foo is opened in Datasheet View. See whether that approach gives you what you want with your Oracle table.","In Microsoft Access, when working with a linked Oracle table, displaying a column as a checkbox in Access requires a few considerations since linked tables reference their original datatype in Oracle. However, you can achieve a similar effect by utilizing a couple of workarounds.
+
+Here’s a step-by-step guide to help you display a checkbox in your Access form or datasheet view for a linked Oracle table:
+
+### Step 1: Ensure the Oracle Data Type is Compatible
+
+1. **Check the Oracle Column Data Type**: Ensure that the column you want to display as a checkbox is of a compatible type from Oracle, like `NUMBER(1)`, where `0` can be interpreted as `No` (false) and `1` as `Yes` (true).
+ 
+2. **Modify Column Type (if necessary)**: If the data type does not match, you may need to create a view in Oracle that converts the columns to a suitable format.
+
+### Step 2: Create a Query in Access
+
+1. **Create a New Query**:
+ - Open your Access database.
+ - Go to the ""Create"" tab and select ""Query Design"".
+ - Add the linked Oracle table.
+
+2. **Select the Fields**:
+ - Include all the fields you want from the linked table.
+ - For the field you want to display as a checkbox, you will want to create an expression. In the ""Field"" row of the query design grid, input:
+ ```sql
+ Checkbox: IIf([YourFieldName]=1, True, False)
+ ```
+ - This creates a computed column that evaluates to `True` (checked) or `False` (unchecked) based on the value in the original Oracle field.
+
+3. **Run the Query**: You can switch to the ""Datasheet View"" after running the query to verify that it is showing `True`/`False` values correctly.
+
+### Step 3: Create a Form with Checkbox Control
+
+1. **Create a Form**:
+ - Go to the ""Create"" tab and select ""Form Design"".
+ - Use the query you created as the source for the form by setting the form’s ""Record Source"" property to your newly created query.
+
+2. **Add Checkbox Control**:
+ - Drag the field that you generated in the query (the ""Checkbox"" field from the query) onto your form.
+ - Access should display it as a checkbox automatically due to the Boolean expression.
+
+### Step 4: Manage Updates to Oracle
+
+1. **Update Mechanism**: If you want to update values back to the Oracle table, you may need to handle these updates separately, as directly modifying linked fields (especially ones that are computed) requires more advanced setting up, often through VBA code.
+
+2. **Capture Checkbox Changes**: If you need to update back to Oracle when the checkbox value changes, consider using a VBA event (e.g., `AfterUpdate`) to run an update query or command against the Oracle database accordingly, converting the `True`/`False` values back to `1` or `0`.
+
+### Step 5: Test Your Implementation
+
+- Run the form and test whether interacting with the checkbox reflects the correct data manipulations and whether updates go back to Oracle as expected.
+
+### Final Notes
+
+This method allows you to effectively represent a boolean value as a checkbox in Microsoft Access even though the underlying data comes from an Oracle database. Just remember that any updates need careful handling to ensure data integrity and correct type matching between Access and Oracle.
+
+If you face any additional challenges, consider checking the compatibility of the data types and permissions regarding your linked tables."
+P1-415779,"Question title: Applying new css to elements with jQuery, how to add transition?
+Tags: javascript, jquery, html, css
+Question body: I've got this jQuery rule to set .preloader to display none
+
+$("".preloader"").css(""display"", ""none"");
+
+I How ever I want it to disappear with fade out effect and also while it's fading zoom out, I don't know how to do zoom out effect, but I tried applying this to make it fade out
+
+$("".preloader"").css(""display"", ""none"").fadeOut(""200"");
+
+How ever that didn't work. Can you please suggest how to achieve those two effects? Also, will solution work vice versa? (fade it in, and zoom it in until it's original sizes)","$("".preloader"").toggle('hide'); and $("".preloader"").toggle('show'); should do it, but $.toggle() by itself works if you don't care what the display state is.
+
+However,
+
+$("".preloader"").stop(true,false).animate({
+ width: 'toggle',
+ height: 'toggle',
+ opacity: 'toggle'
+});
+
+is way cooler, and you only need one statement. You could use a boolean with $.toggle(yourShowStateBooleanVariableGoesHere), too.
+
+Also, I recommend you use id rather than class selectors unless it absolutely has to be applied to all classes (which I find rare).","To achieve a fade-out effect combined with a zoom-out effect for your `.preloader` element using jQuery, you don't directly combine `.css()` and `.fadeOut()` like in your attempt. Instead, you can handle this by using CSS transitions for the zooming effect and jQuery to trigger the transitions.
+
+Here's a suggested approach:
+
+1. **Initial CSS**: Set up your `.preloader` with CSS for transition effects. You'll need to apply an initial scale transform, along with setting up the opacity transition.
+
+```css
+.preloader {
+ transition: opacity 0.2s, transform 0.2s; /* Set up transition for opacity and transform */
+ opacity: 1; /* Initial opacity */
+ transform: scale(1); /* Initial scale */
+}
+.hide {
+ opacity: 0; /* Fade out opacity */
+ transform: scale(0.5); /* Scale down to 50% */
+}
+```
+
+2. **jQuery Logic**: Use jQuery to add a class that triggers the CSS transition for both fading out and zooming out.
+
+```javascript
+$("".preloader"").addClass(""hide""); // This will apply the transition defined in CSS
+SetTimeout(function() {
+ $("".preloader"").css(""display"", ""none""); // Set display to none after the transition completes
+}, 200); // Match the duration with your CSS transition
+```
+
+This code will cause the `.preloader` to fade out and zoom out simultaneously.
+
+To achieve the reverse effect (fade in and zoom in), you can simply remove the `hide` class and set the display back to block or whatever your initial state is before the fade-in and zoom-in.
+
+```javascript
+$("".preloader"").css(""display"", ""block"").removeClass(""hide""); // Set to block and remove hide class
+```
+
+This way, the `.preloader` will transition back to its original size and opacity.
+
+These solutions leverage both CSS for smoother animations and less reliance on jQuery, in line with best practices suggested. Using CSS3 for animations results in smoother performance compared to solely using JavaScript or jQuery for such tasks, as suggested in. 
+
+Please note that for the effect to work well, make sure the preloader is initially visible and styled properly in its final state so it can transition from visible to hidden. [catatan: informasi tidak tersedia] specific details on how to implement this zoom-out effect directly, but the advice on using CSS transitions is supported."
+P1-227767,"Question title: Custom Tab in the Field Service Schedule Board
+Tags: javascript, dynamics-crm-online
+Question body: I found this blog: http://www.powerobjects.com/2016/08/01/advanced-customizations-for-the-custom-tab-in-the-field-service-schedule-board/#collapse2
+
+In it the author describes using configuration to create a new tab in the Field Services Schedule Board by pointing it to a CRM web resource.
+
+The blog includes the following javascript:
+
+function updateBooking() 
+{
+ var entityRecordGuid = ""10B8A40B-D499-E611-80E6-A45D36FC5A4C"";
+
+ // GUID is hardcoded to make the sample code easier to understand. 
+ // We can extend this customization to be able to extract the selected booking IDs
+ // from the SChedule Board's DOM, but that is out of scope for now 
+
+ var bookableResourceBooking = new XrmServiceToolkit.Soap.BusinessEntity(""bookableresourcebooking"", entityRecordGuid);
+
+ bookableResourceBooking.attributes[""cus_urgency""] = document.getElementById('UrgencyInput').value;
+ bookableResourceBooking.attributes[""cus_notes""] = document.getElementById('NoteInput').value;
+
+ var updateResponse = XrmServiceToolkit.Soap.Update(bookableResourceBooking);
+
+ if (updateResponse == """") { // clear fields if synced to crm
+ document.getElementById('UrgencyInput').value = """";
+ document.getElementById('NoteInput').value = """";
+ } else {
+ alert('Data didn't sync to CRM');
+ }
+}
+
+The problem that I've got is that I'm not sure how to get the entityRecordGuid value dynamically. 
+
+There doesn't seem to be a way of configuring the web resource to
+have the selected Item as part of the querystring
+
+There seem to be undocumented JavaScript libraries for Field
+Services; however, I can't access them from the web resource IFrame
+and of course, they're undocumented.
+
+Has anyone else tried to do this? I'm using CRM Online","I ended up doing this by scraping the HTML directly rather than trying to use any of the API methods from Field One.
+
+This wasn't really a satisfactory answer for me. It depends on the Unscheduled Orders board being in a certain order and since this is changeable by the end-user my solution is very fragile.
+
+For anyone else looking, I did manage to find these API methods; however, I couldn't find any documentation for them so assume that they are unsupported. I also couldn't tie them together to achieve what I wanted
+
+// get the id of the sub grid
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.id 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getItemId() 
+ // -> ""UnscheduledGrid""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().storeId 
+ // -> ""UnscheduledWorkOrders""
+
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.getStore().data.items[0].internalId
+F1SDK.SchedulerPage.UnscheduledOrdersGrid.selModel.selected.items[0].internalId
+
+// Get a subgrid
+FieldOneSkyUtils.Subgrid.GetSubgrid('id')
+
+F1SDK.data.models.WorkOrder.getFields()
+F1SDK.data.models.WorkOrder.getIdByWONumber('00106') 
+ // -> {55caa97d-429a-e611-80e6-c4346bc4bef0}","[catatan: informasi tidak tersedia] how to dynamically get the `entityRecordGuid` value in the context of the custom tab in the Field Service Schedule Board. They also do not provide information on accessing undocumented JavaScript libraries for Field Services from the web resource iFrame. 
+
+If you are trying to set the selected booking IDs from the Schedule Board's DOM, the retrieved sources focus more on general tab management in Dynamics CRM and JavaScript functionality but do not address this specific scenario. 
+
+For further guidance, additional context or information from related documentation may be required to resolve your query regarding the dynamic retrieval of the `entityRecordGuid`."
+P1-150068,"Question title: Running simple Hadoop map/reduce tutorial
+Tags: java, hadoop
+Question body: Any ideas why the simple Hadoop map/reduce tutorial is flagging up an error for me. This is the code, copied directly from Apache's tutorial:
+
+public class Mining {
+
+public static class MapClass extends MapReduceBase implements Mapper<LongWritable, Text, Text, IntWritable> {
+ private final static IntWritable one = new IntWritable(1);
+ private Text word = new Text();
+
+ public void map(LongWritable key, Text value, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ String line = value.toString();
+ StringTokenizer tokenizer = new StringTokenizer(line);
+ while (tokenizer.hasMoreTokens()) {
+ word.set(tokenizer.nextToken());
+ output.collect(word, one);
+ }
+ }
+}
+
+public static class Reduce extends MapReduceBase implements Reducer<Text, IntWritable, Text, IntWritable> {
+ public void reduce(Text key, Iterator<IntWritable> values, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ int sum = 0;
+ while (values.hasNext()) {
+ sum += values.next().get();
+ }
+ output.collect(key, new IntWritable(sum));
+ }
+}
+
+public static void main(String[] args) throws Exception {
+ JobConf conf = new JobConf(Mining.class);
+ conf.setJobName(""wordcount"");
+
+ conf.setOutputKeyClass(Text.class);
+ conf.setOutputValueClass(IntWritable.class);
+
+ conf.setMapperClass(MapClass.class);
+ conf.setCombinerClass(Reduce.class);
+ conf.setReducerClass(Reduce.class);
+
+ conf.setInputFormat(TextInputFormat.class);
+ conf.setOutputFormat(TextOutputFormat.class);
+
+ FileInputFormat.setInputPaths(conf, new Path(args[0]));
+ FileOutputFormat.setOutputPath(conf, new Path(args[1]));
+
+ JobClient.runJob(conf);
+}
+} 
+
+The error is at compile-time and is:
+
+The type Mapper is not generic; it cannot be parameterized with arguments <LongWritable, Text, Text, IntWritable>
+
+I've read elsewhere this can be caused by using outdating Hadoop jar files in your project. I'm using the newest stable jar, hadoop-core-1.2, and I've tried with 0.20 as well. Any suggestions as to what the problem is?
+
+Edit - List of imports:
+
+import java.io.IOException;
+import java.util.*;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.conf.*;
+import org.apache.hadoop.io.*; 
+import org.apache.hadoop.mapred.*;
+import org.apache.hadoop.util.*;","Please check your imports once. Perhaps you have mixed the old and the new APIs in your program. Also, I would suggest you to use the new API, i'e mapreduce instead of mapred.
+
+HTH","The error you're encountering is due to the use of outdated classes from the Hadoop API. Specifically, in your code:
+
+```java
+Public static class MapClass extends MapReduceBase implements Mapper<LongWritable, Text, Text, IntWritable> {
+```
+
+The error message:
+
+```
+The type Mapper is not generic; it cannot be parameterized with arguments <LongWritable, Text, Text, IntWritable>
+```
+
+Indicates that you are trying to use a generic version of `Mapper`, which is not supported in the older version of the Hadoop core jar you are using (`hadoop-core-1.2`). In Hadoop 1.x versions, the `Mapper` class does not have generics and therefore cannot be parameterized.
+
+To fix this, you should replace your imports to use the correct `Mapper` class from the appropriate package. Specifically, you should change:
+
+```java
+Import org.apache.hadoop.mapred.*;
+```
+
+To:
+
+```java
+Import org.apache.hadoop.mapreduce.*;
+```
+
+And update your `Mapper` class definition to use:
+
+```java
+Public static class MapClass extends Mapper<LongWritable, Text, Text, IntWritable> {
+```
+
+However, this means you would also have to transition to using `Job`, `Configuration`, and related classes from the `org.apache.hadoop.mapreduce` package, which represents the newer MapReduce API (introduced in Hadoop 2.x). The old style using `JobConf` and `MapReduceBase` should be replaced with `Job` and the new Mapper/Reducer pattern.
+
+If you want to stick with Hadoop 1.x for some reason, you'll need to remove the generics from the `Mapper` and `Reducer` definitions. For example:
+
+```java
+Public static class MapClass extends MapReduceBase implements Mapper {
+...
+}
+
+Public static class Reduce extends MapReduceBase implements Reducer {
+...
+}
+```
+
+Lastly, make sure that the rest of your code and the version of Hadoop you are trying to use support the correct imports and class usage for the version you are targeting. [catatan: informasi tidak tersedia] other specific information about resolving this error beyond addressing the generics issue and suggesting an update to the proper imports."
+P1-350021,"Question title: Reading BIG5 encoded data using XmlReader on Windows Phone
+Tags: c#, xml, windows-phone-7, character-encoding, big5
+Question body: I am trying to get a XML content from here link. Then get the content of ""item"" element to display on screen. It's kind of RSS Reader on WP7. The issue were when I examine the content, the bytes seems have been modified (translated) with different encoding way, which should be using BIG5 but it is not. However, the native browser does show those BIG5 encoded characters though. Don't know how they get it.
+
+I tried this
+
+using (XmlReader reader = XmlReader.Create(URL) //URL to a XML file on Internet
+while (reader.Read()) // iterate through the document
+ switch (reader.NodeType) 
+ case XmlNodeType.Text: 
+ string s = reader.Value; // The string displayed as garbage
+
+And I tried to use the EncodingGenerator as suggested by Jesse, but that didn't work as it doesn't support multibyte encodings.","I think that the non-support of the BIG5 encoding is an issue of Windows Phone in general, not of XmlReader. So you'll end up with the same issue if you switch to the HtmlAgilityPack.
+
+Check out https://stackoverflow.com/a/10277767/736079 for a possible solution.","To fix the problem of reading BIG5 encoded data using `XmlReader` on Windows Phone, there are a few key points to consider:
+
+1. The Windows Phone SDK does not support BIG5 encoding directly. This limitation means that you will not be able to use `XmlReader` out of the box for BIG5 encoded XML data. If you require handling BIG5 encoded data, it would be necessary to create an encoding class specifically for this purpose, potentially using a tool like the [Silverlight Encoding Generator](http://www.hardcodet.net/2010/03/silverlight-text-encoding-class-generator) (though it might not handle multibyte encodings effectively).
+
+2. Since the native browser on your device can display BIG5 characters, you might consider a workaround where you first download the content as a byte array, convert the bytes to a string using the specified BIG5 encoding, and then parse that string as XML. This approach would involve using the encoding prior to passing the content to `XmlReader`. Unfortunately, specific details on how to implement this are not covered.
+
+Based on these points, the approach would be to download the raw bytes, manually convert them to a string using a suitable BIG5 encoding implementation, and then use that string as the input for your XML processing logic. [catatan: informasi tidak tersedia] additional steps or code for processing BIG5 encoded XML data directly in Windows Phone development."
+P1-540218,"Question title: Change element array position to top
+Tags: javascript, arrays, node.js, sorting, ecmascript-6
+Question body: I have this function in NodeJS where i filter elements:
+
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0,0,0,0) <= eventDate.setHours(0,0,0,0);
+ }) === index)
+
+ // Remove invalid
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ return false;
+ } else {
+ return true;
+ }
+ }, result[2])
+
+ // Sort array by date
+ .sort(function(a,b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+ })
+
+ // Filter promoted
+ // PROBLEM
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ event.promoted = true;
+ console.log(filtered.indexOf(event));
+ // MOVE THIS TO TOP
+ }
+ return true;
+ }, result[4]);
+
+Now, in the last filter method I'm finding elements with ID from the lis(result [4]) and add to them property ""promoted"". 
+
+I also wanted to move all promoted events immediatly to the top of array since i have their index in array instead of firing another loop to this job.
+
+How can i do this? Because using splice for me didn't work
+
+Also any suggestion on quality of this function?
+
+Thanks :)","You shouldn't use filter to change elements of array. There is map for that.
+
+If you want to sort elements based on more than one property you could do it like this.
+
+//clean
+const invalid = result[2],
+ promoted = result[4];
+
+var data = result[0]
+ .concat(result[1], result[3])
+ .filter(dedup) //remove duplicated
+ //set promoted flag
+ .map(event => {
+ event.promoted = promoted.indexOf(event.id) > -1
+ return event
+ })
+ //sort by promoted then by start_time 
+ .sort((a, b) => (b.promoted - a.promoted) || (a.start_time - b.start_time))","To move the promoted events to the top of your filtered array without having to loop through the array again, you can achieve this by using a combination of `.filter()` to separate the promoted events and regular events, then concatenate them back together. Here’s how to modify your existing code:
+
+```javascript
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => 
+ self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0, 0, 0, 0) <= eventDate.setHours(0, 0, 0, 0);
+ }) === index
+)
+
+// Remove invalid
+.filter(function (event) {
+ if (~this.indexOf(event.id)) {
+ return false;
+ } else {
+ return true;
+ }
+}, result[2])
+
+// Sort array by date
+.sort(function (a, b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+})
+
+// Separate promoted from non-promoted
+const promotedEvents = [];
+const nonPromotedEvents = [];
+
+// Filter promoted
+.data = data.filter(function (event) {
+ if (~this.indexOf(event.id)) {
+ event.promoted = true;
+ promotedEvents.push(event); // Push promoted events into its own array
+ return false; // Exclude from the non-promoted array
+ }
+ return true; // Keep non-promoted events for the next step
+}, result[4]);
+
+// Combine promoted and non-promoted events, placing promoted events at the top
+data = [...promotedEvents, ...data];
+
+// Now 'data' contains all the events with promoted events on top
+```
+
+### Explanation of Changes:
+
+1. **Splitting the Events into Two Arrays**: Instead of trying to splice events after they have been filtered, we create two separate arrays: one for promoted events and one for non-promoted events. 
+
+2. **Concatenating the Arrays**: After filtering through the events, we concatenate the arrays. The promoted events are placed first, achieving the desired order effortlessly.
+
+3. **Avoiding Additional Loops**: This approach avoids additional loops after the filtering process, improving efficiency.
+
+### Suggestions for Quality Improvement:
+
+1. **Use of Modern JavaScript Features**: Consider using ES6 features like arrow functions, `const`, and `let` instead of `var`, which is a good practice for better scope management.
+
+2. **Avoiding `this` in Filters**: Instead of passing `this` to the filter, you might consider using a Set to check for validity, which can be cleaner and avoids the need to bind context.
+
+3. **Modularizing the Code**: If this filtering logic needs to be reused, you might want to create separate functions (e.g., for removing duplicates, filtering, and sorting) to encapsulate that functionality.
+
+4. **Error Handling**: Ensure you handle cases where data may not be in the expected format or when inputs are empty to prevent runtime errors.
+
+By making these adjustments, your function will not only achieve the desired behavior but will also follow best practices for maintainability and readability."
+P1-769989,"Question title: Ng-class based on value returned from controller
+Tags: javascript, css, angularjs, html, ionic-framework
+Question body: I have tried to set icon style based on value returned from controller,the console log showing the value triggered correctly but it seems i have an issue with Ng-class expression. Any help on this is very much appreciated. Thanks in advance . 
+
+controller code
+
+$scope.class = ""favorite_border"";
+ $scope.changeClass = function(){
+ if ($scope.class === ""favorite_border"")
+ $scope.class = ""favorite"";
+ else
+ $scope.class = ""favorite_border"";
+ console.log($scope.class);
+ }
+
+view code
+
+<i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""'{{class}}'== favorite_border ? 'favorite_border' : 'favorite'""> {{class}}</i>
+
+CSS style
+
+.favorite_border{ color:gray};.favorite{color:red};","Do not use expression while evaluation condition, change it as,
+
+<i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class === 'favorite_border' ? 'favorite_border' : 'favorite'""> {{class}}</i>
+
+DEMO
+
+
+.favorite_border{ color:yellow};.favorite{color:red};
+
+<html>
+
+<head>
+ 
+<body>
+ <div ng-app=""app"" ng-controller=""ctrl"">
+
+ <i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class == 'favorite_border' ? 'favorite_border' : 'favorite'""> {{class}}</i>
+ </div>
+
+
+ <!-- Angular Material Dependencies -->
+ <script src=""//ajax.googleapis.com/ajax/libs/angularjs/1.3.6/angular.js""></script>
+<script>
+ var app = angular.module('app', []);
+
+ app.controller(""ctrl"", function($scope) {
+ $scope.class = ""favorite_border"";
+ $scope.changeClass = function(){
+ if ($scope.class === ""favorite_border"")
+ $scope.class = ""favorite"";
+ else
+ $scope.class = ""favorite_border"";
+ console.log($scope.class);
+ }
+ });
+ </script>
+</body>
+
+</html>","To fix the issue with your `ng-class` expression, there are a couple of adjustments you can make.
+
+1. **Correct the use of ng-class**: The way you've used `ng-class` seems to be incorrect. Instead of using interpolation (with `{{}}`), you should directly reference the variable in your AngularJS expression. You can simplify your `ng-class` to directly reference the `$scope.class` variable. Here’s how you can modify your view code:
+
+ ```html
+ <i ion-ripple ion-ripple-color=""#ff0000"" class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class"">
+ {{class}}
+ </i>
+ ```
+
+ In this case, `ng-class=""class""` will apply the class name contained in the `$scope.class` variable directly, which aligns with the functionality you're trying to achieve.
+
+2. **Check your CSS syntax**: Ensure your CSS syntax is correct. The declaration for the classes should not have a semicolon after the closing brace. It should look like this:
+
+ ```css
+.favorite_border { color: gray; }
+.favorite { color: red; }
+ ```
+
+ This ensures that your styles are applied correctly.
+
+By changing the `ng-class` usage and correcting your CSS, your icon should toggle styles as expected when clicked based on the value returned from the controller. [catatan: informasi tidak tersedia] specific fixes for issues concerning CSS syntax or `ng-class` usage, but the general advice provided aligns with common practices in AngularJS handling of classes."
+P1-932463,"Question title: Specify an Index on a Spring Data TypedAggregation
+Tags: java, aggregation-framework, spring-data-mongodb, spring-mongo
+Question body: I'm using Spring Data Mongo and one of our aggregations are using the wrong index. I'm using :
+
+spring-data-mongodb v 1.10.11.RELEASE
+
+mongo driver 3.6.4
+
+JAVA 1.8
+
+A simplified version of the code would be something like this :
+
+Criteria criteria = createMatch(""user"", ""email"");
+AggregationOperation userCriteria = Aggregation.match(criteria);
+TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class,userCriteria);
+AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+
+In this case the aggregation is selecting the wrong index. I have been able to get it to use the correct index by adding a sort to the query, but this seems like a sloppy way of accomplishing this.
+
+I'm wondering if anyone has had any success with using aggregation or cursor hints (or any other way) to specify the index that should be used for aggregation.
+
+Update : As of Spring Data MongoDB 3.1 hinting for aggregations are supported by providing a BSON document as the hint on the AggregationOptions.Builder.","No there is no way to pass the hint to the aggregation query in the spring even though the mongo java driver (AggregateIterable) supports it.
+
+Currently AggregationOptions supports batchSize, cursor, explain, allowDiskUse and collation.
+
+There is a jira pending to add hint to the aggregation. You can follow up there.","To specify an index for your aggregation in Spring Data MongoDB, you can use the `AggregationOptions.Builder` to provide a hint in the aggregation pipeline. Starting from Spring Data MongoDB 3.1, this feature is supported natively. However, since you are on version `1.10.11.RELEASE`, this exact method won't be available to you directly. Unfortunately, to resolve this efficiently, you would need to upgrade your Spring Data MongoDB version.
+
+Since upgrading may not be feasible, here's a workaround and a longer-term solution:
+
+### Workaround (for Version 1.10.11)
+
+While you cannot directly apply a hint in the aggregation operations using the older version you are on, you can create an index that is more representative of your query. If upgrading is not possible, consider optimizing your existing indexes.
+
+### Longer-Term Solution (Upgrade)
+
+1. **Upgrade Spring Data MongoDB:**
+ Upgrade to a more recent version of Spring Data MongoDB (at least `3.1`) where you can easily specify hints. Note that this may require some extra work depending on your project's compatibility with newer Spring Data features.
+
+2. **Use `AggregationOptions` to specify the hint:**
+ Once upgraded, you can specify your index as follows:
+
+ ```java
+ Criteria criteria = createMatch(""user"", ""email"");
+ AggregationOperation userCriteria = Aggregation.match(criteria);
+ AggregationOptions options = AggregationOptions.builder()
+ .hint(""{ 'yourIndexField': 1 }"") // Specify your index here
+ .build();
+ 
+ TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class, userCriteria)
+ .withOptions(options);
+
+ AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+ ```
+
+### Summary
+
+If you can upgrade to at least Spring Data MongoDB 3.1, it will simplify the process of specifying the index for your aggregation pipeline significantly using the `hint` option provided in the `AggregationOptions`. If upgrading isn't an option, consider optimizing your existing index setup based on your query patterns. 
+
+Always ensure to test your changes after upgrading to handle any deprecated items or breaking changes between versions."
+P1-753064,"Question title: Returning value via javascript on form
+Tags: javascript, forms
+Question body: I'm very new to JavaScript and I'm trying to get a form that asks for a user's favorite number via form and then returns that value to them (just in the console for now). I also would like it to validate that the value entered was a number. Here is my code:
+
+<div class=""form"">
+ <form name=""firstForm"" action=""#"" onsubmit=""results()"">
+ <input type=""text"" name=""inputbox"" placeholder=""number""/>
+ <input type=""submit"" name=""submit"" value=""submit""/>
+ </form>
+
+<script>
+function results(form) {
+ var favNum = form.getElementByName(""inputbox"").value;
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ }
+ else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+ }
+ </script>
+
+link for reference: radmint.github.io/wk3-bonus-4fun 
+
+and here's the repository github.com/radmint/wk3-bonus-4fun","Youve had an issue in your code.
+
+First, you are trying to call getElementByName on form which does not exist.
+
+You need to call it on the document.
+
+Second, its not called getElementByName but getElementsByName so you are missing plural there.
+
+This is working example.
+
+function results() {
+var favNum = document.getElementsByName(""inputbox"")[0].value;
+ if(isNaN(favNum)) {
+ console.log(""You didn't enter a number, silly goose!"");
+ }
+ else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+ }
+
+EDIT: Have in mind that after the js will proceed your browser window can ""refresh"" and you will not see the output in console.","It looks like you're on the right track with your form and JavaScript code, but there are a few issues to address in your implementation:
+
+1. **Preventing Default Form Submission**: When you submit a form, it typically causes a page reload. To prevent this from happening, you need to call `event.preventDefault()`.
+
+2. **Correct Function Call**: When you call `results()` on form submission, you should pass the event object to it.
+
+3. **Using `getElementsByName`**: The correct method is `getElementsByName` (note the pluralization), and it returns a NodeList, so you need to access the first element.
+
+Here's the corrected version of your code:
+
+```html
+<div class=""form"">
+ <form name=""firstForm"" action=""#"" onsubmit=""results(event)"">
+ <input type=""text"" name=""inputbox"" placeholder=""number""/>
+ <input type=""submit"" name=""submit"" value=""submit""/>
+ </form>
+</div>
+
+<script>
+function results(event) {
+ // Prevent the form from submitting and reloading the page
+ event.preventDefault();
+
+ // Accessing the form elements
+ var favNum = document.getElementsByName(""inputbox"")[0].value;
+
+ // Validate the input
+ if (isNaN(favNum) || favNum.trim() === """") {
+ console.log(""You didn't enter a number, silly goose!"");
+ } else {
+ console.log(""Your favorite number is: "" + favNum);
+ }
+}
+</script>
+```
+
+### Explanation of Fixes:
+
+1. **Preventing Default Behavior**: The line `event.preventDefault();` stops the form from submitting and refreshing the page, allowing you to handle the input via JavaScript.
+
+2. **Passing the Event Object**: The `results(event)` function uses the `event` object to control form submission behavior.
+
+3. **Accessing Form Elements**: You use `document.getElementsByName(""inputbox"")[0]` to access the input box directly, since `getElementsByName` returns a NodeList.
+
+4. **Additional Validation**: I added a check for empty strings (using `favNum.trim() === """"`) to ensure that the user does not submit an empty input.
+
+Now, when you submit the form, the favorite number will be printed to the console or an error message will be logged if the input is invalid."
+P1-579318,"Question title: Descriptor in nodeJS google-protobuf
+Tags: javascript, node.js, typescript, grpc
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","google-protobuf for javascript/typescript does not support reflection for code size and information leakage reasons.
+
+https://github.com/protocolbuffers/protobuf-javascript/issues/184#issuecomment-1885260397","[catatan: informasi tidak tersedia] a specific solution for obtaining a message descriptor in nodeJS using google-protobuf, as this function is indeed not supported. However, it is mentioned that other languages, such as Go and Python, embed a ""descriptor"" for the proto file in the generated code. This descriptor includes information about a message and its fields, but such a feature is lacking in the JavaScript generated code. 
+
+A proposed workaround includes using `protoc` to dump a `FileDescriptorSet` for your `.proto` file using the `--descriptor_set_out` option. This descriptor, which is in binary format, can then be read within JavaScript (using `proto.google.protobuf.FileDescriptorSet` from google-protobuf) to navigate to your message and field, ultimately allowing you to access the needed information like custom options. Unfortunately, the specific details and code implementations for this workaround are not covered.
+
+For these points, please refer to the claim: ""Unfortunately this is not supported."" and the workaround suggestion from the same source."
+P1-165858,"Question title: group by + counting different column values
+Tags: sql, sql-server-2008, group-by
+Question body: I have a simple table with id, gender, age and favoriteMovie. 
+
+Gender column has values male and female only. 
+
+I want to display all movie titles from movies column (group by movies) and in two separated columns number of males and number of females voting on selected movie.
+
+Something like count(gender = 'male') as male, count(gender = 'female') as female
+
+Database is ms-sql 2008
+
+Any sugestion greatly appreciated","You can use case syntax (while change count into sum):
+
+ select favoriteMovie as movie, 
+ sum(case 
+ when gender = 'male' then
+ 1
+ else
+ 0 
+ end) as male,
+ sum(case 
+ when gender = 'female' then
+ 1
+ else
+ 0 
+ end) as female
+ from MyTable
+group by favoriteMovie","[catatan: informasi tidak tersedia] this specific requirement. Therefore, I cannot provide an answer. If you have more details or further queries, feel free to share!"
+P1-216242,"Question title: Take a full scrolling screenshot of a different page using Vanilla JavaScript
+Tags: javascript, html, screenshot
+Question body: How can I take a scrolling screenshot of a webpage with a different domain name using Vanilla JavaScript. The website should ask the user to enter a webpage URL. The website should then display a scrolling screenshot of that webpage.
+
+I have an input tag and a button in my HTML code:
+
+<input type=""url"" id=""input-URL"">
+<button id=""get-screenshot"">Get scrolling image</button>
+
+I have a div which should contain the scrolling screenshot of the webpage:
+
+<div id=""show-webpage""></div>
+
+When the user enters a URL into the input box and presses the button, a scrolling screenshot should be shown in the div with the id show-webpage.
+
+I have tried using the html2canvas module to do this. However, when I try to access a different webpage using this module, I receive the error:
+
+Access to script at 'file:///file-path' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: http, data, isolated-app, chrome-extension, chrome, https, chrome-untrusted.
+
+Through research, I have found that this is because of the CORS policy in other websites which stops my website from viewing the webpage.
+
+How can I fix this error and correctly take a scrolling screenshot of the webpage.
+
+I want to be able to take screenshots without needing to upload my website to a web server. The website should be able to run on my local machine.","The CORS policy is a security feature implemented by web browsers that restricts web pages from making requests to a different domain than the one that served the web page. But...
+
+You could use a proxy service like cors-anywhere (its only recommended for development projects):
+
+const url = 'https://cors-anywhere.herokuapp.com/' + document.getElementById('input-URL').value;
+fetch(url)
+ .then(response => response.text())
+ .then(data => {
+ document.getElementById('show-webpage').innerHTML = data;
+ // Use html2canvas or similar to take a screenshot
+ });","[catatan: informasi tidak tersedia] how to take a scrolling screenshot of a webpage from a different domain using Vanilla JavaScript specifically under the constraints you provided, especially to bypass CORS policy limitations while running locally. 
+
+However, the problem you're facing with the CORS policy is a common issue when trying to access resources from a different origin. Some topics related to screenshots but do not offer a direct solution to the CORS issue with Vanilla JavaScript or html2canvas. 
+
+Here are the relevant insights:
+
+1. Using html2canvas may not work due to CORS restrictions when trying to access content from other domains.
+2. A workaround discussed involves sending the entire HTML page string to a server and processing it there, but it requires a server setup, which contradicts your requirement to run it locally.
+
+Given the constraints of the request for a solution that runs locally without a server, [catatan: informasi tidak tersedia] a direct approach or workaround. Therefore, it would be necessary to consider running your code in an environment that allows for CORS compliance or finding a way to utilize a backend server to handle the requests and serve the screenshots. 
+
+For capturing screenshots of pages under these circumstances, you might also explore using browser extensions as suggested in some sources, but they may not fulfill the local execution requirement you've set."

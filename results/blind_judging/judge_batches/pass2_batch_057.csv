@@ -1,0 +1,1185 @@
+row_id,question,generated_answer
+P2-544561,"Question title: How to set up IIS 7 application pool identity correctly?
+Question body: Having deployed my website to IIS7.5 I found one strange behaviour: when application pool identity is left to be ApplicationPoolIdentity by default (as recommended in IIS Application Pool Identities), Ninject seems to be ignored, as I get the following error, while creating the very first controller:
+
+ System.InvalidOperationException: An error occurred when trying to
+ create a controller of type
+ '..MainController'. Make sure
+ that the controller has a parameterless public constructor. --->
+ System.DirectoryServices.DirectoryServicesCOMException: An operations
+ error occurred.
+
+I tried to grant FullAccess to IIS AppPool\<MySiteAppPool> to the folder, containing the site (including all subfolders and files), but this did not change anything.
+
+However, when I set the application pool identity to any domain account (even a simple one, without administrative privilages, as well as without any access to the folder with the site), it works normally.
+
+Ninject is installed according to Setting up an MVC3 application tutorial through the NuGet package.
+
+I am not sure, if it's relevant, the site is supposed to work in a domain intranet with windows authentication.
+
+So, the only problem seems to be with the application pool identity. As far as I am eager to use the recommended way, I'd love to have the ApplicationPoolIdentity, not a domain account.
+
+What can this be connected with? Is it possible to mix all these together?
+
+Here is an SO thread with a similar issue: ASP.NET MVC 4 + Ninject MVC 3 = No parameterless constructor defined for this object. However no suitable answer there at all either.
+
+As a deleted comment suggested, I tried using NetworkSerive as the identity. And it worked properly. However, I guess this is not much better, than a non-privileged domain account.
+
+EDIT
+
+Suddenly found another dependency: the application pool identity is used for the windows authentication on sql server, though I expected the client-side user's credentials to be used there.
+
+Based on comments
+
+Agree that a remote sql server can be accessed with the authenticated credentials via impersonation.
+
+However it is still not clear what the problem is with ApplicationPoolIdentity and Ninject.
+
+The article mentiond at the very top of this question made me suppose that this could be caused by the fact, that virtual account has no user profile. This aspect remains unclear to me, as one can still enable IIS to load the user profile with the LoadUserProfile attribute. I can't get, what is IIS going to load, if there is no profile for the virtual account?
+
+It is said there:
+
+ IIS doesn't load the Windows user profile, but certain applications
+ might take advantage of it anyway to store temporary data. SQL Express
+ is an example of an application that does this. However, a user
+ profile has to be created to store temporary data in either the
+ profile directory or in the registry hive. The user profile for the
+ NETWORKSERVICE account was created by the system and was always
+ av …[truncated]","To set up your IIS 7 application pool identity correctly while using `ApplicationPoolIdentity`, you should consider the following steps:
+
+1. **Understand Application Pool Identity**: The `ApplicationPoolIdentity` is recommended for isolation and security. It offers a unique identity for each application pool, preventing unauthorized access between applications. However, this identity lacks a user profile by default, which can cause issues with applications that depend on user-profile-related features, like Ninject in your case. Applications such as SQL Express may require a user profile to function correctly, which is not created for unique application pool identities unless specifically configured. This can lead to the type of errors you are experiencing, like `System.DirectoryServices.DirectoryServicesCOMException`.
+
+2. **Enable Load User Profile**: If the application you are using requires a user profile, you can configure your application pool to load the user profile by setting the `LoadUserProfile` attribute to `true` in the application pool settings. This can resolve issues related to components that expect profile data, such as Ninject.
+
+3. **Grant Necessary Permissions**: Ensure that the application pool identity has sufficient permissions to access the required resources. While you've tried granting `FullAccess` to the relevant folder, consider that for Ninject to function correctly, it may require additional configurations or permissions that are not just related to file system access. It is essential to have a service account with adequate access configured for your specific application.
+
+4. **Network Access Considerations**: If your application needs to access network resources, it's important to note that using `ApplicationPoolIdentity` could limit connectivity, as it operates using the machine account identity by default. If you need to access resources outside the local machine, consider using a managed service account or a separate user account configured with the requisite permissions.
+
+5. **Troubleshooting**: If you encounter errors regarding creating controllers or accessing resources, switch temporarily to a known working configuration, such as using a `NetworkService` or a domain account, to verify if the problem persists. This can help you identify whether the issue is indeed with how the `ApplicationPoolIdentity` is set up.
+
+In summary, the issues you're facing stem from the lack of a user profile with `ApplicationPoolIdentity`, which affects how certain components like Ninject function. Configuring the application pool to load the user profile and ensuring the identity has proper access permissions can help mitigate these problems."
+P2-378205,"Question title: Description of the relationship betwen the ieee and floatfixlib vhdl libraries in a Quartus project
+Question body: I'm starting out in learning FPGA programming using Altera's Quartus package.
+
+I have some legacy code that includes the following:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library floatfixlib;
+use floatfixlib.fixed_pkg.all; --this is the VHDL93 implementation of the VHDL08 fixed point code from http://www.eda-stds.org/fphdl/
+use work.ioarrays.all;
+
+Unfortunately the link in the comment is now dead. 
+
+Initially I had the following error:
+
+Error (10481): VHDL Use Clause error at myvhdlfile.vhd(8): design library ""floatfixlib"" does not contain primary unit ""fixed_pkg""
+
+After reading around I used this answer to attribute the relevant ieee library files (fixed_float_types_c.vhdl,fixed_pkg_c.vhdl,float_pkg_c.vhdl) to the ieee_proposed library and changed the code to this:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library ieee_proposed;
+use ieee_proposed.fixed_pkg.all;
+use work.ioarrays.all;
+
+which then appears to compile.
+
+However, I'm not certain that this is the correct approach and my understanding of the high level story behind the development of these libraries is lacking.
+
+Hence; Please describe the relationship between the ieee and floatfixlib vhdl libraries. A succinct description of the reason for their development, a brief timeline and their present status would be ideal.","The relationship between the IEEE and floatfixlib VHDL libraries revolves around the development and standardization of fixed-point arithmetic and related types in hardware description languages. Here's a succinct overview of both libraries, along with their development history, as well as clarifying the situation you've encountered in your Quartus project.
+
+### IEEE Libraries
+
+1. **IEEE Standard Library**:
+ - The IEEE (Institute of Electrical and Electronics Engineers) is responsible for creating various standards, including VHDL. The `ieee` library includes several packages that provide standard data types and operations that are commonly used in digital design, such as `std_logic`, `numeric_std`, and `math_real`.
+ - The `ieee.numeric_std` package, for example, is widely used for defining and manipulating fixed-point and integer types.
+
+2. **IEEE Proposed Library**:
+ - As interest in fixed-point arithmetic grew, particularly for applications requiring efficient data representation in FPGAs (like DSP applications), the IEEE began to standardize fixed-point types.
+ - The proposed library (`ieee_proposed`) includes packages like `fixed_pkg` for fixed-point arithmetic. This library was developed to provide well-defined types and operations that can help avoid confusion and errors that arise from using standard types in fixed-point calculations.
+
+### floatfixlib Library
+
+- **floatfixlib** is not an official IEEE standard library. It was developed independently to provide fixed-point arithmetic capabilities in VHDL, especially before the IEEE's proposal and acceptance of standardized packages in `ieee_proposed`.
+- The library's purpose was to fill the gap in VHDL for fixed-point arithmetic, which was not natively or adequately defined in earlier versions of the language. 
+
+### Timeline of Development
+
+1. **Initial VHDL (1980s)**: VHDL was developed without a fixed-point data type or operations.
+2. **Right After**: Various libraries like floatfixlib emerged to provide improved fixed-point utilities.
+3. **IEEE Standardization Movement (1996)**: The introduction of packages such as `ieee.numeric_std` began to provide a more standardized approach to numerical types.
+4. **Development of ieee_proposed (Early 2000s)**: With the increasing demand for fixed-point arithmetic in hardware, efforts to create a formalized proposal resulted in the `ieee_proposed` library being introduced, leading to several fixed-point types being defined officially.
+
+### Present Status
+
+- As of now, the `ieee` standard libraries are widely accepted and used in industry. Many FPGA tools, including Altera's Quartus, support these libraries directly. 
+- The `floatfixlib` library may still be in use in certain legacy designs; however, it is generally recommended to use the `ieee_proposed` library for new developments as it has the backing of the IEEE and ensures better compatibility across various environments.
+ 
+### Recommendations
+
+Your approach to switch to using the `ieee_proposed` library seems appropriate, especially if you're compiling and synthesizing the code without errors. As the `ieee_proposed.fixed_pkg` is a standardized approach to fixed-point arithmetic, it is recommended to use this in modern codebases. This will ensure proper support, documentation, and community practices in your design efforts.
+
+Ultimately, leveraging the standardized libraries minimizes risks associated with compatibility and maintainability. If you're building new designs or refactoring legacy code, consider transitioning all fixed-point arithmetic to the `ieee_proposed` library rather than relying on `floatfixlib`."
+P2-369046,"Question title: Is there any in-built API for solving complex math problems like integration and differentiation
+Question body: I need to implement an algorithm which has intensive mathematical calculation. Is there already support in java for this? Or are there any 3rd party vendors who provide this support?","[catatan: informasi tidak tersedia] the existence of any built-in API in Java specifically for solving complex mathematical problems like integration and differentiation. However, they do recommend using external libraries for such functionalities.
+
+For numerical integration, it is mentioned that you can use external libraries like the one found at the link provided or other libraries highlighted in sources such as Apache Commons Math (). Since native Java does not provide integration functionality, utilizing these third-party libraries is advisable for your requirements related to intensive mathematical calculations ().
+
+For other mathematical needs like parsing expressions, there are open-source libraries such as Math Expression Evaluator, which can help evaluate mathematical expressions efficiently (). 
+
+In summary, while there is no built-in support for complex mathematical operations like integration or differentiation in Java, various third-party libraries can meet your needs effectively."
+P2-650917,"Question title: Take a full scrolling screenshot of a different page using Vanilla JavaScript
+Question body: How can I take a scrolling screenshot of a webpage with a different domain name using Vanilla JavaScript. The website should ask the user to enter a webpage URL. The website should then display a scrolling screenshot of that webpage.
+
+I have an input tag and a button in my HTML code:
+
+<input type=""url"" id=""input-URL"">
+<button id=""get-screenshot"">Get scrolling image</button>
+
+I have a div which should contain the scrolling screenshot of the webpage:
+
+<div id=""show-webpage""></div>
+
+When the user enters a URL into the input box and presses the button, a scrolling screenshot should be shown in the div with the id show-webpage.
+
+I have tried using the html2canvas module to do this. However, when I try to access a different webpage using this module, I receive the error:
+
+Access to script at 'file:///file-path' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: http, data, isolated-app, chrome-extension, chrome, https, chrome-untrusted.
+
+Through research, I have found that this is because of the CORS policy in other websites which stops my website from viewing the webpage.
+
+How can I fix this error and correctly take a scrolling screenshot of the webpage.
+
+I want to be able to take screenshots without needing to upload my website to a web server. The website should be able to run on my local machine.","[catatan: informasi tidak tersedia] how to take a scrolling screenshot of a webpage from a different domain using Vanilla JavaScript specifically under the constraints you provided, especially to bypass CORS policy limitations while running locally. 
+
+However, the problem you're facing with the CORS policy is a common issue when trying to access resources from a different origin. Some topics related to screenshots but do not offer a direct solution to the CORS issue with Vanilla JavaScript or html2canvas. 
+
+Here are the relevant insights:
+
+1. Using html2canvas may not work due to CORS restrictions when trying to access content from other domains.
+2. A workaround discussed involves sending the entire HTML page string to a server and processing it there, but it requires a server setup, which contradicts your requirement to run it locally.
+
+Given the constraints of the request for a solution that runs locally without a server, [catatan: informasi tidak tersedia] a direct approach or workaround. Therefore, it would be necessary to consider running your code in an environment that allows for CORS compliance or finding a way to utilize a backend server to handle the requests and serve the screenshots. 
+
+For capturing screenshots of pages under these circumstances, you might also explore using browser extensions as suggested in some sources, but they may not fulfill the local execution requirement you've set."
+P2-422644,"Question title: /s/S in ANTLR parser rules
+Question body: I want to write a parser rule to parse a valid String, my rule goes like this:
+
+STRING: '""' [\s\S]+ '""';
+
+But it gives me a warning saying invalid escape sequence \s. I tried other escape sequence like \t, \n... they are all fine.
+
+Can anyone tell me what's going on? \s\S is not supported? What alternatives can I find for parse a valid String?
+
+Thanks!","In ANTLR, when defining grammar rules and matching character sequences, you need to respect the specific syntax and limitations of ANTLR's lexer rules. The warning message you're seeing, `invalid escape sequence \s`, arises because ANTLR does not support `\s` and `\S` as escape sequences in the way that Java regex does.
+
+In Java’s regex, `\s` matches any whitespace character, and `\S` matches any non-whitespace character. However, in ANTLR, you cannot directly use these escape sequences in this context. 
+
+### Fixing the Issue
+
+To parse a valid `String` in ANTLR, you can redefine your rule to explicitly include the characters you want to match. A common approach is to include both whitespace and non-whitespace characters. You can do this using character classes and other valid ANTLR constructs.
+
+Here’s one way to define a `STRING` rule that includes all characters between the quotation marks (`""`):
+
+```antlr
+STRING: '""' (ESC | ~[""\\])* '""';
+fragment ESC: '\\' (['""\\bfnrt] | UNICODE);
+fragment UNICODE: 'u' HEX HEX HEX HEX;
+fragment HEX: [0-9a-fA-F];
+```
+
+### Explanation:
+- `STRING: '""'`: This starts the rule for a string with a starting quotation mark.
+- `(ESC | ~[""\\])*`: This matches either an escape sequence (defined in the `ESC` fragment) or any character that is **not** a double quote (`""`) or a backslash (`\`). 
+- `'""'`: This ends the rule with a closing quotation mark.
+- `ESC` is a fragment that allows for escape sequences such as `\""`, `\\`, and even Unicode characters.
+
+### Summary
+By using the above rule, you will be able to parse strings that can include a variety of characters, just like Java's string literals, while avoiding the need for unsupported escape sequences like `\s` or `\S`. This should resolve the warning and allow you to accurately parse strings in your ANTLR grammar."
+P2-522000,"Question title: Tensorflow package not found
+Question body: I am not that well-versed in the packages installation but my Anaconda software has been working perfectly. I tried to install the packages via this link for running Keras and Tensorflow. However, I face the same error whenever I try to install Tensorflow CPU version using the Anaconda Prompt or Command prompt. 
+
+I don't know how to deal with this. I've used
+
+conda create -n tf tensorflow
+pip install tensorflow
+conda install -c conda-forge tensorflow 
+
+The .whl files are throwing errors that it doesn't support the platform. 
+How else should I install Tensorflow?
+
+PS. I also added conda-forge to my channels list. Still the same error:","To resolve the issue of TensorFlow not being found or throwing errors during installation, you may want to follow these steps:
+
+1. **Create a New Conda Environment**: It's recommended to create a new environment for TensorFlow to avoid conflicts. You can do this with the following command:
+ ```bash
+ conda create -n tf python=3.8 # or any other Python version compatible with TensorFlow
+ conda activate tf
+ ```
+ This approach is highlighted as a best practice for managing packages ().
+
+2. **Install TensorFlow from Conda-Forge**: After activating your new environment, you can try to install TensorFlow using the conda-forge channel. Use the command:
+ ```bash
+ conda install -c conda-forge tensorflow
+ ```
+ Conda-forge holds binaries optimized for Anaconda, which helps prevent certain installation errors ().
+
+3. **Check Available Versions**: If issues persist, you might want to check which versions of TensorFlow are available. You can do this by running:
+ ```bash
+ conda search tensorflow
+ ```
+ Then, select a version and install it explicitly to ensure that the correct version is installed:
+ ```bash
+ conda install -c conda-forge tensorflow=YOUR_VERSION
+ ```
+ This method is supported and has been found to fix version-related issues ().
+
+4. **Use pip as a Last Resort**: While it is generally advised to use conda for installations, if the conda installation fails, you can try installing TensorFlow using pip after ensuring that conda is used for other dependencies. The command for that would be:
+ ```bash
+ pip install tensorflow
+ ```
+ Note that it is essential to be cautious about mixing conda and pip installations to avoid future conflicts ().
+
+5. **Ensure Dependencies are Installed**: TensorFlow may have specific dependencies, such as Microsoft Visual C++ Redistributable on Windows. Make sure that these prerequisites are satisfied ().
+
+If you've tried all of the above steps and still encounter issues, [catatan: informasi tidak tersedia] further troubleshooting steps or specific error messages which might give more context to your installation problems."
+P2-951699,"Question title: How to call promise function recursively
+Question body: I am trying to call an asynchronous function recursively using javascript promises but haven't found a pattern that works.
+
+This is what I imagine would work:
+
+var doAsyncThing = function(lastId){
+ new Promise(function(resolve, reject){
+ // async request with lastId
+ return resolve(response)
+ }
+}
+
+var recursivelyDoAsyncThing = function(lastId){
+ doAsyncThing(lastId).then(function(response){
+ return new Promise(function(resolve, reject){
+ //do something with response
+ if(response.hasMore){
+ //get newlastId
+ return resolve(recursivelyDoAsyncThing(newLastId));
+ }else{
+ resolve();
+ }
+ });
+ });
+}
+
+recursivelyDoAsyncThing().then( function(){
+ console.log('done');
+});
+
+Why doesn't this work? What have I misunderstood?
+
+Is there a better pattern to solve this problem?","To fix the issue with calling a promise function recursively in your JavaScript code, we can draw on the examples and principles.
+
+1. **Returning Promises**: In your `recursivelyDoAsyncThing` function, you are correctly calling `doAsyncThing(lastId)` which returns a promise. However, the way you handle the promise seems to create additional nesting when `response.hasMore` is true. You can simply return the promise chain directly to flatten your code and allow it to resolve correctly. 
+
+ Instead of creating a new promise within your `then` callback, you can directly return the result of `recursivelyDoAsyncThing(newLastId)`. This works because you are already in a promise-friendly structure:
+
+ ```javascript
+ var recursivelyDoAsyncThing = function(lastId) {
+ return doAsyncThing(lastId).then(function(response) {
+ // do something with response
+ if (response.hasMore) {
+ // get newLastId
+ return recursivelyDoAsyncThing(newLastId);
+ }
+ });
+ };
+ ```
+
+ This adjustment ensures that no new promise is created unnecessarily, as returning from a `then` callback will inherently wrap the result in a promise ().
+
+2. **Handling Asynchronous Execution**: The approach of using `async`/`await` could also simplify your recursive function further. Since `async` functions always return promises, using `await` can make your code appear more synchronous and manageable, while keeping the asynchronous nature intact ().
+
+ Here is an example using `async/await` syntax for better clarity:
+
+ ```javascript
+ var doAsyncThing = async function(lastId) {
+ // async request with lastId
+ const response = await someAsyncRequest(lastId);
+ return response;
+ };
+
+ var recursivelyDoAsyncThing = async function(lastId) {
+ const response = await doAsyncThing(lastId);
+ // do something with response
+ if (response.hasMore) {
+ return recursivelyDoAsyncThing(newLastId);
+ }
+ };
+
+ (async function() {
+ await recursivelyDoAsyncThing(initialId);
+ console.log('done');
+ })();
+ ```
+
+3. **No Nested Promises**: Finally, remember that if you use `async/await`, you should avoid nesting additional `Promise` constructors as this can lead to confusion and unhandled promise rejections.
+ 
+Using this revised approach will help your recursive function handle promises correctly and ensure that the asynchronous nature of your calls is preserved without unnecessary complexity. The principles advise returning promises directly, which simplifies the chaining process (, )."
+P2-526737,"Question title: Efficient paging in MongoDB using mgo
+Question body: I've searched and found no Go solution to the problem, not with or without using mgo.v2, not on StackOverflow and not on any other site. This Q&A is in the spirit of knowledge sharing / documenting.
+
+Let's say we have a users collection in MongoDB modeled with this Go struct:
+
+type User struct {
+ ID bson.ObjectId `bson:""_id""`
+ Name string `bson:""name""`
+ Country string `bson:""country""`
+}
+
+We want to sort and list users based on some criteria, but have paging implemented due to the expected long result list.
+
+To achieve paging of the results of some query, MongoDB and the mgo.v2 driver package has built-in support in the form of Query.Skip() and Query.Limit(), e.g.:
+
+session, err := mgo.Dial(url) // Acquire Mongo session, handle error!
+
+c := session.DB("""").C(""users"")
+q := c.Find(bson.M{""country"" : ""USA""}).Sort(""name"", ""_id"").Limit(10)
+
+// To get the nth page:
+q = q.Skip((n-1)*10)
+
+var users []*User
+err = q.All(&users)
+
+This however becomes slow if the page number increases, as MongoDB can't just ""magically"" jump to the xth document in the result, it has to iterate over all the result documents and omit (not return) the first x that need to be skipped.
+
+MongoDB provides the right solution: If the query operates on an index (it has to work on an index), cursor.min() can be used to specify the first index entry to start listing results from.
+
+This Stack Overflow answer shows how it can be done using a mongo client: How to do pagination using range queries in MongoDB?
+
+Note: the required index for the above query would be:
+
+db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+)
+
+There is one problem though: the mgo.v2 package has no support specifying this min().
+
+How can we achieve efficient paging that uses MongoDB's cursor.min() feature using the mgo.v2 driver?","To achieve efficient pagination in MongoDB while addressing the limitations of the `mgo.v2` driver, you should consider several steps.
+
+1. **Switch to an Active Driver**: The `mgo.v2` package is no longer maintained. It is advisable to switch to either the `github.com/globalsign/mgo` driver, which has a similar API, or the official `mongodb/mongo-go-driver`. The official driver supports features like specifying the `min` parameter for queries, which is essential for efficient paging. However, you will need to adjust to the different API of the official driver if you choose that route.
+
+2. **Index Creation**: Ensure that you have a proper index for your queries. In your example, you should create an index on the fields you are querying and sorting by, as shown below:
+
+ ```javascript
+ db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+ )
+ ```
+ This index will facilitate faster access to the documents when applying your pagination logic.
+
+3. **Using Cursor.min()**: Although `mgo.v2` does not support `cursor.min()`, you can still implement efficient pagination by using an alternative approach, such as maintaining the last seen values of the indexed fields and using them in your subsequent queries. Unfortunately, the specific implementation of this feature with `mgo.v2` isn't covered.
+
+4. **Pagination Logic**: Once you switch to a driver that supports `min()`, you would adjust your query to include it for efficient pagination. Without access to the `min()` method directly in `mgo.v2`, you may need to implement your workaround using a combination of `Skip()` and maintaining state about the last document fetched.
+
+[catatan: informasi tidak tersedia] a precise implementation for achieving pagination with the `mgo.v2` driver while using the mouse features like `min()`, particularly how to efficiently handle this without those built-in features. Consider migrating to a more supported driver for enhanced functionality and performance."
+P2-777183,"Question title: Auto Creating a Table in SQL
+Question body: I wonder if someone can help?
+
+I am new to PHP and have started creating a membership based website as a project to try and learn some new PHP and I was wondering what the correct syntax would be to auto-create a table?
+
+Here is my current code, I am looking to create an individual table for each user however upon trying and trying I can't seem to get it to work!
+
+Any suggestions/corrections?
+
+<?php
+ require(""dbconnection.php"");
+
+ if(empty($_SESSION['username'])) {
+ header(""Location: index.php"");
+ die(""Redirecting to index.php""); 
+ }
+
+ $user = $_SESSION['username'];
+ $sql = ""CREATE TABLE $user (id int(5) NOT NULL)"";
+ $result = mysql_query($sql);
+
+ if(!$result) {
+ echo ""FAILED"";
+ }
+ echo ""CREATED"";
+?>
+
+The dbconnection.php file is working correctly as all my other pages call it in order to carry out other tasks.","It looks like you're trying to create a new table for each user in your PHP application. There are a few important considerations and corrections that you should make in order to fix the code you provided.
+
+### 1. Use MySQLi or PDO Instead of `mysql_*` Functions
+The `mysql_*` extension is deprecated and removed in PHP 7.0. You should use MySQLi or PDO for database interactions. Below, I'll demonstrate how to use MySQLi.
+
+### 2. Escape Table Names
+Directly using user input in SQL statements can lead to SQL injection attacks. You should use prepared statements and/or escape table names to prevent this risk.
+
+### 3. Define Proper Columns
+In your current code, you have only defined the `id` column. You should make sure to consider what other attributes you might want to include in the user table.
+
+### 4. Check SQL Execution
+It's important to handle errors correctly when executing SQL commands.
+
+### Example Code
+Here's a safer, updated version of your code that uses MySQLi:
+
+```php
+<?php
+require(""dbconnection.php""); // Ensure that this file establishes your $connection variable
+
+session_start(); // Make sure you start the session
+
+if (empty($_SESSION['username'])) {
+ header(""Location: index.php"");
+ die(""Redirecting to index.php"");
+}
+
+$user = $_SESSION['username'];
+
+// Escape the username to prevent SQL injection
+$user = mysqli_real_escape_string($connection, $user);
+$tableName = ""user_"" . $user; // Prepend ""user_"" to ensure valid table name
+
+// SQL statement to create a table
+$sql = ""CREATE TABLE IF NOT EXISTS `$tableName` (
+ id INT(5) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ -- add more columns as needed
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)"";
+
+if (mysqli_query($connection, $sql)) {
+ echo ""Table '$tableName' created successfully."";
+} else {
+ echo ""Error creating table: "" . mysqli_error($connection);
+}
+
+// Close the connection if needed
+mysqli_close($connection);
+?>
+```
+
+### Notes:
+1. **Table Name**: SQL identifiers like table names should not contain spaces or special characters. It’s often recommended to prefix table names (e.g., `user_username`) to avoid collisions if there are many users.
+ 
+2. **AUTO_INCREMENT**: The `id` column is marked as `AUTO_INCREMENT`, making it easier to track rows.
+
+3. **IF NOT EXISTS**: This clause prevents an error if the table already exists.
+
+4. **Creating Additional Columns**: Consider adding more columns to your table as per your application's requirements.
+
+5. **Using `mysqli_` Functions**: Make sure your `dbconnection.php` file uses the `mysqli` functions to establish the connection to your MySQL database. 
+
+6. **Session Management**: Don’t forget to call `session_start()` in your PHP files where session variables are used.
+
+With these changes, you should be able to create a new table for each user properly."
+P2-183696,"Question title: Why is Int32 sort much slower than Integer sort in this SBV/Z3 code?
+Question body: In an effort to learn Z3 I tried solving one of my favorite Advent of Code problems (a particularly difficult one, 2018 day 23, part 2) using the Haskell bindings sbv. Spoilers in code ahead...
+
+module Lib
+ ( solve
+ ) where
+
+import Data.SBV
+
+puzzle :: [((SInteger, SInteger, SInteger), SInteger)]
+puzzle = (\((x, y, z), r) -> ((literal x, literal y, literal z), literal r)) <$> [
+ ((60118729,58965711,8716524), 71245377),
+ {- 999 more values that are large like the first one... -}
+]
+
+manhattan (a1, a2, a3) (b1, b2, b3) =
+ abs (a1 - b1) + abs (a2 - b2) + abs (a3 - b3)
+
+countInRange pos =
+ foldr (\(nb, r) -> (+) $ oneIf (manhattan nb pos .<= r)) (0 :: SInteger) puzzle
+
+answer = optimize Lexicographic $ do
+ x <- sInteger ""x""
+ y <- sInteger ""y""
+ z <- sInteger ""z""
+ maximize ""in-range"" $ countInRange (x, y, z)
+ minimize ""distance-from-origin"" $ abs x + abs y + abs z
+
+solve =
+ answer >>= print
+
+Now, this question is not really a sbv question, nor a Haskell question and there's nothing really wrong with the above code (it solves 1000-value-puzzle lists, with huge X,Y and Z coordinates in little over a minute on my machine which is good enough for me). This question is about (0 :: SInteger) found in countInRange.
+
+If I change (0 :: SInteger) to (0 :: SInt32) it causes the solution to take a very very long time (I kicked it off when I started typing this question and that was 16 minutes ago and counting).
+
+So, what gives? Why is SInt32 so much slower in this case? Is it because I'm mixing domains (using SInteger elsewhere)? I would have thought that the unbounded SInteger representation would be slower than the bounded Int32.
+
+Note that the symbolic type in question is only used for counting matching values from puzzle (thus it will always be <= 1000, i.e. the length of puzzle).
+
+UPDATE
+I killed the Int32 solution after 40 minutes of running.","[catatan: informasi tidak tersedia] the specific performance issue regarding why `SInt32` is much slower than `SInteger` in your SBV/Z3 code. Thus, I cannot provide an answer to that part."
+P2-966682,"Question title: Is there a rule to know which CMake variables are settable with -D?
+Question body: I'm learning CMake and am trying to get my head around the settable variables.
+
+I've heard CMake described as a stateful class, whose ""member variables"" you manipulate using the various commands in CMakeLists.txt (sorry, I cannot remember where I heard/read this description).
+
+From the CMake man-page:
+
+-L[A][H]
+
+List non-advanced cached variables.
+
+List CACHE variables will run CMake and list all the variables from the CMake CACHE that are not marked as INTERNAL or ADVANCED. This will effectively display current CMake settings, which can then be changed with -D option. Changing some of the variables may result in more variables being created. If A is specified, then it will display also advanced variables. If H is specified, it will also display help for each variable.
+
+So my understanding is that cmake -L[A][H] lists the CMake variables that are settable with -D arguments to make:
+
+$ cmake -LA -B build 2>/dev/null
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/user/dev/learning-cmake/lesson_23/build
+-- Cache values
+CMAKE_ADDR2LINE:FILEPATH=/usr/bin/addr2line
+CMAKE_AR:FILEPATH=/usr/bin/ar
+CMAKE_BUILD_TYPE:STRING=
+CMAKE_COLOR_MAKEFILE:BOOL=ON
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/c++
+CMAKE_CXX_COMPILER_AR:FILEPATH=/usr/bin/gcc-ar-11
+CMAKE_CXX_COMPILER_RANLIB:FILEPATH=/usr/bin/gcc-ranlib-11
+CMAKE_CXX_FLAGS:STRING=
+CMAKE_CXX_FLAGS_DEBUG:STRING=-g
+CMAKE_CXX_FLAGS_MINSIZEREL:STRING=-Os -DNDEBUG
+CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG
+CMAKE_CXX_FLAGS_RELWITHDEBINFO:STRING=-O2 -g -DNDEBUG
+CMAKE_DLLTOOL:FILEPATH=CMAKE_DLLTOOL-NOTFOUND
+CMAKE_EXE_LINKER_FLAGS:STRING=
+CMAKE_EXE_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_EXE_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_EXE_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_EXPORT_COMPILE_COMMANDS:BOOL=
+CMAKE_INSTALL_PREFIX:PATH=/usr/local
+CMAKE_LINKER:FILEPATH=/usr/bin/ld
+CMAKE_MAKE_PROGRAM:FILEPATH=/usr/bin/gmake
+CMAKE_MODULE_LINKER_FLAGS:STRING=
+CMAKE_MODULE_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_MODULE_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_MODULE_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_MODULE_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_NM:FILEPATH=/usr/bin/nm
+CMAKE_OBJCOPY:FILEPATH=/usr/bin/objcopy
+CMAKE_OBJDUMP:FILEPATH=/usr/bin/objdump
+CMAKE_RANLIB:FILEPATH=/usr/bin/ranlib
+CMAKE_READELF:FILEPATH=/usr/bin/readelf
+CMAKE_SHARED_LINKER_FLAGS:STRING=
+CMAKE_SHARED_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_SHARED_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_SKIP_INSTALL_RPATH:BOOL=NO
+CMAKE_SKIP_RPATH:BOOL=NO
+CMAKE_STATIC_LINKER_FLAGS:STRING=
+CMAKE_STATIC_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_STATIC_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_STATIC_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_STATIC_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_STRIP:FILEPATH=/usr/bin/strip
+CMAKE_VERBOSE_MAKEFILE:BOOL=FALSE
+
+So, for example, I could change the C++ compiler flags from the command-line with something along the lines of cmake …[truncated]","[catatan: informasi tidak tersedia] a specific rule or heuristic for determining which CMake variables are settable with the `-D` command-line option. However, they do provide some insights into how variables are typically managed and manipulated in CMake.
+
+:
+
+1. You can list non-advanced cached variables using the command `cmake -L[A][H]`, which allows you to see the variables that can be set with `-D` arguments. Variables not marked as INTERNAL or ADVANCED will appear in this list, indicating they can be altered at the command line.
+
+2. The CMake documentation suggests that certain variables are designed to be user-settable for configuration purposes, while others, like `CMAKE_CURRENT_SOURCE_DIR`, are intended for internal use and may not be appropriate for user manipulation.
+
+If you want to manipulate a variable via the command line, it is generally expected to be a configurable option or setting that impacts the build process, such as compiler flags or output directories. In contrast, internal variables that are stateful or automatically managed by CMake are less likely to be settable via the command line.
+
+For your specific question regarding `CMAKE_RUNTIME_OUTPUT_DIRECTORY`, since it was not included in the list of command-line-settable variables, it suggests that this variable is possibly intended for internal configuration versus direct user manipulation, typically being set within a CMakeLists.txt file as part of configuring the project's output.
+
+To develop your understanding of when to set variables from the command line versus in CMakeLists.txt, consider the nature of the variable:
+- If it is related to the configuration or customization of the build (like build types or toolchain settings), it is more likely to be settable via `-D`.
+- If it manages internal states or paths that are less relevant for user customization during the build process, it is less likely to be settable via the command line.
+
+Since the retrieved sources do not specifically define a clear rule of thumb or a classification system, further exploration of CMake's documentation and usage patterns in various projects could aid in forming your mental model."
+P2-302635,"Question title: Godaddy with Open XML SDK
+Question body: I am trying to load the Open XML SDK library in my webpage on Godaddy.
+
+I am not able to load the dll properly.
+
+I asked the technical support, but all they said is create a folder in their IIS setting and something about ""ASP.NET application DLLs"" which I don't get.
+
+I think this library should be ok since it just manipulates XML files.
+
+The error I'm getting is:
+
+CS0246: The type or namespace name 'DocumentFormat' could not be found (are you missing a using directive or an assembly reference?)","[catatan: informasi tidak tersedia] specific steps to resolve the issue you're facing with loading the Open XML SDK library on Godaddy. However, it seems that your problem may relate to how the DLL is installed and referenced in your project.
+
+Here are a few general suggestions based on the concept of loading a DLL, particularly in relation to ASP.NET projects:
+
+1. **Ensure Correct Directory Structure**: Make sure that the Open XML SDK DLL is placed in the correct `bin` folder of your ASP.NET application. Each project should have its own `\bin\debug` (and `\bin\release`) directory structure under its project directory, but these will only be created after building the project.
+
+2. **Check Assembly Reference**: The error CS0246 indicates that the namespace or type could not be found. This often means that there is a missing assembly reference. Verify that your project correctly references the Open XML SDK DLL and that it is set to copy local if necessary. 
+
+3. **Load the DLL Properly**: If you're running into issues loading the DLL, it may also be worth checking whether COM components or external assemblies need special handling in your environment, though specific details are not provided. 
+
+4. **Consider Using Debugging Tools**: If the above steps do not resolve your issue, consider using debugging tools to inspect your application’s assemblies and ensure that the Open XML SDK is indeed being loaded as expected.
+
+While these suggestions are derived from general practices rather than specific instructions you may need to consult additional documentation or support specific to your hosting environment on Godaddy."
+P2-426178,"Question title: VSCode theming apply styles to all childs
+Question body: In vscode theming is it possible to apply a style to all childs of a group?
+For example in php exists a selector for support.function.array.php and support.function.file.php. 
+
+I thought that the styles of support.function.php would be applied to both childs, but unfortunately not.","[catatan: informasi tidak tersedia] the specific question about whether styles for `support.function.php` can be applied to its child selectors like `support.function.array.php` and `support.function.file.php`. Therefore, I cannot provide an answer."
+P2-392699,"Question title: What is a good way to handle TimeZone conversion in Blazor/ASP.NET when using Entity Framework?
+Question body: Tl;dr
+
+Blazor app which stores all DateTimes in the database in UTC format - but those DateTimes should be displayed to the user, or even made editable in the user's timezone.
+
+Component (Radzen) DateTimePicker (problem/need surely arises also for other implementations) binds currently to the (UTC) property of an entity:
+
+<RadzenDatePicker TValue=""DateTime"" @bind-Value=@entry.DateCreated ...
+
+So, what is a good way to make the binding show the values in the user's local timezone but store the data as UTC?
+
+Long Story
+
+I've got a (server side) Blazor app and store my data in MSSQL using EF Core.
+
+I know how to get the user's timezone (offset) using JS interop, for example:
+
+function blazorGetTimezoneOffset() {
+ return new Date().getTimezoneOffset();
+}
+
+For accssing this function, I have implemented a scoped TimeZoneService that gets registered in Startup.cs.
+
+Hadn't tought about timezones and storage of the dates much until I implemented a statistics page, and noticed during a calculation with DateTime.Now that I haven't converted DateTime.Now to the users's local time, so the result was off a bit (the other dates, e.g. when entries where created, or e.g. the manually set 'publishing date' I did convert to the user's local time.
+
+This got me thinking, that I should best store all dates in the database as UTC and not in the user's timezone. For example, how would I otherwise selected the latest X entries by date from a table, or entries for a specific date/time if I am not sure which timezone was used? If everything was stored in the 'neutral' time and later converted only for displaying/editing it would solve such issues.
+
+So, my idea was, that my Entities get an additional NotMapped (attributed) property, let's call it DateLocal. When setting the property, the local timezone date is converted to UTC and stored in the existing (mapped) property. When reading the property, the value would be converted from the UTC format in the database to the current timezone the user has - dynamically read out using the TimeZone service.
+
+This property than could be used, for example in a RadzenGrid component (notice the binding):
+
+<RadzenGridColumn TItem=""Entry"" Property=""Date"" Title=""Date"">
+ <Template Context=""entry"">
+ <div>@entry.DateLocal.ToString(""g"")</div>
+ </Template>
+ <EditTemplate Context=""entry"">
+ <RadzenDatePicker TValue=""DateTime"" @bind-Value=@entry.DateLocal ShowTime=""true"" ShowSeconds=""false"" HoursStep=""1"" MinutesStep=""1"" SecondsStep=""10"" DateFormat=""g"" />
+ </EditTemplate>
+</RadzenGridColumn>
+
+So I thought about ways to inject the TimeZoneService into my entities, but it looks like this does not work, as the database context (which needs apparently to be modified to be able to inject a service into my entities) cannot access a scoped service. Also I am not so sure this is a clean way to do things.
+
+Then I thought, that maybe I shouldn't use the TimeZoneService in my entities, for stated reasons but rather add the user's timezone (offset) to his Appl …[truncated]","To effectively handle time zone conversion in a Blazor application that uses Entity Framework and stores `DateTime` values in UTC format, while displaying them in the user's local time zone, you can follow these steps:
+
+1. **Store Dates in UTC**: As you mentioned, it’s best practice to store all date-time values in UTC. This avoids any issues related to time zone discrepancies when facilitating date comparisons or queries across different locales. This approach is supported by the consensus that you should work with UTC time for all internal logic ().
+
+2. **Use a Non-Mapped Property for User Local Time**: You can create a `NotMapped` property (e.g., `DateLocal`) in your entity to handle local time. This property will should manage the conversion from UTC to the user's local time when displaying or editing data. Here’s how it can be structured:
+ - In the setter, convert the local `DateTime` to UTC and store it in the mapped property.
+ - In the getter, convert the UTC value back to local time using the user's time zone offset.
+
+3. **Utilize a Service for Time Zone Management**: You can retain a `TimeZoneService` to assist with retrieving the user's current time zone offset. It would be ideal to store the user's time zone preference in your user profile, which allows you to retrieve this information easily when converting times (, ).
+
+4. **Conversion Logic**: Use methods such as `TimeZoneInfo.ConvertTimeToUtc` to convert local times to UTC before storage, and `TimeZoneInfo.ConvertTimeFromUtc` for converting UTC back to local time for display. This can be efficiently managed by your service layer or directly in the `DateLocal` property logic.
+
+5. **Example of Implementation**:
+ ```csharp
+ public class YourEntity
+ {
+ public DateTime DateCreated { get; set; } // UTC Value
+
+ [NotMapped]
+ public DateTime DateLocal
+ {
+ get
+ {
+ TimeZoneInfo userTimeZone = // Retrieve user's timezone from TimeZoneService
+ return TimeZoneInfo.ConvertTimeFromUtc(DateCreated, userTimeZone);
+ }
+ set
+ {
+ TimeZoneInfo userTimeZone = // Retrieve user's timezone from TimeZoneService
+ DateCreated = TimeZoneInfo.ConvertTimeToUtc(value, userTimeZone);
+ }
+ }
+ }
+ ```
+
+6. **Handling Display in Blazor**: In your Blazor component, bind the `DateLocal` property to the RadzenDatePicker component to ensure it displays the correct local time. This way, users can input their time zone-sensitive values directly, while you store them consistently in UTC.
+
+This approach ensures a clean separation of concerns and maintains the integrity of your time zone handling within the application. By managing the conversions directly in your entity, you avoid the complexity of injecting services directly into your data model, which could lead to tight coupling.
+
+[catatan: informasi tidak tersedia] specific implementation details regarding creating `NotMapped` properties or the exact process of binding in Radzen. However, the principles outlined here are based on widely accepted best practices."
+P2-788046,"Question title: PostgreSQL pivot: aggregate function calls may not be nested error
+Question body: I am trying to pivot a table in postgreSQL using CASE, as suggested in this answer: https://stackoverflow.com/a/3008742/3063339. An example table:
+
+CREATE TABLE scrap_pivot (event int, user_id text);
+INSERT INTO scrap_pivot (event, user_id) VALUES
+ (1, 'A')
+,(2, 'A')
+,(1, 'B')
+,(3, 'B')
+,(1, 'C')
+,(2, 'D')
+,(3, 'D');
+
+However, the query below:
+
+SELECT user_id,
+SUM(CASE event WHEN 1 THEN count(user_id) ELSE 0 END) AS one,
+SUM(CASE event WHEN 2 THEN count(user_id) ELSE 0 END) AS two,
+SUM(CASE event WHEN 3 THEN count(user_id) ELSE 0 END) AS three,
+FROM scrap_pivot
+GROUP BY user_id;
+
+returns the error:
+
+ERROR: aggregate function calls may not be nested
+
+Any insights as per why, and any possible workarounds? Of course I can split the query into two sub-queries, one for CASE and another for SUM, but this undermines performance considerably for large tables. Thanks!","The error ""aggregate function calls may not be nested"" occurs because you are trying to nest the `count(user_id)` function within the `SUM` function, which is not allowed in PostgreSQL. 
+
+To resolve this issue, you can use conditional aggregation directly instead of trying to apply `count` within `SUM`. You can modify your query as follows:
+
+```sql
+SELECT user_id,
+ COUNT(CASE WHEN event = 1 THEN user_id END) AS one,
+ COUNT(CASE WHEN event = 2 THEN user_id END) AS two,
+ COUNT(CASE WHEN event = 3 THEN user_id END) AS three
+FROM scrap_pivot
+GROUP BY user_id;
+```
+
+In this updated query, the `COUNT` function is applied to the result of the `CASE` statement, which checks the `event` value. This avoids the nesting of aggregate functions, thus removing the error.
+
+This approach aligns with the recommended practice of using conditional aggregation when you cannot utilize built-in pivot functionality in PostgreSQL. [catatan: informasi tidak tersedia] your query structure, but it supports the idea of using conditional aggregation suggested in other contexts with examples (, ). 
+
+However, [catatan: informasi tidak tersedia] that directly discuss fixing the exact error you encountered with your specific syntax."
+P2-888048,"Question title: Convert 3D model to SceneJS JSON, including texture
+Question body: Motive
+
+I'm trying to create a small demo application using WebGL. I chose to use SceneJS, because it seemed an easy framework and would more than suffice for this purpose.
+
+I have downloaded a couple of .blend models (Amy Rose, amongst others) and exported them as a Collada (.dae) file using Blender. Then I used scenejs-pycollada to convert them to a json model. 
+
+I just spent a couple of hours getting the scenejs-pycollada convertor to work. Apparently getting those Python dependencies to work in Windows isn't that easy if you've never used Python before. ;)
+
+Problem
+
+But now I'm stuck (again). My problem is that the models don't have any textures or materials. 
+
+I used the Seymour Plane Example of SceneJS. The model I converted is hardly visible. It is black and doesn't seem to respond to the lighting in the scene. If I load the plane and the model together, I can see the model is loaded, because its arms and legs are sticking out of the plane.
+
+Now I followed a couple of tutorials that would let me export the texture as a PNG image. I then modified the texture file name in the JSON model to match the file name, but it doesn't help.
+
+So I hope someone can help me to find a way to export Blender models (or other common 3D models) to the JSON format used by SceneJS, including the textures.
+
+Any other method of loading models in SceneJS will do too, as long as it works.
+
+If one 's got a link to free downloads of body/figure JSON models, that would help for now, but I rather learn how this works. :)
+
+I'm using
+
+Windows 7 Home Premium 64bit
+
+Python 2.7 (Windows 32bit) 
+I chose the 32 bit version, because of seemingly better support for libraries, and more available installers. At first I mixed up 32 and 64 bit and it caused me trouble, but now everything seems to work (except for the textures, that is).
+
+Blender 2.59
+
+SceneJS 0.8.0
+
+My workflow
+
+In Blender I export the models to Collada (*.dae) files, and then convert them to Raw JSON using scenejs-pycollada. This gives me a JSON file with two objects in it. The first seems to be the scene, the second the model. I keep the second and put it in a Javascript variable that is used in the code of the SceneJS example. The model ends with the properties , ""type"": ""library"", ""parent"": ""Scene"" which I need to remove from the code to make it load at all.","To resolve the issue with exporting 3D models from Blender to SceneJS JSON format while retaining textures, here's a step-by-step guide that addresses various aspects of the process, specifically focusing on ensuring textures are included correctly.
+
+### Step 1: Prepare Your Model in Blender
+
+1. **Apply Textures**: Make sure that you have applied the textures correctly in Blender. Go to the Material settings and ensure that your textures (usually PNG or JPG) are assigned to the model properly.
+
+2. **Check UV Mapping**: Ensure that your model has proper UV mapping. Without UV mapping, textures won't display as expected.
+
+3. **Bake Textures (Optional)**: If your model uses complex shaders, consider baking the textures to create a simple diffuse texture that you can easily apply afterwards.
+
+### Step 2: Export from Blender
+
+1. **Export as Collada (.dae)**:
+ - Go to `File` > `Export` > `Collada (.dae)`.
+ - In the export settings, ensure ""Include UV Textures"" is checked.
+ - Once exported, make note of where the `.dae` file is saved.
+
+### Step 3: Use scenejs-pycollada for Conversion
+
+1. **Install Dependencies**: Ensure that you have all required dependencies installed for `scenejs-pycollada`. This includes any relevant Python packages (like `lxml` or `numpy`) that might be necessary for the converter to work correctly.
+
+2. **Convert the Collada File**:
+ - Run the appropriate command in your terminal to convert the `.dae` file:
+ ```bash
+ python path/to/scenejs-pycollada.py input.dae output.json
+ ```
+ - This generates a JSON representation of your model.
+
+### Step 4: Modify the JSON Output
+
+1. **Textures Path**:
+ - Open the generated JSON file. Locate the sections where textures are referenced. Check the `""textures""` property and make sure the paths to the texture files are correct relative to your project (e.g., `""textures/your_texture.png""`).
+ - If textures are not included, ensure they are saved in the same directory or update the path accordingly.
+
+2. **Clean Up the JSON**:
+ - Other than removing the `{""type"": ""library"", ""parent"": ""Scene""}` line, double-check that any required material properties exist, like `""diffuse""` or `""map""` for your textures. You may need to reconstruct these manually if the conversion doesn’t handle them properly.
+
+### Step 5: Load in SceneJS
+
+1. **Use Javascript to Load the Model**:
+ - Make sure you have a valid SceneJS setup in your HTML file (including the `SceneJS` library).
+ - Use the following code snippet to load your model:
+
+ ```javascript
+ SceneJS.createNode({
+ type: ""scene"",
+ nodes: [
+ {
+ type: ""lookAt"",
+ eye: { x: 0, y: 2, z: 5 },
+ center: { x: 0, y: 0, z: 0 },
+ up: { x: 0, y: 1, z: 0 },
+ nodes: [
+ {
+ type: ""model"",
+ id: ""myModel"",
+ src: ""path/to/your/output.json"",
+ // Add other necessary parameters such as materials here
+ }
+ ]
+ }
+ ]
+ });
+ ```
+
+### Step 6: Debug and Troubleshoot
+
+1. **Check Console for Errors**: If the model is still not loading correctly, inspect the console in your browser’s developer tools for any errors related to loading textures or models.
+
+2. **Test with Simple Models**: If all else fails, try exporting a simpler model with a basic texture applied to see if the issue is with the specific model you are testing.
+
+### Additional Resources
+
+- **SceneJS Documentation**: Consult the SceneJS documentation for additional details on how to set up environments and use materials.
+- **Blender Tutorials**: If you're unsure about any specific Blender features, consider following tutorials tailored to modeling and exporting with Collada.
+- **Community Forums**: Engage with forums or communities around SceneJS and Blender, as members could have tackled similar issues.
+
+By following these steps and ensuring proper preparation and configuration, you should be able to successfully export your Blender models into SceneJS JSON format, complete with textures."
+P2-976759,"Question title: In a list with two values seperated by a delimiter, accessing the second field in the second column
+Question body: I have the following code, and would like the most efficient method of returning the subject, for any given teacher:
+
+Note: the list alldata holds the data in the format:
+
+['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+in which 'Mr Moose: Maths' is the first element in the list. 
+I wish to get at Maths and History and Computing, for any given teacher that is searched for. 
+
+Code
+
+#Search for a teacher, and return the subject they teach
+""""""File contents
+Mr Moose : Maths
+Mr Goose: History
+Mrs Cook: English
+
+""""""
+
+alldata=[]
+col_num=0
+teacher_names=[]
+delimiter="":""
+
+def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+ print(alldata)
+
+ print()
+ print()
+
+ for x in alldata: 
+ teacher_names.append(x.split(delimiter)[col_num].strip()) 
+
+ teacher=input(""Enter teacher you are looking for:"")
+ if teacher in teacher_names: 
+ print(""..and the subject they teach is:"",teacher_names[2])
+ else:
+ print(""No"")
+
+main()
+
+I'd be interested to know if this code could just be fixed by adding a simple line to where I have teacher_names[2] and/or any solution that is more elegant, i.e shows how to search a file directly for a given name (e.g. Mr Moose) and returns the next field (in this case Maths). The process here does seem arduous as opposed to what it would be using csv handling.","To efficiently retrieve the subject a teacher teaches from the given list format, you need to modify your code to directly search for the teacher in the `alldata` list and extract the corresponding subject. Here’s an updated version of your `main()` function that does this:
+
+```python
+Def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+ print(alldata)
+
+ teacher = input(""Enter teacher you are looking for:"")
+ found = False
+
+ for entry in alldata:
+ if entry.startswith(teacher):
+ subject = entry.split(delimiter)[1].strip()
+ print(""..and the subject they teach is:"", subject)
+ found = True
+ break
+
+ if not found:
+ print(""No teacher found"")
+
+Main()
+```
+
+### Key Changes:
+1. **Directly Search in alldata**: The code loops through the `alldata` list and checks if an entry starts with the teacher's name using `startswith()`.
+2. **Extract Subject**: When a match is found, it splits the string with the delimiter and retrieves the subject directly.
+
+This method is more efficient than first creating a separate list of teacher names and then checking for membership in that list. It also ensures that you only extract the subject when you find the corresponding entry, making the code cleaner and more straightforward.
+
+[catatan: informasi tidak tersedia] relevant details for CSV handling or advanced searching techniques. Therefore, further improvements or specific CSV handling techniques cannot be recommended."
+P2-493818,"Question title: Transformer summariser pipeline giving different results on same model with fixed seed
+Question body: I am using a HuggingFace summariser pipeline and I noticed that if I train a model for 3 epochs and then at the end run evaluation on all 3 epochs with fixed random seeds, I get a different results based on whether I restart the python console 3 times or whether I load the different model (one for every epoch) on the same summariser object in a loop, and I would like to understand why we have this strange behaviour.
+
+While my results are based on ROUGE score on a large dataset, I have made this small reproducible example to show this issue. Instead of using the weights of the same model at different training epochs, I decided to demonstrate using two different summarization models, but the effect is the same. Grateful for any help.
+
+Notice how in the first run I firstly use the facebook/bart-large-cnn model and then the lidiya/bart-large-xsum-samsum model without shutting the python terminal. In the second run I only use lidiya/bart-large-xsum-samsum model and get different output (which should not be the case).
+
+NOTE: this reproducible example won't work on a CPU machine as it doesn't seem sensitive to torch.use_deterministic_algorithms(True) and it might give different results every time when run on a CPU, so should be reproduced on a GPU.
+
+FIRST RUN
+
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM, pipeline
+import torch
+
+# random text taken from UK news website
+text = """"""
+The veteran retailer Stuart Rose has urged the government to do more to shield the poorest from double-digit inflation, describing the lack of action as “horrifying”, with a prime minister “on shore leave” leaving a situation where “nobody is in charge”.
+Responding to July’s 10.1% headline rate, the Conservative peer and Asda chair said: “We have been very, very slow in recognising this train coming down the tunnel and it’s run quite a lot of people over and we now have to deal with the aftermath.”
+Attacking a lack of leadership while Boris Johnson is away on holiday, he said: “We’ve got to have some action. The captain of the ship is on shore leave, right, nobody’s in charge at the moment.”
+Lord Rose, who is a former boss of Marks & Spencer, said action was needed to kill “pernicious” inflation, which he said “erodes wealth over time”. He dismissed claims by the Tory leadership candidate Liz Truss’s camp that it would be possible for the UK to grow its way out of the crisis.
+""""""
+
+seed = 42
+torch.cuda.manual_seed_all(seed)
+torch.use_deterministic_algorithms(True)
+tokenizer = AutoTokenizer.from_pretrained(""facebook/bart-large-cnn"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""facebook/bart-large-cnn"")
+model.eval()
+summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=True, no_repeat_ngram_size=3, device=0
+)
+
+output = summarizer(text, truncation=True)
+
+tokenizer = AutoTokenizer.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model = AutoModelForSeq2SeqLM.from_pretrained(""lidiya/bart-large-xsum-samsum"")
+model.eval() …[truncated]","The behavior you are observing—where the output of the summarization models differs even with a fixed random seed and under deterministic settings—can be attributed to several factors in the way the Hugging Face Transformers library and PyTorch operate, especially in the context of sampling strategies during text generation.
+
+### 1. **Sampling Modes:**
+In your code, you are using `do_sample=True` along with beam search parameters. When doing sampling, the model can produce different outputs even when initialized in the same way due to the inherent stochasticity of the sampling process. The `do_sample` flag indicates that the model will sample from the distribution of predicted tokens, which leads to variations in the output.
+
+### 2. **State of the PyTorch Pipeline:**
+When you initialize the `pipeline` with different models in succession without restarting the Python console, it's possible that some internal states or buffers from the first model (e.g., weights in the GPU memory) might affect the performance of the second model. Although you can set the seed and `torch.use_deterministic_algorithms(True)`, the pipeline's setup for sampling and tensor storage might not fully return to the same initial state.
+
+### 3. **Pipeline State in Transformers:**
+The Hugging Face tokenizer and model might maintain certain internal states depending on how you've configured them. Changing the model after having already initiated a pipeline might not completely reset some states that could influence the outputs.
+
+### 4. **Determinism with Non-Deterministic Operations:**
+Even though you have set `torch.use_deterministic_algorithms(True)`, this setting doesn't guarantee that all operations will be deterministic, especially when randomness is invoked (like with sampling). If there are non-deterministic components involved in generating samples (e.g., dropout layers, certain GPU operations), this could impact results.
+
+### **How to Address the Issue:**
+
+To ensure consistent outputs, consider the following solutions:
+
+1. **Disable Sampling:**
+If your goal is reproducibility and consistency across runs, consider disabling sampling by setting `do_sample=False`. This will force the model to always take the most probable sequence based on beam search:
+
+ ```python
+ summarizer = pipeline(
+ ""summarization"", model=model, tokenizer=tokenizer, 
+ num_beams=5, do_sample=False, no_repeat_ngram_size=3, device=0
+ )
+ ```
+
+2. **Reset and Clear CUDA Memory:**
+After using one model, explicitly clear any cached memory on the GPU:
+
+ ```python
+ import torch
+ torch.cuda.empty_cache() # Clear cache after using a model
+ ```
+
+3. **Restart the Console / Kernel:**
+If you need to test how the models perform cleanly, restarting your Python environment is a good practice to avoid state carry-overs from previous runs.
+
+4. **Inspect Model Settings:**
+Make sure that all parameters and configurations are identical across runs. This includes settings for the architecture, sampling, and any possibly varying random states within the models.
+
+5. **Controlled Experiment:**
+Consider running the evaluation with a predetermined set of parameters and measure the variability over multiple runs to better understand the output differences.
+
+In summary, the differences in output you see can largely be attributed to the probabilistic nature of sampling with transformers, and ensuring deterministic results often involves adjusting how these sampling processes are configured."
+P2-937107,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.","[catatan: informasi tidak tersedia] specific information about connecting to Sybase ASE version 16.0 from a Windows client or recommend an SQL editor that supports Sybase ASE 16.X. 
+
+However, you might consider the following general options for connecting to a Sybase database from a.NET Core application:
+
+1. **Set up an ODBC Data Source:** If your client application is using.NET Core, you can set up an ODBC Data Source for your Sybase Database and use the `System.Data.Odbc` namespace/package available on NuGet. However, keep in mind that this package is in pre-release and targets.NET Core 2.0 and above. Additionally, users have reported issues, such as difficulties retrieving return values from procedure calls and lack of support for named parameters when using ODBC.
+
+2. **Use AdoNetCore.AseClient:** This is another option to connect to a Sybase ASE database specifically tailored for.NET Core. It supports.NET Core 1.0, 1.1, 2.0, and aims to function as a drop-in replacement for.NET Framework 4.6.
+
+For specific SQL editors that support Sybase ASE 16.X on Windows, [catatan: informasi tidak tersedia] any recommendations. Therefore, I would suggest looking for options such as SAP ASE's own tools or popular database management tools that support Sybase."
+P2-409819,"Question title: ""The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value"" when deploying Web UI
+Question body: I'm trying to deploy Kubernetes Web UI as described here: https://kubernetes.io/docs/tasks/access-application-cluster/web-ui-dashboard/
+
+My system configuration is as follows:
+
+$ uname -a
+Linux debian 4.19.0-6-amd64 #1 SMP Debian 4.19.67-2+deb10u2 (2019-11-11) x86_64 GNU/Linux
+
+$ /usr/bin/qemu-system-x86_64 --version
+QEMU emulator version 3.1.0 (Debian 1:3.1+dfsg-8+deb10u3)
+Copyright (c) 2003-2018 Fabrice Bellard and the QEMU Project developers
+
+$ minikube version
+minikube version: v1.5.2
+commit: 792dbf92a1de583fcee76f8791cff12e0c9440ad-dirty
+
+$ kubectl version
+Client Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.3"", GitCommit:""b3cbbae08ec52a7fc73d334838e18d17e8512749"", GitTreeState:""clean"", BuildDate:""2019-11-13T11:23:11Z"", GoVersion:""go1.12.12"", Compiler:""gc"", Platform:""linux/amd64""}
+Server Version: version.Info{Major:""1"", Minor:""16"", GitVersion:""v1.16.2"", GitCommit:""c97fe5036ef3df2967d086711e6c0c405941e14b"", GitTreeState:""clean"", BuildDate:""2019-10-15T19:09:08Z"", GoVersion:""go1.12.10"", Compiler:""gc"", Platform:""linux/amd64""}
+
+After starting the minukube cluster minikube start I created a Service Account and ClusterRoleBinding as described here: https://github.com/kubernetes/dashboard/blob/master/docs/user/access-control/creating-sample-user.md
+
+$ nano dashboard-adminuser.yaml
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+$ nano dashboard-adminuser.yaml
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+ name: admin-user
+roleRef:
+ apiGroup: rbac.authorization.k8s.io
+ kind: ClusterRole
+ name: cluster-admin
+subjects:
+- kind: ServiceAccount
+ name: admin-user
+ namespace: kubernetes-dashboard
+
+$ kubectl apply -f dashboard-adminuser.yaml
+
+Now I execute:
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-beta6/aio/deploy/recommended.yaml
+
+or
+
+$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/master/aio/deploy/recommended.yaml
+
+and get the following output:
+
+namespace/kubernetes-dashboard configured
+serviceaccount/kubernetes-dashboard configured
+service/kubernetes-dashboard configured
+secret/kubernetes-dashboard-certs configured
+secret/kubernetes-dashboard-csrf configured
+secret/kubernetes-dashboard-key-holder configured
+configmap/kubernetes-dashboard-settings configured
+role.rbac.authorization.k8s.io/kubernetes-dashboard configured
+clusterrole.rbac.authorization.k8s.io/kubernetes-dashboard configured
+rolebinding.rbac.authorization.k8s.io/kubernetes-dashboard configured
+deployment.apps/kubernetes-dashboard configured
+service/dashboard-metrics-scraper configured
+deployment.apps/dashboard-metrics-scraper configured
+The ClusterRoleBinding ""kubernetes-dashboard"" is invalid: roleRef: Invalid value: rbac.RoleRef{APIGroup:""rbac.authorization.k8s.io"", Kind:""ClusterRole"", Name:""kubernetes-dashboard""}: cannot change roleRef
+
+What happened and how to fix it?","The error message you are encountering, specifically ""The ClusterRoleBinding 'kubernetes-dashboard' is invalid: roleRef: Invalid value"", occurs because Kubernetes does not allow you to change the `roleRef` of an existing ClusterRoleBinding. It seems that when you attempted to apply the recommended.yaml file for the Kubernetes Dashboard, it was trying to modify the existing `ClusterRoleBinding` named `kubernetes-dashboard`. 
+
+Here's how you can fix the issue:
+
+### Option 1: Delete the existing ClusterRoleBinding
+
+1. **Delete the existing ClusterRoleBinding**. Since Kubernetes does not allow modification of `roleRef`, you should delete it and then reapply the recommended.yaml:
+
+ ```bash
+ kubectl delete clusterrolebinding kubernetes-dashboard
+ ```
+
+2. **Reapply the recommended YAML**. After deleting, you can apply the recommended Dashboard YAML again:
+
+ ```bash
+ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-beta6/aio/deploy/recommended.yaml
+ ```
+
+### Option 2: Modify the YAML Locally
+
+Alternatively, you could clone the recommended YAML locally and modify it as needed:
+
+1. **Download the recommended YAML**:
+
+ ```bash
+ curl -LO https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-beta6/aio/deploy/recommended.yaml
+ ```
+
+2. **Edit the `recommended.yaml` file** to:
+
+ - Remove the existing `ClusterRoleBinding` for `kubernetes-dashboard` or modify it not to include a `roleRef`. 
+ - Ensure that the `ClusterRoleBinding` references your custom `admin-user` role binding that you created.
+
+3. **Apply the modified YAML**:
+
+ ```bash
+ kubectl apply -f recommended.yaml
+ ```
+
+### Additional Suggestions
+
+- **Check Installed Permissions**: If you're unsure about what permissions are existing for `ClusterRoleBindings`, you can list them using:
+
+ ```bash
+ kubectl get clusterrolebindings
+ ```
+
+This will help ensure that you are not unintentionally overriding existing settings.
+
+### Post-fix Actions
+
+Once the ClusterRoleBinding issue is resolved, you should be able to access the Kubernetes Dashboard without issue. Make sure to follow any authentication suggestions as needed based on the user you defined.
+
+In summary, the key to resolving your issue is to delete the conflicting `ClusterRoleBinding` before reapplying the recommended configuration YAML, or to modify the configuration YAML before applying it."

@@ -1,0 +1,1648 @@
+row_id,question,reference_answer,generated_answer
+P1-576419,"Question title: Pathfinding in a lattice - help to understand example
+Tags: c++, stl, path-finding, lattice
+Question body: I am working on a problem where I calculate the number of possible paths to a lattice of N * N possible options. There have been some mathematical answers that suggest a simple ""combinatorics"" answer, but I have no experience with combinatorics. Searching around I found this relatively short answer, but it does not make much sense to me, even when I try to step through the sequential logic to follow the code.
+
+#include <iostream>
+#include <vector>
+
+uint64_t lattice_path(size_t grid_size)
+{
+ std::vector<uint64_t> grid((grid_size + 1) * (grid_size + 1), 1);
+
+ for (int rows = grid_size - 1; rows >= 0 ; --rows) {
+ for (int cols = grid_size - 1; cols >= 0; --cols) {
+ int pos = (cols * (grid_size + 1)) + rows;
+ grid.at(pos) = grid.at(pos + 1) + grid.at(pos + (grid_size + 1));
+ }
+ }
+ return grid.at(0);
+}
+
+int main()
+{
+ std::cout << ""Paths: "" << lattice_path(20) << std::endl;
+ return 0;
+}
+
+This code was taken from http://tvarley.github.io/blog/euler/cpp/problem_015 this website - (bad author for submitting answers xD) - some edits to make cleaner.
+
+I chose this code because of my goals to use STL containers and method/member functions to solve the problem, but the sequential logic makes little sense to me in this example.
+
+Usually the problems on projecteuler have simpler precursor examples (like the 2x2 grid) which are easy to model out in code by examining sequential logic. Then it is as simple as putting in the larger test. In this case, though, I can't really model out the simple lattice in code.","There are quite a few ways how you can arrive at the correct answer for this question, depending on how you approach it.
+
+I would highly recommend you to first try to solve the puzzle on your own & not to look at other solutions - that usually has the best learning effect.
+
+I'll only explain the logic behind the different approaches, but not provide any code examples for them.
+
+Number of paths to a specific point
+
+There are only two ways you can arrive at a certain point in the grid: either you come to it from the point directly above from it or from the point directly to it's left.
+
+For the top & left side of the grid it's easy; there is only one way to reach each point - by moving straight in the specific direction, e.g.:
+
+From that you can start to fill in the number of possible paths to each point. Because there are only 2 ways on how to get to each point, the number of possible paths to a specific point is the sum of the possible paths of the point directly to the left and the point directly above that point, e.g.:
+
+From that you can just keep going to fill in all the other points on the grid until you reach the bottom-right corner, which will contain your solution:
+
+In this case for a 3 × 3 grid the number of possible paths would be 20.
+
+This is also the approach your code sample uses: it calculates the number of possible paths for each point in the grid - although it does so from the bottom to the top instead of from the top to the bottom like in my example.
+
+Here's a godbolt that shows the grid your code is building.
+
+Noticing the pattern
+
+From the above approach you might notice two things:
+
+We calculate each number as the sum of two neighbors
+
+The numbers seem to follow some pattern
+
+In fact the numbers we were calculating are the binomial coefficients - notice how the 3 × 3 grid from above matches the elements of pascal's triangle:
+
+So you can cut out the grid calculation from above & instead simply calculate the binomial coefficient you're looking for.
+
+In this case for a x × y grid the formula would be:
+
+If we pluck in 20 for both x & y we get the correct answer as well:
+
+Always the same moves
+
+You're only ever allowed to move either right or down - so the only way to get one square down is to move down, and the only way to get to the right is a move to the right (and there's no way to move left / up) - so the amount of moves you make - regardless of which path you take - is always the same.
+
+Namely exactly the height of the grid moves down and exactly the width of the grid moves to the right.
+
+e.g. on a 4x3 grid you get exactly 4 moves to the right and 3 moves down:
+
+So at the beginning you have a ""bag"" of all moves you can make, in the above case it would be {⮞,⮞,⮞,⮞,⮟,⮟,⮟} and at every point of the path you get to choose if you want to take a ⮞ or a ⮟ from your bag, to move into that direction (unless you run out of one, in that case you only have one choice).
+
+The mathematical term for this ""bag"" would be a Multiset.
+
+In the above case we could also write it as {⮞⁴, ⮟³}, to make it shorter.
+
+Now to answer the question how many possible paths there are we need to find out how many possible ways there are to use the elements from our multiset, e.g.:
+
+⮞⮞⮞⮟⮞⮟⮟, ⮟⮞⮟⮞⮟⮞⮞, etc...
+
+So we're looking for all possible permutations of our multiset (with the same length as we have elements in the multiset)
+
+This is called a multiset permutation, and the formula for it is quite easy to remember:
+
+where n is total amount of items in the multiset (7 in the example above), and m₁, m₂, etc... are the counts of each element in the set (in this case we just have m₁ = 4 and m₂ = 3, so n = 7).
+
+So to generalize it in a grid of size x × y the formula for the number of possible paths would be:
+
+If you pluck in 20 for both x & y into the above equation you get the same correct answer of 137846528820, for the number of possible paths in a 20 × 20 grid.
+
+This approach also has the benefit that it works in more than 2 dimensions, e.g. yo …[truncated]","The problem you're working on is to calculate the number of possible paths on a grid (or lattice) from the top-left corner to the bottom-right corner, where you can only move down or to the right. This is a common combinatorial problem, and your provided code uses dynamic programming to solve it.
+
+### Explanation of the Code
+
+1. **Grid Initialization**: The grid is represented as a 1D vector. The size of this vector is `(grid_size + 1) * (grid_size + 1)`, which effectively represents a 2D grid of dimensions `grid_size + 1` by `grid_size + 1`. Each cell in this grid is initialized to `1`, which represents that there is only one way to reach any cell in the last row or last column moving only right or down.
+
+2. **Dynamic Programming Update**: 
+ - The outer loop iterates over rows from `grid_size - 1` to `0`. This is iterating from the bottom of the grid upwards.
+ - The inner loop iterates over columns from `grid_size - 1` to `0`. This iterates from the right of the grid to the left.
+ - The `pos` variable calculates the 1D index corresponding to the current grid position (row, column).
+ - The value at `grid[pos]` is updated to the sum of the values from the cell directly to the right (`grid.at(pos + 1)`) and the cell directly below (`grid.at(pos + (grid_size + 1))`). This represents the total number of ways to reach that cell from both possible directions.
+
+3. **Result**: After iterating through all cells, the value at `grid[0]` contains the total number of unique paths from the top-left corner to the bottom-right corner of the grid.
+
+### Mathematical Insight
+
+The mathematical solution to this problem is based on combinatorics. Specifically, the number of paths from the top-left to the bottom-right of an `N x N` grid can be calculated using binomial coefficients:
+
+\[
+\text{Number of Paths} = \frac{(2N)!}{(N!)(N!)}
+\]
+This formula represents the total number of ways to arrange `N` down moves and `N` right moves.
+
+### Example Breakdown
+
+For instance, consider a `2x2` grid:
+- Possible paths are: right -> down or down -> right.
+- Mathematically, this gives combinations of `2` moves (1 down and 1 right).
+
+The code you provided calculates this effectively using dynamic programming rather than combinatorial mathematics.
+
+### Suggested Fixes or Improvements
+
+1. **Variable Naming**: You could make variable names more descriptive for clarity, like changing `pos` to `index` or `cell_index`.
+
+2. **Const-Correctness**: Consider marking the `grid_size` parameter as `const` if you do not intend to change it, as `const size_t grid_size`.
+
+3. **Output Formatting**: You might want to output different grid sizes to better understand how paths are calculated:
+
+ ```cpp
+ for (size_t i = 1; i <= 20; ++i) {
+ std::cout << ""Paths for "" << i << ""x"" << i << "" grid: "" << lattice_path(i) << std::endl;
+ }
+ ```
+
+### Conclusion
+
+The code provided uses a well-structured approach to efficiently calculate the number of paths through a grid using dynamic programming. With a bit of effort to understand the logic behind the indexing and the updates to the grid, you can see how the solution builds upon itself, leading to the final count stored in `grid[0]`. 
+
+Feel free to ask if you need any further clarifications or examples!"
+P1-772464,"Question title: jquery picklist where select option values are not numeric
+Tags: jquery-plugins
+Question body: The jquery picklist plugin only seems to work if the value of the options in the select are numeric e.g.
+
+<select>
+ <option value=""1"">Value 1</option>
+ <option value=""2"">Value 2</option>
+</select>
+
+as opposed to:
+
+<select>
+ <option value=""one"">Value 1</option>
+ <option value=""two"">Value 2</option>
+</select>
+
+Is there an alternative or workaround to this that doesn't involve changing the objects populated in the list to have a numeric property?","This was a known bug that has been fixed. As of version 0.9.0, the jquery-picklist widget supports non-numeric option values. Update to the latest version for the fix.
+
+See the Non-Numeric Values Test for a demonstration of non-numeric values.",[catatan: informasi tidak tersedia] the specific problem of fixing a jQuery picklist where select option values are not numeric. [catatan: informasi tidak tersedia] that discuss alternative workarounds or solutions for non-numeric values in jQuery picklists.
+P1-669691,"Question title: What is a good way to handle TimeZone conversion in Blazor/ASP.NET when using Entity Framework?
+Tags: c#, entity-framework, blazor-server-side, timezone-offset
+Question body: Tl;dr
+
+Blazor app which stores all DateTimes in the database in UTC format - but those DateTimes should be displayed to the user, or even made editable in the user's timezone.
+
+Component (Radzen) DateTimePicker (problem/need surely arises also for other implementations) binds currently to the (UTC) property of an entity:
+
+<RadzenDatePicker TValue=""DateTime"" @bind-Value=@entry.DateCreated ...
+
+So, what is a good way to make the binding show the values in the user's local timezone but store the data as UTC?
+
+Long Story
+
+I've got a (server side) Blazor app and store my data in MSSQL using EF Core.
+
+I know how to get the user's timezone (offset) using JS interop, for example:
+
+function blazorGetTimezoneOffset() {
+ return new Date().getTimezoneOffset();
+}
+
+For accssing this function, I have implemented a scoped TimeZoneService that gets registered in Startup.cs.
+
+Hadn't tought about timezones and storage of the dates much until I implemented a statistics page, and noticed during a calculation with DateTime.Now that I haven't converted DateTime.Now to the users's local time, so the result was off a bit (the other dates, e.g. when entries where created, or e.g. the manually set 'publishing date' I did convert to the user's local time.
+
+This got me thinking, that I should best store all dates in the database as UTC and not in the user's timezone. For example, how would I otherwise selected the latest X entries by date from a table, or entries for a specific date/time if I am not sure which timezone was used? If everything was stored in the 'neutral' time and later converted only for displaying/editing it would solve such issues.
+
+So, my idea was, that my Entities get an additional NotMapped (attributed) property, let's call it DateLocal. When setting the property, the local timezone date is converted to UTC and stored in the existing (mapped) property. When reading the property, the value would be converted from the UTC format in the database to the current timezone the user has - dynamically read out using the TimeZone service.
+
+This property than could be used, for example in a RadzenGrid component (notice the binding):
+
+<RadzenGridColumn TItem=""Entry"" Property=""Date"" Title=""Date"">
+ <Template Context=""entry"">
+ <div>@entry.DateLocal.ToString(""g"")</div>
+ </Template>
+ <EditTemplate Context=""entry"">
+ <RadzenDatePicker TValue=""DateTime"" @bind-Value=@entry.DateLocal ShowTime=""true"" ShowSeconds=""false"" HoursStep=""1"" MinutesStep=""1"" SecondsStep=""10"" DateFormat=""g"" />
+ </EditTemplate>
+</RadzenGridColumn>
+
+So I thought about ways to inject the TimeZoneService into my entities, but it looks like this does not work, as the database context (which needs apparently to be modified to be able to inject a service into my entities) cannot access a scoped service. Also I am not so sure this is a clean way to do things.
+
+Then I thought, that maybe I shouldn't use the TimeZoneService in my entities, for stated reasons but rather add the user's timezone (offset) to his ApplicationUser entity (letting the user manage the value on his profile page). For some entities this would work, as there is a direct relation between the entity and the application user, but some entities can be shared between users, so there is no distinct relation ship available which I could use on the entity to make the conversion. So this also doesn't look as a suitable way to solve my issue.
+
+Unfortunately I haven't found any other good solutions. I see that the storage of dates in UTC is recommended by many but I found no good information about the necessary timezone conversion.
+
+Maybe I am missing something and I should do this completely different? Any ideas how to this should be done nicely?",";TLDR: There is no free lunch. Blazor Server provides no support for converting DateTimeOffset values to a timezone which is different from UTC. Any such conversion must be done by user code.
+
+The Blazor Server Date Issue: Blazor Server, of course, runs on a Server. A server, such as an Azure AppService or VM runs in a Time Zone of UTC. All dates will then be in the UTC time zone, and displayed as such when using ToString() of all flavors. Azure DB also stores all dates as UTC.
+
+There are no plans by the Team to change this.
+
+On the server, the ""local"" time is UTC time. Thus, .ToLocalTime() actually means .ToUTCTime(). This can be confusing, because you typically think of the local time of the user. But it's the local time of the server.
+
+If you are using a DateTimeOffset and the offset is -5 Hours, you would think that ToLocalTime would be useful, but it will ADD +5 hours (because that is how many hours needs to be added to get UTC time.) Thus, in a DateTimeOffset field, you should not have any offsets. If you do, it means the value was not converted to a UTC date which has no offset. ToLocalTime means add or subtract the number of offset hours to get the 'local' time, based on the provided offset. It does not mean that the actual local offset is retrieved from the browser and used.
+
+Your Options:
+
+1. Translate from UTC to the correct user Timezone at the database level.
+
+With this option, you must get the Timezone from the User and store it in the Database. Then when querying a table, include ""AT TIME ZONE 'PACIFIC STANDARD TIME' in the query. All this really does is add the correct number of offset hours to the DateTimeOffset, and modifies the Time portion accordingly. This will display the correct date PROVIDED you do not use ToLocalTime(). If you do, it will unconvert it back to the original UTC date which is not what your user wants to see. Just use ToString(""f""), or whichever format string pleases you.
+
+2. Translate from UTC to the correct user Timezone at the Display level.
+
+With this option, you get the timezone info from the browser, and store it and use it during the session. See this blog post for an sample of how to implement this. (Too long to repeat here)
+
+Getting a user selected date INTO the database
+When a user selects a datetime with a DateTimePicker, he expects it to be in his local time zone. But in Blazor Server, it is not. When the user selects 12PM, he thinks he is selecting Eastern Standard Time. But he is in fact selecting 12PM UTC which is 5 hours later then EST. Step one, then, is converting the UTC DateTime, to his local time. This can be done like this:
+
+TimeZoneInfo.ConvertTimeBySystemTimeZoneId(value, ""Eastern Standard Time"");
+
+Now we have it in the correct, local timezone. On the server, however, the time needs to be in UTC, not EST. Yet another conversion is required to UTC:
+
+public DateTimeOffset ConvertFromLocalToUTC(DateTimeOffset value)
+{
+ return TimeZoneInfo.ConvertTimeBySystemTimeZoneId(value, ""Eastern Standard Time"").ToUniversalTime();
+}
+
+This DateTime can then be stored in the database and will round trip successfully. So many dates, so little time.
+
+To make these concept more clear, drop the following onto a Blazor Server Page and inspect the output when run on the server as well as you local dev machine.
+
+@code {
+ //2023-12-04 11:00:00 -05:00
+ public DateTimeOffset DateTimeOffset1 = new DateTimeOffset(2023, 12, 5, 18, 0, 0, TimeSpan.FromHours(-5));
+
+ public DateTimeOffset DateTimeOffset2 = new DateTimeOffset(2023, 12, 5, 18, 0, 0, TimeSpan.FromHours(+5));
+}
+
+<p>@DateTimeOffset.Now</p>
+
+<p>@DateTimeOffset.UtcNow </p>
+
+<p>
+
+ @DateTimeOffset1.ToString()
+</p>
+<p>
+
+ @DateTimeOffset1.ToLocalTime().ToString()
+</p>
+<p>
+ @DateTimeOffset2.ToString()
+
+</p>
+<p>
+
+ @DateTimeOffset2.ToLocalTime().ToString()
+</p>","To effectively handle time zone conversion in a Blazor application that uses Entity Framework and stores `DateTime` values in UTC format, while displaying them in the user's local time zone, you can follow these steps:
+
+1. **Store Dates in UTC**: As you mentioned, it’s best practice to store all date-time values in UTC. This avoids any issues related to time zone discrepancies when facilitating date comparisons or queries across different locales. This approach is supported by the consensus that you should work with UTC time for all internal logic ().
+
+2. **Use a Non-Mapped Property for User Local Time**: You can create a `NotMapped` property (e.g., `DateLocal`) in your entity to handle local time. This property will should manage the conversion from UTC to the user's local time when displaying or editing data. Here’s how it can be structured:
+ - In the setter, convert the local `DateTime` to UTC and store it in the mapped property.
+ - In the getter, convert the UTC value back to local time using the user's time zone offset.
+
+3. **Utilize a Service for Time Zone Management**: You can retain a `TimeZoneService` to assist with retrieving the user's current time zone offset. It would be ideal to store the user's time zone preference in your user profile, which allows you to retrieve this information easily when converting times (, ).
+
+4. **Conversion Logic**: Use methods such as `TimeZoneInfo.ConvertTimeToUtc` to convert local times to UTC before storage, and `TimeZoneInfo.ConvertTimeFromUtc` for converting UTC back to local time for display. This can be efficiently managed by your service layer or directly in the `DateLocal` property logic.
+
+5. **Example of Implementation**:
+ ```csharp
+ public class YourEntity
+ {
+ public DateTime DateCreated { get; set; } // UTC Value
+
+ [NotMapped]
+ public DateTime DateLocal
+ {
+ get
+ {
+ TimeZoneInfo userTimeZone = // Retrieve user's timezone from TimeZoneService
+ return TimeZoneInfo.ConvertTimeFromUtc(DateCreated, userTimeZone);
+ }
+ set
+ {
+ TimeZoneInfo userTimeZone = // Retrieve user's timezone from TimeZoneService
+ DateCreated = TimeZoneInfo.ConvertTimeToUtc(value, userTimeZone);
+ }
+ }
+ }
+ ```
+
+6. **Handling Display in Blazor**: In your Blazor component, bind the `DateLocal` property to the RadzenDatePicker component to ensure it displays the correct local time. This way, users can input their time zone-sensitive values directly, while you store them consistently in UTC.
+
+This approach ensures a clean separation of concerns and maintains the integrity of your time zone handling within the application. By managing the conversions directly in your entity, you avoid the complexity of injecting services directly into your data model, which could lead to tight coupling.
+
+[catatan: informasi tidak tersedia] specific implementation details regarding creating `NotMapped` properties or the exact process of binding in Radzen. However, the principles outlined here are based on widely accepted best practices."
+P1-649787,"Question title: cannot build with compatibility above 20
+Tags: cuda, compatibility
+Question body: I am using vs2010, cuda6.5. When I specify 
+
+compute_20,sm_20
+
+in project Properties -> CUDA C/C++ ->Device, the code builds with no problem.
+However, when I designate two more compatibility like following:
+
+compute_20,sm_20
+compute_35,sm_35
+compute_52,sm_52
+
+The build fails, and gives following error message:
+
+1>C:\Program Files (x86)\MSBuild\Microsoft.Cpp\v4.0\BuildCustomizations\CUDA 6.5.targets(593,9): error MSB3721: The command """"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\bin\nvcc.exe"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" --use-local-env --cl-version 2010 -ccbin ""C:\Program Files (x86)\Microsoft Visual Studio 10.0\VC\bin\x86_amd64"" -IC:\FAWKESBASE\Release\INC -IC:\FAWKESBASE\Release\INC -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" --keep-dir x64\Release -maxrregcount=0 --machine 64 --compile -cudart static -D_WINDLL -D_MBCS -Xcompiler ""/EHsc /W3 /nologo /O2 /Zi /MD "" -o x64\Release\FilterSino.cu.obj ""D:\SW_ImageChan_64Slice\RecCWinLibAxial64\FilterSino.cu"""" exited with code 1.
+1>
+
+I tried 35 and 52, both failed. It seems as long as the compatibility is higher than 20, it fails. Anyone has a pointer? Thanks a lot.
+
+UPDATE:
+
+Looks like it says:
+
+nvcc fatal : Unsupported gpu architecture 'compute_52'
+
+So can I support 52 at this time? Is this a vs2010 problem or a cuda6.5 problem? I have a card that is compatible with 52, that is why I added this option in my build.","The first release of CUDA 6.5 doesn't support compute capability 5.2 or newer devices. NVIDIA released an updated version of 6.5 with support for the GT9xx family of GPUs (sm_52 architecture) which you could try, otherwise you need to install CUDA 7.0 or newer to compile for that architecture.","The problem you are experiencing likely stems from a compatibility issue either with your version of CUDA or the specified architectures. 
+
+CUDA 6.5 supports up to compute_50 (where compute_52 is also supported but requires later CUDA versions). The error message you received, specifically ""nvcc fatal: Unsupported gpu architecture 'compute_52',"" indicates that the CUDA version you are using (6.5) does not support compute_52 architecture. CUDA versions after 10.2 have removed support for compute_30, which indicates compatibility issues with certain architectures depending on the CUDA version being utilized (). 
+
+To fix this issue, you should remove compute_52 from your settings and specify architectures that are compatible with CUDA 6.5:
+
+1. Instead of specifying `compute_52,sm_52`, consider using `compute_50,sm_50` or lower.
+ 
+2. The valid architectures you can use are:
+ - `compute_20,sm_20`
+ - `compute_35,sm_35`
+ - `compute_50,sm_50` 
+
+Make sure to adjust your project properties to reflect these architectures, and this should resolve the build issues you are encountering.
+
+If you're looking for features supported in compute_52, you may need to upgrade to a newer version of CUDA (at least CUDA 7.0 and above, as some features and architectures require this) and ensure that you're using a compatible version of Visual Studio. [catatan: informasi tidak tersedia] compatibility with Visual Studio 2010 or specific issues with CUDA 6.5 beyond what is stated."
+P1-617904,"Question title: Spring Boot + JPA + mysql ... wrong approach?
+Tags: mysql, hibernate, jpa, spring-boot, jackson
+Question body: I have an general question here since I am really frustrated and unsure right now.
+
+I have:
+
+Working PHP REST API 
+
+Ugly MySQL DB
+
+And want to refactor it into:
+
+Spring boot Microservice(s) 
+
+with JPA / Hibernate
+
+MySQL DB
+
+I have a Spring boot service running on local fabric8 cluster.
+
+Now I want to access the MySQL DB.
+
+Created the POJOs / Entities with Dali Eclipse (Hibernate or JPA 2.1 tried both)
+
+Tried simple CRUDRepository.findAll() 
+
+And here the problems started (well there were many before but ok)
+
+I had a naming convention issue with generated POJOs and DB
+solved by config:
+
+spring.jpa.hibernate.naming.implicit-strategy=org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+
+Several JDBC driver and Class version Problems in Eclipse which had to be fixed by hand with downloaded jars.
+
+Infinite Loop with crudRepo.findAll() cause recursing POJO relationships
+solved by:
+
+Setting a @JsonManagedReference under EACH @OneToMany
+and a @JsonBackReferenceunder EACH @ManyToOne
+
+I know things will get more complicated because I have DB requests which needs only some values from a table and other hand some requests which are based on several tables (joins) 
+And I have problems finding the right docs which describe such use cases.
+Or do just need to create an own POJO for each UseCase??
+
+Now my question is:
+
+Do I have the right approach or is there a better suggestion?
+
+What documentation did I miss which could explain such problems?
+
+Since things tend never to work as intended since I started this project I struggle if I do right. 
+Especially the MySQL DB access seems so problematic with Hibernate/Spring-boot.
+
+I worked with JPA earlier and find it very comfortable, but It seems so unneccessary complicated now.
+
+I would appreciate if you could share your mind on that!","Of course Spring (Boot) is huge and at the beginning it can be overwhelming - especially if you add web and persistence layers - but if you know where to start it becomes really easy to realize nearly any requirement.
+
+What exactly do you mean with ""generated POJOs""? Usually you write your Java Entities manually and define the mapping to the (already existing) database schema with annotations (or XML), e.g. a simple Hibernate mapping could look like this. So if you do it this way there should be no naming issues anymore.
+
+The solution ""fixed by hand with downloaded jars"" sounds strange, better use a dependency management tool like maven or gradle. E.g. with maven you can also include / exclude certain dependencies if something does not fit your needs. Spring does support maven and gradle out of the box.
+
+A lot of JSON / Jackson tutorials can be found here, the baeldung site is in general a good point to look for spring tutorials.
+
+To manage things like ""only some values from a table"" or ""several tables (joins)"", Spring Data JPA and especially Spring Data JPA Projections are useful, but beware of the problems with generated queries. A good source of knowledge about mappings and persistence stuff in general is Vlad's Blog. If you want to work without Spring Data JPA, there are also Hibernate result set mappings.","To address the challenges you're facing with your Spring Boot + JPA + MySQL setup, here are some insights:
+
+1. **Naming Convention Issues**: It's good that you found a solution to the naming convention problem with generated POJOs and the database by using the appropriate configuration for Hibernate naming strategies. This is a common step needed when there are discrepancies between the database naming conventions and your entity names. Your configuration:
+ ```properties
+ spring.jpa.hibernate.naming.implicit-strategy=org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+ spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+ ```
+ is effective in resolving these issues ().
+
+2. **Handling Infinite Loops**: You've correctly implemented `@JsonManagedReference` and `@JsonBackReference` to manage bi-directional relationships and prevent infinite loops during serialization. This approach is a standard solution when dealing with relationships in JPA entities that could lead to recursion during JSON serialization ().
+
+3. **JDBC Driver Issues**: It's important to ensure that you're using compatible versions of JDBC drivers and any libraries in your Spring Boot application. If you encounter driver and class version problems, this might require manually downloading the appropriate JAR files, which you've mentioned ().
+
+4. **Queries Across Multiple Tables**: Regarding your concerns about retrieving specific values or performing joins across multiple tables, JPA does support creating custom queries. [catatan: informasi tidak tersedia] specific documentation references for effective JPA query usage. Custom queries can be done using the `@Query` annotation in your repositories, but you may want to explore additional resources and examples for complex queries beyond simple CRUD operations.
+
+5. **Use of POJOs for Different Use Cases**: Creating distinct POJOs for different use cases can sometimes be beneficial, especially if the structure of the returned data significantly varies. Although it may seem redundant, tailored POJOs can simplify handling complex queries and data transfers. Nevertheless, [catatan: informasi tidak tersedia] specific suggestions on how to manage these effectively.
+
+6. **Documentation and Resources**: [catatan: informasi tidak tersedia] documentation recommendations for resolving your issues or enhancing your understanding of JPA and Hibernate with Spring Boot. It may be helpful to consult the official Spring Boot documentation, Hibernate documentation, or community resources online for best practices and specific use cases.
+
+Overall, it seems you are on the right path but may benefit from further exploration of JPA documentation, especially for complex queries and the creation of DTOs or projections for your specific needs."
+P1-240718,"Question title: Jpanel resize on repaint
+Tags: java, swing, bufferedimage, jslider
+Question body: i am having a scaling operation performed in the below code. The two sliders in the form are X and Y parameters for an scaling affine transformation. My ask here is when i change the slider the image is getting scaled, how do i dynamically resize my jpanel in which this image is getting painted.
+
+/*
+ * To change this template, choose Tools | Templates
+ * and open the template in the editor.
+ */
+ package newpackage;
+
+ import java.awt.Graphics;
+ import java.awt.Image;
+ import java.awt.geom.AffineTransform;
+ import java.awt.image.AffineTransformOp;
+ import java.awt.image.BufferedImage;
+ import java.io.File;
+ import java.io.IOException;
+ import java.util.logging.Level;
+ import java.util.logging.Logger;
+ import javax.imageio.ImageIO;
+
+ /**
+ *
+ * @author ABC
+ */
+ public class Swon extends javax.swing.JFrame {
+
+ final BufferedImage img;
+ /**
+ * Creates new form Swon
+ */
+ public Swon() throws IOException{
+ BufferedImage im=ImageIO.read(new File(""C:/Users/ABC/Desktop/I-RIX2012_Final_logo_out.jpg""));
+ this.img=new BufferedImage(im.getWidth(),im.getWidth(),BufferedImage.TYPE_BYTE_GRAY);
+ this.img.getGraphics().drawImage(im, 0, 0, null);
+ initComponents();
+ }
+
+ /**
+ * This method is called from within the constructor to initialize the form.
+ * WARNING: Do NOT modify this code. The content of this method is always
+ * regenerated by the Form Editor.
+ */
+ @SuppressWarnings(""unchecked"")
+ // <editor-fold defaultstate=""collapsed"" desc=""Generated Code"">
+ private void initComponents() {
+
+ jPanel1 = new javax.swing.JPanel(){
+
+ // @Override
+
+ // public void paint(Graphics g)
+ // {
+ // super.paint(g);
+ // g.drawImage(img.getScaledInstance(this.getWidth(), this.getHeight(), Image.SCALE_FAST),0,0,null);
+ // }
+
+ };
+ jSlider1 = new javax.swing.JSlider();
+ jSlider2 = new javax.swing.JSlider();
+
+ setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+ jPanel1.setBorder(new javax.swing.border.SoftBevelBorder(javax.swing.border.BevelBorder.RAISED));
+ jPanel1.addComponentListener(new java.awt.event.ComponentAdapter() {
+ public void componentResized(java.awt.event.ComponentEvent evt) {
+ jPanel1ComponentResized(evt);
+ }
+ });
+
+ javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
+ jPanel1.setLayout(jPanel1Layout);
+ jPanel1Layout.setHorizontalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 268, Short.MAX_VALUE)
+ );
+ jPanel1Layout.setVerticalGroup(
+ jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGap(0, 209, Short.MAX_VALUE)
+ );
+
+ jSlider1.setMaximum(5);
+ jSlider1.setValue(1);
+ jSlider1.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider1StateChanged(evt);
+ }
+ });
+
+ jSlider2.setMaximum(5);
+ jSlider2.setValue(1);
+ jSlider2.addChangeListener(new javax.swing.event.ChangeListener() {
+ public void stateChanged(javax.swing.event.ChangeEvent evt) {
+ jSlider2StateChanged(evt);
+ }
+ });
+
+ javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+ getContentPane().setLayout(layout);
+ layout.setHorizontalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(45, 45, 45)
+ .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addComponent(jSlider2, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jSlider1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+ .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+ .addContainerGap(242, Short.MAX_VALUE))
+ );
+ layout.setVerticalGroup(
+ layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(36, 36, 36)
+ .addComponent(jPanel1, javax.swing. …[truncated]","Alright, firstly, don't do this.img.getGraphics().drawImage(im, 0, 0, null), when the panel is repainted, the image would not be updated. You need to override the paintComponent method of a JComponent (prefer JPanel) and repaint the image at the appropriate scale.
+
+Secondly, you need to place the image panel onto a layout that is capable of actually caring about the size of the panel (such as GridBagLayout). To do this, override the getPreferredSize method and return the size of the scaled image...
+
+public class ResizableImagePane {
+
+ public static void main(String[] args) {
+ new ResizableImagePane();
+ }
+
+ public ResizableImagePane() {
+ EventQueue.invokeLater(new Runnable() {
+ @Override
+ public void run() {
+ try {
+ UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+ } catch (ClassNotFoundException ex) {
+ } catch (InstantiationException ex) {
+ } catch (IllegalAccessException ex) {
+ } catch (UnsupportedLookAndFeelException ex) {
+ }
+
+ JFrame frame = new JFrame();
+ frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ frame.setLayout(new BorderLayout());
+ frame.add(new ScalerPane());
+ frame.pack();
+ frame.setLocationRelativeTo(null);
+ frame.setVisible(true);
+ }
+ });
+ }
+
+ protected class ScalerPane extends JPanel {
+ private JSlider slider;
+ private ImagePane imagePane;
+ public ScalerPane() {
+
+ setLayout(new GridBagLayout());
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.gridx = 0;
+ gbc.gridy = 0;
+
+ imagePane = new ImagePane();
+
+ add(imagePane, gbc);
+
+ gbc.gridy = 1;
+ gbc.weightx = 0;
+ gbc.weighty = 0;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+ slider = new JSlider();
+ slider.setMinimum(1);
+ slider.setMaximum(100);
+ gbc.weightx = 1;
+ gbc.weighty = 1;
+ gbc.anchor = GridBagConstraints.SOUTH;
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+ add(slider, gbc);
+
+ slider.addChangeListener(new ChangeListener() {
+ @Override
+ public void stateChanged(ChangeEvent ce) {
+ imagePane.setZoom(slider.getValue() / 100f);
+ }
+ });
+ slider.setValue(100);
+ }
+ }
+
+ protected class ImagePane extends JPanel {
+ private BufferedImage background;
+ private Image scaled;
+ private float zoom;
+ public ImagePane() {
+ try {
+ background = ImageIO.read(new File(""path/to/your/image""));
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+
+ setZoom(1f);
+ setBorder(new LineBorder(Color.RED));
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(scaled.getWidth(this), scaled.getHeight(this));
+ }
+
+ public void setZoom(float zoom) {
+ this.zoom = zoom;
+ int width = Math.round(background.getWidth() * zoom);
+ scaled = background.getScaledInstance(width, -1, Image.SCALE_SMOOTH);
+
+ invalidate();
+ revalidate();
+ repaint();
+ }
+
+ public float getZoom() {
+ return zoom;
+ }
+
+ @Override
+ protected void paintComponent(Graphics grphcs) {
+ super.paintComponent(grphcs);
+
+ int x = (getWidth() - scaled.getWidth(this)) / 2;
+ int y = (getHeight() - scaled.getHeight(this)) / 2;
+
+ grphcs.drawImage(scaled, x, y, this);
+ }
+ }
+}","To dynamically resize the `JPanel` and properly repaint the scaled image when the slider values change, you should follow these steps:
+
+1. **Override the paintComponent method**: Instead of directly drawing images using the `getGraphics()` method, you should override the `paintComponent(Graphics g)` method of the `JPanel`. This is the recommended way to perform custom painting in Swing. 
+
+2. **Store the scaled image**: Create a member variable for the scaled image and update it whenever the sliders change. This is necessary to ensure that you're always rendering the current state of the image.
+
+3. **Use the correct width and height for scaling**: Make sure you scale the image correctly based on the `JPanel`'s current size when the sliders are moved.
+
+Here’s how you can modify your existing code to address the mentioned points:
+
+```java
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.geom.AffineTransform;
+import java.awt.image.AffineTransformOp;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+import javax.swing.*;
+
+public class Swon extends JFrame {
+ final BufferedImage originalImg;
+ BufferedImage scaledImg; // Store the scaled image
+
+ public Swon() throws IOException {
+ originalImg = ImageIO.read(new File(""C:/Users/ABC/Desktop/I-RIX2012_Final_logo_out.jpg""));
+ initComponents();
+ // Initialize scaled image
+ scaledImg = originalImg;
+ }
+
+ @SuppressWarnings(""unchecked"")
+ private void initComponents() {
+ jPanel1 = new JPanel() {
+ @Override
+ protected void paintComponent(Graphics g) {
+ super.paintComponent(g);
+ if (scaledImg != null) {
+ g.drawImage(scaledImg, 0, 0, this.getWidth(), this.getHeight(), null);
+ }
+ }
+ };
+
+ jSlider1 = new JSlider();
+ jSlider2 = new JSlider();
+
+ setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+ jPanel1.setBorder(BorderFactory.createBevelBorder(javax.swing.border.BevelBorder.RAISED));
+
+ jSlider1.setMaximum(5);
+ jSlider1.setValue(1);
+ jSlider1.addChangeListener(evt -> scaleImage());
+
+ jSlider2.setMaximum(5);
+ jSlider2.setValue(1);
+ jSlider2.addChangeListener(evt -> scaleImage());
+
+ GroupLayout layout = new GroupLayout(getContentPane());
+ getContentPane().setLayout(layout);
+ layout.setHorizontalGroup(
+ layout.createParallelGroup(GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(45, 45, 45)
+ .addGroup(layout.createParallelGroup(GroupLayout.Alignment.LEADING)
+ .addComponent(jSlider2, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE)
+ .addComponent(jSlider1, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE)
+ .addComponent(jPanel1, GroupLayout.DEFAULT_SIZE, GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+ .addContainerGap(242, Short.MAX_VALUE))
+ );
+ layout.setVerticalGroup(
+ layout.createParallelGroup(GroupLayout.Alignment.LEADING)
+ .addGroup(layout.createSequentialGroup()
+ .addGap(36, 36, 36)
+ .addComponent(jPanel1, GroupLayout.DEFAULT_SIZE, GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+ .addGap(33, 33, 33)
+ .addComponent(jSlider1, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE)
+ .addPreferredGap(LayoutStyle.ComponentPlacement.UNRELATED)
+ .addComponent(jSlider2, GroupLayout.PREFERRED_SIZE, GroupLayout.DEFAULT_SIZE, GroupLayout.PREFERRED_SIZE)
+ .addContainerGap(38, Short.MAX_VALUE))
+ );
+
+ pack();
+ }
+
+ private void scaleImage() {
+ // Get scale factors from sliders
+ double scaleX = jSlider1.getValue();
+ double scaleY = jSlider2.getValue();
+
+ // Generate the scale transform
+ AffineTransform scale = AffineTransform.getScaleInstance(scaleX, scaleY);
+ AffineTransformOp op = new AffineTransformOp(scale, AffineTransformOp.TYPE_BILINEAR);
+ scaledImg = op.filter(originalImg, null); // Apply scaling operation
+
+ // Repaint the JPanel to reflect changes
+ jPanel1.repaint();
+ }
+
+ public static void main(String[] args) {
+ SwingUtilities.invokeLater(() -> {
+ try {
+ new Swon().setVisible(true);
+ } catch (IOException ex) {
+ ex.printStackTrace();
+ }
+ });
+ }
+
+ // Variables declaration - do not modify
+ public JPanel jPanel1;
+ private JSlider jSlider1;
+ private JSlider jSlider2;
+ // End of variables declaration
+}
+```
+
+### Key Changes:
+
+1. **Paint Method**: Overridden the `paintComponent` method in `jPanel1` to draw the `scaledImg`.
+
+2. **Scaled Image**: Introduced a `scaledImg` variable to hold the current scaled image, which gets updated every time the sliders are adjusted.
+
+3. **Revalidate and Repaint**: The `jPanel1` is repainted using `jPanel1.repaint()`, effectively triggering a repaint with the new scaled image.
+
+4. **Remove Graphics Direct Drawing**: The direct use of `getGraphics()` has been removed, which is crucial since it could lead to unreliable rendering and potential performance issues. 
+
+This approach keeps the GUI responsive and ensures the image displays correctly according to the current slider values. Also, ensure your image file path is correct to avoid `IOException`."
+P1-992400,"Question title: Does Android wear watch support NFC
+Tags: nfc, wear-os
+Question body: I'd like to be able to scan a NFC tag from a android watch but i dont see any NFC or android beam settings in the watch emulator. is it not supported from the watch ?",That is currently not supported.,"The ability to scan NFC tags with an Android Wear (now known as Wear OS) watch depends on the watch's hardware capabilities, as well as the support for NFC within the Wear OS system itself. Here’s how to address your issue:
+
+### 1. **Check Hardware Capability**
+Not all Wear OS watches have NFC capabilities. First, you should confirm whether your specific watch model supports NFC. Check the specifications of the watch on the manufacturer’s website or refer to the user manual. Only devices with NFC hardware can scan NFC tags.
+
+### 2. **Emulator Limitations**
+The Wear OS emulator may not support NFC functionality. Emulators often lack support for certain hardware features, including NFC. If you are using an emulator, you will need to test your NFC functionality on a physical Wear OS device that has NFC support.
+
+### 3. **Update or Configure Settings**
+If your device does have NFC:
+- Navigate to the settings on your Wear OS watch and look for NFC options. Depending on the watch, it might be listed under ""Connected devices"" or just ""NFC.""
+- Ensure that any necessary permissions for NFC scanning are granted to the app you wish to use.
+
+### 4. **Using the NFC API**
+If you are developing an application that utilizes NFC:
+- Ensure you are using the correct NFC APIs in your code. For instance, you will need to implement the `NfcAdapter` class and manage the NFC tag detection properly on your Wear OS app.
+- Your manifest must include the appropriate permissions:
+ ```xml
+ <uses-permission android:name=""android.permission.NFC"" />
+ ```
+
+### 5. **Testing on Physical Device**
+Due to the limitations of emulators:
+- Conduct tests on a physical Wear OS device with NFC. This will give you a clear picture of how your app runs with NFC functionality.
+
+### Conclusion
+If your Wear OS device has NFC hardware, ensure it is enabled in settings, and make sure your app is implemented correctly to handle NFC interactions. If you're relying on the emulator, switch to a physical device for accurate testing. If the watch doesn't support NFC, you're unfortunately limited by the hardware capabilities."
+P1-628705,"Question title: How to auto-post math markup on my github repo's page(s)?
+Tags: math, github, markdown
+Question body: I'm not sure if this is possible, but this is what I'd like to do:
+
+I'd like to create a literate program, hosted on github, and have the resulting human-friendly literature automatically published on my github's project page. By ""automatically published,"" I mean that I can run a script on my local machine that ends with ""git push origin master,"" and ends up with a published human-friendly, math-containing document on github. I'm open to compromises on the procedure to get there, but the simpler, the better.
+
+Many people don't know what literate programming is, so I'll summarize that. It's a system where you write a single document that can be translated into either source code or a human-friendly document. The purpose is to very clearly explain the algorithm, in English (or other natural language), and it is considered useful when users may be as interested in reading about your algorithm as they are in using it directly. Some folks (like Donald Knuth) consider literate programming as a critical tool in building any complex piece of software.
+
+One idea to do this would be to generate something like a README.md file as the output of the literate program, but I don't know of any math support in github's markdown formatting. It looks like github's wikis might support some math, but I don't know how to make the wiki be generated from the code -- as in, I'd like to be able to do a git push origin master from my machine, and have the github wiki automatically updated.
+
+(Also, to understand why math support is important: I'm coming from a world of always using TeX or LaTeX to write papers, and I'm interested in a general system that other authors used to LaTeX could also use.)
+
+Any ideas how to achieve this?","The wikis are backed by their own git repo, so you can push to it and have it automatically update. That's a different repo than the main one though. As far as I know that stuff is only supported in the wikis, not in the main repo markdown processor.","To achieve automatic posting of math markup on your GitHub repository's page, you might consider the following steps:
+
+1. **Using Markdown with Math Support**: GitHub's Markdown supports inline math using LaTeX fragments. You can surround your mathematical expressions with single dollar signs for inline math (e.g., `$f(x)$`) and double dollar signs for block math (e.g., `$$ e^{2\pi i} = 1 $$`). This means that if your literate programming output includes these markdown formats for math, they should render correctly when viewed on GitHub.
+
+2. **Script for Automatic Updates**: To automate the process of pushing your changes, you can create a script that generates the appropriate markdown document (e.g., a README.md file) from your literate programming output. At the end of the script, include a command that executes `git push origin master`, which will update the master branch of your repository with the newly generated markdown document. 
+
+3. **Webhook or Git Hook**: If you're looking for a more sophisticated solution, you could implement a pre-commit hook that automatically generates the documentation or a post-receive hook on GitHub that processes updates. This way, every time you push changes, the operations to regenerate the documents could be automated. 
+
+[catatan: informasi tidak tersedia] specific details about syncing your work with GitHub wikis or methods to handle automatic updates to the wiki directly upon pushing changes from your local machine. Thus, that part of your question remains unsupported by the provided context."
+P1-590755,"Question title: How can I allocate and use native memory with VirtualAlloc with C#?
+Tags: c#, performance, pinvoke
+Question body: In order to maximize performance of a critical method, in another question it was suggested that I allocate and use the memory of the array natively instead of fixing it. 
+
+I'm working in C# and have no experience with unsafe code and using P/invoke. I haven't found any relevant examples on Google and the MSDN article about VirtualAlloc didn't help either.
+
+This is a method which is called Billion of times and every bit of performance is desirable. 
+
+ public static readonly int[] HR = new int[32487834];
+ public unsafe int eval(int c1, int c2, int c3, int c4, int c5, int c6, int c7)
+ {
+ fixed (int* HR = Evaluator.HR)
+ {
+ int p = HR[53 + c1];
+ p = HR[p + c2];
+ p = HR[p + c3];
+ p = HR[p + c4];
+ p = HR[p + c5];
+ p = HR[p + c6];
+ return (HR[p + c7]);
+ }
+ }
+
+If you're interested, it's a C# port of the TwoPlusTwo-Evaluator which uses a 123mb lookup-table to return the rank of a random 7-card-pokerhand for comparison. I average about 80M evaluations/s in random order and 500M evaluations/s in consecutive order (c1=0, c2=1, loops incrementing every variable up to 52) on my machine.","The main problem with your example is that you must use the fixed directive from outside the looping code. Using it inside this nested function won't really help and could possibly make things worse since it will make C# internally invoke its GC memory pinning API. So a much better solution would have code like this:
+
+public unsafe int eval(int* HR, int c1, int c2, int c3, int c4, int c5, int c6, int c7)
+{
+ int p = HR[53 + c1];
+ p = HR[p + c2];
+ p = HR[p + c3];
+ p = HR[p + c4];
+ p = HR[p + c5];
+ p = HR[p + c6];
+ return (HR[p + c7]);
+}
+
+fixed is essentially a language construct synonym for GCHandle.AddrOfPinnedObject. In your case omitting the bounds checking on eight array fetches out-weighed the cost of pinning and unpinning the memory via the GC every time you entered that function... but probably not by much.
+
+Using P/Invoke is generally not trivial, and I would recommend against it unless you want to spend a few days familiarizing yourself with the territory. It is even more challenging if you aren't already familiar with Win32/WinAPI programming via C++. Better to rework your code so that you can pin memory as high up the chain as possible. For this specific purpose you could even just as well create a GCHandle for that array as part of your object constructor.","[catatan: informasi tidak tersedia] detailed examples or methods on using `VirtualAlloc` to allocate and use native memory in C#. However, I can provide some insights:
+
+1. You may want to consider using unmanaged memory allocation strategies, such as `VirtualAlloc`, for performance-critical situations like your evaluation method, which runs billions of times. While the specifics on `VirtualAlloc` and PInvoke are not directly provided, memory safety and security are emphasized; using unsafe code or PInvoke gives you more control over memory management, which is beneficial for high-performance scenarios ().
+
+2. When dealing with manual memory management, it's important to be cautious of address space exhaustion—especially on 32-bit systems where the address space is limited. Allocating large blocks of memory upfront may be necessary, but it could lead to address space exhaustion issues ().
+
+3. You can define a delegate in C# which can point to native functions, allowing you to call them directly, which could also improve performance in a high-frequency method like yours ().
+
+For a specific implementation using `VirtualAlloc`, you would need to look for additional resources or examples specifically covering PInvoke and memory allocation in C#. D does not go into the specifics of that implementation."
+P1-386090,"Question title: Using rememberSaveable with mutableStateListOf
+Tags: android, android-jetpack-compose
+Question body: I'm trying to add a mutable list of parcelable objects to my composable. I also want to be able to add objects to and remove objects from it.
+
+Currently I'm using something like this:
+
+val names = remember { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+Now I want this list to survive configuration change, therefore it's perhaps a good idea to use rememberSaveable. Perhaps something like this:
+
+val names = rememberSaveable { mutableStateListOf<String>() }
+
+names.add(""Bill"")
+names.remove(""Bill"")
+
+But this does not work, it throws the following exception:
+
+androidx.compose.runtime.snapshots.SnapshotStateList cannot be saved
+using the current SaveableStateRegistry. The default implementation
+only supports types which can be stored inside the Bundle. Please
+consider implementing a custom Saver for this class and pass it to
+rememberSaveable().
+
+This means, that SnapshotStateList (the result of mutableStateListOf) is not saveable.
+
+So far I can think of few ways how to work around this:
+
+Actually implementing a saver for SnapshotStateList.
+
+Using something like val namesState = rememberSaveable { mutableStateOf(listOf<String>()) }.
+This does indeed work flawlessly, however updating the list requires setting the value, which is both slow and inconvenient (e.g. namesState.value = namesState.value + ""Joe"" for just adding a single element).
+
+Both these ways seem too complicated for a seemingly small task. I wonder what is the best way to do what I want. Thanks.","There should be no data inside remember or rememberSaveable that you are afraid of losing: it's gonna be destroyed as soon as your Composable disappears (goes out of composition, to be precise). Consider using view models in this case.
+
+If you are still interested in storing mutableStateListOf inside rememberSaveable, I suggest that you follow your error recommendation and create a Saver for SnapshotStateList:
+
+@Composable
+fun <T: Any> rememberMutableStateListOf(vararg elements: T): SnapshotStateList<T> {
+ return rememberSaveable(saver = snapshotStateListSaver()) {
+ elements.toList().toMutableStateList()
+ }
+}
+
+private fun <T : Any> snapshotStateListSaver() = listSaver<SnapshotStateList<T>, T>(
+ save = { stateList -> stateList.toList() },
+ restore = { it.toMutableStateList() },
+)
+
+Then, you can use it like this:
+
+val names = rememberMutableStateListOf<String>()
+LaunchedEffect(Unit) {
+ names.add(""Bill"")
+}
+Text(names.joinToString { it })
+
+The expected behaviour for this sample: each time you rotate your device - one more element gets added.
+
+Don't use any state modifications inside the composable like you did when you added and removed an item. You should only do that inside side-effects, like I did here with LaunchedEffect, or callbacks, like onClick.
+
+Note that saveableMutableStateListOf is still limited to Bundle-saveable types, like String, Int, etc. If you need to store a custom type inside, you will need to modify Saver to save/recreate it too.","[catatan: informasi tidak tersedia] a specific solution for using `rememberSaveable` with `mutableStateListOf`, as they do not address issues related to `SnapshotStateList` or the saving mechanism directly. They discuss concepts like mutable state management and UI state but do not cover the specifics of configuring `rememberSaveable` with a mutable list. Therefore, I cannot provide a direct answer to your question."
+P1-302177,"Question title: Registering application in windows registry
+Tags: windows, registry
+Question body: Windows has a vague and ambiguous way of declaring standards for registering applications in the windows registry.
+
+Following the official documentation for application registration Microsoft recommends registering apps under
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe
+
+This recommendation however doesn't seem to be followed by developers since this key has not even been created on my system yet while other applications being registered into
+
+HKEY_CURRENT_USER\Software\Classes\MyApp
+
+and
+
+HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe
+
+Each of the keys above has a different structure and thus different options (i.e. the key SupportedTypes being available in one but not the other).
+
+What is the difference between registering apps under these different keys and in what scenarios would you chose one over another?","Yes there are multiple places in the registry where you can put application information and which key to use depends on what/why you are registering.
+
+I would argue that the main registration point is the registration for ""Default Programs"" under SOFTWARE\RegisteredApplications. If your application fits one of the client types then you should point your RegisteredApplications value to Software\Clients\%ClientType%\%YourCanonicalName%\Capabilities, otherwise you can use any key like Software\%YourCompany%\%YourApp%\Capabilities or Software\Classes\Applications\%Filename%\Capabilities.
+
+If you want your application to appear in the ""Open With"" dialog of a specific file extension then you can list your ProgId under HKCR\%.ext%\OpenWithProgids or the application filename under HKCR\%.ext%\OpenWithList.
+
+General ""Open With"" information is stored under HKCR\Applications\%Filename%.
+
+The Software\Microsoft\Windows\CurrentVersion\App Paths key is mainly used as a %Path% environment variable extension for the shell so it can find the full path to your executable if the user types just the filename in the Run dialog. It can also contain some information about how your application handles ""drag & drop"" and URL protocols.
+
+There is also some application info under HKCR\AppID but this is not applicable unless you have a COM server.
+
+As far as you specific question goes, HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe and HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe are documented registrations keys I already covered. The SupportedTypes key is documented here.
+
+HKEY_CURRENT_USER\Software\Classes\MyApp looks like a ProgId and those are generally used to register file types and URL protocol handlers.","[catatan: informasi tidak tersedia] the specific question about the differences between registering applications under the keys `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe`, `HKEY_CURRENT_USER\Software\Classes\MyApp`, and `HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe`, as well as in what scenarios one would choose each over the others. 
+
+However, for general information on file associations and application registration, the following details are available:
+
+1. **File Associations**: Windows uses the `HKEY_CLASSES_ROOT` key as a combined view of `HKEY_LOCAL_MACHINE\Software\Classes` and `HKEY_CURRENT_USER\Software\Classes`. It is typically advised to register applications under `HKEY_CURRENT_USER\Software\Classes` rather than `HKEY_LOCAL_MACHINE` unless you need to set things for all users, as `HKEY_CLASSES_ROOT` is intended to be read-only.
+
+2. **Application Registration Practice**: For registering an application in the context of file types, a correctly structured registry entry will typically be required for it to properly associate and declare itself within the Windows system. Registration under the key paths mentioned may not occur frequently, possibly due to a lack of adherence to recommendations or variations in the way developers have implemented registration.
+
+For specifics on why certain keys might not be created (like `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe`), [catatan: informasi tidak tersedia] the necessary information."
+P1-948102,"Question title: How to write correct C# GraphClient filter to retrieve users with ExternalUserState = null?
+Tags: c#, azure-active-directory, microsoft-graph-api
+Question body: I don't manage to create a filter to get the users that have null in the ExternalUserState property
+
+My attempts:
+
+var users = await graphClient.Users.Request()
+ .Filter(""ExternalUserState eq null"")
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+
+ // .Filter(""ExternalUserState not in ('PendingAcceptance', 'Accepted')""
+
+Both filters ""ExternalUserState eq null"" and (in another attempt) filter ""ExternalUserState not in ('PendingAcceptance', 'Accepted')"" result in Invalid filter clause
+
+The User.ExternalUserState attribute Help mentions:
+
+Returned only on $select. Supports $filter (eq, ne, not, in)
+
+Any idea how to compose a working filter?","According the documentation, externalUserState does not support filtering on null values","When using the Microsoft Graph API to filter users based on the `ExternalUserState` property, it's important to note that not all properties can be filtered using the `eq` or `ne` operators in the same way due to the limitations of OData query capabilities.
+
+The `ExternalUserState` property is a nullable string, and querying for `null` values can sometimes be counterintuitive. In OData, you cannot directly filter for properties that are null using the standard OData filters like `eq null`. Instead, you might have to use a different approach.
+
+### Suggested Approaches
+
+1. **Using the `ne` Operator**:
+ You can filter out the users whose `ExternalUserState` is not equal to a value you expect. Assuming the only valid states are `PendingAcceptance` and `Accepted`, you could query for users whose `ExternalUserState` is anything other than these values and also not defined:
+
+ ```csharp
+ var users = await graphClient.Users.Request()
+ .Filter(""ExternalUserState ne 'PendingAcceptance' and ExternalUserState ne 'Accepted'"")
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+ ```
+
+ This would return users whose `ExternalUserState` is either `null` or any value other than `PendingAcceptance` or `Accepted`.
+
+2. **Selecting Users and Filtering in Memory**:
+ If the filtering capabilities through the Graph API aren't yielding the expected results, you could retrieve all users and then filter them in memory. Be cautious with this approach if the number of users is large, as it can lead to performance issues.
+
+ ```csharp
+ var users = await graphClient.Users.Request()
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+
+ var filteredUsers = users.Where(u => string.IsNullOrEmpty(u.ExternalUserState)).ToList();
+ ```
+
+3. **Using `$count`**:
+ If you're only interested in the count of users with a null `ExternalUserState`, you can make a request that counts users without specifically returning them.
+
+### Conclusion
+
+While filtering directly for `null` may not be supported through the Graph API as you expected, using `ne` comparisons or filtering in memory are often effective workarounds. Be mindful of performance when fetching large datasets; try to limit the number of results you pull from the Graph API when possible."
+P1-218118,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Tags: c#, xml, unicode, mono, escaping
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","You need to pass settings to XmlReader.Create(Stream, XmlReaderSEttings) function if you want to customize settings.
+
+The Create function you use will use default settings as covered in Remarks section:
+
+ An XmlReaderSettings object with default settings is used to create the reader. If you wish to specify the features to support on the created reader, use the overload that takes an XmlReaderSettings object as one of its arguments, and pass in an XmlReaderSettings object with the correct settings.","The issue you're encountering, where `XmlReader` reports that ""checkCharacters = True"" despite setting `CheckCharacters` to false, could be due to how the settings are being applied in your specific context.:
+
+1. `XmlReaderSettings.CheckCharacters` being set to false should typically suppress normal character checking, but if any processing outside of the `XmlReader` is enforcing this behavior (possibly due to the way `XDocument.Load` interacts with the `XmlReader`), it might still trigger exceptions for illegal characters, such as the high and low unicode surrogates you're using. 
+
+2. The behavior you've described suggests that the `XmlReader` may still be enforcing character checks based on its own internal logic or may be influenced by the options set when loading the document, which are not explicitly shown in your code snippet. This could lead to confusion where the error states ""checkCharacters = True"" even after attempting to disable it.
+
+3. Additionally, it's known that not all characters are allowed in XML 1.0, and illegal characters can result in exceptions being thrown during the parsing process, regardless of `CheckCharacters` settings. For instance, XML 1.0 does not support surrogate pairs in the way you're trying to use them, which might highlight the limitations of using `XmlReader` with your input XML (, ).
+
+To resolve the issue, ensure that:
+- You are properly handling any document loading errors that might be caused by the internal settings of the `XDocument` class, since it might enforce checking outside of your directly set `XmlReader`.
+- If you have control over the input XML, consider encoding the surrogate characters in a compatible format (for example, converting to a Base64 representation, as suggested in other documentation) or adjusting the XML structure to be compliant with the XML 1.0 specifications ().
+
+However, the specific reasons why `XmlReader` still checks characters despite setting `CheckCharacters` to false are not fully covered."
+P1-446747,"Question title: Creating thousands of records in Rails
+Tags: ruby, database, optimization, activerecord, ruby-on-rails-3
+Question body: Let me set the stage: My application deals with gift cards. When we create cards they have to have a unique string that the user can use to redeem it with. So when someone orders our gift cards, like a retailer, we need to make a lot of new card objects and store them in the DB.
+
+With that in mind, I'm trying to see how quickly I can have my application generate 100,000 Cards. Database expert, I am not, so I need someone to explain this little phenomena: When I create 1000 Cards, it takes 5 seconds. When I create 100,000 cards it should take 500 seconds right?
+
+Now I know what you're wanting to see, the card creation method I'm using, because the first assumption would be that it's getting slower because it's checking the uniqueness of a bunch of cards, more as it goes along. But I can show you my rake task
+
+desc ""Creates cards for a retailer""
+task :order_cards, [:number_of_cards, :value, :retailer_name] => :environment do |t, args|
+ t = Time.now
+ puts ""Searching for retailer""
+ @retailer = Retailer.find_by_name(args[:retailer_name])
+ puts ""Retailer found""
+ puts ""Generating codes""
+ value = args[:value].to_i
+ number_of_cards = args[:number_of_cards].to_i
+ codes = []
+ top_off_codes(codes, number_of_cards)
+ while codes != codes.uniq
+ codes.uniq!
+ top_off_codes(codes, number_of_cards)
+ end
+ stored_codes = Card.all.collect do |c|
+ c.code
+ end
+ while codes != (codes - stored_codes)
+ codes -= stored_codes
+ top_off_codes(codes, number_of_cards)
+ end
+ puts ""Codes are unique and generated""
+ puts ""Creating bundle""
+ @bundle = @retailer.bundles.create!(:value => value)
+ puts ""Bundle created""
+ puts ""Creating cards""
+ @bundle.transaction do
+ codes.each do |code|
+ @bundle.cards.create!(:code => code)
+ end
+ end
+ puts ""Cards generated in #{Time.now - t}s""
+end
+
+def top_off_codes(codes, intended_number)
+ (intended_number - codes.size).times do
+ codes << ReadableRandom.get(CODE_LENGTH)
+ end
+end
+
+I'm using a gem called readable_random for the unique code. So if you read through all of that code, you'll see that it does all of it's uniqueness testing before it ever starts creating cards. It also writes status updates to the screen while it's running, and it always sits for a while at creating. Meanwhile it flies through the uniqueness tests. So my question to the stackoverflow community is: Why is my database slowing down as I add more cards? Why is this not a linear function in regards to time per card? I'm sure the answer is simple and I'm just a moron who knows nothing about data storage. And if anyone has any suggestions, how would you optimize this method, and how fast do you think you could get it to create 100,000 cards?
+
+(When I plotted out my times on a graph and did a quick curve fit to get my line formula, I calculated how long it would take to create 100,000 cards with my current code and it says 5.5 hours. That maybe completely wrong, I'm not sure. But if it stays on the line I curve fitted, it would be right around there.)","Not an answer to your question, but a couple of suggestions on how to make the insert faster:
+
+Use Ruby's Hash to eliminate duplicates - using your card codes as hash keys, adding them to a hash until your hash grows to the desired size. You can also use class Set instead (but I doubt it's any faster than Hash).
+
+Use bulk insert into the database, instead of series of INSERT queries. Most DBMS's offer the possibility: create text file with new records, and tell database to import it. Here are links for MySQL and PostgreSQL.","To optimize the card creation process in your Rails application, consider the following strategies:
+
+1. **Batch Inserts**: Instead of creating each card individually within the loop, group your inserts into larger batches. You might find that inserting in groups of 10,000 records is significantly faster than inserting one at a time. This approach helps reduce the overhead associated with multiple database transactions, as each transaction incurs certain costs. A user found success by chopping values into groups of 10,000 during bulk inserts, which worked well for their situation.
+
+2. **Indexing**: Ensure that you have appropriate indexing on the columns that need to be unique (like the code for the cards). Proper indexing can speed up the uniqueness checks significantly, allowing faster searches during insertion. When using `find_or_create_by`, indexing the relevant columns will provide a notable performance boost for operations in larger databases.
+
+3. **Use of Background Jobs**: Running operations in the background can prevent blocking the main thread and possibly allow for processing in parallel, which can improve performance, especially for long-running tasks like creating a large number of records. Implementing a background job processor like Sidekiq could be beneficial.
+
+4. **Batch Processing with `find_each`**: When retrieving and processing records, consider using `find_each` to fetch records in batches instead of loading all at once into memory. This can help manage memory consumption better and keep your application responsive.
+
+5. **Avoid Full Table Scans**: The uniqueness checks you perform before creating cards can be expensive if they involve table scans. Ensure that the uniqueness checking mechanism is efficient and minimizes the need for scanning the entire table of existing card codes.
+
+By implementing these strategies, particularly batching inserts and ensuring efficient indexing, you may significantly reduce the time needed to create a large number of card records. [catatan: informasi tidak tersedia] specific methods for measuring performance improvement or detailed algorithmic approaches beyond what's mentioned."
+P1-270387,"Question title: What characters are widely supported in CSS class names?
+Tags: html, css, cross-browser, character, classname
+Question body: As detailed here among other places, the only valid characters in a html/css class name is a-z, A-Z, 0-9, hyphen and underscore, and the first character should be a letter. But in practice, what characters are in fact supported by most browsers? More specifically, I wonder what browsers properly understands a slash (/) in a class name, and what browsers support class names starting with a number.
+
+I'm primarily interested in getting an answer for html rather than xhtml, in case there is a difference.
+
+Thank you.","Note that class names are defined by HTML, not CSS. HTML4 says the class attribute is a cdata-list, which is space-separated tokens. So a single classname token can contain any character except the whitespace characters.
+
+ I wonder what browsers properly understands a slash (/) in a class name, and what browsers support class names starting with a number.
+
+To refer to such names in a CSS class selector you would need to use an escape. eg.:
+
+<div class=""1blah/bläh"">
+
+is matched by:
+
+.\31 blah\2F bläh { ... }
+
+This is supported by all current browsers. It wasn't supported by IE5, but that's thankfully no longer a concern. (If you had concerns about character encoding mismatches, you might prefer to encode the ä as \E4, but that's not a limitation of CSS as such.)
+
+If you're asking which browsers will let you get away with the invalid selector
+
+.1blah/bläh
+
+Then, well, who cares really? Just use the valid one.","[catatan: informasi tidak tersedia] specific information about widely-supported characters in CSS class names, including whether a slash (/) is understood in class names or if browsers support class names starting with a number. 
+
+However, they do indicate that certain CSS hacks exist to work around browser inconsistencies, particularly for older versions of Internet Explorer. These hacks suggest that browsers have varying levels of support for different characters and syntaxes in CSS, but specific details on the support for slashes or leading numbers in class names are not provided. 
+
+For general guidelines on valid characters in CSS class names, it is often stated that valid characters include a-z, A-Z, 0-9, hyphen, and underscore, with the first character typically being a letter; this is not explicitly confirmed. 
+
+If you need specific information about cross-browser support for non-standard characters in CSS class names, further research might be necessary."
+P1-866634,"Question title: How to build 'migrations' or similar functionalities for modules in FuelPHP
+Tags: php, module, migration, fuelphp
+Question body: FulePHP is a HMVC framework that allows 'modules' to have their own MVC structure. The framework also provides a handy tool called 'migration', that resolves database & code version conflicts (during development) in an elegant way. 
+
+However, the migration tool is app-wise. Management of package DB Schemae & Fixtures is not supported. 
+
+I came up with these alternative solutions :
+
+Build and test each modules with it's dependency as a FuelPHP project, so that 'migrations' can be used exclusively. Requires a whole lot of configurations, with a strict and environment (dev/production) branch policy.
+
+Scan and link files in 'APPPATH/modules/[mod_name]/migrations' to 'migrations' after updating or installing a modules. 
+
+The legacy way: Maintain sql files for DB schema & fixture by hand, loaded if tables were not found at runtime. 
+
+Combining solution 1 and 2 seems reasonable, but would take a great amount of work. Is there some elegant way to do so, or to port migration support to modules?
+
+Thanks in advance.
+
+** edited, 'modules' should be where I'm looking for, not 'packages'
+
+In short, I'd like to have my module directory look like:
+
+classes
+
+controller
+
+model
+
+view
+
+config
+
+migrations
+
+lang
+
+views",Migrations in packages are already supported.,"To implement a migration system for modules in a FuelPHP application, you'll need to extend the framework's capabilities, as there’s no built-in support for module-wise migrations. Here’s a step-by-step approach to achieving that effectively:
+
+### Step 1: Create a Custom Migration Class
+
+You will need to create a custom migration class specifically for handling migrations within each module. This class can extend the functionality of the existing FuelPHP migration tool but should be adapted to handle migrations stored in the module rather than the application root.
+
+**Example Structure:**
+```php
+namespace MyModule\Migrations;
+
+use Fuel\Core\Migration; // This is FuelPHP's Migration class
+
+class MyModuleMigration extends Migration
+{
+ public function up()
+ {
+ // Add migration up methods here (like creating tables, altering schemas, etc.)
+ }
+
+ public function down()
+ {
+ // Add migration down methods here (like dropping tables, reverting changes, etc.)
+ }
+}
+```
+
+### Step 2: Create a Migration Runner
+
+Next, develop a migration runner that can scan the migrations directory of your module and execute them. This runner would need to iterate through any migration files found and apply their changes sequentially.
+
+**Example Runner:**
+```php
+class ModuleMigrationRunner
+{
+ protected $module;
+
+ public function __construct($module)
+ {
+ $this->module = $module;
+ }
+
+ public function runMigrations()
+ {
+ $migrationsPath = APPPATH . 'modules/' . $this->module . '/migrations/';
+ $migrations = glob($migrationsPath . '*.php');
+
+ foreach ($migrations as $migrationFile) {
+ require_once($migrationFile);
+ $className = pathinfo($migrationFile, PATHINFO_FILENAME);
+ $migration = new $className();
+ $migration->up(); // Or handle versioning logic to decide whether to run up or down
+ }
+ }
+}
+```
+
+### Step 3: Integration with the Command Line
+
+You should create a command-line interface (CLI) command for running the module migrations. The following example illustrates how you might create a CLI command to handle module migrations:
+
+```php
+namespace Fuel\Console;
+
+class Migration_Controller extends \Fuel\Core\Controller_Cli
+{
+ public function action_run($module)
+ {
+ $runner = new ModuleMigrationRunner($module);
+ $runner->runMigrations();
+ // Optionally add logging or output messages here
+ }
+}
+```
+
+You can run this from the command line using `php oil r migration/run mymodule`.
+
+### Step 4: Manage Migration History
+
+You will need a way to track which migrations have been executed. This can be done using a simple database table (e.g., `migrations`) where you store the name of the migration and its status.
+
+**Migration Tracking Table Structure**
+```sql
+CREATE TABLE migrations (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ module_name VARCHAR(255),
+ migration_name VARCHAR(255),
+ executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+Update your migration runner to check against this table before running an up migration.
+
+### Step 5: Handle Module Dependency
+
+If your modules have dependencies that require certain migrations to be run in a specific order, enhance the logic in your migration runner to handle those dependencies.
+
+### Final Considerations
+
+- **Testing**: Ensure you have adequate tests in place to check that your migrations perform as expected and don’t introduce errors.
+- **Documentation**: Document how to create and run migrations to help future developers understand your setup.
+- **Version Control**: Utilize version control systems to keep track of migration files and changes over time.
+
+While this requires initial setup work to create a coherent module migration system, it does allow you to manage migrations in a structured way that is consistent with the design of FuelPHP. You may also want to explore community packages or libraries that could further abstract parts of this functionality to save time."
+P1-581206,"Question title: How do i prevent the duplicate id from the imported table in MariaDB?
+Tags: database, codeigniter, duplicates, mariadb, auto-increment
+Question body: (Before that, i apologize for my bad English)
+I have study cases like this:
+
+I am currently having a trouble with my Web Application. I made a Web application for a certain company. I made the app using CodeIgniter 3. 
+
+I built the database using Maria DB. For the id in each table, i am using Auto-increment id for my application database for each table. I usually deploy the web app to the cloud server (sometimes the company have their own dedicated server, but sometimes haven't ). One day, there is a company that they don't want to deploy the app that i have made before to the cloud ( for the security purposes they said ). 
+
+This company wanted to deploy the app to the employee's PC personally in the office, while the pc for each employee not connected to each other ( i.e stand alone pc/personal computer/employee's Laptop ). They said, for every 5 months, they would collect all of the data from employee's personal computer to company's data center, and of course the data center are no connected to the internet. I told them that's not the good way to store their data. ( because the data will be duplicate when i am trying to merge all of the data into one, since my column id for every table are in auto-increment id, and it's a primary key). Unfortunately, The company still want to kept the app that way, and i don't know how to solved this.
+
+They have at least 10 employees that would used this web app. According that, I have to deploy the app to the 10 PC personally.
+
+Additional info : Each employee have their own unique id which they got from the company, and i made the auto_increment id for each employee, just like the table below:
+
+id | employee_id | employee_name |
+1 | 156901010 | emp1
+2 | 156901039 | emp2
+3 | 156901019 | emp3
+4 | 156901015 | emp4
+5 | 156901009 | emp5
+6 | 156901038 | emp6
+
+The problem is whenever they fill the form from that application, some of the table are not stored the employee's id but the new id that come from increment id. 
+
+For example electronic_parts table. They have the attribute like below: 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+
+if the emp1 fill the form from the web app , the table's content would like below.
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | switch | 1 |
+
+and if the emp2 fill the form from the web app , the table's content would like below. 
+
+| id | electronic_part_name | kind_of_electronic_part_id |
+| 1 | duct tape | 10 |
+
+When i tried to merge the contents of the table into the data center it would falling apart because the duplicate id.
+
+It's getting worst when i think about my foreign key in other tables.. like for example the customer_order table.
+
+The table for customer_order column looks like below (just a sample, not the actual table, but similar).
+
+|id | customer_name | electronic_parts_id | cashier(a.k.a employee_id, the increment id one, not the id that employee got from a company as i described above ) |
+| 1 | Henry | 1 | 10 |
+| 2 | Julie | 2 | 9 |
+
+Does anyone know how to solved this problem ? or can someone suggest/recommend me some good way to solved this ?
+
+NOTE: Each Employees have their own database for their app, so the database is not centralized, it's a stand-alone database, that means, i have to installed the database to the employee's pc one by one","This is an unconventional situation and you can have an unconventional solution. 
+
+I can suggest you two methods to solve this issue.
+
+Instead of using autoincrement for primary key generate a UUID and use it as the primary key. Regarding the probability of duplicates
+in random UUIDs: Only after generating 1 billion UUIDs every second
+for the next 100 years
+
+In CodeIgniter you could do this with the following code snippet.
+
+$this->db->set('id', 'UUID', FALSE);
+
+This generates a 36 characters hexadecimal key (with 4 dashes
+included).
+
+ac689561-f7c9-4f7e-be94-33c6c0fb0672
+
+As you can see it has dashes in the string, using the CodeIgniter DB
+function will insert this in the database with the dashes, it still
+will work. If it does not look at clean, you could remove and
+convert the string to a 32-char key.
+
+You can use the following function with the help of [CodeIgniter
+UUID library][1].
+
+function uuid_key {
+ $this->load->library('uuid');
+ //Output a v4 UUID 
+ $id = $this->uuid->v4();
+ $id = str_replace('-', '', $id);
+ $this->db->set('id', $id, FALSE);
+}
+
+Now we have a 32-byte key,
+
+ac689561f7c94f7ebe9433c6c0fb0672
+
+An alternate unconventional method to tackle the situation is by
+adding function to log all Insert, Update, Delete queries processed
+in the site to a file locally. By this way, in each local
+implementation will generate a log file with an actual list of
+queries that modify the DB over time in the right sequential order. 
+
+At any point in time, the state of the database is the result of the
+set of all those queries happened in the past till that date. 
+
+So in every 5 months when you are ready to collect data from
+employees personal computer, instead of taking data dump, take this
+file with all query log.(Note: Such a query log won't have
+auto-increment id as it will be created only in the real time when
+it is executed towards a Database. ) 
+
+Use such files to import data to your datacenter. This will not
+conflict as it will generate autoincrements in your data center in
+real time. (Hope you do not have to link your local to data center
+at any point of time in future)
+
+[1]: https://github.com/Repox/codeigniter-uuid","To prevent duplicate IDs when merging the data from multiple standalone applications using MariaDB and auto-incrementing primary keys, you can implement the following strategies:
+
+1. **Use a Unique Identifier**: Since you're facing issues with auto-increment IDs overlapping due to independent databases, consider using a composite key that includes both the `employee_id` (the unique ID assigned by the company) and the auto-increment `id`. This way, even if two employees have the same auto-increment ID in their respective databases, the combination of `employee_id` and `id` will always be unique.
+
+2. **Change the Primary Key Strategy**: Instead of relying solely on the auto-increment ID, you could redefine the primary key of your tables to be a combination of `employee_id` and your auto-incrementing ID. This would ensure uniqueness across database merges since `employee_id` is unique for each employee. If a combination of columns needs to be unique, you should create a key that enforces this uniqueness.
+
+3. **Sequential Numbering per Employee**: Another approach is to manually assign ID ranges to each employee's database. For example, you could reserve a range of IDs for each employee (e.g., employee 1 gets IDs 1-1000, employee 2 gets IDs 1001-2000, etc.). This way, even if auto-increment is used, there will be no overlap when data is merged. However, this may be more complex to manage.
+
+4. **Pre-check Before Insertion**: You could also implement logic in your application that checks whether the ID already exists before inserting a new record. This could be done using a SELECT query before the INSERT command, ensuring that it doesn't attempt to add a record with a duplicate ID. However, this method is not foolproof in concurrent environments where multiple users might be inserting records simultaneously.
+
+5. **Database Design Review**: If the issues persist, it may be valuable to review your database schema to ensure it supports the operations you're performing. Proper indexing and foreign keys can help maintain data integrity and prevent duplication in a more controlled manner.
+
+These approaches should help mitigate the issues of duplicate IDs when merging data across multiple standalone applications without a centralized database. [catatan: informasi tidak tersedia] other possibilities or other specific implementations."
+P1-779776,"Question title: Inserting new rows to dataframe without losing format
+Tags: r, dataframe, insertion
+Question body: I am trying to create a large empty data.frame and insert a groups of row. I have seen a few similar questions on numerous forums, however I have been unable to apply any of them successfully to the specific formatting issue I am having. 
+
+I started with rbind(df,allic) # allic is the data frame I would like to insert into df # however, given the size of my dataset the operation takes 5 1/2 minutes to complete. I understand that creating the data frame at the beginning and replacing rows improves efficiency, however I have been unable to make it work for my problem. Code is as follows:
+
+Initial data:
+
+ Order.ID Product
+1 193505 Onion Rings
+2 193505 Pineapple Cheddar Burger
+3 193623 Fountain Soda
+4 193623 French Fries
+5 193623 Hamburger
+6 193623 Hot Dog
+7 193631 French Fries
+8 193631 Hamburger
+9 193631 Milkshake 
+
+The products won't match to below, however this being a formatting issue I figured it best to show the formatting that brought me to where I am now.
+
+nb$Order.ID <- as.factor(nb$Order.ID)
+plist <- aggregate(nb$Product,list(nb$Order.ID),list)
+allp <- unique(unlist(plist$x))
+allic <- expand.grid(plist$x[[1]], Var2=plist$x[[1]], Var3=1)
+
+ Var1 Var2 Var3
+1 Onion Rings Onion Rings 1
+2 Pineapple Cheddar Burger Onion Rings 1
+3 Onion Rings Pineapple Cheddar Burger 1
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger 1
+
+Now I create an empty dataframe (df) using:
+
+df <- data.frame(factor=rep(NA, rcnt), factor=rep(NA,rcnt), stringsAsFactors=FALSE)
+
+rcnt being a large, arbitrary number which I plan to trim once the operation is complete. My issue comes when I try to insert these lines using:
+
+df[1:4,] <- allic
+head(df, n=10)
+
+ factor factor.1
+1 47 47
+2 51 47
+3 47 51
+4 51 51
+5 NA NA
+6 NA NA
+7 NA NA
+8 NA NA
+
+How can I insert rows in a dataframe without losing the format of my values? I would greatly appreciate any help I can get at this point.
+
+EDIT Per comment below:
+
+>df[i] <- for(i in 1:nrow(plist)) {
+> allic <- expand.grid(plist$x[[i]], Var2=plist$x[[i]], Var3=1) 
+> df[i:nrow(allic),] <- sapply(allic, as.character)
+
+I'm still very new with R, however this was working when I was using df <- rbind(df,allic). nrow(df) is 4096.","Try wrapping allic in as.character as follows: 
+
+df[1:4,] <- sapply(allic, as.character)
+
+> df
+ factor factor.1
+1 Onion Rings Onion Rings
+2 Pineapple Cheddar Burger Onion Rings
+3 Onion Rings Pineapple Cheddar Burger
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger
+5 <NA> <NA>
+6 <NA> <NA>
+7 <NA> <NA>
+8 <NA> <NA>
+9 <NA> <NA>
+10 <NA> <NA>","To insert new rows into a data frame in R without losing the format of your values, you may want to avoid using `rbind()` in a loop, especially when you're dealing with a large dataset, as this method is inefficient and can lead to slow performance. Instead, consider pre-allocating your data frame structure.
+
+Here’s a step-by-step approach based on the techniques referred to:
+
+1. **Preallocate Your Data Frame**: Create a data frame with the desired number of rows and columns at the start rather than growing the data frame in a loop. You can allocate space for the correct number of rows and fill them in later. For instance:
+
+ ```r
+ rcnt <- 4096 # or however many rows you expect
+ df <- data.frame(factor=rep(NA, rcnt), factor.1=rep(NA, rcnt), stringsAsFactors=FALSE)
+ ```
+
+ This step aligns with concepts mentioned in, which suggests preallocating spaces for efficiency.
+
+2. **Insert the New Rows**: After preallocating, insert the rows of `allic` into `df`. To ensure the formats are respected, make sure that the data types match. Here’s how you could do it:
+
+ ```r
+ df[1:nrow(allic), ] <- lapply(allic, as.character)
+ ```
+
+ This approach is illustrated in, which highlights the importance of ensuring the structure you are inserting matches the data frame you're expanding.
+
+3. **Avoiding NA Issues**: When expanding `df`, it’s crucial to ensure that the dimensions are correctly specified, especially if `allic` has fewer rows than your allocated space in `df`. You might also use indexing to replace just the rows you need:
+
+ ```r
+ df[1:nrow(allic), ] <- allic
+ ```
+
+Using this method, you maintain the format of your values while efficiently inserting new rows without the overhead associated with repeatedly using `rbind`. The nested structure recommended for the data layers also supports keeping your data organized as you insert new formats.
+
+Regarding your current code where it shows `factor factor.1` being filled with integers like 47 and 51 instead of your expected products, it indicates the need to manage the data insertion process carefully. Ensure that your `allic` data frame has the appropriate columns, and inspect the data types you are working with to align them correctly, as shown in the examples cited. 
+
+If you maintain the focus on preallocation and careful data type management, you should achieve your goal without losing the structure and format of your inserted data. [catatan: informasi tidak tersedia] specific methods for formatting beyond these general recommendations."
+P1-369761,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.",There are lots of tools to connect to a Sybase database but I would recommend the opensource software DBeaver (https://dbeaver.jkiss.org/) thats allows to connect to lots of different type of databases. It will guide you on how to download the right jTDS driver to connect to a SAP/Sybase ASE db.,"[catatan: informasi tidak tersedia] specific information regarding connecting to Sybase ASE 16.0 from a Windows client or suggest a particular SQL editor that supports Sybase ASE 16.X. They mainly cover topics around connecting to older versions of Sybase ASE databases from.NET Core applications, details about Windows requirements for Sybase ASE 15.7, and the absence of features in specific versions. 
+
+For connection issues in a client-server architecture, typically, you would ensure that:
+
+1. The Sybase service is running on the Linux server.
+2. Network configurations, such as firewall settings, allow traffic on the required ports.
+3. You have the correct connection string, including the server address, port, and any necessary credentials.
+
+However, [catatan: informasi tidak tersedia] specifics related to connecting to ASE 16.0 or recommend an SQL editor, I cannot provide a more detailed or targeted answer."
+P1-853504,"Question title: Setting up CDN in a linux server
+Tags: nginx, cdn, digital-ocean, server-administration, content-delivery-network
+Question body: I'm trying to set up a CDN for my website. I've hosted it in my virtual server on Digital Ocean but I can't find an howto for configuring all the necessary. Have anyone some suggestions?","I'd suggest something like:
+
+nginx server (very fast for static assets and has a very low memory usage)
+
+varnish for cache (HTTP accelerator)
+
+Your most requested static assets like css, js or images will be cached and served 
+as fast as a lightning. I'd recommend having at least 1GB or 2GB of ram for better results.
+
+Here are some helpful links:
+
+How to install nginx: https://www.digitalocean.com/community/tutorials/how-to-install-nginx-on-ubuntu-12-04-lts-precise-pangolin
+
+Install varnish: https://www.digitalocean.com/community/tutorials/how-to-configure-a-clustered-web-server-with-varnish-and-nginx-on-ubuntu-13-10
+
+I guess this will serve your purpose.","[catatan: informasi tidak tersedia] specific instructions for setting up a CDN on a Linux server, particularly with Digital Ocean. However, there are some general considerations that may help guide your understanding of the process.
+
+1. **Using Existing CDNs**: It is generally recommended to use existing and established CDNs rather than trying to create your own, as they offer highly fine-tuned services and more extensive networks. This might save you time and provide better performance than setting up a custom solution ().
+
+2. **Local Testing**: If you are looking to test locally while setting up your CDN, you can modify your `hosts` file. This will allow you to map a hostname to your local IP address, which might be useful in your development phase. For example, you could set `127.0.0.1 yourproject.test` in your `hosts` file ().
+
+3. **Content Delivery**: CDNs are primarily designed to host static content (like images, scripts, and media files), which helps lighten the load on your origin server while serving these assets more locally (). This principle should guide you in structuring your content for delivery through your CDN.
+
+4. **Fallback Mechanisms**: For redundancy and efficient content delivery, consider managing your own ""CDN"" setup as a load balancer that delegates requests across multiple CDNs if needed ().
+
+While these points provide some foundational aspects to consider, the specifics of configuring your CDN on a Linux server, especially in the context of Digital Ocean, are not covered and would likely require further research or additional sources."

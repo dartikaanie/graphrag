@@ -115,7 +115,7 @@ def check_parity(cell: str, tasks, official: dict, spec) -> int:
 
 def main(argv=None, clients_factory=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run", type=int, choices=(2, 3), required=True)
+    ap.add_argument("--run", type=int, choices=(2, 3, 4), required=True)   # 4 = diagnostic repeat, kept apart from the 3-run tables
     ap.add_argument("--cells", nargs="+", choices=list(CELLS), default=list(CELLS))
     ap.add_argument("--max-cost-usd", type=float, required=True)
     ap.add_argument("--concurrency", type=int, default=6, help="official default: 6")

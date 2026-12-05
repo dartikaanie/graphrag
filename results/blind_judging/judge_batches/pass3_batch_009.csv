@@ -1,0 +1,1050 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-299054,"Question title: Nodejs promise not working as it should?
+Tags: javascript, node.js, asynchronous, promise
+Question body: I am using nodejs and the library Promises/A+ (Chose this one as it seems to be the most popular) https://www.npmjs.com/package/promise. The problem I am facing is even though the async function is completing as it should, it is completing after the failure statement. So sv + ' No it failed' is always printed before a console.log message (which indicated it was successful) I have in the async method. This console.log message should be printed before as it is inside of the async method. I am stuck why this happening? The promise always runs as it failed even though the async method return as it has succeeded?
+
+My Code:
+
+ var promise = new Promise(function (resolve, reject) {
+
+ var u = asyncmethod(some_var);
+
+ if (u){
+ resolve(some_var)
+ }
+ else{
+ reject(some_var);
+ }
+ });
+
+ promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+ }, function(em) {
+ console.log(sv + ' No it failed');
+ });","Q: Unhandled Promise Rejection Warning inside async.js waterfall
+A: <blockquote>
+  <p>I know it's not a good idea to use Promises with async.js</p>
+</blockquote>
+
+<p>Good!</p>
+
+<blockquote>
+  <p>but I want to understand why.</p>
+</blockquote>
+
+<p>If <em>anything</em> in one of your callbacks (including the one passed to <code>getRequest</code>) does throw an exception from that <code>next();</code> call in the <code>then</code> callback, the promise will reject. And not only that, the <code>catch</code> on that rejected promise will also execute, now calling <code>next(e);</code> - which will make async.js complain about the <code>next</code> callback getting called twice, ignoring <code>e</code> and rejecting the second promise with the new exception. This rejection isn't handled anywhere and does get logged to your console.</p>
+
+<p>Have a look at the <a href=""https://stackoverflow.com/q/24662289/1048572"">difference between <code>.then(…, …)</code> and <code>.then(…).catch(…)</code></a> - if you use the former, then the original exception will reject the promise and get logged as unhandled, with no callback being called twice:</p>
+
+<pre><code>connect().then(function (result) {
+    console.log(result);
+    next(null, e);
+}, function (e) {
+    console.log(""An error here"");
+    next(e);
+});
+</code></pre>
+","Q: while loop and promises
+A: <p>Consider this bit of code:</p>
+
+<pre><code>const promise = new Promise(function (resolve, reject) {
+    resolve('success');
+    reject('failed');
+});
+
+var x = 0
+while (x &lt; 50) {
+    promise.then((res) =&gt; {
+        console.log(res);
+    }).catch((err) =&gt; {
+        console.log(err);
+    });
+    x++;
+}
+</code></pre>
+
+<p>It's just like yours but it only runs the while loop 50 times. If you run this in chrome and set breakpoints, you'll find that first the <code>promise</code> variable is instantiated to the new Promise, and then the while loop starts, the line that says <code>promise.then..</code> runs, and then...</p>
+
+<p>And then what you were expecting to happen next was perhaps the function inside the <code>.then</code> would run, but no, due to the asynchronous nature of promises, and the synchronous nature of <code>while</code>, it goes to <code>x++</code> and then back to <code>promise.then...</code> without ever running the internal function</p>
+
+<p>The internal function is <em>scheduled</em> to run, but if the synchronous javascript never stops running, it never gets a chance to run. Javascript is single threaded, so your version of the loop keeps going forever and making more <code>.then</code> calls, filling up the stack and memory and breaking.</p>
+
+<p>In my code, the function inside <code>.then(</code> runs AFTER x = 50, because that's when the while loop has ceased synchronously running.</p>
+
+<hr>
+
+<p>edit</p>
+
+<p>Consider, also, this bit of code:</p>
+
+<pre><code>var x = true;
+function change","Q: Await inside finally block in an async function doesn't wait
+A: <p>Node does not wait for any particular promise, it only cares about the event loop. And it does terminate early when there is an unhandled exception anywhere (including unhandled promise rejections). And that is exactly your problem: your code is already <code>reject()</code>ing the <code>run</code> promise <em>before</em> the <code>finally</code> block runs, before the promise returned by the <code>async</code> function (which you are ignoring) is settled. And since you have not caught the rejection of <code>run</code> (e.g. using <code>run.then(console.log, console.error)</code>), nodejs exits while the function is still running.</p>
+<p>To fix this, avoid the <a href=""https://stackoverflow.com/q/23803743/1048572?What-is-the-promise-construction-antipattern-and-how-to-avoid-it""><code>Promise</code> constructor antipattern</a> and use</p>
+<pre><code>function delay(t) {
+    return new Promise((resolve, reject) =&gt; {
+        setTimeout(resolve, t);
+    });
+}
+
+async function run() {
+    try {
+        throw new Error('error');
+    } catch (err) {
+        console.log('handling error')
+        throw err;
+    } finally {
+        console.log('cleaning up')
+        await delay(5000);
+        console.log('exiting');
+        // return 'done';
+    }
+}
+
+run().then(console.log);
+</code></pre>
+<p>You should avoid <code>return</code>ing from a <code>finally</code> block as that would override the exception. If you actually meant to handle the error in the <code>catch</code> block, do not re-<code>throw","Q: Async Await Node js
+A: <p>The reason you are getting this error because of <a href=""https://www.w3schools.com/js/js_hoisting.asp"" rel=""nofollow noreferrer"">hoisting</a>. Your code seen by JS would look like this</p>
+
+<pre><code>var returnone;
+var testasync = async () =&gt; {
+  const result1 = await returnone();  
+  return result1;
+}
+
+testasync().then((name) =&gt; {
+  console.log(name);
+}).catch((e) =&gt; {
+  console.log(e);
+});
+
+returnone = () =&gt; {
+  return new Promise((resolve,reject) =&gt; {
+    setTimeout(() =&gt; {
+      resolve('1');
+    }, 2000)
+  })
+}
+</code></pre>
+
+<p>So the value of <code>returnone</code> is undefined.</p>
+","Q: Unhandled promise rejection?
+A: <p>The problem is that, at the point that the <code>rej</code> call rejects, the interpreter hasn't yet gotten to a line that <code>await</code>s the promise created by <code>rej</code>, so the rejected Promise is just that, a rejected Promise, rather than <em>a Promise that the current thread is <code>await</code>ing</em>:</p>
+
+<pre><code>try {
+  const delay1 = res(3000)
+  const delay2 = res(2000)
+  const delay3 = rej(1000)
+
+  const data1 = await delay1
+  // The interpreter is paused on the line above when `rej` rejects
+  const data2 = await delay2
+  const data3 = await delay3
+</code></pre>
+
+<p>So, the behavior is the same as if a rejected Promise is declared without a <code>catch</code> handler. (Errors thrown by Promises will only be caught in an <code>async</code> function if they're <code>await</code>ed <em>at the point at which the Promise rejects</em> - otherwise, it'll just result in an unhandled promise rejection.)</p>
+
+<p>I'd suggest either declaring Promises at the same point that you <code>await</code> them:</p>
+
+<pre><code>const data1 = await res(3000)
+</code></pre>
+
+<p>(note: the above method's timing won't be the same as the original code)</p>
+
+<p>or use <code>await Promise.all</code> for all Promises, which means that the <code>Promise</code> the interpreter is currently <code>await</code>ing will throw (and thereby enter the <code>catch</code> block) as soon as <em>one"
+P3-311763,"Question title: Running simple Hadoop map/reduce tutorial
+Tags: java, hadoop
+Question body: Any ideas why the simple Hadoop map/reduce tutorial is flagging up an error for me. This is the code, copied directly from Apache's tutorial:
+
+public class Mining {
+
+public static class MapClass extends MapReduceBase implements Mapper<LongWritable, Text, Text, IntWritable> {
+ private final static IntWritable one = new IntWritable(1);
+ private Text word = new Text();
+
+ public void map(LongWritable key, Text value, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ String line = value.toString();
+ StringTokenizer tokenizer = new StringTokenizer(line);
+ while (tokenizer.hasMoreTokens()) {
+ word.set(tokenizer.nextToken());
+ output.collect(word, one);
+ }
+ }
+}
+
+public static class Reduce extends MapReduceBase implements Reducer<Text, IntWritable, Text, IntWritable> {
+ public void reduce(Text key, Iterator<IntWritable> values, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ int sum = 0;
+ while (values.hasNext()) {
+ sum += values.next().get();
+ }
+ output.collect(key, new IntWritable(sum));
+ }
+}
+
+public static void main(String[] args) throws Exception {
+ JobConf conf = new JobConf(Mining.class);
+ conf.setJobName(""wordcount"");
+
+ conf.setOutputKeyClass(Text.class);
+ conf.setOutputValueClass(IntWritable.class);
+
+ conf.setMapperClass(MapClass.class);
+ conf.setCombinerClass(Reduce.class);
+ conf.setReducerClass(Reduce.class);
+
+ conf.setInputFormat(TextInputFormat.class);
+ conf.setOutputFormat(TextOutputFormat.class);
+
+ FileInputFormat.setInputPaths(conf, new Path(args[0]));
+ FileOutputFormat.setOutputPath(conf, new Path(args[1]));
+
+ JobClient.runJob(conf);
+}
+} 
+
+The error is at compile-time and is:
+
+The type Mapper is not generic; it cannot be parameterized with arguments <LongWritable, Text, Text, IntWritable>
+
+I've read elsewhere this can be caused by using outdating Hadoop jar files in your project. I'm using the newest stable jar, hadoop-core-1.2, and I've tried with 0.20 as well. Any suggestions as to what the problem is?
+
+Edit - List of imports:
+
+import java.io.IOException;
+import java.util.*;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.conf.*;
+import org.apache.hadoop.io.*; 
+import org.apache.hadoop.mapred.*;
+import org.apache.hadoop.util.*;","Q: Hadoop MapReduce, Java implementation questions
+A: <p>Here are your answers.</p>
+
+<ol>
+<li><p>The mapper and reducer classes can be in separate Java classes, anywhere in the package structure or may in seperate jar files as long as the class loader of the MapTask/ReduceTask is able to load the mapper/reducer classes. The example that you shown is for a quick testing for Hadoop beginners.</p></li>
+<li><p>Yes, you can use any Java libraries. These third party jars should be made available to the MapTask/ReduceTask either through the <code>-files</code> option of <code>hadoop jar</code> command or using Hadoop API. Look at this link <a href=""http://blog.cloudera.com/blog/2011/01/how-to-include-third-party-libraries-in-your-map-reduce-job/"" rel=""noreferrer"">here </a> For more information on adding third party libraries to Map/Reduce classpath</p></li>
+<li><p>Yes, you can configure and pass in the configurations to the Map/Reduce Jobs using either of these approaches.</p>
+
+<p>3.1 Use the <code>org.apache.hadoop.conf.Configuration</code> object as below to set the configurations in the client program (the Java class with <code>main()</code> method</p>
+
+<p><code>Configuration conf = new Configuration();
+conf.set(""config1"", ""value1"");
+Job job = new Job(conf, ""Whole File input"");</code></p></li>
+</ol>
+
+<p>The Map/Reduce programs have access to the Configuration object and get the values set for the properties using <code>get()</code> method. This approach is advisable if the configuration settings are small.</p>
+
+<p>3.2 Use the distributed cache to load the configurations and make it available in the Map/Reduce programs. Click <a href","Q: Map function output record is zero - No errors but still mapper is not giving any output. (Map Reduce)
+A: <p>Your program is fine I ran it aginst some sample taken out of the file you mentioned in comment and it gave me expected outputs. But when I ran the same program against whole file then it gave me error due to some notation problem, as I figured it out. It was not able to get 'x' out of the input file in a format which java supports. So I copied all the data from that file into new file (stack.txt) and then ran program again and it gave me output.</p>
+
+<p>I used same mapper as given in your question and this is the reducer I used </p>
+
+<pre><code>// Do not go on logic it was just for testing
+public void reduce(IntWritable key, Iterable&lt;Text&gt; values,Context context) throws IOException, InterruptedException {
+Text t = new Text();
+for(Text i : values)
+{
+t=i;
+}   
+    context.write(t, key);
+}
+</code></pre>
+
+<p>this is the result I got</p>
+
+<pre><code>verb    5
+verb    6
+noun    7
+noun    8
+noun    9
+adjective       10
+noun    11
+noun    12
+noun    13
+adjective       14
+adjective       15
+adjective       16
+noun    17
+noun    18
+adjective       19
+</code></pre>
+
+<p>Let me know if you still face some issue</p>
+","Q: Map-reduce JobConf - Error in adding FileInputFormat
+A: <p>I think the problem is that you have imported not suitable <code>FileInputFormat</code>. I guess that you need to replace</p>
+
+<pre><code>import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
+</code></pre>
+
+<p>with</p>
+
+<pre><code>import org.apache.hadoop.mapred.FileInputFormat;
+</code></pre>
+","Q: Getting java heap space error while running a mapreduce code for large dataset
+A: <p>Since the option of traversing the iterator twice is not possible and your heap cannot handle the large amount of values stored in a list, I suggest you add an intermediary <i>MapReduce</i> step, giving a total of three <i>MapReduce</i> steps for your job. <br/><br/>My proposition is as follows :</p>
+
+<ul>
+<li><p><b>Step 1 </b> <br/>
+ <i>Mapper 1</i> outputs <code>attributeID + "","" + value =&gt; UserID</code> <br/>
+ <i>Reducer 1</i> computes the total count for each key (<code>attributeID + "","" + value</code>). First, it outputs the <code>attributeID + "","" + value =&gt; UserID</code> as received from <i>Mapper 1</i>. Secondly, it outputs <code>""."" + attributeID + "","" + value =&gt; total_count</code>. The dot is added as prefix to ensure that all <code>total_counts</code> arrive first to the next <i>Reducer</i>. This is guaranteed thanks to the sort phase.</p></li>
+<li><p><b>Step 2 </b> <br/>
+     <i>Mapper 2</i> does nothing other than output every input it receives.<br/>
+     <i>Reducer 2</i> is guaranteed to receive the <code>total_counts</code> first. So as long as it's a row that corresponds to a <code>total_count</code>, it stores it in a <i>HashMap</i> (<code>attributeID + "","" + value =&gt; total_count</code>). So as soon as it starts receiving the other rows, all it has to do is retrieve the corresponding","Q: Type mismatch between Mapper and Reducer
+A: <p>Firstly, you should uncomment those two line in your main method body. because:</p>
+<blockquote>
+<p>Calling job.setOutputKeyClass( NullWritable.class ); will set the types expected as output from both the map and reduce phases.</p>
+<p>If your Mapper emits different types than the Reducer, you can set the types emitted by the mapper with the JobConf's setMapOutputKeyClass() and setMapOutputValueClass() methods. These implicitly set the input types expected by the Reducer.</p>
+</blockquote>
+<p>Secondly, The problem is that you did care about your combiner input and outputs.</p>
+<blockquote>
+<p>Output types of a combiner must match output types of a mapper. Hadoop makes no guarantees on how many times the combiner is applied, or that it is even applied at all. And that's what happens in your case.</p>
+</blockquote>
+<p>For more information it is recommended to follow: <a href=""https://stackoverflow.com/a/14225304/2137378"">https://stackoverflow.com/a/14225304/2137378</a> and <a href=""https://stackoverflow.com/a/30548793/2137378"">https://stackoverflow.com/a/30548793/2137378</a></p>
+"
+P3-253307,"Question title: How do Realm add existing user data to the mobile platform?
+Tags: ios, realm, realm-mobile-platform
+Question body: I am currently using Realm as an offline database in the iOS app.
+ if I were to add support for Realm mobile platform, will it automatically grab all the Realm user data and migrate it to the cloud?
+ Or 
+is there some code that is needed to move the data to the cloud?","Q: Enable user to import/export to Realm database?
+A: <p><a href=""https://github.com/realm/realm-cocoa-converter"" rel=""nofollow"">Realm Cocoa Converter</a> allows to import data from CSV and XLSX and export data to CSV. This is a framework, which allows you to do such conversions programmatically. <del>The Realm Browser for OS X is supporting that <a href=""https://github.com/realm/realm-browser-osx/issues/34"" rel=""nofollow"">in the future</a> via a user-interface.</del>
+<strong>Update:</strong> The Realm Browser for OS X supports that from the menu via ""File > Import From"" / ""File > Export To"".</p>
+","Q: Using realm for app and share extension in ios swift?
+A: <blockquote>
+  <p>It states that inter process communication is supported in realm.</p>
+</blockquote>
+
+<p>That's correct!</p>
+
+<blockquote>
+  <p>Does that mean I will have no problem opening the database in both an app and its share extension in ios.</p>
+</blockquote>
+
+<p>That's the plan!</p>
+
+<blockquote>
+  <p>If so, for the realm object class, do I need to put them in some framework or can I just duplicate the class in both the app and app extension just for simplicity?</p>
+</blockquote>
+
+<p>Either approach is fine.</p>
+
+<hr>
+
+<p>We have very little docs on inter-process Realm access because by design, it should ""just work"", but the fact that the blog article you linked to is the only place where Realm states that multiprocess access is supported is laughable, which is why we have <a href=""https://github.com/realm/realm-cocoa/issues/3362"" rel=""nofollow"">#3362</a> tracking improving our docs on the subject.</p>
+","Q: How would I use a Realm database on Android from Objective-C?
+A: <p>The core database of Realm is still closed source, and while you could technically use the same C++ API's the bindings use, I wouldn't recommend it as they are not suited for that use case nor are they documented very well at the moment. </p>
+
+<p>You might be able to use the dynamic API's on both platforms, but you would loose a lot of the type-safety doing so. </p>
+
+<p>Right now I am afraid it would probably be better to wait until we ship a proper C++ API.</p>
+","Q: realm - best way to sync data on Azure
+A: <p>You can do this a lot of ways (of course) in Azure.</p>
+
+<p><strong>a.</strong> you can use an <a href=""https://azure.microsoft.com/en-us/services/app-service/mobile/"" rel=""nofollow noreferrer"">Azure Mobile App Service</a> which offers a lot of functionality for you including <a href=""https://learn.microsoft.com/en-us/azure/app-service-mobile/app-service-mobile-offline-data-sync"" rel=""nofollow noreferrer"">offline sync data</a> which is part of what you are looking for here. There is also a lot of getting started samples, <a href=""https://learn.microsoft.com/en-us/azure/app-service-mobile/app-service-mobile-ios-get-started"" rel=""nofollow noreferrer"">including one for iOS</a>.</p>
+
+<p><strong>b.</strong> if you want to run Realm on Azure that is absolutely possible. Just <a href=""https://learn.microsoft.com/en-us/azure/virtual-machines/virtual-machines-linux-quick-create-portal"" rel=""nofollow noreferrer"">create a VM with Ubuntu on</a> and then install Realm on that machine.</p>
+
+<p><strong>c.</strong> if you are not worried about offline syncing data or conflict handling in data and just want a light-weight solution to store data in document format then either <a href=""https://github.com/Azure/azure-storage-ios"" rel=""nofollow noreferrer"">Azure Storage Tables</a> or Azure DocumentDB could offer a simple solution. Azure table storage might be easier for your iOS application as it offers a ready made cocoapod for accessing Azure storage accounts.</p>
+
+<p>If you are not determined to use Realm or have any specific requirement that Mobile App Services can't fulfill, I would recommend using Mobile App Services as it is a PaaS offering and would mean a lot less maintenance than running your own VM and monitoring a Realm installation","Q: CoreData to Realm migration and Realm internal migrations as separate steps
+A: <p>So far I only have workaround to only add new properties the realm model classes and never delete/change. Also I'll have my own model version, and I'll store it in the some shared entity object like database-wide setting. I'll do my high-level migrations after realm did his own. For simplicity, realm model version and my model version can be kept same.</p>
+
+<p>Once I drop support for CoreData, I can move my migrations into realm migration block and remove obsolete properties from objects.</p>
+
+<p>This approach has a downside that I have to keep old properties for a long time. Same as in synced realms. </p>
+"
+P3-359089,"Question title: JavaScript redirect from Tumblr to WordPress
+Tags: javascript, wordpress, http-redirect, tumblr
+Question body: I've read a lot of topics about redirecting Tumblr to WordPress, but I still can’t find a suitable solution.
+
+Here is the problem: I want to redirect jeby.tumblr.com, a Tumblr blog, to the new jeby.it, a WordPress (WIP) blog with a custom domain and web space etc. I’ve already imported all contents, now all I want is to “automagically” redirect every single post from
+
+jeby.tumblr.com/post/[POST ID]/some-slug
+
+to
+
+jeby.it/2012/05/some-slug
+
+I know that the post year and month are available in the Tumblr HTML code, as they are used to compose the permalink. I can’t use .htaccess redirects because the Tumblr blog is hosted by Tumblr.
+
+I’ve done the same thing with Blogspot, where I found a plugin that created the right JavaScript code to paste into the Blogspot model and get automatic redirection.","Q: Change URL with wildcard
+A: <p><code>.replace</code> supports no such thing as a ""wildcard"". What you are looking for is called a <a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions"" rel=""nofollow noreferrer""><em>regular expression</a></em>. The <code>*</code> in regexp is called a <a href=""https://en.wikipedia.org/wiki/Kleene_star"" rel=""nofollow noreferrer"">Kleene closure</a>.</p>
+
+<pre><code>gmailUrlRegex = /(https:\/\/mail\.google\.com\/mail\/u\/0)\/h\/[A-z0-9]{12}\/\?&amp;th=([A-z0-9]{16}).*/;
+location.href = location.href.replace(gmailUrlRegex, ""$1/#all/$2"");
+</code></pre>
+
+<p>Visualize regex: <a href=""https://www.debuggex.com/r/eAkLwrgNQcuUCisN"" rel=""nofollow noreferrer"">https://www.debuggex.com/r/eAkLwrgNQcuUCisN</a></p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var input = ""https://mail.google.com/mail/u/0/h/bv293r3qycgk/?&amp;th=16032287bb796882&amp;v=c&amp;s=a"";
+console.log(input.replace(/(https:\/\/mail\.google\.com\/mail\/u\/0)\/h\/[A-z0-9]{12}\/\?&amp;th=([A-z0-9]{16}).*/, ""$1/#all/$2""));</code></","Q: Get URL from HTML code using a regular expression
+A: <p>Quick and dirty:</p>
+
+<pre><code>href=""(.*?)""
+</code></pre>
+
+<p>Ok, let's go with another regex for parsing URLs. This comes from <a href=""http://www.ietf.org/rfc/rfc2396.txt"" rel=""nofollow noreferrer"">RFC 2396 - URI Generic Syntax: Parsing a URI Reference with a Regular Expression</a></p>
+
+<pre><code>^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?
+</code></pre>
+
+<p>Of course, you can have relative URL address into your HTML code, you'll need to address them in another way; I can recommend you to use C# <a href=""http://msdn.microsoft.com/en-us/library/9hst1w91.aspx"" rel=""nofollow noreferrer""><code>Uri Constructor (Uri, String)</code></a>.</p>
+","Q: regular expression for finding 'href' value of a <a> link
+A: <p>I'd recommend using an HTML parser over a regex, but still here's a regex that will create a capturing group over the value of the <code>href</code> attribute of each links. It will match whether double or single quotes are used.</p>
+
+<pre><code>&lt;a\s+(?:[^&gt;]*?\s+)?href=([""'])(.*?)\1
+</code></pre>
+
+<p>You can view a full explanation of this regex at <a href=""https://regex101.com/r/rMAHrE/1"" rel=""noreferrer"">here</a>.</p>
+
+<p>Snippet playground:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const linkRx = /&lt;a\s+(?:[^&gt;]*?\s+)?href=([""'])(.*?)\1/;
+const textToMatchInput = document.querySelector('[name=textToMatch]');
+
+document.querySelector('button').addEventListener('click', () =&gt; {
+  console.log(textToMatchInput.value.match(linkRx));
+});</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;label&gt;
+  Text to match:
+  &lt;input type=""text"" name=""textToMatch"" value='&lt;a href=""google.com""'&gt;
+  
+  &lt;button&gt;Match&lt;/button&gt;
+ &lt;/label&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: Get a specific string from Url
+A: <p>Use <code>.match</code> with this regexp: <code>/events\/(.*?)\//</code></p>
+
+<pre><code>""https://www.facebook.com/events/546604752058417/?suggestsessionid=791e61ca005570613fa552635bc794a5"".match(/events\/(.*?)\//)[1]
+=&gt; ""546604752058417""
+</code></pre>
+
+<p>Explanation:</p>
+
+<pre><code>events\/ -&gt; Match ""/events/"" literally
+(.*?)\/  -&gt; match anything until first ""/"" and also capture it
+</code></pre>
+","Q: Regular expression for URL validation in javascript
+A: <p>try this,</p>
+
+<pre><code>^(http\://)?[a-zA-Z0-9\-\.]+\.[a-zA-Z]{2,3}(/\S*)?$
+</code></pre>
+
+<p>this will support</p>
+
+<ul>
+<li><a href=""http://google.com"" rel=""nofollow"">http://google.com</a></li>
+<li><a href=""http://www.google.com"" rel=""nofollow"">http://www.google.com</a></li>
+<li>www.google.com   </li>
+<li>google.com</li>
+</ul>
+"
+P3-274602,"Question title: Convert a selection in Android Autocomplete to a String
+Tags: android, autocomplete
+Question body: I have just implemented an autocompletion for a textfield using an online webservice, based on this answer on Stackoverflow:
+ArrayAdapter is updated late from Webservice in AutoCompleteTextAdapter
+
+Using an ArrayAdapter<User> implements Filterable, I have managed that the autocompletion suggests me entries as intended.
+User is a Java Bean that contains information which is presented in the suggestion (age, name, ...). 
+
+When I select a suggestion, the Autocomplete field is filled with the 'wrong' data - using the toString()method, instead of the 'name' property of the bean.
+
+My Question is: Can I override (in the Adapter) a method which will allow me to specify how to convert the bean so that the correct property is returned for the AutoCompleteTextView?
+(Ideally, User.toString() should not be changed)
+
+Thx!","Q: autocompletetextview doesn't suggest what I want
+A: <p>If you are using <code>ArrayAdapter</code> for your <code>AutoCompleteTextView</code>, than here you can see default implementation of the filter for <code>ArrayAdapter</code> <a href=""https://github.com/android/platform_frameworks_base/blob/master/core/java/android/widget/ArrayAdapter.java"" rel=""nofollow"">https://github.com/android/platform_frameworks_base/blob/master/core/java/android/widget/ArrayAdapter.java</a></p>
+
+<p>From the inner class <code>ArrayFilter</code> of <code>ArrayAdapter</code>:</p>
+
+<pre><code>for (int i = 0; i &lt; count; i++) {
+                final T value = values.get(i);
+                final String valueText = value.toString().toLowerCase();
+
+                // First match against the whole, non-splitted value
+                if (valueText.startsWith(prefixString)) {
+                    newValues.add(value);
+                } else {
+                    final String[] words = valueText.split("" "");
+                    final int wordCount = words.length;
+
+                    // Start at index 0, in case valueText starts with space(s)
+                    for (int k = 0; k &lt; wordCount; k++) {
+                        if (words[k].startsWith(prefixString)) {
+                            newValues.add(value);
+                            break;
+                        }
+                    }
+                }
+            }
+</code></pre>
+
+<p>You see filter doesn't sort matched items by relevance you require, you have to write your own filter for your adapter.</p>
+
+<p>Instead</p>
+
+<pre><code>                // First match against the whole, non-splitted value
+                if (valueText.startsWith(prefixString)) {
+                    newValues.add(value);
+                } else {
+</code></pre>
+
+<p>you may need to use</p>
+
+<pre><code>                // First match against the whole,","Q: Custom ArrayAdapter AutoCompleteTextView not triggering
+A: <p>For auto suggestions to work, in autocomplete textview, we have to over-ride <code>getFilter()</code>, where we set the filter functionality, the default adapter can only filter strings, and you are using an object <code>Customer</code> </p>
+
+<p>So you need to do the following in you :</p>
+
+<pre><code>@NonNull
+@Override
+public Filter getFilter() {
+
+    return new Filter() {
+        final Object object = new Object();
+
+        @Override
+        public String convertResultToString(Object resultValue) {
+         return resultValue.toString();
+
+        }
+
+        @Override
+        protected FilterResults performFiltering(CharSequence constraint) {
+
+
+
+
+            FilterResults filterResults = new FilterResults();
+            List&lt;Customer&gt; customers = new ArrayList&lt;&gt;();
+
+            if (constraint != null) {
+
+                for (Customer customer : customerList) {
+                    if (department instanceof SearchableStrings) {
+                        if (customer.getname().toLowerCase().contains(constraint.toString().toLowerCase())) {
+                            customers.add(customer);
+
+                        }
+
+                    } 
+                    if (customers.size() &gt; 1) {
+                        filterResults.values = customers;
+                        filterResults.count =      customers.size();
+                    } else {
+                        filterResults.values = null;
+                        filterResults.count = 0;
+
+
+                }
+
+
+
+            }
+            //notifyDataSetChanged();
+            return filterResults;
+        }
+
+        @Override
+        protected void publishResults(CharSequence constraint, FilterResults results) {
+
+            // mObjects.clear();
+            if (results != null &amp;&amp; results.count &gt; 0) {
+               clear();
+                // avoids unchecked cast warning when using customerList.addAll((ArrayList&lt;Customer&gt;) results.values);
+                for (Object object : (List&lt;?&gt;) results.values) {
+                    add(object);
+
+
+                }
+                notifyDataSetChanged();
+            }
+        }
+
+
+    };
+</code></","Q: Android AutoCompleteTextView: How to make sure the value entered is from the suggestion provided?
+A: <p>Just ask Google. Quick example found <a href=""http://androidexample.com/Show_AutoComplete_Suggestions_-_Android_Example/index.php?view=article_discription&amp;aid=105&amp;aaid=127"" rel=""nofollow"">here</a>. </p>
+
+<p>Most examples populate the list with static values from strings.xml. Instead of populating from strings.xml, modify the adapter to append from whatever you have, perhaps an Array.</p>
+
+<p>As to the second part of your question validating if the user is entering values from your list: (1) the autocomplete list will not show anything if non-list values are entered in the text box. (2) if the user enters non-list values and clicks enter key you can do the validation yourself.</p>
+
+<pre><code>ed = (EditText) findViewById(R.id.quickSearch);
+ed.setImeActionLabel(""Search"",EditorInfo.IME_ACTION_SEARCH);
+ed.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+    @Override
+    public boolean onEditorAction(TextView v, int actionId,
+            KeyEvent event) {
+        if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                   // do your validation here
+</code></pre>
+","Q: How to implement the auto-suggest UI using Android Studio?
+A: <p>You have to use a AutoCompleteTextView to get suggestions for saved strings(as in your case, they are Email-IDs, whether fetched from database or pre-defined in the program at some time).</p>
+
+<p>Here, an adapter is set over the AutoCompleteTextView to get string array/Arraylist set for the input box as soon as user types 2 or 3 characters of the string.</p>
+
+<pre><code>AutoCompleteTextView textProductView;
+textProductView = (AutoCompleteTextView) findViewById(R.id.txtItem);
+
+ArrayAdapter&lt;String&gt; etAdapter = new ArrayAdapter&lt;&gt;(this, android.R.layout.simple_dropdown_item_1line, ITEMS);
+textProductView.setAdapter(etAdapter);
+</code></pre>
+
+<p>Here, ITEMS is a string array defined as per data fetched from user/database or predefined in activity.</p>
+","Q: Android AutoCompleteTextView, how to choose what it displays in the drop down?
+A: <blockquote>
+  <p>I want to somehow change AutoCompleteTextView to blindly suggest
+  everything it has in it's ArrayAdapter</p>
+</blockquote>
+
+<p>I guess you want to just use the <code>AutoCompleteTextview</code>'s look and behavior without actually filtering the items. Now I'm not sure if I remember correctly the auto complete process but I think you could just extend <code>AutoCompleteTextView</code> and override the <a href=""http://developer.android.com/reference/android/widget/AutoCompleteTextView.html#performFiltering%28java.lang.CharSequence,%20int%29"" rel=""nofollow""><code>performFiltering()</code></a> method to do nothing(in there the widget calls the <code>filter()</code> method on the adapter to limit the items in it). Then use that custom widget in your app instead of the default one.</p>
+
+<p>If that doesn't work, make a custom adapter and create your own <code>Filter</code>(which you'll be returning in the <code>getFilter()</code> method of the adapter) which simply ignores the filtering.</p>
+
+<p>But I find what you're trying to do a bit strange.</p>
+"
+P3-571696,"Question title: Find the document and insert value into array in MongoDB using Node.JS Mongoose
+Tags: javascript, node.js, mongodb, express, mongoose
+Question body: I have a mongodb collection called 'favorite' The schema for that collection is as follows:
+
+ var favoritesSchema = new Schema({
+
+ postedBy: {
+ type: mongoose.Schema.Types.ObjectId,
+ ref: 'User'
+ },
+ dishes:[
+ {
+ type: mongoose.Schema.Types.ObjectId,
+ ref: 'Dish'
+ }
+ ]
+ },
+
+ {timestamps:true}
+ );
+
+ var favoritesModel = mongoose.model('Favorite',favoritesSchema);
+
+Now what I need is to find the exact document having a specific postedBy and need to insert value to the array field dishes. My code is as given below
+
+ Favorites.find({ postedBy : req.decoded._doc._id },function(err,favorite){
+ favorite.dishes.push(req.body._id);
+ favorite.save(function(err,favorite)
+ {
+ if(err) throw err;
+ console.log('favorite updated');
+ res.json(favorite);
+ });
+ }
+ });
+
+However this is failing with TypeError: Cannot read property 'push' of undefined.
+Please help.","Q: How can I populate an array containing ObjectId as elements?
+A: <p>Finally I found how to populate an array of ObjectId's.</p>
+
+<pre><code>favoriteRouter.route('/')
+.get(authenticate.verifyUser,(req,res,next)=&gt;{
+Favorites.findOne({""user"":req.user._id})
+.populate('user')
+.populate({        //Populating the dishes
+    path:'dishes',
+    model:'Dish'
+})
+.then((favorite)=&gt;{
+    res.setHeader('Content-Type','application/json')
+    res.setStatus = 200
+    res.json(favorite)
+})
+.catch((err)=&gt;{
+    next(err);
+})
+})
+</code></pre>
+","Q: Mongoose populate - Node.JS creating multiple objects
+A: <p>Your post method is fine for the first time you want to add a favorite dish. The next time you add a dish for the same user you should call</p>
+
+<pre><code>Favorites.findOne({postedBy: req.decoded._doc._id}, function (err, favorite) {
+  favorite.dishes.push(req.body);
+  favorite.save(function (err, favorite) {
+        if (err) throw err;
+        res.json(favorite);
+    });
+})
+</code></pre>
+","Q: MongoDB design decision for Documents
+A: <p>As already mentioned in the comments your best bet would be a join-table to make a n:m relation work. Mongoose does emulate the sql inner-join functionality through the populate() functionality in regular queries or the $lookup-step in an aggregation. So basically create a table called ""likes"" that only holds refs to the user and the post. Using the aggregation framework, you can then easily query for all likes of a user or all likes on a post by first using the $match operator, then $group by either the user or the post and $push to create an array of all likes of a user or vice versa and then join the needed data on it using the $lookup step.</p>
+
+<p>However, you could, as you've decribed, put all the favorites in a array on either the user- or the post-documents, but unless you know for sure that these arrays won't grow large, I'd recommend against it, as mongoDb is not designed for this kind of usage and you'll very quickly run into performance problems. See <a href=""http://www.askasya.com/post/largeembeddedarrays/"" rel=""nofollow noreferrer"">http://www.askasya.com/post/largeembeddedarrays/</a> for more.</p>
+","Q: MongoDB design decision for Documents
+A: <p>If you are gonna query a lot by userid, you can just add a userid column on the favorites document. This would save queries/joins/aggregations</p>
+","Q: Moongose array indexOf doesn't finish running
+A: <p>You don't need the casting for the objectId, do it like this</p>
+
+<pre><code>favorites.dishes.indexOf(req.params.dishId === -1)
+</code></pre>
+
+<p>And if you want to return an error if it's already exist you should add an else block, to throw the error.</p>
+
+<p>Also I suggest that you can write your code using <code>async/await</code> syntax it will be much cleaner than nested promises.</p>
+
+<p><a href=""https://javascript.info/async-await"" rel=""nofollow noreferrer"">https://javascript.info/async-await</a></p>
+"
+P3-726538,"Question title: Nesting colour scheme classes
+Tags: css
+Question body: I need to implement multiple colour schemes into the same css file. To keep the HTML as slim as possible, I wanted to add one css class to the body, to be sure the scheme is showing up. Works fine.
+
+Now, there also needs to be the option to define colour-sets on content inside the page, with predefined colour scheme-class on the body. That doesn't always work because of the prioritizing of css rules via definition. Question is, how to prevent this, without defining the classes multiple ways, for each case.
+
+Example:
+
+
+
+<style>
+.bg-sub {
+ width: 100px;
+ height: 100px;
+ background: lightyellow;
+ }
+
+.red .bg-sub {
+ background: red;
+}
+.green .bg-sub {
+ background: green;
+}
+.blue .bg-sub {
+ background: blue;
+}
+// more scheme-classes ...
+
+</style>
+
+<div id=""thebody"" class=""green"">
+ <div class=""red"">
+ <div class=""bg-sub""></div>
+ </div>
+ <div class=""blue"">
+ <div class=""bg-sub""></div>
+ </div>
+</div>
+
+
+
+
+
+
+While ""blue"" is adopted to the div, ""red"" isn't. I want to be able to use the scheme classes nested, as well. I hope that makes clear what I want.
+
+Currently, the best way I see is using a second css file for the main-scheme, instead of the body class, and use colour-classes of the first file. That means, colour definition are made twice.
+
+Anything I oversee? What's the most elegant way?","Q: Stylelint - Making CSS Appears Before Subclass Definition
+A: <p>You can use the <a href=""https://github.com/hudochenkov/stylelint-order/blob/master/rules/order/README.md"" rel=""nofollow noreferrer""><code>order</code> rule</a> in the <a href=""https://github.com/hudochenkov/stylelint-order/blob/master/README.md"" rel=""nofollow noreferrer""><code>stylelint-order</code> plugin pack</a> to ensure declarations come before nested rules.</p>
+<p>You'll need to install the plugin pack first:</p>
+<pre><code>npm i --save-dev stylelint-order
+</code></pre>
+<p>Then update your configuration object:</p>
+<pre><code>{
+  &quot;processors&quot;: [
+    &quot;stylelint-processor-styled-components&quot;
+  ],
+  &quot;extends&quot;: [
+    &quot;stylelint-config-recommended&quot;,
+    &quot;stylelint-config-styled-components&quot;
+  ],
+  &quot;plugins&quot;: [&quot;stylelint-order&quot;],
+  &quot;rules&quot;: {
+    &quot;order/order&quot;: [
+      &quot;declarations&quot;,
+      &quot;rules&quot;
+    ]
+  }
+}
+</code></pre>
+","Q: Can we state multiple parent CSS classes, while the children remain the same?
+A: <p>No it isnt possible with out sass/less etc</p>
+
+<p>As an hack <strong>if you have exactly  same scenario</strong> that <code>you have a pattern matching in an class name either at start or end</code> you can do something like, you can see for starting match attribute</p>
+
+<pre><code> [class^=""node-type""] .container{}
+</code></pre>
+
+<p><strong>Working Demo:</strong></p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>[class^=""node-type""] .container{
+color:red;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div class=""node-type-sponsors""&gt;
+  &lt;p class=""container ""&gt;abc&lt;/p&gt;
+ &lt;/div&gt;
+&lt;div class=""node-type-supporters""&gt;
+  &lt;p class=""container""&gt;abc&lt;/p&gt;
+ &lt;/div&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: How to use commas in a CSS variable fallback?
+A: <p>The below is an extract from the <a href=""https://www.w3.org/TR/css-variables/#using-variables"">W3C spec</a>: (emphasis is mine)</p>
+
+<blockquote>
+  <p>Note: The syntax of the fallback, like that of custom properties, allows commas. For example, var(--foo, red, blue) defines a fallback of red, blue; that is, <strong><em>anything between the first comma and the end of the function is considered a fallback value</em></strong>.</p>
+</blockquote>
+
+<p>As you can see from the above statement, if your intention is to set <code>Verdana, sans-serif</code> as fallback value when <code>--font-body</code> is not defined then the syntax given in question is expected to work. It does not require any quotes as per spec.</p>
+
+<p>I don't have a browser that supports CSS variables and hence I couldn't test the following code but it should work based on the spec:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.component .item1 {
+  --font-body: Arial;
+  font-family: var(--font-body, Verdana, sans-serif); 
+  /* should result in font-family: Arial */
+}
+.component .item2 {
+  font-family: var(--font-body, Verdana, sans-serif);
+  /* should result in font-family: Verdana, sans-serif */
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div class=component&gt;
+  &lt;p class=item1&gt;Arial
+  &lt;p class=item2&gt;Verdana, sans-serif
+&lt;/div","Q: Inherit css property from another property of a different class
+A: <p>Five years later...</p>
+<blockquote>
+<p>I know that css variables would be the way to go but since it is in experimental phase, it would not be a suitable for our project.</p>
+</blockquote>
+<p>As it's 2021 (and no-one is using Internet Explorer 11 anymore, <em>phew</em>, and all the major browsers fully support <del>CSS Variables</del> CSS Custom Properties) so you <em>can</em> now use <code>var()</code>.</p>
+<p>If you simply want to only define <code>20px</code> <em>once</em> to avoid repeating yourself in CSS, then set a custom-property on a <em>common ancestor</em> of both <code>.class1</code> and <code>.class2</code> elements: most people use <code>html</code> (or <code>html:root</code> or just <code>:root</code>) for this:</p>
+<pre><code>:root {
+    --my-height: 20px;
+}
+
+.class1 {
+    line-height: var(--my-height);
+}
+
+.class2 {
+    height: var(--my-height);
+}
+</code></pre>
+<hr />
+<p>Now, if you want <code>.class2</code> elements to &quot;inherit&quot; their <code>height:</code> from any ancestor <code>class1</code> elements instead of <code>&lt;html&gt;</code>, then this should work:</p>
+<pre class=""lang-css prettyprint-override""><code>:root {
+    --my-height: 50px; /* Default value for .class2 elements which are not descendants of .class1` */
+}
+
+.class1 {
+    --my-height: 20px; /* Redefining the","Q: Setting CSS pseudo-class rules from JavaScript
+A: <p>You can't style a pseudo-class on a particular element alone, in the same way that you can't have a pseudo-class in an inline style=""..."" attribute (as there is no selector).</p>
+
+<p>You can do it by altering the stylesheet, for example by adding the rule:</p>
+
+<pre><code>#elid:hover { background: red; }
+</code></pre>
+
+<p>assuming each element you want to affect has a unique ID to allow it to be selected.</p>
+
+<p>In theory the document you want is <a href=""http://www.w3.org/TR/DOM-Level-2-Style/Overview.html"" rel=""noreferrer"">http://www.w3.org/TR/DOM-Level-2-Style/Overview.html</a> which means you can (given a pre-existing embedded or linked stylesheet) using syntax like:</p>
+
+<pre><code>document.styleSheets[0].insertRule('#elid:hover { background-color: red; }', 0);
+document.styleSheets[0].cssRules[0].style.backgroundColor= 'red';
+</code></pre>
+
+<p>IE, of course, requires its own syntax:</p>
+
+<pre><code>document.styleSheets[0].addRule('#elid:hover', 'background-color: red', 0);
+document.styleSheets[0].rules[0].style.backgroundColor= 'red';
+</code></pre>
+
+<p>Older and minor browsers are likely not to support either syntax. Dynamic stylesheet-fiddling is rarely done because it's quite annoying to get right, rarely needed, and historically troublesome.</p>
+"
+P3-241647,"Question title: Multicast datagrams filtered when routed back to the origin
+Tags: udp, ip, multicast
+Question body: I have two applications running on the same Linux host. Each application joins the same multicast group, but each choose to use different NIC. Note that both NICs are managed in the same subnet and static configuration.
+
++------+ +------+
+| APP1 | | APP2 |
++------+ +------+
+ |eth0| |eth1|
+ +----+ +----+
+ | |
+ | +--------+ |
+ |--> | Router |<--|
+ +--------+
+
+eth0 - 192.168.0.10/24,
+eth1 - 192.168.0.11/24
+
+The problem is that the packets that leave the host from one NIC and come back to the other seem to be filtered out somewhere, possibly the IP stack. The things is that Wireshark records received packets, but they never turn-up on the socket.
+
+The network statistics does not show any record of RX dropped packets or any errors whatsoever.
+
+I just want to understand why the Linux IP stack rejects/filters UDP packets from 'itself'. Is it possible to go around this problem somehow?
+
+Also, I don't want to use the same NIC for both applications because one of the them receives a high load of UDP traffic, so enabling LOOPBACK option I would like to avoid.","Q: Sending packets through a virtual interface whose subnet is also same as subnet of another interface
+A: <p>From the looks of it you have at least two problems here and depending on the solution you choose other issues may arise. </p>
+
+<p>Problem one, Overlapping subnets: The absolute 100% correct way to resolve this is to change the subnets so they don't overlap. I can't stress enough how important this is in your situation. If these computer on 192.168.2.5 - 192.168.2.15 are suppose to be connected to the same network as eth0 then you need to reconsider your setup as this would never work because you will create a networking loop or bad routes. </p>
+
+<p>In the first situation where 192.168.2.5 - 192.168.2.15 and 192.168.2.15 aren't physically connected in any way and if someone above you says you can't do this you can try creating a NAT on eth1 so that your system sees the subnet on a different network. But this can make understanding the routes confusing and may interfere with multicast traffic. </p>
+
+<p>After this is done run a tracerroute to ensure traffic is passing correctly. If not please provide the output and the route you expect it to take along with the current setup. </p>
+
+<p>If multicasting doesn't work still then I recommend to create another question for it. </p>
+","Q: IPv4 link-local multicast not transmitted over multiple network interfaces
+A: <p>Using NIO fixes the problem, so my guess is that there's maybe a bug in the Java runtime?</p>
+<p>i.e. this works:</p>
+<pre><code>for (Enumeration ifcs = NetworkInterface.getNetworkInterfaces() ; ifcs.hasMoreElements() ; ) {
+    NetworkInterface ifc = (NetworkInterface)ifcs.nextElement();
+        if (ifc.supportsMulticast()) {
+        for (Enumeration addrs = ifc.getInetAddresses() ; addrs.hasMoreElements() ; ) {
+            InetAddress addr = (InetAddress)addrs.nextElement();
+            if (addr instanceof Inet4Address) {
+                DatagramChannel dc = DatagramChannel.open(StandardProtocolFamily.INET).setOption(StandardSocketOptions.IP_MULTICAST_IF, ifc);
+                DatagramSocket sock = dc.socket();
+                sock.send(new DatagramPacket(Discoverer.ECHO_REQUEST, Discoverer.ECHO_REQUEST.length, Daemon.SKT_MCAST));
+            }
+        }
+    }
+}
+</code></pre>
+","Q: Redhat Enterprise Linux 6 Multicast Feed
+A: <p>First off, it's worth checking that RHEL 6 has multicast support enabled at the kernel level. (it probably does but I don't have RHEL 6 available to check)
+Make sure that the /proc/net/igmp file exists.</p>
+
+<p>Also check that the multicast address range is routed to the interface that you're expecting. If this is incorrect you can have some interesting symptoms where you receive multicast only while tcpdump is (promiscuously) sniffing packets. This can also be the case if your NIC doesn't properly support multicast. Some older NICs may also need to be set to promiscuous mode to receive any multicast, regardless of the multicast setting shown in ifconfig.</p>
+
+<p>Another thing to do is to check the contents of the /proc/net/igmp file while your test application is running.
+The /proc/net/igmp file will contain a list of all of the multicast group addresses that the server is actively receiving. If there is an entry in the ""Group"" column that corresponds to the multicast group address that the test application is meant to be receiving (in your case 238.6.6.36 and 238.230.230.100) then the IP_ADD_MEMBERSHIP (or IP_ADD_SOURCE_MEMBERSHIP) socket options have probably been called correctly, and on the correct NIC. Note that the Group column lists the multicast group addresses in hex and backwards - so 238.6.6.36 will be listed as 240606EE.</p>
+
+<p>Your situation may be more complicated if you have a multicast router (eg. Xorp, igmpproxy) running on the same machine on which you're running the test application.
+If this is the case you should also investigate the /proc/net/ip_mr_vif and /proc/net/ip_mr_cache files to ensure that there are appropriate entries.</","Q: Need some help interpreting tcpdump output
+A: <p>check from the port number, It seems that LINE1, LINE2 and LINE5 belong to one session while LINE2 and LINE4 is in another session.</p>
+
+<p>Instead using tcpdump for packet analysis, I highly suggest you to capture packets with tcpdump, and analyze the result with wireshark tool.</p>
+
+<p>EDIT：
+For the simulator stream, it mess up. Since the 10.0.0.1 -> 10.0.0.2's packets's sequence numbers is not completely, so I think maybe there some packet did not be captured and the timing is not show the real status. so you can ignore it.</p>
+
+<p>For the real stream, it is okay. For syn packet, ack reply = seq +1; for content sending, ack = seq + len. The stream actually show this to us.</p>
+","Q: add new headers parsing in tcpdump
+A: <p>The first thing you need to do is to get a <code>DLT_</code>/<code>LINKTYPE_</code> value for your proprietary headers.  See <a href=""http://www.tcpdump.org/linktypes.html"" rel=""nofollow"">the link-layer header types page</a> on the tcpdump.org Web site for the existing DLT_/LINKTYPE_ link-layer header type values and information on how to either use one of the <code>DLT_USER</code><em>n</em> values internally or get a new value assigned if you plan to have people outside your organization use this.</p>
+
+<p>Once you have the value assigned, you'll have to do some work on libpcap:</p>
+
+<p>If you've been assigned a <code>DLT_</code> value, you'll have to modify the <code>pcap/pcap.h</code> file to add that link-layer type (and change the <code>DLT_MATCHING_MAX</code> value in that header file, and <code>LINKTYPE_MATCHING_MAX</code> in <code>pcap-common.c</code>, so that they are >= your <code>DLT_</code> value), or wait for whoever at tcpdump.org (which will probably be me) assigns your <code>DLT_</code> value and updates the libpcap Git repository (at which point you could use top-of-trunk libpcap).</p>
+
+<p>If you plan to do live capturing, you may have to add a module to libpcap to support live capturing on your hardware, or, if your device looks like a regular networking device to your OS, so that you can use its native capture mechanism, modify the module for that OS to map whatever link-layer header type value the OS uses (e.g., a <code"
+P3-428322,"Question title: What is the current state of XSLT 2.0 availability within .NET
+Tags: .net, xml, xslt, xslt-2.0
+Question body: The latest I can find from the web and blogosphere indicate that Microsoft's XML team would be supporting XSLT 2.0 (now that it was a full blown W3C recommendation). I can't find anything beyond that. 
+
+What's the current status? Is it available in .NET 3.5/4.0 or are they stuck with XSLT 1.1 and pushing XQUERY and LINQ?","Q: When will xslt 2.0 be finished
+A: <p>XSLT 2.0 is already finished:</p>
+
+<p><a href=""http://www.w3.org/TR/xslt20/"" rel=""nofollow noreferrer"">W3C recommendation</a></p>
+
+<p>But it seems like support is rather lacking.</p>
+
+<p>Wikipedia says:</p>
+
+<blockquote>
+  <p>XSLT is developed by the World Wide Web Consortium (W3C). The most recent version is XSLT 2.0[4], which reached W3C recommendation status on 23 January 2007. As of 2010, however, XSLT 1.0[5] is still widely used, as there are no products that support XSLT 2.0 running in the browser, nor on some important server environments such as LAMP.</p>
+</blockquote>
+","Q: XPath and XSLT 2.0 for .NET?
+A: <p>I don't think they'll add support for XPath 2.0 or XSLT 2.0 any time soon.</p>
+
+<p>However, you shouldn't feel bad if these are not part of the BCL, as long as you have 3rd party implementations available:</p>
+
+<ul>
+<li><a href=""http://saxon.sourceforge.net/"" rel=""noreferrer"">Saxon</a>: XPath 3.1, XQuery 3.1, XSLT 3.0</li>
+<li><a href=""http://www.xmlprime.com/"" rel=""noreferrer"">XmlPrime</a>: XPath 3.1, XQuery 3.1, XSLT 2.0</li>
+<li><a href=""http://qm.codeplex.com/"" rel=""noreferrer"">QueryMachine</a>: XPath 2.0, XQuery 1.0</li>
+<li><a href=""http://xpath2.codeplex.com/"" rel=""noreferrer"">Lightweight XPath2 for .NET</a>: XPath 2.0</li>
+<li><a href=""http://exselt.net/"" rel=""noreferrer"">Exselt</a>: XSLT 3.0</li>
+</ul>
+
+<p>Microsoft is customer oriented. If customers don't want it, they won't make it.</p>
+
+<hr>
+
+<p>2009-11-18: I contacted the XML team <a href=""http://blogs.msdn.com/xmlteam/contact.aspx"" rel=""noreferrer"">here</a>  and got this response:</p>
+
+<blockquote>
+  <p>While XML continues to be a key part
+  of our platform going forward, we have
+  decided not to pursue an XSLT 2.0
+  implementation at this time. If there","Q: XSLT3 Options for .NET Core in 2019
+A: <p>Unfortunately IKVM has never supported .NET Core, so the .NET version of Saxon cannot be made to work in that environment. In Saxonica we've been exploring alternative avenues for .NET support, but we haven't found anything remotely promising. (Anyone fancy doing a Kotlin implementation for .NET?)</p>
+<p>I don't know what's possible using XMLPrime or Exselt, both of which target .NET.</p>
+<p><strong>2021 Update</strong></p>
+<p>Saxonica now ships SaxonCS on .NET 5, this product is built by converting the Java code of SaxonJ to C# source code using a custom transpiler.</p>
+","Q: XSLT 2.0 PHP support. When?
+A: <p>In the nearest future? None.</p>
+
+<p>PHP5 relies exclusively on <a href=""http://xmlsoft.org/xslt/"" rel=""nofollow noreferrer"">LibXSLT</a> for XSLT processing (Sablotron is out), and there is no plan to support XSLT 2.0 in this library.</p>
+","Q: XSLT in SharePoint
+A: <p>I agree with Michael Kay that we shouldn't try to predict the future here, but if we rephrase your question to how you can use XSLT 2.0 with SharePoint, I think the question is valid enough ;).</p>
+
+<p>That said, there apparently have been third parties that make XSLT 2.0 available from SharePoint. How that works exactly, I do not know, but <a href=""http://appdevonsharepoint.com/adding-xslt-2-0-intellisense-to-visual-studio/"" rel=""nofollow noreferrer"">this tool or toolset seems to offer you the possibility of XSLT 2.0 in Sharepoint</a> and comes with a handy suggestion to update Visual Studio to make development easier.</p>
+
+<p>Whether or not you can, or want to use <a href=""http://appdevonsharepoint.com/"" rel=""nofollow noreferrer"">Corasworks</a> to get XSLT 2.0 working is a judgement I cannot make, of course. If you can somehow just use a native .NET XSLT 2.0 (or 3.0) processor, as far as I know, you can choose from <a href=""http://xmlprime.com"" rel=""nofollow noreferrer"">XmlPrime</a>, <a href=""http://saxonica.com"" rel=""nofollow noreferrer"">Saxonica</a> and <a href=""http://exselt.net"" rel=""nofollow noreferrer"">Exselt</a> (disclaimer, I wrote the latter, and it is still in development).</p>
+
+<blockquote>
+  <p>Side note: Microsoft <a href=""http://my-tech-talk.blogspot.nl/2009/08/where-is-microsofts-xslt-2.html"" rel=""nofollow noreferrer"">first claimed it would support XSLT"
+P3-334559,"Question title: Enterprise design pattern online learning resource
+Tags: design-patterns, wcf-ria-services, enterprise
+Question body: There are numerous resources/tutorials/samples available for OO design patterns like GoF. Are there any similar resources/tutorials/samples available online for enterprise design patterns. 
+I went through Martin Fowler's website but it is not for the beginnners. (Though, I am planning to buy Martin Fowler's book on Enterprise patterns.)
+As a quick start can you suggest some of the online resources. Specifically I am looking for patterns used in WCF RIA services. 
+
+Thank you.","Q: What's a good literature on Design Patterns?
+A: <p>If you are searching specifically for Repository and Unit Of Work patterns then i suggest that you don't read full books because they discuss them i a generic way and you will get overwhelmed, instead look for specific implementations for those patterns in the technology area you are working in.<br>
+With that being sad, the two authors that stand behind Repostiory and UnitOfWork patterns are Martin Fowler and Eric Evans with their books <a href=""https://rads.stackoverflow.com/amzn/click/com/0321127420"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Patterns of Enterprise Architecture</a> and <a href=""https://rads.stackoverflow.com/amzn/click/com/0321125215"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Domain Driven Design: Tackling Complexity at the Heart of Software</a> respectively, the latter book is followed by a great book called <a href=""https://rads.stackoverflow.com/amzn/click/com/0321268202"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Applying Domain Driven Design and Patterns with Examples in C# and .NET</a>.<br>
+Regarding design patterns in general the authoritative reference is The GoF (Gang of Four) book <a href=""https://rads.stackoverflow.com/amzn/click/com/B000SEIBB8"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Design Patterns: Elements of Reusable Object Oriented Software System</a> and a very great book that focuses on the most common patterns in an entertaining manner is <a href=""https://rads.stackoverflow.com/amzn/click/com/0596007124"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Head First Design Patterns</a>. </p>
+","Q: Design Patterns with C#
+A: <p>An excellent book is <a href=""http://oreilly.com/catalog/9780596007126"" rel=""noreferrer"">Head First Design Patterns</a>. Easy to understand and follow and a fun read.</p>
+
+<p>The <a href=""https://rads.stackoverflow.com/amzn/click/com/0201633612"" rel=""noreferrer"" rel=""nofollow noreferrer"">GoF book</a> is where it all started, but I found it very dry and difficult to grasp. <strong>Not</strong> what I would recommend for learning.</p>
+
+<p>Examples are in Java, but the concepts translate well.</p>
+
+<p>You can even get <a href=""http://hfpatternsincsharp.codeplex.com/"" rel=""noreferrer"">C# examples</a>.</p>
+","Q: Useful software design patterns in .NET
+A: <p>There's a saying I once heard:</p>
+
+<blockquote>
+  <p>""The trouble with getting a new hammer is, everything starts to look like a nail""</p>
+</blockquote>
+
+<p>This question appears to be asking for solutions, with little concern to what the problems actually are. Far too frequently people adopt favourite patterns, and apply them religously whether or not they are the best tool for the job.</p>
+
+<p>If you want to start on design patterns though, I'd suggest by reading one of the many books on the subject such as the classic Gang Of Four book <a href=""http://www.amazon.co.uk/Design-patterns-elements-reusable-object-oriented/dp/0201633612/ref=sr_1_1?ie=UTF8&amp;qid=1248853342&amp;sr=8-1"" rel=""nofollow noreferrer"">""Design Patterns"" by Erich Gamma, Richard Helm, Ralph Johnson, and John Vlissides</a>, ISBN-13 978-0201633610 or for a more C# flavour, try <a href=""http://www.amazon.co.uk/gp/product/059652773X/ref=s9_simz_gw_s0_p14_t1?pf_rd_m=A3P5ROKL5A1OLE&amp;pf_rd_s=center-1&amp;pf_rd_r=1KQ99BCXYEKFVTHF4D63&amp;pf_rd_t=101&amp;pf_rd_p=467198433&amp;pf_rd_i=468294"" rel=""nofollow noreferrer"">""C# 3.0 Design Patterns"" by Judith Bishop</a>, ISBN-13 978-0596527730.</p>
+","Q: Resources for Learning Design Patterns
+A: <p>The gang of four <a href=""https://rads.stackoverflow.com/amzn/click/com/0201633612"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">design patterns book</a> is the standard. I recommend it if you're comfortable with C++.</p>
+
+<p><a href=""https://rads.stackoverflow.com/amzn/click/com/0596007124"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Head first design patterns</a> is good too, especially if you like visual aids and want to feel like you're learning design patterns in a '50s diner. Examples are in Java.</p>
+
+<p>There are sometimes multiple ways to implement patterns in a given programming language (for example see this <a href=""http://www.yoda.arachsys.com/csharp/singleton.html"" rel=""nofollow noreferrer"">discussion of options for implementing the Singleton pattern in C#</a>), so it might be worth getting one book to succinctly describe the common patterns, and another to suggest the best way to implement them in your favorite language.</p>
+","Q: Design Patterns with C#
+A: <p>There are several good books (some already mentioned) on design patterns. I actually have around four or so. When learning a pattern I like to read about it in more than one book. Usually the scenarios and examples will be a little different, which helps get the idea better. Wikipedia.org is a pretty good resource too. </p>
+
+<p>That said, I like to spend some time reading code related to the patterns. Code that shows strengths of a platform is nice for obvious reasons. Check out <a href=""http://www.dofactory.com"" rel=""nofollow noreferrer"">http://www.dofactory.com</a> while you are at it. If you want to see the GoF and other enterprise patterns applied to some real coding problems, then that site is excellent. You have to pay for the reference app and design patterns solutions, but there are examples related to the Head First book, the GoF work, and what they call optimized variations that leverage .NET. </p>
+
+<p>Some books I found useful:</p>
+
+<ul>
+<li><strong>Head First Design Patterns:</strong> Great book for getting the ideas.</li>
+<li><strong><a href=""http://patterns.cs.up.ac.za/"" rel=""nofollow noreferrer"">C# 3.0 Design Patterns</a> (Judith Bishop) :</strong> Not my favorite for the code examples, but there are usually some nice points around comparing a pattern to other related patterns and why you might pick one over another.</li>
+<li><strong><a href=""https://rads.stackoverflow.com/amzn/click/com/1598220314"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Design Patterns (Christopher G. Lasater)</a>:</strong> A pretty good book that is straight to the point.</li>
+</ul>
+"

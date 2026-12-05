@@ -1,0 +1,1988 @@
+row_id,question,reference_answer,generated_answer
+P1-139434,"Question title: How to choose SQL DDL type parameters?
+Tags: sql, types
+Question body: All the SQL dialects I've seen use to either allow or to require to specify an integer argument for some of the data types they support when defining a table. But I haven't managed to find any comprehensive information (at least for MySQL and SQLite) about what exactly do these numbers mean and how to chose them adequately...","If you mean the notation like INT(11), VARCHAR(255), then normally it's the length of the values stored (or retrieved) from the table.
+
+http://dev.mysql.com/doc/refman/5.5/en/numeric-type-overview.html
+http://dev.mysql.com/doc/refman/5.5/en/string-type-overview.html
+
+There's an ""M"" in parentheses after name of every type which supports it.
+
+Also, keep in mind that these numbers may affect both storage and selection length. For example, if you define a column as VARCHAR(100), the actual space reserved for each value will still be 255. But the values you retrieve in SELECT will be trimmed down to 100 characters. And if you define a VARCHAR(256), then it reserves up to 65535 characters, if I remember correctly.
+
+The same with INT(5). It still reserves space for storing values up to 2147483647 (max value for signed integers), but trims the input/output to 5 digits.","[catatan: informasi tidak tersedia] the specific details regarding how to choose SQL DDL type parameters, including what the integer arguments represent for data types in MySQL and SQLite. However, I can provide some general insights based on the information:
+
+1. It is important to choose data types that align with standard SQL to ensure broader compatibility across different RDBMS. The SQL-92 standard outlines several common data types, including `CHARACTER`, `INTEGER`, `FLOAT`, `DATE`, and others, which might serve as a reference when selecting types for a database.
+
+2. For numeric types specifically, selecting the right size can impact performance and storage. For instance, using the `INT` type is generally fast for operations like JOINs, while using a `NUMERIC` type might perform adequately, but `VARCHAR` types may perform worse in certain operations. Therefore, understanding the memory allocation of each type is critical for optimizing performance. 
+
+3. Additionally, when considering unsigned integers, they are used to allow for larger values without the need for negative numbers, although support for unsigned types varies by database systems. For MySQL, unsigned and signed types are extensions that can be useful, but they are not recognized in the standard SQL. 
+
+If you need more specific guidelines on how to choose these parameters for MySQL and SQLite, [catatan: informasi tidak tersedia] that information directly."
+P1-159653,"Question title: Inserting new rows to dataframe without losing format
+Tags: r, dataframe, insertion
+Question body: I am trying to create a large empty data.frame and insert a groups of row. I have seen a few similar questions on numerous forums, however I have been unable to apply any of them successfully to the specific formatting issue I am having. 
+
+I started with rbind(df,allic) # allic is the data frame I would like to insert into df # however, given the size of my dataset the operation takes 5 1/2 minutes to complete. I understand that creating the data frame at the beginning and replacing rows improves efficiency, however I have been unable to make it work for my problem. Code is as follows:
+
+Initial data:
+
+ Order.ID Product
+1 193505 Onion Rings
+2 193505 Pineapple Cheddar Burger
+3 193623 Fountain Soda
+4 193623 French Fries
+5 193623 Hamburger
+6 193623 Hot Dog
+7 193631 French Fries
+8 193631 Hamburger
+9 193631 Milkshake 
+
+The products won't match to below, however this being a formatting issue I figured it best to show the formatting that brought me to where I am now.
+
+nb$Order.ID <- as.factor(nb$Order.ID)
+plist <- aggregate(nb$Product,list(nb$Order.ID),list)
+allp <- unique(unlist(plist$x))
+allic <- expand.grid(plist$x[[1]], Var2=plist$x[[1]], Var3=1)
+
+ Var1 Var2 Var3
+1 Onion Rings Onion Rings 1
+2 Pineapple Cheddar Burger Onion Rings 1
+3 Onion Rings Pineapple Cheddar Burger 1
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger 1
+
+Now I create an empty dataframe (df) using:
+
+df <- data.frame(factor=rep(NA, rcnt), factor=rep(NA,rcnt), stringsAsFactors=FALSE)
+
+rcnt being a large, arbitrary number which I plan to trim once the operation is complete. My issue comes when I try to insert these lines using:
+
+df[1:4,] <- allic
+head(df, n=10)
+
+ factor factor.1
+1 47 47
+2 51 47
+3 47 51
+4 51 51
+5 NA NA
+6 NA NA
+7 NA NA
+8 NA NA
+
+How can I insert rows in a dataframe without losing the format of my values? I would greatly appreciate any help I can get at this point.
+
+EDIT Per comment below:
+
+>df[i] <- for(i in 1:nrow(plist)) {
+> allic <- expand.grid(plist$x[[i]], Var2=plist$x[[i]], Var3=1) 
+> df[i:nrow(allic),] <- sapply(allic, as.character)
+
+I'm still very new with R, however this was working when I was using df <- rbind(df,allic). nrow(df) is 4096.","Try wrapping allic in as.character as follows: 
+
+df[1:4,] <- sapply(allic, as.character)
+
+> df
+ factor factor.1
+1 Onion Rings Onion Rings
+2 Pineapple Cheddar Burger Onion Rings
+3 Onion Rings Pineapple Cheddar Burger
+4 Pineapple Cheddar Burger Pineapple Cheddar Burger
+5 <NA> <NA>
+6 <NA> <NA>
+7 <NA> <NA>
+8 <NA> <NA>
+9 <NA> <NA>
+10 <NA> <NA>","To insert new rows into a dataframe in R without losing the format, you should consider preallocating the dataframe or utilizing a more efficient method than `rbind`, as you mentioned that `rbind` is taking a long time to execute due to the size of your dataset.
+
+1. **Preallocating Dataframe**: Instead of starting with an empty dataframe and growing it using `rbind`, which can be inefficient, you can create a dataframe with a fixed size. For example, create a dataframe with the total number of rows you anticipate and set its values afterward. This approach is recommended because it avoids the repeated allocation of memory that occurs with `rbind`, leading to better performance. This technique is illustrated:
+
+ ```r
+ df <- data.frame(x = numeric(n), y = character(n), stringsAsFactors = FALSE)
+ for (i in 1:n) {
+ df$x[i] <- some_value
+ df$y[i] <- some_other_value
+ }
+ ```
+
+ This method is pre-allocating space, which can be significantly faster than appending row-by-row with `rbind`.
+
+2. **Using Lists**: Another efficient method is to use lists to gather your data and finally convert it into a dataframe at the end. This avoids the overhead caused by modifying a dataframe within a loop. 
+
+ Here is a brief illustration:
+
+ ```r
+ temp_list <- vector(""list"", nrow(allic))
+ for (i in 1:nrow(allic)) {
+ temp_list[[i]] <- allic[i, ]
+ }
+ df <- do.call(rbind, temp_list)
+ ```
+
+3. **Using Specific Indexing**: If you still want to use direct indexing to assign values, make sure you are matching the dimensions and formats. You mentioned inserting rows using `df[1:4,] <- allic`. Depending on the structure of `allic`, ensure that `allic` has the same number of columns as `df`. If not, you might need to adjust the dimensions accordingly or handle the factor levels properly.
+
+Overall, following these practices will help you maintain the format of your data and improve the efficiency of your dataframe operations in R. The recommendation to preallocate space or use lists comes from best practices cited. 
+
+[catatan: informasi tidak tersedia] other potential issues such as detailed formatting conflicts or specific solutions to your exact dataframe structure beyond what has been mentioned above."
+P1-486649,"Question title: How to set the background color of a search container put into a blue top bar?
+Tags: html, css
+Question body: I'm setting up a search field on my website's topbar and all my attempts to style it have failed. Topbar and topbar icons background color are blue (#6495ed) as it should be, the icons are white (as it should be), but the search container stays white. How to set it blue?
+
+As the search input and button are placed in a search container (= a div), I have set background:#6495ed of the button and its container. I have modified several times their margin, their padding, but I haven't figured out the proper combination.
+
+I've set a JsFiddle and weird, I can't reproduce the problem within JsFiddle! Why, strange isn't it?
+https://jsfiddle.net/r5uqb8v0/1/ 
+
+So this picture should explain.
+
+https://drive.google.com/file/d/1idQKbtKHaOT-QXByAMw1tXR9l9owMUlc/view?usp=sharing 
+
+It's same problem on Chrome and Firefox.
+
+I'm coding on a Windows 10, running MySQL 5.7.22, PHP 7.2.4 and Apache 2.4.33 (WampServer).
+
+This is the search field HTML :
+
+<div class=""item3 search-container"">
+ <form action=""/action_page.php"">
+ <input type=""text"" placeholder=""Search..."" name=""search"">
+ <button type=""submit""><i class=""fa fa-search""></i></button>
+ </form>
+</div>
+
+As for the CSS : 
+
+.topnav .search-container {
+ border: none;
+ outline: none;
+ color: inherit;
+ padding: 0;
+ float: right;
+ background: #6495ed;
+ margin: 0;
+ text-decoration: none;
+ cursor: pointer;
+}
+.topnav .search-container input {
+ padding: 0px;
+ margin: 0;
+ border: none;
+ font-size: 1em;
+ display: none;
+ width: 100%; /* Full width */
+ cursor: pointer;
+}
+.topnav .search-container button {
+ font-size: 1.875em;
+ border: none;
+ outline: none;
+ color: white;
+ padding: 6px 10px;
+ background: #6495ed;
+ margin: 0;
+ display: inline;
+ cursor: pointer;
+ width: 100%; /* Full width */
+}
+
+Topbar and topbar icons background color are blue (#6495ed) as it should be, the icons are white (as it should be), but the search container stays white (this is the problem). 
+
+Any suggestion would be very appreciated! Thank you already for reading!
+
+ 
+Best regards
+ 
+Samuel","Samuel.
+It seems that the code worked locally. I used your JsFiddle code locally and the specified issue could not be replicated. Please refer to the attached screenshot. Be assured, your code works fine.Click to view this image
+
+[At times browsers on our systems make the situation go haywire. It's advised to check if it's updated and you can even try re-installing the browser.]","To address the issue of your search container not having the desired background color (#6495ed) in the top bar, we'll need to make a few adjustments to your HTML and CSS. Your current CSS has some rules that might be affecting the rendering of the search container.
+
+### Steps to Fix the Background Color Issue:
+
+1. **Remove `display: none;` from the Input Field**: You mentioned that the search input is not showing up, which could be due to it being set to `display: none;`. It should be visible for users to interact with it.
+
+2. **Set the Background Color**: Ensure that the `background-color` of the input field in your `.search-container` is set to match the blue of the top bar. If you want the search container, input, and button to have the same background, you need to specifically set the background property for those elements.
+
+3. **Check the Width and Other Styles**: Ensure that the search container has a defined width and `box-sizing` property to accommodate padding without affecting overall width.
+
+4. **Use Proper Structure**: Make sure you are not floating elements unnecessarily, as this can sometimes cause layout issues.
+
+Here’s your updated HTML and CSS:
+
+### HTML:
+```html
+<div class=""topnav"">
+ <div class=""item3 search-container"">
+ <form action=""/action_page.php"">
+ <input type=""text"" placeholder=""Search..."" name=""search"">
+ <button type=""submit""><i class=""fa fa-search""></i></button>
+ </form>
+ </div>
+</div>
+```
+
+### CSS:
+```css
+.topnav {
+ background-color: #6495ed; /* Set the background color of the topnav */
+ padding: 10px;
+}
+
+.topnav .search-container {
+ background-color: #6495ed; /* Ensure search container has the same background */
+ border: none;
+ outline: none;
+ color: inherit;
+ padding: 0;
+ float: right;
+ margin: 0;
+}
+
+.topnav .search-container input {
+ padding: 6px; /* Add some padding for aesthetics */
+ margin: 0;
+ border: none;
+ font-size: 1em;
+ color: white; /* Change text color to white for contrast */
+ background-color: #6495ed; /* Match background color */
+ box-sizing: border-box; /* Ensure padding does not affect width */
+}
+
+.topnav .search-container button {
+ font-size: 1.875em;
+ border: none;
+ outline: none;
+ color: white;
+ padding: 6px 10px;
+ background: #6495ed; /* Keep button background same as topbar */
+ margin: 0;
+ cursor: pointer;
+}
+```
+
+### Key Changes:
+- **Input Visibility**: Removed `display: none;` on the input field so it can be seen.
+- **Container Background**: Set the background color of both the search container and input to match the topbar.
+- **Color for Contrast**: Set the text color of the input field to white for visibility against the blue background.
+
+### Additional Debugging Tips:
+- **Inspect with Developer Tools**: Use your browser's developer tools (right-click on the element and select ""Inspect"") to check the computed styles on the search container. This can help identify if there are any conflicting styles from other CSS, whether inline styles or from other stylesheets.
+- **Make Sure the CSS is Loaded Correctly**: Confirm that the styles are being applied correctly without any caching issues.
+
+### Conclusion:
+Implementing these suggestions should solve your issue with the background color of the search container in your topbar. If you still have problems after these adjustments, it might be useful to review any additional CSS that could be overriding these styles or inspect the styles applied via developer tools."
+P1-972097,"Question title: Registering application in windows registry
+Tags: windows, registry
+Question body: Windows has a vague and ambiguous way of declaring standards for registering applications in the windows registry.
+
+Following the official documentation for application registration Microsoft recommends registering apps under
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe
+
+This recommendation however doesn't seem to be followed by developers since this key has not even been created on my system yet while other applications being registered into
+
+HKEY_CURRENT_USER\Software\Classes\MyApp
+
+and
+
+HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe
+
+Each of the keys above has a different structure and thus different options (i.e. the key SupportedTypes being available in one but not the other).
+
+What is the difference between registering apps under these different keys and in what scenarios would you chose one over another?","Yes there are multiple places in the registry where you can put application information and which key to use depends on what/why you are registering.
+
+I would argue that the main registration point is the registration for ""Default Programs"" under SOFTWARE\RegisteredApplications. If your application fits one of the client types then you should point your RegisteredApplications value to Software\Clients\%ClientType%\%YourCanonicalName%\Capabilities, otherwise you can use any key like Software\%YourCompany%\%YourApp%\Capabilities or Software\Classes\Applications\%Filename%\Capabilities.
+
+If you want your application to appear in the ""Open With"" dialog of a specific file extension then you can list your ProgId under HKCR\%.ext%\OpenWithProgids or the application filename under HKCR\%.ext%\OpenWithList.
+
+General ""Open With"" information is stored under HKCR\Applications\%Filename%.
+
+The Software\Microsoft\Windows\CurrentVersion\App Paths key is mainly used as a %Path% environment variable extension for the shell so it can find the full path to your executable if the user types just the filename in the Run dialog. It can also contain some information about how your application handles ""drag & drop"" and URL protocols.
+
+There is also some application info under HKCR\AppID but this is not applicable unless you have a COM server.
+
+As far as you specific question goes, HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe and HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe are documented registrations keys I already covered. The SupportedTypes key is documented here.
+
+HKEY_CURRENT_USER\Software\Classes\MyApp looks like a ProgId and those are generally used to register file types and URL protocol handlers.","[catatan: informasi tidak tersedia] specifics regarding the differences and scenarios for choosing between the registry keys `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe`, `HKEY_CURRENT_USER\Software\Classes\MyApp`, and `HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe` for registering applications in the Windows registry. However, I can provide some general information based on common knowledge.
+
+Typically, `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\` is used for defining the path where the executable resides and any associated command-line parameters, making it convenient for launching applications directly. The `HKEY_CURRENT_USER\Software\Classes\` path is often utilized for defining file type associations and is primarily utilized when applications extend Windows functionality, such as handling specific file types.
+
+For specific advice on fixing registration issues or better understanding these structures, more detailed documentation or context would be needed about scenarios and implementations not covered."
+P1-401022,"Question title: Convert a selection in Android Autocomplete to a String
+Tags: android, autocomplete
+Question body: I have just implemented an autocompletion for a textfield using an online webservice, based on this answer on Stackoverflow:
+ArrayAdapter is updated late from Webservice in AutoCompleteTextAdapter
+
+Using an ArrayAdapter<User> implements Filterable, I have managed that the autocompletion suggests me entries as intended.
+User is a Java Bean that contains information which is presented in the suggestion (age, name, ...). 
+
+When I select a suggestion, the Autocomplete field is filled with the 'wrong' data - using the toString()method, instead of the 'name' property of the bean.
+
+My Question is: Can I override (in the Adapter) a method which will allow me to specify how to convert the bean so that the correct property is returned for the AutoCompleteTextView?
+(Ideally, User.toString() should not be changed)
+
+Thx!","I have found another way:
+
+The method convertSelectionToString(Object selectedItem) in AutoCompleteTextView can be overridden by subclasses to allow for custom conversions. This way, no adjustment to the toString() method is required.
+
+This - it seems to me - has the advantage that the Filter can return not just a list of Strings but a list of custom objects, which can be used by getView(int position, View convertView, ViewGroup parent) of the adapter to construct ""richer"" suggestions.
+
+The obvious disadvantage is that it requires subclassing AutoCompleteTextView for every Filterresult type whose toString() method shall not be modified.
+
+@Override
+protected CharSequence convertSelectionToString(Object selectedItem) {
+ if(selectedItem instanceof User){
+ User u = (User) selectedItem;
+ return u.getUsername();
+ } else {
+ return super.convertSelectionToString(selectedItem);
+ }
+}
+
+Any comments on this?","To resolve the issue of converting a selected entry from your `AutoCompleteTextView` to the desired `User` property (e.g., the `name` property), you can override the `toString()` method of the `ArrayAdapter` that you are using. However, you might also want to customize how the selected item is displayed in the `AutoCompleteTextView` without modifying the original `User` class's `toString()` method.
+
+### Here’s how you can achieve that:
+
+1. **Create a Custom ArrayAdapter:**
+ Subclass `ArrayAdapter<User>` and override the `getItem()` and/or `getDropDownView()` methods to control how the items are represented.
+
+2. **Customize `getAutoCompleteText()` Method:**
+ Override the `getFilter()` method to filter your users correctly based on the input.
+
+3. **Set the selected item in `AutoCompleteTextView`:**
+ Update the `AutoCompleteTextView` to display the correct property when an item is selected.
+
+Here's a complete example implementation:
+
+```java
+import android.content.Context;
+import android.widget.ArrayAdapter;
+import android.widget.AutoCompleteTextView;
+import android.widget.Filter;
+import android.widget.Filterable;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class UserAdapter extends ArrayAdapter<User> implements Filterable {
+
+ private List<User> originalUsers; // Original list of users
+ private List<User> filteredUsers; // List of filtered users
+
+ public UserAdapter(@NonNull Context context, List<User> users) {
+ super(context, android.R.layout.simple_dropdown_item_1line, users);
+ this.originalUsers = new ArrayList<>(users);
+ this.filteredUsers = new ArrayList<>(users);
+ }
+
+ @NonNull
+ @Override
+ public Filter getFilter() {
+ return new Filter() {
+ @Override
+ protected FilterResults performFiltering(CharSequence constraint) {
+ FilterResults results = new FilterResults();
+ List<User> suggestions = new ArrayList<>();
+ 
+ if (constraint != null) {
+ String filterPattern = constraint.toString().toLowerCase().trim();
+
+ for (User user : originalUsers) {
+ if (user.getName().toLowerCase().contains(filterPattern)) {
+ suggestions.add(user);
+ }
+ }
+ }
+
+ results.values = suggestions;
+ results.count = suggestions.size();
+ return results;
+ }
+
+ @Override
+ protected void publishResults(CharSequence constraint, FilterResults results) {
+ filteredUsers.clear();
+ filteredUsers.addAll((List<User>) results.values);
+ notifyDataSetChanged();
+ }
+ };
+ }
+
+ @NonNull
+ @Override
+ public User getItem(int position) {
+ return filteredUsers.get(position);
+ }
+
+ @Override
+ public int getCount() {
+ return filteredUsers.size();
+ }
+
+ @Override
+ public String getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+ User user = getItem(position);
+ // Here you can return the formatted string for the dropdown items
+ return user.getName(); // Set how dropdown will be displayed
+ }
+}
+
+// Usage in Activity/Fragment
+AutoCompleteTextView autoCompleteTextView = findViewById(R.id.autoCompleteTextView);
+UserAdapter userAdapter = new UserAdapter(this, userList); // userList is the list of User objects.
+autoCompleteTextView.setAdapter(userAdapter);
+
+// Set a listener to obtain the selected User's name when an item is selected
+autoCompleteTextView.setOnItemClickListener((parent, view, position, id) -> {
+ User selectedUser = (User) parent.getItemAtPosition(position);
+ autoCompleteTextView.setText(selectedUser.getName()); // Set the name of the user to the TextView
+});
+```
+
+### Explanation of the Code:
+
+- **UserAdapter**: A custom `ArrayAdapter` that takes a list of `User` objects. It implements filtering based on the `name` property of the `User` class.
+
+- **getFilter()**: This method filters the `originalUsers` based on user input and updates the `filteredUsers` list.
+
+- **getDropDownView()**: In this method, we specify that when displaying items in the dropdown, we want to show the user's name. You can also customize how other aspects of the list items are displayed here.
+
+- **Setting the AutoCompleteTextView**: In your activity, you create an instance of your custom adapter and set it to the `AutoCompleteTextView`. The listener will ensure that when a user selects an item, the correct `name` property is displayed in the text field.
+
+This way, you're able to display the correct property while keeping the original `User.toString()` method unchanged."
+P1-180458,"Question title: Description of the relationship betwen the ieee and floatfixlib vhdl libraries in a Quartus project
+Tags: vhdl, fpga, quartus, ieee
+Question body: I'm starting out in learning FPGA programming using Altera's Quartus package.
+
+I have some legacy code that includes the following:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library floatfixlib;
+use floatfixlib.fixed_pkg.all; --this is the VHDL93 implementation of the VHDL08 fixed point code from http://www.eda-stds.org/fphdl/
+use work.ioarrays.all;
+
+Unfortunately the link in the comment is now dead. 
+
+Initially I had the following error:
+
+Error (10481): VHDL Use Clause error at myvhdlfile.vhd(8): design library ""floatfixlib"" does not contain primary unit ""fixed_pkg""
+
+After reading around I used this answer to attribute the relevant ieee library files (fixed_float_types_c.vhdl,fixed_pkg_c.vhdl,float_pkg_c.vhdl) to the ieee_proposed library and changed the code to this:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library ieee_proposed;
+use ieee_proposed.fixed_pkg.all;
+use work.ioarrays.all;
+
+which then appears to compile.
+
+However, I'm not certain that this is the correct approach and my understanding of the high level story behind the development of these libraries is lacking.
+
+Hence; Please describe the relationship between the ieee and floatfixlib vhdl libraries. A succinct description of the reason for their development, a brief timeline and their present status would be ideal.","The fphdl in the link stood for Floating-Point HDL Packages, available for both VHDL and Verilog and providing synthesis eligible packages for IEEE-754 standard for binary floating-point arithmetic.
+
+The VHDL part of that effort submitted as proposal VHDL-200x-fp to add the packages to the next revision of the standard (IEEE Std 1076-2008).
+
+The VHDL file names you quote indicate they come from from the -1993 compatibility distribution provided in lieu of wide spread -2008 revision adoption by synthesis vendors. The links to all the zip files are all dead while the VHDL source files for general -1993 compatible can be accessed on the Internet Archive fphdl link.
+
+Originally you could access individual dated vendor targeted distributions that included README files that would tell you the purpose:
+
+ This is the ""ieee_proposed"" library. This is a compatability library,
+ which is designed to provide all of the functionality of the VHDL-200X-FT
+ packages in VHDL-93. The ""_c"" after the package name is used to denote
+ that this is a 1993 compliant version of this package. Otherwise, the
+ name of the file and the name of the package are the same. 
+
+ 
+ Please compile the following files into a library named ""ieee_proposed"":
+ standard_additions_c.vhdl
+
+ env_c.vhdl
+
+ standard_textio_additions_c.vhdl
+
+ std_logic_1164_additions.vhdl
+
+ numeric_std_additions.vhdl
+
+ numeric_std_unsigned_c.vhdl
+
+ fixed_pkg_c.vhdl
+
+ float_pkg_c.vhdl 
+
+The fixed and float packages were adopted into the -2008 revision, See IEEE Std 1076-2008 16.10 Fixed-point package and 16.11 Floating-point packge. They are included in library ieee. If you had -2008 compatible tools you could use those. Also see Annex G G.4 Using the fixed-point package. 
+
+In lieu of using VHDL tools that are compliant with revision -2008 containing in the this case package fixed_pkg you could compile these synthesis eligible sources into a library.
+
+As you can see from Brian's and Jim's comments the packages could be targeted to a different resource library (including work) with a bit of tinkering with use clauses in the needed packages.
+
+Starting around 2011 it was common for synthesis vendors to support these packages in library ieee_proposed providing VHDL synthesis eligible floating-point. Some number of vendors would provide pre-analyzed resource libraries.
+
+If your code analyzes and elaborates referencing them in library ieee_proposed, you've either analyzed the packages into the library or they are provided by your vendor who may also offer -2008 compatibility where these packages are found in library ieee.
+
+Failing that you can analyze the code into resource packages yourself. Stackoverflow has several questions demonstrating vendor specific difficulties doing so. Historically they tended to demonstrate VHDL -1993 language issues in vendor tools requiring workarounds. The good news is user demand for these features has helped drive -2008 feature uptake. 
+
+There are differences between in the compatibility distribution and -2008 based on availability of features such as package generics. The compatibility package also provides more than just fixed and floating-point binary arithmetic, the idea being to support -2008 compatibility with -1993 capable tools.
+
+The loss of readily available history is the result of Accellera's recent discontinued hosting the vhd.org/eda.org websites. Accellera originally developed a -2006 revision of the VHDL standard under their auspices, which after various changes become the IEEE -2008 standard revision.","[catatan: informasi tidak tersedia] the historical development or detailed relationship between the ieee and floatfixlib VHDL libraries. However, I can provide some relevant insights available:
+
+1. The `ieee` library is a standard library widely used in VHDL that provides essential packages like `std_logic_1164`, `numeric_std`, and `math_real` (). The `ieee` library is included with the Quartus Prime software ().
+ 
+2. The `floatfixlib` is mentioned as an alternative option which appears to be a library for fixed and floating-point types. It is implied that the legacy code using `floatfixlib` does not compile correctly because the specific unit `fixed_pkg` was not found. This suggests that `floatfixlib` may not be part of the same standard as the `ieee` library ().
+
+3. From the guides present it seems that to use specific fixed and floating-point types in Quartus, you may need to incorporate certain VHDL files into your project. For instance, using files like `fixed_float_types_c.vhdl`, `fixed_pkg_c.vhdl`, and `float_pkg_c.vhdl`, you correctly attributed them to the `ieee_proposed` library (). Your adjustment to use `ieee_proposed` instead of `floatfixlib` when declaring `fixed_pkg` is practical as it could provide the necessary functionality that was missing.
+
+Overall, while some insights into the use and structure of the VHDL libraries in Quartus, they do not specify the complete historical context or the precise relationship between `ieee` and `floatfixlib`. Therefore, additional research may be needed to deepen your understanding of their development and current status."
+P1-775981,"Question title: Is there a query language for JSON?
+Tags: json, nosql, web-standards, querying, dynamic-queries
+Question body: Is there a (roughly) SQL or XQuery-like language for querying JSON?
+
+I'm thinking of very small datasets that map nicely to JSON where it would be nice to easily answer queries such as ""what are all the values of X where Y > 3"" or to do the usual SUM / COUNT type operations.
+
+As completely made-up example, something like this:
+
+[{""x"": 2, ""y"": 0}}, {""x"": 3, ""y"": 1}, {""x"": 4, ""y"": 1}]
+
+SUM(X) WHERE Y > 0 (would equate to 7)
+LIST(X) WHERE Y > 0 (would equate to [3,4])
+
+I'm thinking this would work both client-side and server-side with results being converted to the appropriate language-specific data structure (or perhaps kept as JSON)
+
+A quick Googling suggests that people have thought about it and implemented a few things (JAQL), but it doesn't seem like a standard usage or set of libraries has emerged yet. While each function is fairly trivial to implement on its own, if someone has already done it right I don't want to re-invent the wheel.
+
+Any suggestions?
+
+Edit: This may indeed be a bad idea or JSON may be too generic a format for what I'm thinking.. The reason for wanting a query language instead of just doing the summing/etc functions directly as needed is that I hope to build the queries dynamically based on user-input. Kinda like the argument that ""we don't need SQL, we can just write the functions we need"". Eventually that either gets out of hand or you end up writing your own version of SQL as you push it further and further. (Okay, I know that is a bit of a silly argument, but you get the idea..)","EDIT Sept 2022:
+
+JMESPath seems to be the most widely-used, fastest-growing, and best-reviewed of alternatives for this. It has many features, including ""where""-style filters.
+
+ORIGINAL:
+
+Sure, how about:
+
+JsonPath.
+
+Json Query
+
+They all seem to be a bit work in progress, but work to some degree. They are also similar to XPath and XQuery conceptually; even though XML and JSON have different conceptual models (hierarchic vs object/struct).
+
+EDIT Sept 2015:
+
+Actually there is now JSON Pointer standard that allows very simple and efficient traversal of JSON content. It is not only formally specified, but also supported by many JSON libraries. So I would call it actual real useful standard, although due to its limited expressiveness it may or may not be considered Query Language per se.","Your inquiry about querying JSON data effectively touches upon a common challenge in working with NoSQL databases and JSON structures. While JSON itself doesn't have a native query language like SQL or XQuery, several solutions have been developed to query JSON data in various environments. Here’s a breakdown of some approaches and options you can consider:
+
+### 1. **Using JavaScript for Client-Side Queries**
+
+If you are querying JSON data on the client side (in a web application), you can utilize JavaScript, as it naturally handles JSON. You can write functions to perform operations like filtering, mapping, and reducing data:
+
+```javascript
+const data = [{""x"": 2, ""y"": 0}, {""x"": 3, ""y"": 1}, {""x"": 4, ""y"": 1}];
+
+// Get values of X where Y > 0
+const valuesX = data.filter(item => item.y > 0).map(item => item.x);
+console.log(valuesX); // Output: [3, 4]
+
+// SUM of X where Y > 0
+const sumX = data.filter(item => item.y > 0).reduce((acc, item) => acc + item.x, 0);
+console.log(sumX); // Output: 7
+```
+
+### 2. **Using JSONPath**
+
+JSONPath is a query language for JSON that allows you to navigate through the structure of the JSON data. It is similar in concept to XPath for XML. For example, to filter the JSON data, you could use:
+
+```json
+$[?(@.y > 0)].x
+```
+
+This path expression would give you all the values of `x` where `y` is greater than 0.
+
+### 3. **Using Libraries**
+
+Several libraries have emerged to facilitate querying JSON data, often providing a more SQL-like syntax:
+
+- **Jexl**: A JavaScript expression language that allows you to build dynamic queries.
+- **Linq.js**: Brings LINQ-like capabilities to JavaScript, allowing you to work with JSON-like structures easily.
+ 
+Example using `Jexl`:
+
+```javascript
+const Jexl = require('jexl');
+
+const data = [{""x"": 2, ""y"": 0}, {""x"": 3, ""y"": 1}, {""x"": 4, ""y"": 1}];
+const query = 'x where y > 0';
+
+data.forEach(item => {
+ Jexl.eval(query, item, (err, result) => {
+ if (result) console.log(result); // Outputs matching `x`
+ });
+});
+```
+
+### 4. **Using NoSQL Databases with Built-in Query Support**
+
+Many NoSQL databases, such as MongoDB and Couchbase, support JSON-like structures and provide robust querying capabilities:
+
+- **MongoDB**: Uses a rich query language with support for aggregation.
+ 
+Example of a MongoDB query:
+
+```javascript
+db.collection.aggregate([
+ { $match: { y: { $gt: 0 } } },
+ { $group: { _id: null, sumX: { $sum: ""$x"" }, valuesX: { $push: ""$x"" } } }
+])
+```
+
+This would yield the sum and list of `x` values where `y > 0`.
+
+### 5. **Dynamic Query Generation**
+
+If you're building a web application where queries are generated based on user input, you may consider creating a custom parser that converts user-friendly query inputs into actual JavaScript functions or MongoDB queries, ensuring you have proper sanitization and validation to prevent SQL injection-like vulnerabilities.
+
+### Conclusion
+
+Though there isn’t a standardized SQL-like query language for JSON, you have many tools at your disposal depending on your environment. Whether you choose to use JavaScript’s native capabilities, JSONPath, libraries like Jexl, or leverage NoSQL databases, can determine how you will approach the problem of querying your JSON data dynamically. Always remember to consider the context of your application, performance needs, and the size of your datasets when choosing the appropriate solution."
+P1-996840,"Question title: Registering application in windows registry
+Tags: windows, registry
+Question body: Windows has a vague and ambiguous way of declaring standards for registering applications in the windows registry.
+
+Following the official documentation for application registration Microsoft recommends registering apps under
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe
+
+This recommendation however doesn't seem to be followed by developers since this key has not even been created on my system yet while other applications being registered into
+
+HKEY_CURRENT_USER\Software\Classes\MyApp
+
+and
+
+HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe
+
+Each of the keys above has a different structure and thus different options (i.e. the key SupportedTypes being available in one but not the other).
+
+What is the difference between registering apps under these different keys and in what scenarios would you chose one over another?","Yes there are multiple places in the registry where you can put application information and which key to use depends on what/why you are registering.
+
+I would argue that the main registration point is the registration for ""Default Programs"" under SOFTWARE\RegisteredApplications. If your application fits one of the client types then you should point your RegisteredApplications value to Software\Clients\%ClientType%\%YourCanonicalName%\Capabilities, otherwise you can use any key like Software\%YourCompany%\%YourApp%\Capabilities or Software\Classes\Applications\%Filename%\Capabilities.
+
+If you want your application to appear in the ""Open With"" dialog of a specific file extension then you can list your ProgId under HKCR\%.ext%\OpenWithProgids or the application filename under HKCR\%.ext%\OpenWithList.
+
+General ""Open With"" information is stored under HKCR\Applications\%Filename%.
+
+The Software\Microsoft\Windows\CurrentVersion\App Paths key is mainly used as a %Path% environment variable extension for the shell so it can find the full path to your executable if the user types just the filename in the Run dialog. It can also contain some information about how your application handles ""drag & drop"" and URL protocols.
+
+There is also some application info under HKCR\AppID but this is not applicable unless you have a COM server.
+
+As far as you specific question goes, HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe and HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe are documented registrations keys I already covered. The SupportedTypes key is documented here.
+
+HKEY_CURRENT_USER\Software\Classes\MyApp looks like a ProgId and those are generally used to register file types and URL protocol handlers.","When it comes to registering applications in the Windows Registry, there are several key locations where registration can occur, each serving different purposes. Understanding the distinctions between these locations can help determine the best approach for your application. Here’s a breakdown of the keys you mentioned, their purposes, and scenarios for their use:
+
+### 1. `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\MyApp.exe`
+
+This key is specifically meant for application paths and is recommended for applications that are already user-installable. Here’s what it does:
+
+- **Purpose**: The `App Paths` key allows you to register the application's executable path so that Windows can locate it easily, especially when referenced from the Run dialog or the command prompt. It also allows you to set command-line arguments and environment variables.
+
+- **Typical Usage**: Use this for applications that users may want to run from anywhere in the Windows environment. By registering the application here, you can support the use of simple commands like `MyApp.exe` in the Run dialog or command prompt.
+
+- **Scenario**: If your application is a standalone executable that should be easily accessible, registering it in `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths` is appropriate.
+
+### 2. `HKEY_CURRENT_USER\Software\Classes\MyApp`
+
+This key is typically used for creating or defining custom classes, which are primarily applicable for file associations and COM objects.
+
+- **Purpose**: This key can define a new type of application or data type. By placing your application under `Classes`, you can specify how Windows should handle specific file types or protocols.
+
+- **Typical Usage**: Use this for applications that need to define their own file types. For example, if `MyApp` opens files with a specific extension (like `.myapp`), you might use this location to tell Windows how to associate this file type with your application.
+
+- **Scenario**: If your application deals with specific file types and you want to ensure users can open those files directly through Windows Explorer, you would register it under `HKEY_CURRENT_USER\Software\Classes`.
+
+### 3. `HKEY_CURRENT_USER\Software\Classes\Applications\MyApp.exe`
+
+This key is primarily used for handlers and to register specific settings for an executable program.
+
+- **Purpose**: This key can provide additional metadata about the application, including supported types, executable flags, and other configurations. It is useful when you want to customize how the executable interacts with the system or other applications.
+
+- **Typical Usage**: Use this when you need to provide specific configurations or behaviors for the executable, such as registering additional details about what types of files it supports.
+
+- **Scenario**: If your application needs to provide detailed integration with the Windows operating system or with other applications (such as specifying supported file types or certain application parameters), then registering under `HKEY_CURRENT_USER\Software\Classes\Applications` is advisable.
+
+### Choosing the Right Location
+
+When deciding where to register your application, consider the following:
+
+1. **Accessibility**: If you want your application to be easily accessible from the Run dialog or command prompt, use the `App Paths` key.
+ 
+2. **File Associations**: If your application needs to handle specific file types or protocols, consider the `Classes` key.
+
+3. **Rich Metadata**: If you need to provide additional metadata for specific behaviors, the `Applications` key is suitable.
+
+If you find that the recommended keys are not being used by other applications, it may be due to legacy practices, specific developer preferences, or application needs that dictate different registration practices. Always review the specific requirements of your application and choose the most fitting registry location based on those needs."
+P1-194682,"Question title: Does Microsoft support OpenID?
+Tags: openid
+Question body: Does anyone know whether Microsoft supports or plans to support OpenID?
+
+I am asking this because I need to decide whether or not to use OpenID in my new product, and it's very important to me that my user can use Hotmail.","No, Windows Live ID is not an OpenID Provider, nor are (most) Microsoft sites OpenID relying parties. 
+
+Microsoft is still researching OpenID adoption. I expect they will become an OpenID Provider eventually, but no date has been announced as far as I know.","Microsoft does not currently support OpenID in a working capacity. They had previously announced intentions to support OpenID in Windows Live ID back in 2008, but there have been no substantial updates or implementations since then, with past plans not evolving into a functional OpenID provider as of the latest information available. 
+
+However, it is noted that Microsoft Accounts (which encompass Windows Live ID) now support OpenID Connect as of February 2016. This means that while there is no support for the original OpenID, there is a related protocol (OpenID Connect) available for Microsoft Accounts.
+
+If your product relies on users being able to utilize Hotmail for OpenID authentication, it would be advisable to reconsider its use since the original OpenID is not supported, and instead look into alternatives like OpenID Connect that may facilitate similar functionality for users with Microsoft Accounts. [catatan: informasi tidak tersedia] information on future plans for OpenID support specifically."
+P1-744883,"Question title: How to Practically Ship GLSL Shaders with your C++ Software
+Tags: c++, opengl, glsl
+Question body: During OpenGL initialization, the program is supposed to do something like:
+
+<Get Shader Source Code>
+<Create Shader>
+<Attach Source Code To Shader>
+<Compile Shader>
+
+Getting source code could be as simple as putting it in a string like:
+(Example taken from SuperBible, 6th Edition)
+
+static const char * vs_source[] =
+{
+ ""#version 420 core \n""
+ "" \n""
+ ""void main(void) \n""
+ ""{ \n""
+ "" gl_Position = vec4(0.0, 0.0, 0.0, 1.0); \n""
+ ""} \n""
+};
+
+The problem is that it is hard to edit, debug and maintain GLSL shaders directly in a string. So getting the source code in a string from a file is easier for development:
+
+std::ifstream vertexShaderFile(""vertex.glsl"");
+std::ostringstream vertexBuffer;
+vertexBuffer << vertexShaderFile.rdbuf();
+std::string vertexBufferStr = vertexBuffer.str();
+// Warning: safe only until vertexBufferStr is destroyed or modified
+const GLchar *vertexSource = vertexBufferStr.c_str();
+
+The problem now is how to ship the shaders with your program? Indeed, shipping source code with your application may be a problem. OpenGL supports ""pre-compiled binary shaders"" but the Open Wiki states that:
+
+ Program binary formats are not intended to be
+ transmitted. It is not reasonable to expect different hardware vendors
+ to accept the same binary formats. It is not reasonable to expect
+ different hardware from the same vendor to accept the same binary
+ formats. [...]
+
+How to practically ship GLSL shaders with your C++ software?","There is just ""store them directly in the executable"" or ""store them in (a) separate file(s)"", with nothing in-between. If you want a self-contained executable, putting them into the binary is a good idea. Note that you can add them as resources or tweak your build system to embed the shader strings from separate development files into source files to make development easier (with the possible addition of being able to directly load the separate files in development builds).
+
+Why do you think shipping the shader sources would be a problem? There is simply no other way in the GL. The precompiled binaries are only useful for caching the compilation results on the target machine. With the fast advances of GPU technology, and changing GPU architectures, and different vendors with totally incompatible ISAs, precompiled shader binaries do not make sense at all.
+
+Note that putting your shader sources in the executeable does not ""protect"" them, even if you encrypt them. A user can still hook into the GL library and intercept the sources you specify to the GL. And the GL debuggers out there do exactly that. 
+
+UPDATE 2016
+
+At SIGGRAPH 2016, the OpenGL Architecture Review Board released the GL_ARB_gl_spirv extension. This will allow a GL inmplementation to use the SPIRV binary intermediate language. This has some potential benefits:
+
+Shaders can be pre-""compiled"" offline (the final compilation for the target GPU still happens by the driver later). You don't have to ship the shader source code, but only the binary intermediate representation.
+
+There is one standard compiler frontend (glslang) which does the parsing, so differences between the parsers of different implementations can be eliminated.
+
+More shader languages can be added, without the need to change the GL implementations.
+
+It somewhat increases portability to vulkan.
+
+With that scheme, GL is becoming more similar to D3D and Vulkan in that regard. However, it doesn't change the greater picture. The SPIRV bytecode can still be intercepted, disassembled and decompiled. It does make reverse-engineering a little bit harder, but not by much actually. In a shader, you usually can't afford extensive obfuscuation measures, since that dramatically reduces performance - which is contrary to what the shaders are for. 
+
+Also keep in mind that this extension is not widely available right now (autumn 2016). And Apple has stopped supporting GL after 4.1, so this extension will probably never come to OSX.
+
+MINOR UPDATE 2017 
+
+GL_ARB_gl_spirv is now official core feature of OpenGL 4.6, so that we can expect growing adoption rate for this feature, but it doesn't change the bigger picture by much.","[catatan: informasi tidak tersedia] specific solutions for practically shipping GLSL shaders with your C++ software. However, they do highlight challenges and considerations that could inform your approach.
+
+1. **Easier Maintenance**: It is noted that storing shader source code as strings inside your program can make it hard to edit, debug, and maintain. Instead, loading source code from files (as shown in the code example provided) is preferable for development, making the shader code more manageable and easier to modify (i.e., reading from a file is safer). The example demonstrates loading and storing the shader code from a file into a string for use.
+
+2. **Binary Shader Formats**: OpenGL supports pre-compiled binary shaders, but there are significant limitations regarding their portability. Program binary formats are not intended to be transmitted because different hardware vendors may not support the same binary formats. Thus, relying on binary formats for shipping shaders could lead to compatibility issues across different hardware.
+
+In summary, it appears that the best approach for shipping GLSL shaders involves maintaining them in separate text files while being cautious about the limitations of binary shader formats. [catatan: informasi tidak tersedia] additional specific practices or tools that might assist in effectively packaging and distributing GLSL shaders."
+P1-722937,"Question title: dropShadowEnabled no longer supported in Flex Hero build 17689
+Tags: apache-flex, flex4, flash-builder
+Question body: I am using Flash Builder Buritto with the latest ""nightly"" Flex 4.5 SDK, build 17689. It seems the dropShadowEnabled property is no longer supported with the Hero default skin. I get this compilation error:
+
+ The style 'dropShadowVisible' is only
+ supported by type
+ 'spark.components.Panel' with the
+ theme(s) 'spark'.
+
+Is there any way to disable the shadow without making a custom panel skin?
+
+Thanks.","I was using a Halo skin, which really does not support the dropShadowVisible property. Added a new skin which just disables the shadows.","In Flex Hero (Flex 4.5), the `dropShadowEnabled` property and `dropShadowVisible` style were removed from several components, and it seems you’re experiencing this issue with the default skin of the `Panel`. To address this issue without creating a custom skin, you can try the following approaches:
+
+### 1. Use the `dropShadowVisible` Style
+Since the error specifically mentions that `dropShadowVisible` is only supported with certain components, you can explicitly set this style to `false` wherever you're using a `Panel`. For example:
+
+```mxml
+<fx:Declarations>
+ <s:Panel id=""myPanel"" dropShadowVisible=""false"">
+ <!-- Your content here -->
+ </s:Panel>
+</fx:Declarations>
+```
+
+### 2. Use `spark.components.Group` Instead of `Panel`
+If your use case allows you to replace `Panel`, consider using a `Group` instead. `Group` does not have the drop-shadow features, which can eliminate the issue completely if you don't require the specific features of a `Panel`. Here's an example:
+
+```mxml
+<s:Group>
+ <!-- Your components go here -->
+</s:Group>
+```
+
+### 3. Avoid Using the `Panel` Component
+If the shadow effect is not crucial for your design, you can entirely avoid using the `Panel` component in favor of other layout containers such as `VBox`, `HBox`, or `TileGroup`, depending on your layout requirements.
+
+### 4. Set a Patch or Use an Older SDK
+If you believe that your application's design heavily depends on the `Panel` component's features while needing to maintain drop shadows, consider either searching for a patch or customization from the community or reverting to an earlier Flex SDK version where drop shadows were supported as you expect. 
+
+### Summary
+If you want a quick fix, explicitly set `dropShadowVisible=""false""`. If you can adjust your design, consider using `Group` or other layout containers. For persistent issues with earlier versions or specific behaviors, reverting to an earlier build might be necessary. 
+
+Always ensure to review Adobe's documentation on the specific SDK version you're using for any additional changes or recommendations."
+P1-631699,"Question title: jQuery, displaying the text inside an input if the input text has more than two characters works more than once. (Every two characters)
+Tags: jquery, ajax, input, text
+Question body: I have a jQuery function that I want to be executed when a text input field has more than two characters: 
+
+$('#textInput').on('input', displaySuggestions);
+
+function displaySuggestions(){
+ if($('#textInput')[0].value.length > 2){
+ let searchValue = $('#textInput')[0].value;
+ $.myObj.getResults( searchValue, (results) => { 
+ console.log(results); 
+ });
+ }
+}
+
+The function works good if I don't use the getResults function, which I need. It is from a plugin that looks like this:
+
+(function($) {
+
+ $.myObj = {
+
+ getResults: function(value, callBack){
+ var req = $.ajax({
+ url:'http://api.my/api/name' + value
+ });
+
+ req.done(callBack);
+ }
+ };
+
+}(jQuery));
+
+The function should log the results which is JSON data from the api call. It should return the results only once, when there are more than two characters added in the text input field. However when using the getResults function, the results are logged every two characters, for example, If I write a word with six letters, the results will be logged 3 times. I am not allowed to make changes in the getResults function, but if there is no fix around it, I would consider. Not sure how to wrap my head around it. Thanks in advance!","If you want to return the results only once ever then use the corresponding off method to remove the handler.
+
+function displaySuggestions(){
+ if ($('#textInput')[0].value.length > 2) {
+ let searchValue = $('#textInput')[0].value;
+ $.myObj.getResults( searchValue, (results) => { 
+ console.log(results); 
+ });
+ $('#textInput').off('input', displaySuggestions);
+ }
+}
+
+If you want to call the results each time the input exceeds 2 characters (e.g. user deletes input and retypes), then add a guard around the getResults() call.
+
+let displayResults = true;
+function displaySuggestions() {
+ let searchValue = $('#textInput')[0].value;
+ if (displayResults) {
+ if (searchValue.length > 2) {
+ displayResults= false;
+ $.myObj.getResults( searchValue, (results) => {
+ console.log(results); 
+ });
+ }
+ } else if (searchValue.length < 2) {
+ displayResults = true;
+ }
+}","To address the issue of your function logging results multiple times when the input field has more than two characters, you can modify your jQuery event listener to limit the triggering of `displaySuggestions`. A possible solution involves ensuring that the function is called only when the input value changes, rather than on every input event for characters past two.
+
+Here's a suggested approach based on your context:
+
+1. Utilize a flag to indicate whether a suggestion request is currently being processed. This prevents multiple requests from firing simultaneously.
+
+2. You can modify the `displaySuggestions` function to check this flag before making the AJAX call:
+
+```javascript
+Let isRequestInProgress = false;
+
+$('#textInput').on('input', displaySuggestions);
+
+Function displaySuggestions() {
+ if ($('#textInput')[0].value.length > 2 &&!isRequestInProgress) {
+ isRequestInProgress = true; // set flag to true indicating a request is in progress
+ let searchValue = $('#textInput')[0].value;
+
+ $.myObj.getResults(searchValue, (results) => {
+ console.log(results);
+ isRequestInProgress = false; // reset the flag after the request completes
+ });
+ } else if ($('#textInput')[0].value.length <= 2) {
+ isRequestInProgress = false; // reset flag when input invalid
+ }
+}
+```
+
+In this version:
+- The `isRequestInProgress` flag ensures that while an AJAX request is ongoing, no new requests will be made for further input changes.
+- The flag is reset when the results are logged or when the input length is less than or equal to two.
+
+This way, when you type into `#textInput`, `displaySuggestions` will only send the AJAX request once per valid input, addressing the issue of logging results multiple times.
+
+This approach draws on concepts discussed regarding input handling and functionality, but the specific solution is tailored beyond what those sources directly provide. [catatan: informasi tidak tersedia] the specifics of handling function trigger limits but provide useful context on jQuery event handling."
+P1-503159,"Question title: Snackbar's swipe to dismiss freezes app
+Tags: android, kotlin, android-fragmentactivity, android-coordinatorlayout, android-snackbar
+Question body: Quick context:
+
+I have a single FragmentActivity which hosts all the view components I display throughout my app, in particular a CoordinatorLayout view which is used for any snackbars I make to achieve the swipe-to-dismiss effect.
+
+Activity xml
+
+ <android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_snackbar""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+
+Activity class
+
+@BindView(R.id.cl_snackbar) View snackBar;
+
+/**
+ * To allow for use of a snackbar throughout the app's fragments
+ */
+public View getSnackBar() {
+ return snackBar;
+}
+
+Fragment class
+
+@Nullable private View snackBar;
+
+//This is done in fragment's onCreateView()
+if (getActivity() instanceof ParentActivity) snackBar = ((ParentActivity) getActivity()).getSnackBar();
+
+//This is done in a method
+if (snackBar != null) Snackbar.make(snackBar, ""Working"", Snackbar.LENGTH_LONG).show();
+
+This functionality has worked perfectly for the past year but I recently updated my Android support library to 27.0.0 from 26.1.0 and the swipe-to-dismiss effect now completely freezes the app. It becomes unresponsive. In the logcat I get the following warning:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+I've checked throughout the diff changes in Android 27.0.0, but I don't see any changes to do with any of the support classes involved. Can anyone provide assistance or any hints as to what's suddenly gone wrong?","I had a similar same issue in a CoordinatorLayout with an inner SwipeRefreshLayout where the swipe-to-dismiss stopped working, and threw an error in the LogCat but did not crash:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+This same error came up for pointerId=-1 as well.
+
+My layout for the activity is:
+
+<!-- cl_main is the SnackBar's host View -->
+<android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_main""
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <android.support.v4.widget.SwipeRefreshLayout
+ android:id=""@+id/swipe_refresh""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <include layout=""@layout/main_include_all_items""/>
+ </android.support.v4.widget.SwipeRefreshLayout>
+</android.support.design.widget.CoordinatorLayout>
+
+I thought that perhaps the SwipeRefreshLayout was intercepting the swipe from reaching the CoordinatorLayout.
+
+I resolved this/worked around it (mostly) by upgrading both the compileSdkVersion and targetSdkVersion in build.gradle to 28 and the dependencies in build.gradle to 28.0.0; after doing so, the swipe-to-dismiss of the Snackbar now works.
+
+It still does throw the same error as before, but, like before, does not crash the application.","Based on the information you've provided, it seems that the update to Android Support Library version 27.0.0 introduced some changes that could be impacting the swipe-to-dismiss functionality of the Snackbar in your app. The warning messages from the `ViewDragHelper` suggest that touch events are not being passed correctly through your view hierarchy, which can cause the swipe-to-dismiss feature to freeze the app.
+
+Here are some steps and potential solutions to help you troubleshoot and fix the issue:
+
+### 1. **Check CoordinatorLayout Setup**
+
+Ensure that your `CoordinatorLayout` is set up correctly to manage the Snackbar. You typically want to use the full screen dimensions instead of `wrap_content`. Update your layout to:
+
+```xml
+<android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_snackbar""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+ <!-- Other views -->
+</android.support.design.widget.CoordinatorLayout>
+```
+
+### 2. **Snackbar Callback Handling**
+
+Make sure you're not inadvertently blocking touch events in your Snackbar implementation. If you have any listeners on the `CoordinatorLayout` or its child views that might be intercepting touch events, review those.
+
+### 3. **Handling Touch Interception**
+
+If you have any custom touch handling (such as gesture detectors), ensure that they are properly implemented. You might need to adjust the touch handling for your parent layout to ensure it doesn’t interfere with Snackbar's swipe gestures. If you’re using a `ViewGroup`, you can override `onInterceptTouchEvent` method carefully to allow the Snackbar's events:
+
+```java
+@Override
+public boolean onInterceptTouchEvent(MotionEvent ev) {
+ // Let CoordinatorLayout handle its touch events
+ return false;
+}
+```
+
+### 4. **Ensure the Snackbar is Attached Correctly**
+
+Double-check that the Snackbar is being shown on the correct view (the `CoordinatorLayout`), especially if you have multiple nested layouts in your fragment. 
+
+```java
+if (getActivity() instanceof ParentActivity) {
+ View snackBarContainer = ((ParentActivity) getActivity()).getSnackBar();
+ Snackbar.make(snackBarContainer, ""Working"", Snackbar.LENGTH_LONG).show();
+}
+```
+
+### 5. **Fragment Lifecycle Considerations**
+
+Ensure that you're attempting to show the Snackbar only after the Fragment's view has been created. It's better to show it within lifecycle methods like `onViewCreated()` or in response to certain events (like a button click) rather than during `onCreateView()`.
+
+### 6. **Test on Different Devices/Emulators**
+
+Test your app on different devices and API levels to see if the issue persists everywhere or is specific to certain configurations.
+
+### 7. **Downgrading the Library**
+
+As a temporary workaround, you can consider downgrading to the previous version (26.1.0) of the support library if the issue cannot be resolved quickly. This can provide immediate relief until a fixed approach can be implemented.
+
+### 8. **Check for Known Issues**
+
+Look into the official issue tracker for the Android Support Library. The community may have reported similar issues, and there may already be a fix or workaround available.
+
+### Summary
+
+Make sure that your layout configurations are optimal for using `Snackbar`, review your touch handling code, and be careful with the lifecycle of your fragments. Adjusting these aspects should help resolve the freezing issue with the Snackbar swipe-to-dismiss functionality."
+P1-585188,"Question title: Flutter - Can´t drag Slider
+Tags: flutter
+Question body: In Flutter i have a simple slider to select latitude and longitude, like this.
+
+ import 'package:flutter/material.dart';
+ 
+ class FormPage extends StatefulWidget {
+ const FormPage({Key? key}) : super(key: key);
+ 
+ @override
+ _FormPage createState() => _FormPage();
+ }
+ 
+ class _FormPage extends State<FormPage> {
+ @override
+ Widget build(BuildContext context) {
+ final _name = TextEditingController();
+ final _email = TextEditingController();
+ final _password = TextEditingController();
+ String _language = 'ES';
+ final _city = TextEditingController();
+ double _latitude = 90.0;
+ double _longitude = 180.0;
+ 
+ final form = Column(mainAxisSize: MainAxisSize.min, children: [
+ Text('New user', style: Theme.of(context).textTheme.headline4),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _name,
+ decoration: const InputDecoration(labelText: 'Name'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _email,
+ decoration: const InputDecoration(labelText: 'Email'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _password,
+ obscureText: true,
+ enableSuggestions: false,
+ autocorrect: false,
+ decoration: const InputDecoration(labelText: 'Password'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _city,
+ decoration: const InputDecoration(labelText: 'City'),
+ ),
+ ),
+ DropdownButton<String>(
+ value: _language,
+ icon: const Icon(Icons.arrow_downward),
+ elevation: 16,
+ style: const TextStyle(color: Colors.deepPurple),
+ underline: Container(
+ height: 2,
+ color: Colors.deepPurpleAccent,
+ ),
+ onChanged: (String? newValue) {
+ setState(() {
+ _language = newValue!;
+ });
+ },
+ items:
+ <String>['ES', 'EN'].map<DropdownMenuItem<String>>((String value) {
+ return DropdownMenuItem<String>(
+ value: value,
+ child: Text(value),
+ );
+ }).toList(),
+ ),
+ Slider(
+ value: _latitude,
+ max: 90.0,
+ min: -90.0,
+ divisions: 1,
+ label: _latitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _latitude = newValue; <- Doesn´t update value
+ });
+ },
+ ),
+ Slider(
+ value: _longitude,
+ max: 180.0,
+ min: -180.0,
+ divisions: 1,
+ label: _longitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _longitude = newValue; <- Doesn´t update value
+ });
+ },
+ )
+ ]);
+ 
+ return Scaffold(
+ body: SafeArea(child: form),
+ floatingActionButton: FloatingActionButton(
+ onPressed: () => null,
+ tooltip: 'Save',
+ child: const Icon(Icons.check),
+ ),
+ );
+ }
+ }
+
+The problem: The slider doesn´t update the state, so can´t change value. So, anybody see what´s wrong?","You have to put your variables outside of you widget build function, otherwise everytime you call setstate your latitude and longtitude are reset to 90 and 180
+
+import 'package:flutter/material.dart';
+
+class FormPage extends StatefulWidget {
+ const FormPage({Key? key}) : super(key: key);
+
+ @override
+ _FormPage createState() => _FormPage();
+}
+
+class _FormPage extends State<FormPage> {
+ final _name = TextEditingController();
+ final _email = TextEditingController();
+ final _password = TextEditingController();
+ String _language = 'ES';
+ final _city = TextEditingController();
+ double _latitude = 90.0;
+ double _longitude = 180.0;
+ 
+ @override
+ Widget build(BuildContext context) {
+
+ final form = Column(mainAxisSize: MainAxisSize.min, children: [
+ Text('New user', style: Theme.of(context).textTheme.headline4),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _name,
+ decoration: const InputDecoration(labelText: 'Name'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _email,
+ decoration: const InputDecoration(labelText: 'Email'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _password,
+ obscureText: true,
+ enableSuggestions: false,
+ autocorrect: false,
+ decoration: const InputDecoration(labelText: 'Password'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _city,
+ decoration: const InputDecoration(labelText: 'City'),
+ ),
+ ),
+ DropdownButton<String>(
+ value: _language,
+ icon: const Icon(Icons.arrow_downward),
+ elevation: 16,
+ style: const TextStyle(color: Colors.deepPurple),
+ underline: Container(
+ height: 2,
+ color: Colors.deepPurpleAccent,
+ ),
+ onChanged: (String? newValue) {
+ setState(() {
+ _language = newValue!;
+ });
+ },
+ items:
+ <String>['ES', 'EN'].map<DropdownMenuItem<String>>((String value) {
+ return DropdownMenuItem<String>(
+ value: value,
+ child: Text(value),
+ );
+ }).toList(),
+ ),
+ Slider(
+ value: _latitude,
+ max: 90.0,
+ min: -90.0,
+ divisions: 1,
+ label: _latitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _latitude = newValue; <- Doesn´t update value
+ });
+ },
+ ),
+ Slider(
+ value: _longitude,
+ max: 180.0,
+ min: -180.0,
+ divisions: 1,
+ label: _longitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _longitude = newValue; <- Doesn´t update value
+ });
+ },
+ )
+ ]);
+
+ return Scaffold(
+ body: SafeArea(child: form),
+ floatingActionButton: FloatingActionButton(
+ onPressed: () => null,
+ tooltip: 'Save',
+ child: const Icon(Icons.check),
+ ),
+ );
+ }
+}","The issue with your Flutter slider not updating its value seems to stem from how the state is being managed in your widget. In the code you've posted, you're creating a new instance of `TextEditingController` and other state variables on every build pass instead of initializing them once in the `initState()` method. This means that every time the widget is rebuilt, your latitude and longitude values are reset to their initial values, preventing the sliders from working as expected.
+
+Here's how you can fix the issue by properly initializing your state variables in the `initState()` method:
+
+```dart
+import 'package:flutter/material.dart';
+
+class FormPage extends StatefulWidget {
+ const FormPage({Key? key}) : super(key: key);
+
+ @override
+ _FormPageState createState() => _FormPageState();
+}
+
+class _FormPageState extends State<FormPage> {
+ late TextEditingController _name;
+ late TextEditingController _email;
+ late TextEditingController _password;
+ late TextEditingController _city;
+ String _language = 'ES';
+ double _latitude = 90.0;
+ double _longitude = 180.0;
+
+ @override
+ void initState() {
+ super.initState();
+ _name = TextEditingController();
+ _email = TextEditingController();
+ _password = TextEditingController();
+ _city = TextEditingController();
+ }
+
+ @override
+ void dispose() {
+ // Clean up the controllers when the widget is removed from the widget tree
+ _name.dispose();
+ _email.dispose();
+ _password.dispose();
+ _city.dispose();
+ super.dispose();
+ }
+
+ @override
+ Widget build(BuildContext context) {
+ final form = Column(
+ mainAxisSize: MainAxisSize.min,
+ children: [
+ Text('New user', style: Theme.of(context).textTheme.headline4),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _name,
+ decoration: const InputDecoration(labelText: 'Name'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _email,
+ decoration: const InputDecoration(labelText: 'Email'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _password,
+ obscureText: true,
+ enableSuggestions: false,
+ autocorrect: false,
+ decoration: const InputDecoration(labelText: 'Password'),
+ ),
+ ),
+ Padding(
+ padding: const EdgeInsets.all(8.0),
+ child: TextFormField(
+ controller: _city,
+ decoration: const InputDecoration(labelText: 'City'),
+ ),
+ ),
+ DropdownButton<String>(
+ value: _language,
+ icon: const Icon(Icons.arrow_downward),
+ elevation: 16,
+ style: const TextStyle(color: Colors.deepPurple),
+ underline: Container(
+ height: 2,
+ color: Colors.deepPurpleAccent,
+ ),
+ onChanged: (String? newValue) {
+ setState(() {
+ _language = newValue!;
+ });
+ },
+ items: <String>['ES', 'EN']
+ .map<DropdownMenuItem<String>>((String value) {
+ return DropdownMenuItem<String>(
+ value: value,
+ child: Text(value),
+ );
+ }).toList(),
+ ),
+ Slider(
+ value: _latitude,
+ max: 90.0,
+ min: -90.0,
+ divisions: 180, // Change to a higher number for more granularity
+ label: _latitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _latitude = newValue;
+ });
+ },
+ ),
+ Slider(
+ value: _longitude,
+ max: 180.0,
+ min: -180.0,
+ divisions: 360, // Change to a higher number for more granularity
+ label: _longitude.toString(),
+ onChanged: (double newValue) {
+ setState(() {
+ _longitude = newValue;
+ });
+ },
+ ),
+ ],
+ );
+
+ return Scaffold(
+ body: SafeArea(child: form),
+ floatingActionButton: FloatingActionButton(
+ onPressed: () => null,
+ tooltip: 'Save',
+ child: const Icon(Icons.check),
+ ),
+ );
+ }
+}
+```
+
+### Key Changes:
+
+1. **State Management**: Move the initialization of controllers and state variables to the `initState()` method, ensuring they persist across rebuilds.
+
+2. **Disposing Controllers**: Override the `dispose()` method to properly dispose of the controllers when they are no longer needed to prevent memory leaks.
+
+3. **Slider Division**: Increased the `divisions` parameter on the Slider to allow for finer control over the values selected.
+
+Now, the sliders should behave correctly and allow you to drag to update the values for latitude and longitude as intended."
+P1-708519,"Question title: Making a security definition request to FIX adapter
+Tags: c#, .net, quickfix, fix-protocol, quickfixn
+Question body: I am trying to make a request (Security Definition Request) to FIX Adapter using the following method. This is an application level call and I manually invoke this method whenever there is a successful connection to FIX Adapter. 
+
+WHen i run this method i get a ""Field not found for tag:49"" exception message. However SecurityDefinitionRequest class doesnt allow me to set Tag 49 (SenderCompId) to it. 
+
+First of all is this the right way to make a SecurityDefinitionRequest? I tried looking at QuickFix/N docs but they dont explain how to make such request.
+
+http://quickfixn.org/tutorial/sending-messages.html
+
+Infact i havent seen any articles so far in the internet. Any suggestions? 
+
+public void ToApp(Message message, SessionID sessionId)
+{ 
+ var request =
+ new SecurityDefinitionRequest()
+ {
+ SecurityReqID = new SecurityReqID(""1""),
+ SecurityID = new SecurityID(""5""),
+ SecurityRequestType = new SecurityRequestType(3),
+ SecurityType = new SecurityType(""FUT"")
+ };
+
+ request.SetField(new SenderCompID(""217""));
+ Session.SendToTarget(request); 
+ }
+
+The constructed message looks like this 
+
+ 8=FIX.4.29=3735=c48=549=217167=FUT320=1321=310=003","I'm going to suggest:
+
+SessionId currentSessionId = new QuickFix.SessionID(""FIX4.2"", ""217"",""CBOE"");
+securityDefinitionRequest.SetSessionID(currentSessionId );","The ""Field not found for tag: 49"" exception indicates that the `SenderCompID` (tag 49) is not being set correctly in the `SecurityDefinitionRequest` message. In QuickFIX/N, certain fields are typically set at the session level rather than at the message level. Here's how to resolve your problem:
+
+### Understanding Field Handling in QuickFIX/N
+
+1. **Session-Level Fields**: The `SenderCompID` (tag 49) and `TargetCompID` (tag 56) should be set when you initiate the FIX session, rather than in the application-level message you are sending. These fields are defined in the session configuration, and QuickFIX/N automatically handles them for messages sent over that session.
+
+2. **Using the Session Configuration**: Ensure that your session configuration file (usually in `.xml` format) contains the SenderCompID and TargetCompID settings. Those are often defined under the `<Session>` sections.
+
+Here's how to set these properties in your configuration:
+
+```xml
+<Session>
+ <BeginString>FIX.4.2</BeginString>
+ <SenderCompID>217</SenderCompID>
+ <TargetCompID>549</TargetCompID>
+ ...
+</Session>
+```
+
+### Modifying Your Code
+
+1. **Remove Manual Setting of SenderCompID**: You shouldn't need to manually set `SenderCompID` in the `ToApp` method. The fields will be automatically populated by QuickFIX/N based on your FIX session configuration.
+
+2. **Send the Message**: Modify your code to simply create and send the `SecurityDefinitionRequest` without attempting to manually set session fields:
+
+```csharp
+public void ToApp(Message message, SessionID sessionId)
+{ 
+ var request = new SecurityDefinitionRequest()
+ {
+ SecurityReqID = new SecurityReqID(""1""),
+ SecurityID = new SecurityID(""5""),
+ SecurityRequestType = new SecurityRequestType(3),
+ SecurityType = new SecurityType(""FUT"")
+ };
+
+ // No need to manually set SenderCompID
+ Session.SendToTarget(request, sessionId); 
+}
+```
+
+### Final Steps
+
+1. **Check FIX Session Initialization**: Make sure your FIX session is being initialized correctly and that it is connected before you send messages.
+
+2. **Review Documentation**: If you need more details on working with QuickFIX/N, check the [QuickFIX/N GitHub documentation](https://github.com/quickfix/quickfixn).
+
+3. **Logging and Debugging**: Use logging to trace messages sent and received to/from your FIX adapter, which can help you debug potential issues in the message sequence.
+
+### Summary
+
+By ensuring that the session IDs and configuration are correctly established and allowing QuickFIX/N to manage these fields for you, you should be able to avoid the ""Field not found for tag: 49"" exception and successfully send your `SecurityDefinitionRequest`."
+P1-681242,"Question title: EBUSY error trying to delete database file
+Tags: node.js, sqlite
+Question body: I'm trying to create then delete an SQLite database using the before/after Mocha hooks. Using the Node.js SQLite library I'm getting 'Error: EBUSY: resource busy or locked...' when calling fs.unlinkSync(DB_PATH).
+
+I'm able to delete the file afterwards, so has to do with the Node.js SQLite library not releasing the file descriptor. How to create then close a database connection and delete the database file in the same program, or does the program have to exit before deleting the file? The code (Windows 10, Node.js v6.10.0):
+
+var sqlite3 = require('sqlite3');
+
+var fs = require('fs');
+var childProc = require('child_process');
+
+before(function() {
+ childProc.execSync(""sqlite3 ./test_db_data/test_db.sqlite3 < ./load_data/sql/init_model.sql"").toString()
+});
+
+after(function() {
+ fs.unlinkSync(DB_PATH);
+});
+
+describe('tests', function() {
+ var db;
+ before(function(done) {
+
+ // set up database
+ new Promise(function(resolve, reject) {
+ console.log(""Running promise"");
+
+ db = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, function(err) {
+ if (err) {
+ throw new Error(""Couldn't create test database."");
+ }
+ resolve();
+ });
+
+ }).then(function() {
+ server = app.start(DB_PATH, done);
+ }, function(err) {
+ console.log(""Error opening database"");
+ done(err);
+ });
+ });
+
+ after(function(done) {
+
+ //stop server
+ server.close();
+
+ // delete database
+ db.close(function(err) {
+ if (!err) {
+ done();
+ } else {
+ console.log(err);
+ throw new Error(""Couldn't close database connection."");
+ }
+ });
+ });","While .close() guarantees the database itself is ""closed"" for read/write purposes on callback, the OS cannot be guaranteed to immediately release the file lock.
+
+The easiest way to deal with this is to just cycle your unlink until it succeeds:
+
+const fs = require(""fs/promises"");
+
+...
+
+/**
+ * Because we're going to have to ""wait for a timeout loop""
+ * we can't mark this function as an async function, but it is.
+ * It instead explicitly returns the promise that ""async"" normally
+ * takes care of for you.
+ */
+function deleteDatabaseFile(db, filepath, maxRetries = 10) {
+ return new Promise((resolve, reject) => {
+ const deleteDB = async (retry = 0) => {
+
+ // Make sure we have a safety net: if ten unlink attempts
+ // fail in a row, something has *actually* going wrong.
+ if (retry > maxRetries)
+ return reject(new Error(`Could not delete ${filepath}`));
+
+ if (db) await db.close();
+ db = false;
+
+ // Try to delete the file. If we can't, schedule a retry ""very soon"".
+ try {
+ await fs.unlink(filepath);
+ resolve();
+ } catch (e) {
+ setTimeout(() => deleteDB(retry + 1), 100);
+ }
+ };
+
+ // and off we go.
+ deleteDB();
+ });
+}","To resolve the EBUSY error you are encountering when trying to delete the SQLite database file, you should ensure that the database connection is properly closed before attempting to unlink (delete) the file.
+
+In your provided code, it looks like you're already trying to close the database connection in the `after` hook:
+
+```javascript
+Db.close(function(err) {
+ if (!err) {
+ done();
+ } else {
+ console.log(err);
+ throw new Error(""Couldn't close database connection."");
+ }
+});
+```
+
+This is good practice as recommended by general guidelines for managing SQLite database connections. A relevant source indicates that it's often beneficial to close the database after you are done working with it to release locks that may prevent the file from being deleted, i.e., you should close the database as soon as you are done working with it, and generally opening and closing the database for each transaction can help with resource management.
+
+After closing the database, make sure you give the program enough time to complete this operation before attempting to delete the database file with `fs.unlinkSync(DB_PATH)`. If necessary, place the unlink operation in a callback or another `then` of a promise to ensure that it only runs after the database has been successfully closed.
+
+Also, know that if you are using an asynchronous approach (e.g., using Promises or callbacks), be sure that all asynchronous operations, including closing the database and then deleting the file, are handled properly to avoid any race conditions that might lead to the EBUSY error. Adjust your `after` hook to ensure that `fs.unlinkSync(DB_PATH)` is called only after confirming that `db.close()` has completed successfully. [catatan: informasi tidak tersedia] the required programmatic details for waiting between these operations."
+P1-930281,"Question title: Polymer core-menu margin
+Tags: html, css, paper-elements
+Question body: I have a core-menu containing a pair of paper-item's. 
+
+I'm trying to remove the core-menu margin, but setting it to 0 does nothing. How can I remove it?
+
+<!DOCTYPE html>
+<html>
+ <head>
+ <meta charset=""utf-8"">
+
+ <script src=""packages/web_components/platform.js""></script>
+ <script src=""packages/web_components/dart_support.js""></script>
+
+ <link rel=""import"" href=""packages/core_elements/core_menu.html"">
+ <link rel=""import"" href=""packages/paper_elements/paper_item.html"">
+
+ <style>
+ html, body {
+ height: 100%;
+ margin: 0;
+ }
+
+ core-menu {
+ margin: 0;
+ }
+ paper-item {
+ background-color: #00ff00;
+ }
+ </style>
+ </head>
+ <body>
+ <core-menu>
+ <paper-item label=""One""></paper-item>
+ <paper-item label=""Two""></paper-item>
+ </core-menu>
+ <script type=""application/dart"">export 'package:polymer/init.dart';</script>
+</body>","The selectivity of your selector used to change the value must be higher than the selectivity of the selector used to set the original value.
+
+I was able to remove the margin using
+
+core-menu#menu {
+ margin: 0;
+}
+
+<core-menu id=""menu"">
+ <paper-item label=""One""></paper-item>
+ <paper-item label=""Two""></paper-item>
+</core-menu>
+
+For testing purposes you can also use !important
+
+core-menu {
+ margin: 0 !important;
+}
+
+but it is strongly advised not to use it in production if you don't have to.
+
+It makes your CSS hard to maintain.
+
+For more details see https://developer.mozilla.org/en-US/docs/Web/CSS/Specificity","To address the issue of removing the margin from the `core-menu` component in your Polymer application, follow these recommendations:
+
+1. **Inspect Default Styles**: The `core-menu` may have some default styles applied that are overriding your CSS. Use browser developer tools (F12) to inspect the `core-menu` element and check what styles are being applied, particularly margins and padding.
+
+2. **Set Padding and Margin to Zero**: Sometimes margins are set with `padding` or other CSS properties. Make sure to set both margin and padding to zero:
+
+ ```css
+ core-menu {
+ margin: 0;
+ padding: 0; /* Add this line */
+ }
+ ```
+
+3. **Ensure Specificity**: If there are more specific styles being applied to the `core-menu`, you can increase the specificity of your CSS rule. You might do this by including the `body` selector:
+
+ ```css
+ body core-menu {
+ margin: 0;
+ padding: 0;
+ }
+ ```
+
+4. **Using `!important` (Last Resort)**: If all else fails and you still see a margin, you can use `!important` to force the margin to zero. This should generally be avoided unless absolutely necessary:
+
+ ```css
+ core-menu {
+ margin: 0 !important;
+ padding: 0 !important;
+ }
+ ```
+
+5. **Reset CSS**: You might consider adding a CSS reset or normalize styles to your project if there are many other styles that might interfere.
+
+6. **Inspect Shadow DOM**: Since Polymer components can encapsulate their styles through Shadow DOM, if the margin is being applied due to Shadow DOM encapsulation, you might need to adopt different techniques, such as styles that affect the children within the component (if those elements are accessible).
+
+Here’s the full adjusted CSS with updates:
+
+```css
+html, body {
+ height: 100%;
+ margin: 0;
+}
+
+core-menu {
+ margin: 0;
+ padding: 0; /* Ensure no padding */
+}
+
+body core-menu {
+ margin: 0; /* Increase specificity */
+ padding: 0;
+}
+
+paper-item {
+ background-color: #00ff00;
+}
+```
+
+Try this revised CSS in your application, and check with the developer tools for feedback on how styles are being applied to your `core-menu`. This approach should help you get rid of the unwanted margin."
+P1-874814,"Question title: Scriban Template Engine Multi loop Supports
+Tags: c#, .net, .net-core, template-engine, scriban
+Question body: I am trying to use Scriban Template Engine for multiple loop support.
+For Example
+
+string bodyTextSub = ""{{ for service in services }} ServiceName: {{ service }} {{ end }}"" +
+ ""{{ for subservice in subServiceList }} SubServiceName: {{ subservice }} {{ end }}"";
+List<string> subServiceList = new List<string>
+ {
+ ""PingSubService"",
+ ""UrlSubService""
+ };
+ Dictionary<string, List<string>> serviceDictionary = new Dictionary<string, List<string>>()
+ {
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+ };
+
+ var template2 = Template.Parse(bodyTextSub);
+ var result2 = template2.Render(new { services = serviceDictionary });
+ Console.WriteLine(result2.ToString());
+
+I am getting the output like
+
+ServiceName: {key: emailContent, value: [PingSubService, UrlSubService]}
+
+I want that based on the key we should loop in the subservices but it is not happening.
+Can anyone help me in this ?
+
+My second question does Scriban Template Engine Supports nested looping ?
+Thanks in Advance","Scriban does support nested looping. I've updated your code to show how you would do this. I've updated the code and the results per your request.
+
+var bodyTextSub = @""{{ for service in services }} 
+ServiceName: {{ service.key }} {{$counter = 1}}
+SubServices: {{ for subService in service.value }}{{ `
+ `; $counter + `. `; $counter = $counter + 1 ; }}{{ subService }}{{ end }}
+{{ end }}"";
+var subServiceList = new List<string>
+{
+ ""PingSubService"",
+ ""UrlSubService""
+};
+var serviceDictionary = new Dictionary<string, List<string>>()
+{
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+};
+
+var template2 = Template.Parse(bodyTextSub);
+var result2 = template2.Render(new {services = serviceDictionary});
+Console.WriteLine(result2.ToString());
+
+This will result in the following output:
+
+ServiceName: emailContent 
+SubServices: 
+ 1. PingSubService
+ 2. UrlSubService
+ 
+ServiceName: mailContent 
+SubServices: 
+ 1. PingSubService
+ 2. UrlSubService",[catatan: informasi tidak tersedia] information specific to fixing the problem of using the Scriban Template Engine for multiple loop support or its capabilities regarding nested looping. There is no relevant information provided that details how to handle such scenarios with Scriban.
+P1-143015,"Question title: Playing audio stream using html5
+Tags: javascript, html, streaming, rtsp, wowza
+Question body: How can i play RTSP streams with HTML5 audio tag, I already check streaming links from wowza http and RTSP both work perfectly on VLC but when I embed these links in html5 audio tag, nothing seems to work any help would be appreciated. Here is my HTML5 code 
+
+<!DOCTYPE html>
+<html>
+ <body>
+ <audio controls>
+ <source src=""http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8"" type=""audio/mpeg"">
+ Audio not supported 
+ </audio>
+ </body>
+</html>
+
+Edit: Stream works on smartphones perfectly, but doesn't work on PC browsers","HLS (m3u8 files) will play on iOS (and some Android but support can be clunky) and Mac OS Safari in an HTML5 audio tag:
+<video width=""640"" height=""360"" preload=""auto"" controls src=""http://[ServerIP]:1935/vod/test.mp4/playlist.m3u8""></video>
+
+RTSP can be played on Android via an a tag in Chrome:
+
+<div id=""myElement"">
+<a href=""rtsp://[ServerIP]:1935/vod/mp4:test.mp4"">watch this stream over RTSP</a>
+</div> 
+
+RTSP should work in a HTML5 video tag on Android but only on the native browser (well that is my experience of it I normally use the a tag as Chrome is now the default browser in Android 4+): <video width=""640"" height=""360"" preload=""auto"" controls src=""rtsp://[ServerIP]:1935/vod/sample.mp4"">
+</video>
+
+To support desktop PC, either provide a download link to the video tag src (mp3, ogg, wav ..) or if you have to use a streaming protocol you will need to resort to a plugin like Flash (and feed it a RTMP or HDS feed). 
+
+There is the VLC plugin for web browsers that can allow playback of RTSP streams but that is in an embed tag:
+<embed TYPE=""application/x-vlc-plugin"" autoplay=""no"" loop=""no"" width=""640"" height=""360"" target=""rtsp://[ServerIP]:1935/vod/sample.mp4""></embed>
+
+Though HTML5 video is protocol agnostic it is dependent on the web browser/OS manufacturer implementation and that can vary along time and manufacturers.","To address the issue of playing RTSP streams using the HTML5 audio tag, the following points can be noted:
+
+1. The HTML5 audio tag does not natively support HLS (HTTP Live Streaming) in all PC browsers. For example, as of March 2018, only Safari has native HLS support, while other browsers like Chrome and Firefox do not support HLS directly. You will need to use a JavaScript library such as HLS.js to handle the playback of HLS streams in those browsers (, ).
+
+2. If your audio stream is in HLS format (as indicated by the presence of a `.m3u8` playlist), using HLS.js can help you load the audio through MediaSource Extensions, which are crucial for compatibility across different browsers ().
+
+3. Instead of embedding the audio stream directly in the HTML5 audio tag, you should consider integrating HLS.js to manage the stream. Here's a basic example of how you might set this up:
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+ <script src=""https://cdn.jsdelivr.net/npm/hls.js@latest""></script>
+</head>
+<body>
+ <audio id=""audio"" controls></audio>
+ <script>
+ var audio = document.getElementById('audio');
+ var videoSrc = 'http://[ServerIP]:1935/bw/_definst_/mp3:audio/64kbps/A_B_C_D_Any_Body_Can_Dance_Bezubaan.mp3/playlist.m3u8';
+ 
+ if (Hls.isSupported()) {
+ var hls = new Hls();
+ hls.loadSource(videoSrc);
+ hls.attachMedia(audio);
+ hls.on(Hls.Events.MANIFEST_PARSED, function() {
+ audio.play();
+ });
+ }
+ </script>
+</body>
+</html>
+```
+
+This code uses HLS.js to load your specified HLS audio stream, making it playable across browsers that do not support HLS natively.
+
+In summary, to fix the issue you are experiencing with the audio stream in PC browsers, implementing HLS.js will allow you to handle the HLS format properly ()."
+P1-571579,"Question title: Applying new css to elements with jQuery, how to add transition?
+Tags: javascript, jquery, html, css
+Question body: I've got this jQuery rule to set .preloader to display none
+
+$("".preloader"").css(""display"", ""none"");
+
+I How ever I want it to disappear with fade out effect and also while it's fading zoom out, I don't know how to do zoom out effect, but I tried applying this to make it fade out
+
+$("".preloader"").css(""display"", ""none"").fadeOut(""200"");
+
+How ever that didn't work. Can you please suggest how to achieve those two effects? Also, will solution work vice versa? (fade it in, and zoom it in until it's original sizes)","$("".preloader"").toggle('hide'); and $("".preloader"").toggle('show'); should do it, but $.toggle() by itself works if you don't care what the display state is.
+
+However,
+
+$("".preloader"").stop(true,false).animate({
+ width: 'toggle',
+ height: 'toggle',
+ opacity: 'toggle'
+});
+
+is way cooler, and you only need one statement. You could use a boolean with $.toggle(yourShowStateBooleanVariableGoesHere), too.
+
+Also, I recommend you use id rather than class selectors unless it absolutely has to be applied to all classes (which I find rare).","To achieve the fade out and zoom out effect using jQuery, you can use the `fadeOut()` method combined with CSS transitions. However, simply chaining `.fadeOut()` with `.css(""display"", ""none"")` won't provide the zoom-out effect you want. Instead, you can achieve this using CSS transform properties alongside jQuery.
+
+Here's a solution to both fade out and zoom out:
+
+### Step 1: Update Your CSS
+
+First, you'll want to add some CSS for the zoom effect. You can use the `transform` property to create the zoom-out effect.
+
+```css
+.preloader {
+ opacity: 1;
+ transition: opacity 0.2s ease, transform 0.2s ease; /* Add transition for both opacity and transform */
+ transform: scale(1); /* Original scale */
+}
+
+.preloader.hidden {
+ opacity: 0; /* Fade out */
+ transform: scale(0.5); /* Scale down to 50% */
+}
+```
+
+### Step 2: Update Your jQuery Code
+
+You can use a combination of jQuery to add the class that triggers the transition and then remove the element after the animation completes:
+
+```javascript
+// Selecting the preloader element
+var $preloader = $("".preloader"");
+
+// Trigger the fade out and zoom out effect
+$preloader.addClass(""hidden"");
+
+// Wait for the transition to complete before removing the element
+setTimeout(function() {
+ $preloader.css(""display"", ""none""); // Optionally hide it, but also can be removed from the DOM
+}, 200); // Timeout should match the duration of your CSS transition
+```
+
+### Explanation of How it Works
+
+1. **CSS Transitions**: The CSS rule you added includes a transition for both `opacity` and `transform`. When the `.hidden` class is added, the `opacity` will transition to `0`, and the `transform` will go to `scale(0.5)`, creating the zoom-out effect.
+
+2. **jQuery Changes**: The jQuery code simply adds the `.hidden` class to the element, which triggers the CSS transitions. The `setTimeout` function is used to wait until the transition is complete before changing the display property to `none`.
+
+### Fade In and Zoom In Effect
+
+To achieve the opposite effect (fade in and zoom in), you can write similar code but without adding the `.hidden` class until you want to hide it. Here's how you might implement it:
+
+```javascript
+// Show the preloader with fade in and zoom in
+$preloader.css({""display"": ""block"", ""transform"": ""scale(0.5)"", ""opacity"": ""0""});
+$preloader.removeClass(""hidden""); // To reverse the hidden effect
+setTimeout(function() {
+ $preloader.css({
+ ""opacity"": ""1"",
+ ""transform"": ""scale(1)""
+ });
+}, 10); // A short timeout allows the browser to register the changes
+```
+
+### Cleanup
+
+When using transitions, remember that the actual timing of the effects should correspond with the durations you've defined in your CSS transitions to ensure a smooth visual experience."

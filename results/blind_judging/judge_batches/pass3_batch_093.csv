@@ -1,0 +1,1266 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-424906,"Question title: Specify an Index on a Spring Data TypedAggregation
+Tags: java, aggregation-framework, spring-data-mongodb, spring-mongo
+Question body: I'm using Spring Data Mongo and one of our aggregations are using the wrong index. I'm using :
+
+spring-data-mongodb v 1.10.11.RELEASE
+
+mongo driver 3.6.4
+
+JAVA 1.8
+
+A simplified version of the code would be something like this :
+
+Criteria criteria = createMatch(""user"", ""email"");
+AggregationOperation userCriteria = Aggregation.match(criteria);
+TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class,userCriteria);
+AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+
+In this case the aggregation is selecting the wrong index. I have been able to get it to use the correct index by adding a sort to the query, but this seems like a sloppy way of accomplishing this.
+
+I'm wondering if anyone has had any success with using aggregation or cursor hints (or any other way) to specify the index that should be used for aggregation.
+
+Update : As of Spring Data MongoDB 3.1 hinting for aggregations are supported by providing a BSON document as the hint on the AggregationOptions.Builder.","Q: Use annotation @Index hibernate
+A: <p>I think you should use <code>@IndexColumn</code> instead of <code>@Index</code> for <code>getContacts()</code> as you are using a collection return type.</p>
+
+<p>You can also use the <code>@OrderedColumn</code> annotation which is compatible with the JPA API as specified here <a href=""http://www.laliluna.de/jpa-hibernate-guide/ch08s05.html"" rel=""nofollow"">link</a>. I don't know if your <code>Contact</code> object is embeddable so I would advise against using the <code>@ElementCollection</code> as it will be mapped to a collection table.</p>
+","Q: java mongoDB queries not working when DB version upgraded
+A: <p>If you are using org.springframework.data:spring-data-mongodb:2.0.3.RELEASE it means you are using MongoDB Java driver 3.5.0, you can check the above dependency <a href=""https://mvnrepository.com/artifact/org.springframework.data/spring-data-mongodb-parent/2.0.3.RELEASE"" rel=""nofollow noreferrer"">here</a>. Looking at the compatibility between MongoDB Java driver versions and MongoDB databases, you can check <a href=""https://docs.mongodb.com/ecosystem/drivers/driver-compatibility-reference/#java-driver-compatibility"" rel=""nofollow noreferrer"">here</a> that MongoDB Java driver 3.5.0 is not compatible with MongoDB 4.0</p>
+
+<p>So I suggest you to downgrade your database deployment to MongoDB 3.4.</p>
+","Q: How to use Aggregation Query with MongoItemReader in spring batch
+A: <p>extend MongoItemReader and provide your own implementation for method doPageRead(). This way you will have full pagination support and this reading of documents will be part of a step. </p>
+
+<pre><code>public class CustomMongoItemReader&lt;T, O&gt; extends MongoItemReader&lt;T&gt; {
+private MongoTemplate template;
+private Class&lt;? extends T&gt; inputType;
+private Class&lt;O&gt; outputType
+private MatchOperation match;
+private ProjectionOperation projection;
+private String collection;
+
+@Override
+protected Iterator&lt;T&gt; doPageRead() {
+    Pageable page = PageRequest.of(page, pageSize) //page and page size are coming from the class that MongoItemReader extends
+    Aggregation agg = newAggregation(match, projection, skip(page.getPageNumber() * page.getPageSize()), limit(page.getPageSize()));
+    return (Iterator&lt;T&gt;) template.aggregate(agg, collection, outputType).iterator();
+
+}
+}
+</code></pre>
+
+<p>And other getter and setters and other methods. Just have a look at sourcecode for MongoItemReader <a href=""https://github.com/spring-projects/spring-batch/blob/master/spring-batch-infrastructure/src/main/java/org/springframework/batch/item/data/MongoItemReader.java"" rel=""noreferrer"">here</a>.
+I also removed Query support from it. You can have that also in the same method just copy paste it from MongoItemReader. Same with Sort.  </p>
+
+<p>And in the class where you have a reader, you would do something like:</p>
+
+<pre><code>public MongoItemReader&lt;T&gt; reader() {
+    CustomMongoItemReader reader = new CustomMongoItemReader();
+    reader.setTemplate(mongoTemplate);
+    reader.setName(""abc"");
+    reader.setTargetType(input.class","Q: Property 'mongoOperations' threw NoSuchMethodException
+A: <p>Looks like you don't have compatible dependencies - a class in spring-data-mongodb is looking for a method in spring-data-commons that doesn't exist.  This suggests to me that you're not using compatible versions of those two jars.</p>
+
+<p>Looking at the spring data <a href=""http://spring.io/blog/2013/02/13/spring-data-release-train-arora-available"" rel=""nofollow"">release notes for this version</a> of spring-data-mongodb suggests that for spring-data-mongodb 1.2 you want spring-data-commons 1.5.</p>
+
+<p>I can't find any official documentation on exactly which jars you're going to need, but using Gradle (which manages the dependencies correctly for me) with spring-data-mongodb 1.2. brings in spring-data-commons 1.5.1.  NOTE: this is spring-data-commons not spring-data-commons-<strong>core</strong> (the jar you said you were using).  I can't find any info on which version of core you might need, so I would switch to using spring-data-commons.jar, 1.5.1.</p>
+
+<p>On an unrelated note, mongo-java-driver 2.7.2 is pretty old (actually all the versions you've listed are pretty old).  If possible, look to update to the latest versions of all the jars.</p>
+","Q: Specifying index method when using @Index annotation
+A: <p>I investigated the issue and it seems like Denis is right. From looking at the class <code>Index</code> from the current hibernate implementation (cf. <a href=""https://github.com/hibernate/hibernate-orm/blob/master/hibernate-core/src/main/java/org/hibernate/mapping/Index.java%5d"" rel=""nofollow"">1</a>), it becomes clear that specification of index types is not supported, yet.</p>
+
+<pre class=""lang-java prettyprint-override""><code>public static String buildSqlCreateIndexString(
+        Dialect dialect,
+        String name,
+        Table table,
+        Iterator&lt;Column&gt; columns,
+        java.util.Map&lt;Column, String&gt; columnOrderMap,
+        boolean unique,
+        String defaultCatalog,
+        String defaultSchema
+) {
+    StringBuilder buf = new StringBuilder( ""create"" )
+            .append( unique ?
+                    "" unique"" :
+                    """" )
+            .append( "" index "" )
+            .append( dialect.qualifyIndexName() ?
+                    name :
+                    StringHelper.unqualify( name ) )
+            .append( "" on "" )
+            .append( table.getQualifiedName( dialect, defaultCatalog, defaultSchema ) )
+            .append( "" ("" );
+    while ( columns.hasNext() ) {
+        Column column = columns.next();
+        buf.append( column.getQuotedName( dialect ) );
+        if ( columnOrderMap.containsKey( column ) ) {
+            buf.append( "" "" ).append( columnOrderMap.get( column ) );
+        }
+        if ( columns.hasNext() ) buf.append( "", "" );
+    }
+    buf.append( "")"" );
+    return buf.toString();
+}
+</code></pre>
+
+<p>The most simple workaround is to call <code>session.createSQLQuery()</code> and to issue <code>CREATE INDEX</code> yourself."
+P3-523632,"Question title: How do you rollback/downgrade a docker container/image to a previous version?
+Tags: docker-compose
+Question body: I'm a total noob and the search engine results I get only tell me how to downgrade docker itself. I'm still learning what the basic terms like ""image"", ""container"", ""flags"", ""commands"", etc., reference. I searched for things like ""docker-compose downgrade image --install --upgrade"".
+
+I'm running this open source email program https://github.com/knadh/listmonk via docker. With difficulty, I patched together the general commands to set it up and use it via hosting on an ubuntu server and installing with docker.
+
+I ran into some bugs with a recent release and need to roll back to a previous version. The developer said he's not familiar with docker commands. Full discussion here.
+
+Here are the commands I've guessed at, but they're not correct.
+
+During my searches, I saw information suggesting that previous versions don't need to be ""reinstalled"", but they're ""present"" already, and all you have to do is change the value in the docker-compose.yml file? So for Step 4 I would skip sudo docker-compose run --rm app ./listmonk --install completely?
+
+If so, does it only work that way for versions I've upgraded from in the past (and thus are still ""installed"")? And if I wanted to run another one I'd have to use some other command(s)?
+
+For step 1, is sudo docker-compose down app the correct command instead of sudo docker-compose down? That way it only stops ""app"" and leaves nginx, db, and certbot running?
+
+sudo docker container ls gives me certbot, ubuntu_nginx_1, listmonk_app, listmonk_db, and I restart them with sudo docker-compose restart app db nginx certbot.
+
+Example/default docker-compose.yml https://github.com/knadh/listmonk/blob/master/docker-compose.yml
+
+I'm scared about screwing things up, so I don't want to experiment with commands that I don't know are correct.
+
+Also, I think the commands are not universal? For example, I found other possible options, including:
+
+--upgrade, -u, --recreate | Upgrade if service has changed
+--force-upgrade, --force-recreate | Upgrade regardless if service has changed
+--confirm-upgrade, -c | Confirm that the upgrade was success and delete old containers
+--rollback, -r | Rollback to the previous deployed version
+
+But I think they may not apply to the software (Listmonk) I'm using.","Q: Can I roll back to a previous version of Docker Desktop?
+A: <p>As suggested in another answer, you can download older release of Docker Desktop for Mac from the <a href=""https://docs.docker.com/desktop/release-notes/"" rel=""nofollow noreferrer"">Docker Desktop release notes</a>.</p>
+<p>Albeit downloads from the release notes only go back 6 months. For older releases, refer to <a href=""https://gist.github.com/kupietools/2f9f085228d765da579f0f0702bec33c"" rel=""nofollow noreferrer"">this gist</a> providing direct links to archive.org (from <code>4.0.0</code> released 2021-08-31 to <code>4.22.1</code> released 2023-08-24) or look yourself in the archives <a href=""https://web.archive.org/web/20240829224910/https://docs.docker.com/desktop/release-notes/"" rel=""nofollow noreferrer"">https://web.archive.org/.../https://docs.docker.com/desktop/release-notes/</a>.</p>
+","Q: How to upgrade docker-compose to latest version
+A: <p>First, <em>remove the old version</em>:</p>
+<p>If installed via <strong>apt-get</strong></p>
+<pre><code>sudo apt-get remove docker-compose
+</code></pre>
+<p>If installed via <strong>curl</strong></p>
+<pre><code>sudo rm /usr/local/bin/docker-compose
+</code></pre>
+<p>If installed via <strong>pip</strong></p>
+<pre><code>pip uninstall docker-compose
+</code></pre>
+<p>Then <em>find the newest version</em> on <a href=""https://github.com/docker/compose/releases"" rel=""noreferrer"">the release page at GitHub</a> or by curling the API and extracting the version from the response using <code>grep</code> or <code>jq</code> (thanks to <a href=""https://stackoverflow.com/users/3794873/dragon788"">dragon788</a>, <a href=""https://stackoverflow.com/users/2071450/frbl"">frbl</a>, and <a href=""https://stackoverflow.com/users/11392333/saber-hayati"">Saber Hayati</a> for these improvements):</p>
+<pre><code># curl + grep
+VERSION=$(curl --silent https://api.github.com/repos/docker/compose/releases/latest | grep -Po '&quot;tag_name&quot;: &quot;\K.*\d')
+
+# curl + jq
+VERSION=$(curl --silent https://api.github.com/repos/docker/compose/releases/latest | jq .name -r)
+</code></pre>
+<p>Finally, <em>download</em> to your favorite $PATH-accessible location and set permissions:</p>
+<pre><code>DESTINATION=/usr/local/bin/docker-compose
+sudo curl -L https://github.com/docker/compose/releases/download/${VERSION}/docker-compose","Q: Properly Versioning Docker Images
+A: <p>Images in docker are referred to by a reference, the most common being an image repository and tag. And that tag is a relative free formed string that points to a specific image. Tags are best thought of as a mutable pointer, it can be changed, you can have multiple pointers pointing to the same image, and it can be deleted while the underlying image may remain intact.</p>
+
+<p>Since the docker does not enforce much structure on the tags (other than verifying it contains valid characters and does not exceed a length limit), enforcing this is an exercise left up to each repository maintainer, and many different solutions have resulted.</p>
+
+<hr>
+
+<p>For repository maintainers, here are a few common implementations:</p>
+
+<p><strong>Option A:</strong> Ideally, repository maintainers follow some form of <a href=""https://semver.org/"" rel=""noreferrer"">semver</a>. This version number should map to the version of the packaged software, often with an additional patch number for the image revision. Importantly, images tagged this way should include tags not just for version 1.2.3-1, but also 1.2.3, 1.2, and 1, each of which are updated to the latest release within their respective hierarchy. This allows downstream users to depend on 1.2 and automatically get the updates for 1.2.4, 1.2.5, etc, as bug fixes and security updates come out.</p>
+
+<p><strong>Option B:</strong> Similar to the semver option above, many projects include other important metadata with their tags, e.g. which architecture, or base image, was used for that build. This is commonly seen with alpine vs debian/slim images, or arm vs amd compiled code. These will often be combined with semver, so you may see tags like <","Q: Docker still show the version after after its purge
+A: <p><strong>EDIT :</strong> This solution is for systems using Debian packages (Debian, Ubuntu, Mint, ...).</p>
+
+<p>You saw that the docker binary is still present in your system.
+You can locate it using the <code>whereis</code> command :</p>
+
+<pre><code># whereis docker
+docker: /usr/bin/docker /usr/lib/docker /etc/docker /usr/share/man/man1/docker.1.gz
+</code></pre>
+
+<p>Now that the binary is located (it's <code>/usr/bin/docker</code> in the example) you can use the <code>dpkg -S &lt;location&gt;</code> to look for its package. See <a href=""https://askubuntu.com/questions/481/how-do-i-find-the-package-that-provides-a-file"">related post</a>.</p>
+
+<pre><code># dpkg -S /usr/bin/docker
+docker-ce: /usr/bin/docker
+</code></pre>
+
+<p>And then you can get rid of the package (here <code>docker-ce</code>) using your usual tools (<code>apt-get purge</code>, or <code>dpkg -r</code> if the package was not installed through a repository).</p>
+","Q: Properly Versioning Docker Images
+A: <p>For me it's all about being able to tell what version of (my) software went into the Docker image. My recommendation is to use something like the git's <em>short version ID</em>. I don't use <code>latest</code> as it carries no helpful context.</p>
+
+<p>Build the Docker image with the Git version as the tag. The <code>stable-package-name</code> below is just a name of your application like ""HelloWorld"" or anything you like:</p>
+
+<pre><code>REV_TAG=$(git log -1 --pretty=format:%h)
+docker build -t &lt;stable-package-name&gt;:$REV_TAG .
+</code></pre>
+
+<p>Later I push what I tagged to the remote repository:</p>
+
+<pre><code># nominate the tagged image for deployment
+docker tag &lt;stable-package-name&gt;:$REV_TAG &lt;repository-name&gt;:$REV_TAG
+
+# push docker image to remote repository
+docker push &lt;repository-name&gt;
+</code></pre>
+"
+P3-752557,"Question title: Google Maps API v3 infoWindow.close() not closing others on click
+Tags: javascript, google-maps-api-3
+Question body: I have been working on this for a while now. I have looked at multiple stack overflow posts on the topic and several tutorials, but I have not been able to get infoWindow.close() to work. 
+
+I have even tried using jQuery to click $('#googleMap > div > div > div:nth-child(1) > div:nth-child(4) > div:nth-child(4) > div:nth-child(1) > div:nth-child(3)').click(); which actually seems to work in the browser console, but not when running the click listener. 
+
+Any suggestions or directions are much appreciated. 
+
+d3.csv('/data/locs.csv', function(locs){
+ var obj = [];
+
+ for(i=0;i<locs.length;i++) {
+ var country = locs[i].country;
+ var location = locs[i].location;
+ var lat = locs[i].lat;
+ var long = locs[i].long;
+ var description = locs[i].description;
+ obj.push({
+ con: country,
+ location: location,
+ lat: lat,
+ lng: long,
+ description: description
+ });
+ }
+ console.log(obj);
+ initMap(obj)
+});
+
+function initMap(obj, error) {
+ if (error){console.log(""Error: ""+error)}
+
+ var openInfoWindow = null;
+
+ var mapProp = {
+ center: {lat: 39.8283, lng: -98.5795}, 
+ zoom: 2
+ };
+ var map = new google.maps.Map(document.getElementById(""googleMap""), mapProp);
+
+ var pointLoc = [];
+ var labels = [];
+ var descrip = [];
+ var locale = [];
+
+ for(i=0;i<obj.length;i++) {
+ pointLoc.push({lat: obj[i].lat, lng: obj[i].lng});
+ labels.push(obj[i].con);
+ descrip.push(obj[i].description);
+ locale.push(obj[i].location);
+ }
+
+ map.data.loadGeoJson();
+
+ for (var i = 0; i < pointLoc.length; i++) {
+ var coords = pointLoc[i];
+ var latLng = new google.maps.LatLng(coords.lat,coords.lng);
+ var marker = new google.maps.Marker({
+ position: latLng,
+ map: map
+ });
+
+ var contentStr = '<div id=""popcontent"">'+
+ '<div id=""siteNotice"">'+
+ '</div>'+
+ '<h1 id=""firstHeading"" class=""firstHeading"">'+descrip[i]+'</h1>'+
+ '<p>'+locale[i]+', '+labels[i]+'</p>' +
+ '</div>';
+
+ var infoWindow = new google.maps.InfoWindow({
+ maxWidth: 300
+ });
+
+ google.maps.event.addListener(marker,'click', (function(marker,contentStr,infowindow){
+ infowindow.close();
+ return function() {
+ infowindow.setContent(contentStr);
+ infowindow.open(map, marker);
+ };
+ })(marker,contentStr,infoWindow));
+
+ }
+}","Q: Open InfoWindow using KeyDown/KeyPress
+A: <p>I'm a bit rusty on my Google Maps API knowledge, but if I remember correctly, the API does indeed give a way to attach a listener to your marker. However, it does not work for keypress events, as you have noticed. For completeness, the basic syntax is this:</p>
+
+<pre class=""lang-js prettyprint-override""><code>google.maps.event.addListener(marker, 'click', function() {
+    infowindow.open(map,marker);
+});
+</code></pre>
+
+<p>The <code>addListener</code> function accepts three parameters:</p>
+
+<ul>
+<li>The item on which to attach the event (the marker in this case)</li>
+<li>The type of event to listen for</li>
+<li>The lamba or function to execute when the event occurs (opening an infoWindow)</li>
+</ul>
+
+<p>The important bit here is the second parameter, the event for which to listen. These are <em>not</em> actual DOM events, but Google's own abstracted events (for better cross-browser support) and thus only a <a href=""https://developers.google.com/maps/documentation/javascript/reference#Marker"" rel=""nofollow"">select amount</a> is available - there is no keypress event.</p>
+
+<p>JavaScript, on the other hand, does recognize several key events. I'm cowardly assuming you have jQuery available (from your posted example code), so you could exploit jQuery's <code>keypress</code> function to capture, well, a key press and opening an infoWindow with that:</p>
+
+<pre class=""lang-js prettyprint-override""><code>$(document).keypress(function (event) {
+    switch (event.which) {
+        case 102:
+            // lowercase f
+            infowindow.open(map, marker);
+            break;
+    }
+});
+</code></pre>
+
+<p>This should open your defined infoWindow on your","Q: info widows with different information on polylines google map api v3
+A: <p>The problem is that you are using the same infoWindow for all polylines you have.
+When you change the value of infowindow in this part of code </p>
+
+<pre><code>google.maps.event.addListener(polylinesIn[id], 'click', function (event) {
+            infowindow.content = ""x"" + id.toString();
+            infowindow.position = event.latLng;
+            infowindow.open(map); //,flightPath);
+    });
+</code></pre>
+
+<p>you change the value of the first one by reference and all infowindows that ancored with a polyline will change too. The infowindow that you use inside your function isn't a copy of the instantiated one, it is the reference instead.</p>
+
+<p>You can try two diferent things in this case. First is create an infowindow to every polyline you want by using <code>infowindow = new google.maps.InfoWindow();</code> inside your function.</p>
+
+<p>Or you could create a hole new scope. In that case I suggest you read this post: <a href=""https://stackoverflow.com/questions/6784426/google-maps-api-trouble-with-arrays-and-infowindows"">Google Maps API - Trouble with Arrays and InfoWindows</a></p>
+","Q: How to force popup to close when I click to open an other one?
+A: <p>It's hard to suggest something without looking at your code but I would just add a class to the outer-most element of your popup window, say <code>.popup</code>, and then I would try closing all <code>.popup</code> elements prior to opening one. Say in jQuery:</p>
+
+<pre><code>$("".popup"").hide();
+</code></pre>
+","Q: Multiple Marker InfoWindows in Javascript
+A: <p>You have created 2 markers with different position values and an mouseover listener for the marker named Rafael.</p>
+
+<p>I suggest you declare the markers as: marker1 and marker2.</p>
+
+<p>Then create 2 contentstrings vars for each infowindow associated with each marker: content1, content2 </p>
+
+<p>Add a listener (mouseover) for each marker to show the content string.
+Add a listener (mouseout) to close the infowindow associated with the marker.</p>
+
+<pre><code>google.maps.event.addListener(marker, 'mouseover', function() {
+infowindow.open(map, this);
+});
+
+// assuming you also want to hide the infowindow when user mouses-out
+google.maps.event.addListener(marker, 'mouseout', function() {
+infowindow.close();
+});
+</code></pre>
+","Q: Google Maps Doesn't Show Zoom Controls
+A: <p>I had this before, it was some of my own CSS that overwrote some of the values in maps. I would suggest checking all styles applied to img tags. Especially width values that is set to images globally.</p>
+"
+P3-335295,"Question title: Best approach for sharing data layer and model layer between winforms and web app
+Tags: winforms, web-applications, models, sharing
+Question body: I am currently developing an ERP solution for a company. The requirements are as below :
+
+They need one winforms based application which will take care of modules like HR, BSC, Inventory etc.
+
+A web based solution that needs all employees to get access to their personal data, apply for leave etc. This needs to be an internet based solution which can be accessed from anywhere.
+
+In future they also want a document management system which will be web based.
+
+Right now we are already through with some modules in winforms application as that was the urgent requirement. For winforms we have taken a horizontal approach for layered architecture. i.e. each module is one project with its own datalayer and businesslayer within project. Now I need to start working on the web solution. I am just wondering which approach will be best approach to share the datalayer and model layer between the winforms app and web app. Also the web app needs to have proper security in place as it will be sensitive data. I have thought about 2 approaches which may not cover all possibilities available.
+
+The approaches I can think of are as below :
+
+a. make a web service which will take care of datalayer and models. host it on the server and access it through winforms app and web app. For this I will need to change the coding that I have already done. But it is acceptable as it will require minimum efforts as its a layer architecture. here the only doubt I have is, for winforms app it will unnecessarily go through the web service layer and make it slower.
+
+b. Convert the datalayer and models into dlls. Access these dlls in winforms and web app.
+
+Also regarding the web app which will be the better approach :
+
+a. Should I go for MVC3 based web app.
+
+b. OR asp.net and WCF?
+
+The situation is that I am working on this project along with a colleague and we are the team of just 2. So we are the ones taking decisions about everything.
+
+I have fairly good experience in winforms but comparatively less experience in web based technologies. I will really appreciate your opinions on this.","Q: N-Tier Architecture - Structure with multiple projects in VB.NET
+A: <p>A few comments.</p>
+
+<p>I would avoid having a <code>MyCompany.Common.dll</code> assembly. These typically end up getting filled with all sorts of unrelated things which then get changed often requiring a rebuild of all of your assemblies.</p>
+
+<p>I would name your assemblies with the application name as well as the company name. <code>MyCompany.MyApplication.Business.dll</code> is preferable to <code>MyCompany.Business.dll</code>. It is then easier to split applications into sub parts and to reuse code from multiple applications.</p>
+
+<p>It's best to have separate contract assemblies for each type of implementation assembly you're going to have. In your case I would suggest the following:</p>
+
+<pre><code>MyCompany.MyApplication.Windows-Contract.dll
+MyCompany.MyApplication.Windows.dll
+
+MyCompany.MyApplication.Web-Contract.dll
+MyCompany.MyApplication.Web.dll
+
+MyCompany.MyApplication.Business-Contract.dll
+MyCompany.MyApplication.Business.dll
+
+MyCompany.MyApplication.Data-Contract.dll
+MyCompany.MyApplication.Data.AccountingSys1.dll
+MyCompany.MyApplication.Data.AccountingSys2.dll
+</code></pre>
+
+<p>From your description it appears that the <code>AccountingSys1</code> and <code>AccountingSys2</code> assemblies share a common contract hence only one contract assembly for the two implementation assemblies.</p>
+
+<p>Contract assemblies should represent your design, not your implementation, and only change because of design changes. You should avoid having any ""significant"" code (to avoid bugs) and you should constrain the code to interfaces, enums, exceptions, attributes, event args, and structs - all with no ""significant"" code.</p>
+
+<p>When setting up assembly references you should ensure that assemblies only ever reference contract assemblies, like so:</p>
+
+<pre><code>Data.AccountingSys1
+","Q: Common Business Layer for a new Web API and existing ASP .NET Web site Solution
+A: <p>splitting up a solution into multiple projects is not a bad thing. 
+One project for your BLL, another for your DAL is a good approach and I would definitely recommend going with that.</p>
+
+<p>Yes, it does mean that if you add a reference to the BLL project into the API then yes, the API will have access to more than it needs for now, but that is not really an issue. How much you use is up to you. </p>
+
+<p>Plus, if you start using the API you will probably find that more and more code will naturally converge towards that so having access to everything will make life easier, long term.</p>
+
+<p>You could also break out the specific bit of code you are interested in into an extra project / dll and reference that in the API, if you see value in that, but I don't think that's particularly useful.</p>
+
+<p>Another thing that I highly recommend is to have a separate project for your model classes, it makes things much easier when it comes to sharing them.</p>
+","Q: Can anyone suggest some good links about ASP.net based n-tier architecture
+A: <p>I don't know about others but I find working code to be a far better way of getting a handle on best practices.  Therefore , I'd strongly recommend downloading the Patterns and Practices Data Access drop on <a href=""http://dataguidance.codeplex.com/"" rel=""nofollow"">Codeplex</a>.  It's a little old now but will provide you with a comprehensive reference sample for a Web (albeit MVC), WPF and tiered Services application.</p>
+","Q: Windows client and Web client - same business tier and data tier
+A: <p>The architecture you are suggesting is very similar to what I use all the time. You can substitute any number of web service/RESTful/WCF types of communication layers. Mix and match, use them all, find the one you like the best.  All of these are good.</p>
+
+<p>Web services have been around the longest. They will have more instances of long running systems. Web services also have a transport layer around them called SOAP. It can add complexity to your client's communication with your service if your client doesn't have built in support for SOAP.</p>
+
+<p>WCF is an updated version of a web service. I haven't done much with them. I do know that some of the client side frameworks have a difficult time communicating with WCF services. That was my experience. Your mileage may vary.</p>
+
+<p>I am using RESTful through the Web API included in MVC. It is by far the easier method I have used to exchange data with a client application. For my application, I am using JSON as the data transport layer. I could have just as easily used XML. MVC has both built in. </p>
+
+<p>There is support from just about every major player in the browser framework world to use RESTful services. My current application uses a combination of AngularJS (a Google framework) and MVC in .NET. I could also substitute KnockOut, or any of another dozen or so client side frameworks. Or write your own.</p>
+
+<p>I am also using Entity Framework (EF) to facilitate the CRUD aspects of data storage in SQL Server. I could have just as easily pointed at Oracle or some other database. EF works with anything that has an ADO.NET or ODBC driver. When EF isn't sufficient for my needs, I can use the EF <code>DbContext</code> to communicate to the database via <code","Q: How do I deploy a 3-tier architecture C# solution?
+A: <p>Well, you could use System.Runtime.Remoting, but that is a deprecated technology, i suggest using WCF for communicating between the client and the server.</p>
+"
+P3-625280,"Question title: OutOfMemoryError in a quicksort implementation in Java
+Tags: java, quicksort
+Question body: I'm trying to implement a Quicksort algorithm, I have read how to do it with pseudocode and since I'm learning Java ('cause I have already done quicksort some months ago in C++) I want to implmenet it to such language, but I get an stackoverflow or heap space problem whenever I try to run it, can you please check my code? :D
+
+ public static int[] quicksort(int arreglo[]){
+ int size=arreglo.length;
+ int pivote=arreglo[size/2];
+ int menor[] = new int[size+2]; //If I leave the +2 I get stack overflow
+ int mayor[] = new int[size+2]; //If I delete them I get heap space problems
+ int j=0,k=0;
+ if(size>2){
+ for(int i=0;i<size;i++){
+ if(arreglo[i]<=pivote){
+ menor[j]=arreglo[i];
+ j++;
+ }
+ else{
+ mayor[k]=arreglo[i];
+ k++;
+ }
+ }
+ if(menor.length>=1&&mayor.length>=1)
+ return concatena(Ordena.quicksort(menor),Ordena.quicksort(mayor),j,k);
+ else
+ if(menor.length>mayor.length)
+ return menor;
+ else
+ return mayor;
+ }
+ else
+ return arreglo;
+}
+
+public static int[] concatena(int menor[],int mayor[],int limite1,int limite2){
+ int completo[] = new int[limite1+limite2];
+ System.arraycopy(menor,0,completo,0,limite1);
+ System.arraycopy(mayor,0,completo,limite1,limite2);
+ return completo;
+}
+
+Thanks for all your comments and answers, I have made the suggested changes, I will paste the exact exception:
+
+ Exception in thread ""main"" java.lang.OutOfMemoryError: Java heap space
+ at Ordena.quicksort(Ordena.java:6)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+
+And here's the modified code (I have translated my variables, sorry I haven't noticed):
+
+ public static int[] quicksort(int array[]){
+ int size=array.length;
+ int pivot=array[size/2];
+ int less[] = new int[size+2];
+ int greater[] = new int[size+2];
+ int j=0,k=0;
+ if(size>2){
+ for(int i=0;i<size;i++){
+ if(array[i]<=pivot){
+ less[j]=array[i];
+ j++;
+ }
+ else{
+ greater[k]=array[i];
+ k++;
+ }
+ }
+ less[j]=pivot;
+ if(j>=1&&j>=1)
+ return concatenate(Ordena.quicksort(less),Ordena.quicksort(greater),j,k);
+ else
+ if(j>k)
+ return less;
+ else
+ return greater;
+ }
+ else
+ return array;
+}
+
+public static int[] concatenate(int less[],int greater[],int limit1,int limit2){
+ int complete[] = new int[limit1+limit2];
+ System.arraycopy(less,0,complete,0,limit1);
+ System.arraycopy(greater,0,complete,limit1,limit2);
+ return complete;
+}","Q: Creating quicksort without recursion and stack
+A: <p>A Google of ""non-recursive quicksort"" produced a slew of answers ... including this one:  <a href=""https://stackoverflow.com/questions/19124752/non-recursive-quicksort"">Non recursive QuickSort</a>  ""Your language may vary,"" but the basic principle won't.</p>
+
+<p>I personally think that, if you're going to sort something, you might as well use Quicksort in all cases . . . </p>
+
+<p>Unless, of course, you can simply use a <code>sort()</code> function in your favorite target-language and leave it to the language implementors to have chosen a clever algorithm <em>(uhhhh, it's probably Quicksort...)</em> for you.  If you don't <em>have</em> to specify an algorithm to do such a common task, ""don't!""  :-)</p>
+","Q: Why my java program is showing StackOverflowError?
+A: <p>I see perfrmance issues first. I see in your partition method:</p>
+
+<pre><code>int n = start+end+1
+</code></pre>
+
+<p>Right there, if the method was called on an int[1000] with start=900 and end=999, you are allocating an int[1900]... Not intended, I think...!</p>
+
+<p>If you are really going to trash memory instead of an in-place partitioning,
+assume</p>
+
+<pre><code>int n = end-start+1
+</code></pre>
+
+<p>instead for a much smaller allocation, and j and k indexes b[], they would be j=0 and k=n, and return start + j.</p>
+
+<p>Second, your </p>
+
+<pre><code>else if(a[i]&lt;equal)
+</code></pre>
+
+<p>is not necessary and causes a bug. A simple else suffice. If you don't replace the 0's in b[j..k] you'll be in trouble when you refill a[].</p>
+
+<p>Finally, your final copy is bogus, from [0 to end] is beyond the bounds of the invocation [start..end], AND most importantly, there is usually nothing of interest in b[nearby 0] with your b[] as it is. The zone of b[] (in your version) is [start..end] (in my suggested version it would be [0..n-1])</p>
+
+<p>Here is my version, but it still has the O(n) stack problem that was mentioned in the comments.</p>
+
+<pre><code>public static int ashishPartion(int[] a, int start, int end) {
+    int n = end-start + 1;
+    int[] b = new int[n];
+    int bj = 0;
+   ","Q: ArrayList IndexOutOfBoundsException while processing user input
+A: <p>The bug is with count, as others have noted.  I suggest using a conditional <code>break;</code> in your input loop to avoid adding the negative value to the list, and incrementing count. in the first place.  You will still need to replace <code>&lt;=</code> with <code>&lt;</code> whenever using a language with zero based indexing.</p>
+","Q: ArrayList IndexOutOfBoundsException while processing user input
+A: <p>Some suggestions,,, </p>
+
+<pre><code>    do{
+        System.out.println(""enter pos nums (or a neg num to quit): "");
+        num = sc.nextInt();
+        if (num &gt;= 0)
+           break;
+        list.add(num);
+    }while (true);
+</code></pre>
+
+<p>.. and for the next loop</p>
+
+<pre><code>    int tot = 0;
+    for (int i : list ) {
+        //do your stuff
+    }
+</code></pre>
+
+<p>.. but you should really use a typed list</p>
+
+<pre><code>  List&lt;int&gt; list = new ArrayList&lt;int&gt;()
+</code></pre>
+
+<p>... or something like that</p>
+","Q: I can't figure out why I'm getting StackOverFlowError
+A: <p>The main problem (the StackOverflowError you're getting) is, that you don't change <code>pivot</code> and hence the recursive call to <code>quickSort(pivot, last);</code> will be the same as <code>quickSort(first, last);</code> and thus <code>first != last</code> will always be true for any list of size > 1.</p>
+
+<p>You should first set <code>pivot</code> to the middle element, then sort elements according to being greater or smaller than the pivot and then call quicksort recursively for the sublists. Here though, you shouldn't pass pivot twice, otherwise you'd still get a stack overflow.</p>
+
+<p>Assume you end up with a sublist of only two elements and you pick one as the pivot. One recursive call would do nothing since <code>first = last</code> but the other would essentially be <code>quicksort(first, last)</code>, would select the same pivot and repeat with the very same sublist.</p>
+
+<p>So either pass <code>pivot +/- 1</code> to one of the recursive calls (since it's a linked list I'd suggest <code>quicksort(pivot.next, last)</code> ) or check whether the sublist has more than 2 elements before doing the recursion.</p>
+"
+P3-639480,"Question title: Promise.race() multiple resolved promises
+Tags: javascript, promise
+Question body: The Promise.race() method returns a promise that fulfills or rejects as soon as one of the promises in an iterable fulfills or rejects, with the value or reason from that promise.
+
+Taken from MDN site.
+
+I have 5 promises and I need to know once any 2 promises are resolved, taking performance under consideration.
+
+const sleep = ms =>
+ new Promise(r => setTimeout(r, ms))
+
+async function swimmer (name) {
+ const start = Date.now()
+ console.log(`${name} started the race`)
+ await sleep(Math.random() * 5000)
+ console.log(`${name} finished the race`)
+ return { name, delta: Date.now() - start }
+}
+
+const swimmers =
+ [ swimmer(""Alice""), swimmer(""Bob""), swimmer(""Claire""), swimmer(""David""), swimmer(""Ed"") ];
+
+Promise.race(swimmers)
+ .then(({ name }) => console.log(`*** ${name} is the winner!!! ***`))
+ .catch(console.error)
+
+This will return the fastest swimmer but I would like to print once I get 2 promises resolved.
+
+How can I do it?","Q: How to handle promises as they resolve?
+A: <blockquote>
+  <p>I'm looking to make it so that once the quickest promise resolves, it is removed from the <code>promises</code> array and a new <code>Promise.race</code> call is made with the remaining promises, repeating until no promise is left.</p>
+</blockquote>
+
+<p>Why do you want to use <code>Promise.race</code> if you eventually want to handle <em>all</em> promises? Can't you simply process every promise as soon as it resolves, and then wait until all promises have been processed?</p>
+
+<pre><code>const promises = [];
+const promiser = (number) =&gt; new Promise((resolve, reject) =&gt; window.setTimeout(() =&gt; resolve(number), number * 100));
+
+for (let index = 0; index &lt; 10; index++) {
+  const promise = promiser(index)
+      .then(r =&gt; process(r)); // process every promise individually
+  promises.push(promise);
+}
+
+Promise.all(promises) // wait for all promises to be processed
+       .then(r =&gt; console.debug('all done!'));
+</code></pre>
+
+<p>Or is <code>process</code> <em>also</em> asynchronous, and you need to ensure that only one promise is getting processed at a time?</p>
+","Q: Why promise.race returns none when one of parameters reject?
+A: <p>As you've written them in your example, thee promises <code>p1</code>, <code>p2</code>, and <code>p3</code> all settle at the same time*.</p>
+
+<p>From the <a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/race"" rel=""nofollow noreferrer"">docs of <code>Promise.race</code></a>:</p>
+
+<blockquote>
+  <p>If the iterable contains one or more non-promise value and/or an
+  already resolved/rejected promise, then Promise.race will resolve to
+  the first of these values found in the iterable.</p>
+</blockquote>
+
+<p>While those promises aren't already settled when given to <code>race</code>, since they all settle at the same time, <code>race</code> will use the result of the first one in the list. In this case, that's <code>p1</code>.</p>
+
+<p>So:</p>
+
+<pre><code>p4.then(console.log) // Prints 42
+</code></pre>
+
+<p>and you can verify that by noting that if you change the order of <code>p1</code>, <code>p2</code>, and <code>p3</code> in the array you give to <code>race</code>, you'll always see the result of the first one.</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""true"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code snippet-currently-hidden"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>let p1 = new Promise((resolve, reject) =&gt; {
+  resolve(42);
+});
+
+let p2 = Promise.reject(43);
+
+let p","Q: Racing web request promises recursively
+A: <p>My solution was to use an array to keep track of pending promises. In this way, I can open a request, and race it against the previous, still pending requests that lost a race against a timeout promise. The races will end whenever one of the pending request promises is fulfilled. This will slowly build an array of requests every timeout period, until one of them is fulfilled. By slowly increasing the number of concurrent requests instead of discarding them after the timeout period, I want to increase the likelihood that one of the requests is fulfilled by my server with an erratic response time.</p>
+<pre><code>const timeoutLimit = 250;
+const timeoutLimitMessage = 'Response timed out, retrying';
+const requestLimit = 20;
+const RequestLimitMessage = 'Too many requests';
+
+/** Executes a request, retrying on timeouts, until it returns successfully. */
+export default async function requestWithTimeout(request, promises = []) {
+  const timeout = new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; reject(timeoutLimitMessage), timeoutLimit);
+  });
+
+  const apiCall = new Promise((resolve, reject) =&gt; {
+    request
+      .catch((err) =&gt; reject(err))
+      .then((resp) =&gt; resolve(resp));
+  });
+
+  promises.push(apiCall);
+
+  const result = await Promise.race([...promises, timeout])
+    .catch((err) =&gt; {
+      if (err !== timeoutLimitMessage) {
+        return err;
+      }
+      console.log(timeoutLimitMessage);
+      if (promises.length &gt; requestLimit) {
+        throw new Error(RequestLimitMessage);
+      }
+      return Promise.race([...promises, requestWithTimeout(request, promises)]);
+    })
+    .then((resp) =&gt; resp);
+
+  return result;
+}
+</code></pre>
+","Q: Does Promise.race rejects the other promises after first fulfillment?
+A: <p>The answer is <strong>yes</strong>, they keep running.
+You can see the answer yourself</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const promise1 = new Promise((resolve, reject) =&gt; {
+  setTimeout(() =&gt; {
+    console.log('completing promise1 after 1 sec')
+    resolve('one');
+  }, 1000);
+});
+
+const promise2 = new Promise((resolve, reject) =&gt; {
+  setTimeout(() =&gt; {
+    console.log('completing promise2 after .5 sec')
+    resolve('two');
+  }, 500);
+});
+
+Promise.race([promise1, promise2]).then((value) =&gt; {
+  console.log(value);
+  // Both resolve, but promise2 is faster
+});</code></pre>
+</div>
+</div>
+</p>
+","Q: Setting a timeout for each promise within a promise.all
+A: <p>Here's a scheme that creates a <code>Promise.raceAll()</code> function that works kind of like a combination of <code>Promise.all()</code> and <code>Promise.race()</code> where the promises all have a timeout time and value so that if the promise doesn't resolve before that time, it will be short circuited to resolve with the passed in value.  This essentially puts each promise into a <code>Promise.race()</code> with a timer.  If the timer wins, the promise is resolved with the default value.  If the original promise wins, it's resolved with the actual promise result.  We use <code>Promise.race()</code> to resolve with the first one to finish (the timeout or the original promise).  This is a classic use for <code>Promise.race()</code> (in fact the only practical use I've ever really used it for).</p>
+
+<p>A classic example would be to get me all the results you can in the next 15 seconds.  Any results that take longer than 15 seconds, just return <code>null</code> for them and don't wait for them.  Here's the code to make this concept work:</p>
+
+<pre><code>Promise.delay = function(t, val) {
+    return new Promise(resolve =&gt; {
+        setTimeout(resolve.bind(null, val), t);
+    });
+}
+
+Promise.raceAll = function(promises, timeoutTime, timeoutVal) {
+    return Promise.all(promises.map(p =&gt; {
+        return Promise.race([p, Promise.delay(timeoutTime, timeoutVal)])
+    }));
+}
+</code></pre>
+
+<p>So, you use <code>Promise.raceAll()</code> like <code>Promise.all()</code> in that you pass it an array of promises, but you also pass"
+P3-604049,"Question title: function call within a vue js v-for directive makes the loop run into an infinite loop and I don't know why
+Tags: javascript, vue.js, vuejs2, vue-component
+Question body: I have this template:
+
+<template>
+<div>
+ <div v-for=""report in reports"">
+ <div class=""map"" v-bind:id=""mapID = report.started.toUpperCase()"" v-text=""report.started"">
+ {{hello(mapID)}}
+
+ </div>
+ </div>
+</div>
+
+and this model:
+
+<script>
+import addmap from '../components/addmap';
+export default {
+
+ data: function(){
+ return {
+ reports: [],
+ mapid: """",
+ map_id: ''
+ }
+ },
+
+ mounted: function(){
+ this.mapID = this.map_id;
+ this.allReport() 
+ },
+
+ components: {
+ 'addmap': addmap
+ },
+
+ computed: {
+ mapID: {
+ get: function(){
+ return this.map_id;
+ },
+
+ set: function(newValue){
+ this.map_id = newValue.toUpperCase();
+ }
+ } 
+ },
+
+ methods: {
+ hello: function(val){
+ console.log(val) 
+ },
+ allReport: function(){
+ axios.get('/reports').then(response => {
+ this.reports = response.data
+ });
+ }
+ }
+
+}
+
+Whenever I load this view, it report an infinite loop in the console, and I don't know why. 
+
+When I print just text it works fine, but whenever I try to call a function on each loop, it reports an infinite loop.
+
+I don't know why this happens and any possible recommendation or suggestion will be greatly appreciated. Thank you.","Q: Looping through a Component in Vue - Custom elements in iteration require 'v-bind:key' directives
+A: <p><s>could</s> <strong>should</strong> be:</p>
+<pre><code>&lt;app-server-status v-for=&quot;(server, index) in 5&quot; v-bind:key=&quot;index&quot;&gt;&lt;/app-server-status&gt;
+</code></pre>
+<p><strong>update:</strong></p>
+<p>according <a href=""https://it.vuejs.org/v2/guide/list.html"" rel=""nofollow noreferrer"">vue</a> documentation:</p>
+<blockquote>
+<p>It is recommended to provide a <code>key</code> attribute with <code>v-for</code> whenever
+possible, unless the iterated DOM content is simple, or you are
+intentionally relying on the default behavior for performance gains.</p>
+<p>Since it’s a generic mechanism for Vue to identify nodes, the <code>key</code>
+also has other uses that are not specifically tied to <code>v-for</code>, as we
+will see later in the guide.</p>
+<blockquote>
+<p><strong>Don’t use non-primitive values like objects and arrays as v-for keys.</strong>
+<strong>Use string or numeric values instead.</strong></p>
+</blockquote>
+<p>For detailed usage of the <code>key</code> attribute, please see the <code>key</code> <a href=""https://v2.vuejs.org/v2/api/#key"" rel=""nofollow noreferrer"">API
+documentation</a>.</p>
+</blockquote>
+","Q: DOM is not getting updated while the loop is continuous
+A: <p>After thinking about this for a while, i came up with a <em>brillant</em> solution in the form of an <code>onRender</code> function.</p>
+
+<p>Vue has an asynchronous update mechanism which you can wait for after adjusting data using <code>Vue.nextTick</code> or <code>vm.$nextTick</code> (view-model instance function). But this executes the callback after the DOM has been changed but not rendered yet. If you then <code>requestAnimationFrame</code> you end up right before the next render. At this point requesting another animation frame will cause the code to run until before the next frame's render, so finally a render will happen:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>// This is dumb.
+const onRender = callback =&gt;
+    Vue.nextTick(() =&gt;
+      requestAnimationFrame(() =&gt; 
+        requestAnimationFrame(callback)));
+
+var vm = new Vue({
+  el: '#app',
+  data: {
+
+    loading: false,
+
+  },
+  methods: {
+    run() {
+      this.loading = true;
+      console.log(this.loading);
+      onRender(() =&gt; {
+        for (let i = 0; i &lt; 1000000000; i++) {}
+        this.loading = false;
+        console.log(this.loading);
+      });
+    }
+  }
+})</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.loading {
+  width: 100%;
+  height: 100vh;
+  background: #ccc;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override","Q: Vue: Update part of an html string from data v-for loop with v-model input
+A: <ol>
+<li><code>name</code> should be in <code>data</code>, not in <code>props</code> (it's not coming from a parent, it's just reactive data, which needs to be tracked for changes internally - inside this component).</li>
+<li><code>statements</code> should be in <code>computed</code>, because you want Vue to update it whenever its reactive references (e.g: <code>this.name</code>) change. Besides, <code>this</code> is not what you think it is inside the <code>data</code> function.</li>
+</ol>
+<p>See it working:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""true"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code snippet-currently-hidden"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>new Vue({
+  el: ""#app"",
+  data: () =&gt; ({
+    name: 'Bob'
+  }),
+  computed: {
+    statements() {
+        return [
+        {
+          id: 'food',
+          text: '&lt;b&gt;'+ this.name + '&lt;/b&gt; likes to eat ice cream.',
+        },
+        {
+          id: 'fun',
+          text: 'Runing is the favorite activity of &lt;b&gt;'+ this.name + '&lt;/b&gt;',
+        },
+      ]
+    }
+  },
+})</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>body {
+  background: #20262E;
+  padding: 20px;
+  font-family: Helvetica;
+}
+
+#app {
+  background: #fff;
+  border-radius: 4px;
+  padding: 20px;
+}
+
+li {
+","Q: Issue with Vue js when passing v-model as array to components?
+A: <p>You made a mistake in passing props.</p>
+
+<pre><code>&lt;div id=""app""&gt;
+  &lt;p&gt;{{ message }}&lt;/p&gt;
+  &lt;jk :value=""add""&gt;&lt;/jk&gt;
+&lt;/div&gt;
+</code></pre>
+
+<p>And you need to add an unqiue <code>key</code> for each item when using <code>v-for</code>.</p>
+
+<pre><code>    &lt;div
+      v-for=""val in value""
+      :key=""val.id"" // recommended :)
+    &gt;
+        &lt;input type=""text"" v-bind:value=""val.a"" v-on:input=""$emit('input',$event.target.value)""&gt;
+        &lt;input type=""text"" v-bind:value=""val.b"" v-on:input=""$emit('input',$event.target.value)""&gt;
+    &lt;/div&gt;
+</code></pre>
+
+<p>Sometimes devs use <code>index</code> as <code>key</code>, but it is not recommended.</p>
+
+<pre><code>    &lt;div
+      v-for=""(val, index) in value""
+      :key=""index"" // not recommended :(
+    &gt;
+</code></pre>
+
+<p>Here is the full <a href=""https://jsfiddle.net/AntonioCollins/hpr3L4xk/3/"" rel=""nofollow noreferrer"">code</a>.</p>
+","Q: How to call a function inside a child component in `Vue3` created through a `v-for` loop?
+A: <p><strong>At first:</strong></p>
+<p>You don't really need to access the child components, to get their values. You can bind them dynamically on your data. I would prefer this way, since it is more Vue conform way to work with reactive data.</p>
+<p>But I have also implemented the other way you wanted to achieve, with accessing the child component's methods <code>getValue()</code>.</p>
+<p>I would not suggest to use <code>toString()</code> since it can be confused with internal JS <code>toString()</code> function.</p>
+<p><strong>In short:</strong></p>
+<ul>
+<li>the wrapping <code>&lt;div&gt;</code> is not necessary</li>
+<li>the <code>refs</code> should be applied to the <code>&lt;FormComponents&gt;</code> (see <a href=""https://vuejs.org/guide/essentials/template-refs.html#refs-inside-v-for"" rel=""nofollow noreferrer"">Refs inside v-for</a>)</li>
+<li><code>this.$refs.formComponents</code> returns the Array of your components</li>
+<li>FormComponent is used here as <code>&lt;form-components&gt;</code> (see <a href=""https://vuejs.org/guide/essentials/component-basics.html#dom-template-parsing-caveats"" rel=""nofollow noreferrer"">DOM Template Parsing Caveats</a>)</li>
+<li>The values are two-way bound with <a href=""https://vuejs.org/guide/components/v-model.html#component-v-model"" rel=""nofollow noreferrer"">Component v-model</a></li>
+</ul>
+<p>Here is the working playground with the both ways of achieving your goal.
+Pay attention how the values are"
+P3-310265,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.","Q: Sybase Features
+A: <p>Both are not supported by ASE 12.5</p>
+","Q: How to enable ssl function in sybase database？
+A: <p>While OP has mentioned using the <code>isql</code> command line tool, <code>isql</code> can be used to access at least 3 of the SAP(Sybase) RDBMS products ... ASE, IQ, SQLAnywhere.  This answer assumes OP is using ASE ...</p>
+<p>There are several steps involved in setting up SSL, with many of the steps depending on your specific situation, eg:</p>
+<ul>
+<li>requesting and authorizing the SSL certificate (3rd party vs self-generated? self-generated with what tool?)</li>
+<li>updating the ASE server's directory entries (linux/unix/<code>interfaces</code> vs windows/<code>sql.ini</code>? configuring ASE to allow SSL, non-SSL, or both connection types?)</li>
+<li>matching cipher suites and TLS protocol with your application capabilities</li>
+</ul>
+<p>I'd recommend reviewing the <a href=""https://help.sap.com/docs/SAP_ASE/2705a3b1e3df4514ab089cfedf87750d/a946ebcabc2b1014a699adf27c9f6315.html"" rel=""nofollow noreferrer"">SSL Overview</a> chapter in the Security Administration Guide.</p>
+<p>After reviewing the manual and determining the steps needed for your environment, if you run into problems configuring your ASE server then consider asking a new question related to the specific issue you're trying to address.</p>
+","Q: How to connect to Sybase database from .net core
+A: <p>There is a new SQL Anywhere driver for .NET Core. Support for EF Core is unfortunately still missing.</p>
+<p>The following is the entry from SAP:</p>
+<p>SQL Anywhere .NET Core Data Provider
+The SQL Anywhere Provider for .NET Core is an ADO.NET driver that provides data access from .NET Core applications to SAP SQL Anywhere databases.</p>
+<p>The driver is Sap.Data.SQLAnywhere.Core.v2.1.dll and is available on Microsoft Windows. It is included in the SAP SAP IQ Database Client.</p>
+<p>ADO.NET Support
+Most ADO.NET features are supported by the provider. The following ADO.NET functionality is not available for .NET Core:</p>
+<ul>
+<li>Distributed transaction enlistment with a transaction coordinator</li>
+<li>SACredential class</li>
+<li>SAConnection( string connectionString,SACredential credential) method</li>
+<li>SAPermission class</li>
+<li>SAFactory.CreatePermission method</li>
+<li>Entity Framework</li>
+</ul>
+<p><a href=""https://help.sap.com/viewer/a894a54d84f21015b142ffe773888f8c/16.1.5.0/en-US/81e7c7253f0b42a0b8fb0f6f8a30de2d.html"" rel=""nofollow noreferrer"">https://help.sap.com/viewer/a894a54d84f21015b142ffe773888f8c/16.1.5.0/en-US/81e7c7253f0b42a0b8fb0f6f8a30de2d.html</a></p>
+","Q: How to connect to Sybase database from .net core
+A: <p>You have a couple of options of connecting to an ASE database in .net core:</p>
+
+<ol>
+<li>Set up an ODBC Data Source for your Sybase Database and use the <a href=""https://www.nuget.org/packages/System.Data.Odbc"" rel=""noreferrer""><code>System.Data.Odbc</code></a> namespace/package on nuget. This package is currently in pre-release and targets <code>.net core 2.0+</code>.
+
+<ul>
+<li>If you can't upgrade to <code>2.0</code> or <code>2.1</code> then this option is not viable.</li>
+<li>For a while I tried using this package, but had issues when it came to retrieving return values from procedure calls. Also the lack of support for named parameters was quite annoying.</li>
+</ul></li>
+<li>Use the <a href=""https://www.nuget.org/packages/AdoNetCore.AseClient"" rel=""noreferrer""><code>AdoNetCore.AseClient</code></a> namespace/package on nuget.
+
+<ul>
+<li>I started writing this due to my frustrations in using ODBC, and seeing no alternative</li>
+<li>This is intended to support <code>.net core 1.0</code>, <code>1.1</code>, <code>2.0</code> (and <code>2.1</code> when it is released), and <code>framework 4.6</code>. The reason for <code>4.6</code> support is so that it can be a drop-in replacement.</li>
+<li>If you want to read the sources/documentation and figure out if it's the right fit for you, it's <a href=""https://github.com/DataAction/AdoNetCore.A","Q: How to connect to Sybase SQL Anywhere 5 database running on 9 server using native ADO.NET?
+A: <p>&quot;ENG=dbservername;DBN=databasename;UID=userid; PWD=password;LINKS = tcpip(host = ipaddress;port=theport)&quot;</p>
+<p>Capitalization IS important it seems.</p>
+<p>So, to connect to this legacy database from ADO.NET DO NOT use drivers from 12 to 17, use the 9 version driver, and that particular connection string.</p>
+<p>If someone knows how to stop the version 12 onwards drivers from firing off that chained option, or how to add support for that option to a version 5 database running on a version 9 server, feel free to share.</p>
+"
+P3-298225,"Question title: PHP + Wikipedia: Get content from the first paragraph in a Wikipedia article?
+Tags: xpath, domdocument, wikipedia, wikipedia-api, domxpath
+Question body: I’m trying to use Wikipedia’s API (api.php) to get the content of a Wikipedia article provided by a link (like: http://en.wikipedia.org/wiki/Stackoverflow).
+And what I want is to get the first paragraph (which in the example of the Stackoverflow wiki article is: Stack Overflow is a website part of the Stack Exchange network[2][3] featuring questions and answers on a wide range of topics in computer programming.[4][5][6]).
+
+I’m going to do some data manipulation with it.
+
+I’ve tried with the API url: http://en.wikipedia.org/w/api.php?action=parse&page=Stackoverflow&format=xml but it gives me some kind of error. It outputs:
+
+<api>
+<parse displaytitle=""Stackoverflow"" revid=""289948401"">
+<text xml:space=""preserve"">
+<ol> <li>REDIRECT <a href=""/wiki/Stack_Overflow"" title=""Stack Overflow"">Stack Overflow</a></li> </ol> <!-- NewPP limit report Preprocessor node count: 1/1000000 Post-expand include size: 0/2048000 bytes Template argument size: 0/2048000 bytes Expensive parser function count: 0/500 --> <!-- Saved in parser cache with key enwiki:pcache:idhash:21772484-0!*!0!!*!* and timestamp 20110525165333 -->
+</text>
+<langlinks/>
+<categories/>
+<links>
+<pl ns=""0"" exists="""" xml:space=""preserve"">Stack Overflow</pl>
+</links>
+<templates/>
+<images/>
+<externallinks/>
+<sections/>
+</parse>
+</api>
+
+I found this snippet of code that I’ve tried
+
+$doc = new DOMDocument();
+$doc->loadHTML($wikiPage);
+$xpath = new DOMXpath($doc);
+$nlPNodes = $xpath->query('//div[@id=""bodyContent""]/p');
+$nFirstP = $nlPNodes->item(0);
+$sFirstP = $doc->saveXML($nFirstP);
+echo $sFirstP; 
+
+but I can’t get the HTML content in the variable $wikiPage.
+
+I do not know if this is the best or most optimal way to do it so please feel free to comment on that and otherwise any suggestion or solutions would be very appreciated.
+
+Thank you
+
+- Mestika","Q: Programmatically getting an article from WikiPedia in .NET
+A: <p>You could do this a couple of ways:</p>
+
+<p>Using <a href=""https://htmlagilitypack.codeplex.com/"" rel=""nofollow"">HtmlAgilityPack</a> and parse the html.  From the looks of that page all sections seem to be in the format</p>
+
+<pre><code>&lt;div class=""section""&gt;
+</code></pre>
+
+<p>Also from what I can glance from the <code>LINQ to Wiki</code> api, you can get page data by categories (which I believe is the sections you refer too).  Further analysis would be needed but I suggest you look into:</p>
+
+<ul>
+<li><p><a href=""https://github.com/svick/LINQ-to-Wiki/blob/master/LinqToWiki.Core/Internals/PageData.cs"" rel=""nofollow"">PageData</a></p></li>
+<li><p><a href=""https://github.com/svick/LINQ-to-Wiki/blob/master/LinqToWiki.Core/Internals/NamespaceInfo.cs"" rel=""nofollow"">NamespaceInfo</a></p></li>
+</ul>
+","Q: How to get a single paragraph from the Wikipedia API
+A: <p>You can use <code>action=parse</code> to get the HTML of a specific section.</p>
+
+<p>First you have to find out the sectionindex by calling:</p>
+
+<pre><code>https://en.wikipedia.org/w/api.php?action=parse&amp;prop=sections&amp;page=2018_AFC_Champions_League_group_stage&amp;format=json&amp;formatversion=2&amp;callback=?
+</code></pre>
+
+<p>In this case the index for ""Group_C"" is 8.</p>
+
+<p>The following URL returns the text for your desired section. Just replace parameter <code>section</code> with the index number obtained by the previous request.</p>
+
+<pre><code>https://en.wikipedia.org/w/api.php?action=parse&amp;prop=text&amp;page=2018_AFC_Champions_League_group_stage&amp;section=8&amp;format=json&amp;formatversion=2&amp;callback=?
+</code></pre>
+","Q: Call the first string from json
+A: <p>The list of suggestions is available in <code>w[1]</code>, and you need to iterate through that list to do something with it.</p>
+","Q: Call the first string from json
+A: <p>If w[1] is throwing that error like you say, there is probably something else wrong with your code.  If you can use jQuery I'd strongly recommend it for jsonp.  This code does what you ask:</p>
+
+<p><a href=""http://jsfiddle.net/Hg4KJ/"" rel=""nofollow"">http://jsfiddle.net/Hg4KJ/</a></p>
+
+<pre><code>$.ajax({
+    url: 'http://en.wikipedia.org/w/api.php?action=opensearch&amp;search=wiki&amp;callback=wikipedia',
+    dataType: 'jsonp',
+    callback: 'wikipedia'
+}).done(function(w){
+    var items = w[1];
+
+    for(var i = 0, il = items.length; i &lt; il; i++){
+        console.log(items[i]);
+    }
+});
+</code></pre>
+","Q: How to access data from Wikipedia OpenSearch API which is in JSON format?
+A: <p>First you need to change 'format=jsonfm' to 'format=json' in your query string. Then you can get data with jQuery for example:</p>
+
+<pre><code>$.ajax({
+    url: ""https://en.wikipedia.org/w/api.php?action=opensearch&amp;format=json&amp;search=Robert&amp;limit=6&amp;suggest=1&amp;redirects=return&amp;callback=ttt"",
+    jsonp: ""callback"",
+    dataType: ""jsonp"",
+    success: function( response ) {
+        console.log( response );
+    }
+});
+</code></pre>
+
+<p>And you'll get your array of arrays</p>
+"
+P3-961525,"Question title: SignalR Max Connections
+Tags: azure-web-app-service, signalr-hub, signalr.client
+Question body: On a Azure WebApp Service, with selfhosted SignalR Hub (inside IIS) does someone know the maximum number of concurrent connections that the Hub can broadcast to without problems? Can someone suggest any trick to avoid disconnection of the clients?","Q: Troubleshooting the websocket limit in Azure, active connections
+A: <p>I suggest you define a variable to count the connections. If a web socket connection is opened, just increase the number of connections. If a web socket connection is closed, decrease the number of connections. Code below is for your reference.</p>
+
+<p><strong>Count the connections for ASP.NET SignalR.</strong></p>
+
+<pre><code>public class MyHub : Hub
+{
+    private int _connectionCount = 0;
+
+    public override Task OnConnected()
+    {
+        _connectionCount++;
+        return base.OnConnected();
+    }
+
+    public override Task OnReconnected()
+    {
+        _connectionCount++;
+        return base.OnReconnected();
+    }
+
+    public override Task OnDisconnected(bool stopCalled)
+    {
+        _connectionCount--;
+        return base.OnDisconnected(stopCalled);
+    }
+}
+</code></pre>
+
+<p><strong>Count the connections in traditional ASP.NET.</strong></p>
+
+<pre><code>public class WSChatController : ApiController
+{
+    private int _connectionCount = 0;
+
+    public HttpResponseMessage Get()
+    {
+        if (HttpContext.Current.IsWebSocketRequest)
+        {
+            HttpContext.Current.AcceptWebSocketRequest(ProcessWSChat);
+        }
+        return new HttpResponseMessage(HttpStatusCode.SwitchingProtocols);
+    }
+
+    private async Task ProcessWSChat(AspNetWebSocketContext context)
+    {
+        WebSocket socket = context.WebSocket;
+        while (true)
+        {
+            ArraySegment&lt;byte&gt; buffer = new ArraySegment&lt;byte&gt;(new byte[1024]);
+            WebSocketReceiveResult result = await socket.ReceiveAsync(
+                buffer, CancellationToken.None);
+            if (socket.State == WebSocketState.Open)
+            {
+                _connectionCount++;
+                //Process the request
+            }
+            else
+            {
+                _connectionCount--;
+                break;
+            }
+        }
+    }
+}
+</code></pre>
+","Q: Limits for websocket connections in azure
+A: <p>It makes sense that Azure Websites have a limit on concurrent connected users. 
+Are you really gonna need to support 10k of them ? it looks like you're gonna have to look elsewhere for hosting, because 10 instances of standard web sites is 3500 users max :-/</p>
+
+<p>If you're using ASP.NET with signalR, you may have more luck with <a href=""http://blogs.msdn.com/b/silverlining/archive/2012/06/27/windows-azure-websites-web-roles-and-vms-when-to-use-which.aspx"" rel=""nofollow"">Azure Web Roles</a> (the <a href=""http://www.asp.net/signalr/overview/signalr-20/performance-and-scaling/scaleout-with-windows-azure-service-bus"" rel=""nofollow"">service bus/signalr nuget package</a> makes it really easy to build scaling applications without worrying about sharing client states between your web role instances). </p>
+","Q: SignalR Service large message options
+A: <p>Please consider that SignalR is not meant to work with large amount of data-per-request. That's what the project maintainers say, even if this kind of functionality can be achieved in various ways. </p>
+
+<p>This is not related to the .net/azure nature of what you are using, but it's true for every implementation of SignalR.</p>
+
+<p>You can find more info about the performance considerations here:
+<a href=""https://learn.microsoft.com/en-us/aspnet/signalr/overview/performance/signalr-performance"" rel=""nofollow noreferrer"">MSDN SignalR Performance</a></p>
+
+<p>My suggested option is: use SignalR for a fast, slim real-time communication system. Use another piece of software to achieve large data payloads transit with no worry.</p>
+
+<p>These are the use cases covered ""officially"" by the product SignalR Azure Service:</p>
+
+<ul>
+<li>Apps that require high frequency updates from the server. Examples are gaming, voting, auction, maps, and GPS apps.</li>
+<li>Dashboards and monitoring apps. Examples include company dashboards and instant sales updates.</li>
+<li>Collaborative apps. Whiteboard apps and team meeting software are examples of collaborative apps.</li>
+<li>Apps that require notifications. Social networks, email, chat, games, travel alerts, and many other apps use notifications.</li>
+</ul>
+
+<p>Does your application fall into one or more of these cases? If not, than consider using a different strategy to achieve your goal.</p>
+","Q: Azure SignalR Auto-scaling
+A: <p>Azure SignalR Service supports autoscale as of 2022 if you select premium pricing tear.</p>
+<ul>
+<li>Go to Scale up on the SignalR Service and select Premium pricing
+tear.</li>
+<li>Go to Scale out and create a custom autoscale.</li>
+</ul>
+<p>The examples says that you can scale up if the metric &quot;Connection Quota Utilization&quot; is over 70% (should be about 700 out of your 1000 connections for your first unit). You can also scale down with a similar rule. The examples says to scale down when the connection quota is under 20%.</p>
+<p>20% from the example seems a bit restrictive, but I guess its to avoid unneeded scaling. The client connections should be closed and reconnected while scaling down, so doing so very frequently is probably a bad idea.</p>
+<p><a href=""https://learn.microsoft.com/en-us/azure/azure-signalr/signalr-howto-scale-autoscale"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/azure/azure-signalr/signalr-howto-scale-autoscale</a></p>
+","Q: Azure SignalR Auto-scaling
+A: <p>Azure SignalR service doesn't support any auto-scaling capabilities out of the box.</p>
+<p>If you want to <em>automatically</em> increase or decrease the number of units based on the current number of concurrent connections, you will have to implement your own solution. You may for example try to do this using a Logic App as suggested <a href=""https://staffordwilliams.com/blog/2019/07/13/auto-scaling-signalr-service-with-logic-apps/"" rel=""nofollow noreferrer"">here</a>.</p>
+<p>The common approach is otherwise to increase the number of units manually using the portal, the REST API or the Azure CLI.</p>
+"

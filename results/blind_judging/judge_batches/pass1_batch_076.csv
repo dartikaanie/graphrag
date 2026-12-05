@@ -1,0 +1,2199 @@
+row_id,question,reference_answer,generated_answer
+P1-683761,"Question title: Tomcat classpath loader javax.mail.Session conflict with spring-boot-starter-mail
+Tags: java, spring-boot, tomcat, jakarta-mail
+Question body: Trying to deploy a Spring Boot app on Tomcat (not the embedded Tomcat). I have configured a Java mail session on the Tomcat server config, and I'm trying to access it as a JNDI value in my app. For some reason, my app gets an error and shows this: 
+
+Caused by: java.lang.IllegalArgumentException: The local resource link [support] that refers to global resource [mail/support] was expected to return an instance of [javax.mail.Session] but returned an instance of [javax.mail.Session]
+ at org.apache.naming.factory.ResourceLinkFactory.getObjectInstance(ResourceLinkFactory.java:163)
+ at javax.naming.spi.NamingManager.getObjectInstance(NamingManager.java:321)
+ at org.apache.naming.NamingContext.lookup(NamingContext.java:840)
+
+I have included javax.mail.jar in the Tomcat /lib folder. I also have spring-boot-starter-mail included in my pom.xml
+
+I've tried removing the javax.mail.jar from Tomcat's lib, but that causes an error on Tomcat start because it can't create the mail session. I've also tried removing spring-boot-starter-mail, but that interferes with some of my code that requires JavaMailSender and other mail components. I've tried messing with the JNDI import and stuff like that, but to no avail. I've also tried checking the version of the mail jar included by spring-boot-starter-mail, and updating the jar in Tomcat to match. I've also checked my transitive dependencies in Maven to see if a different mail implementation is being pulled in, and there's nothing. So I'm kind of all out of ideas. 
+
+Here's where I'm getting the JNDI value in my web.xml: 
+
+<resource-ref>
+ <description>The mail session configured in Tomcat</description>
+ <res-ref-name>mail/support</res-ref-name>
+ <res-type>javax.mail.Session</res-type>
+ <res-auth>Container</res-auth>
+ </resource-ref>
+
+Here's what I have configured in Tomcat's server.xml: 
+
+<GlobalNamingResources>
+<Resource name=""mail/support""
+ auth=""Container""
+ type=""javax.mail.Session""
+ mail.smtp.host=""smtp.XXX.XXX""
+ mail.smtp.user=""support""
+ mail.smtp.from=""support@XXX.org"" />
+</GlobalNamingResources>
+
+And here's what's in context.xml: 
+
+<Context>
+<ResourceLink global=""mail/support"" name=""mail/support"" type=""javax.mail.Session"" />
+</Context>
+
+I'd like to be able to use spring-boot-starter-mail, and use a globally configured JNDI mail session. I don't know if those are just incompatible wishes, but I don't see why they should be.","Ok, so the solution was indeed what @Bill Shannon suggested. I had to include the com.sun.mail dependency with the Maven provided scope. My particular issue was that the project was already using the spring-boot-starter-mail dependency, which includes the com.sun.mail jar. So I had to exclude that from my Maven dependency. So the complete Maven dependency related to mail stuff looks like this: 
+
+<dependency>
+ <groupId>com.sun.mail</groupId>
+ <artifactId>javax.mail</artifactId>
+ <version>1.5.6</version>
+ <scope>provided</scope>
+</dependency>
+<dependency>
+ <groupId>org.springframework.boot</groupId>
+ <artifactId>spring-boot-starter-mail</artifactId>
+ <exclusions>
+ <exclusion>
+ <groupId>com.sun.mail</groupId>
+ <artifactId>javax.mail</artifactId>
+ </exclusion>
+ </exclusions>
+</dependency>
+
+That seems a little obvious now. I think my main source of confusion was the weird Tomcat error message. Thanks for anyone who took a look at this, hopefully this resolves the issue for someone else!","The problem you're encountering arises from classloader conflicts between the `javax.mail` implementation provided by the `spring-boot-starter-mail` dependency and the one you've manually added to Tomcat's `lib` directory. Both are trying to use the same class `javax.mail.Session`, but they're not compatible because they're loaded by different classloaders.
+
+Here’s a step-by-step strategy to resolve this issue while leveraging both Spring Boot's mail capabilities and your JNDI configuration:
+
+### Solution Steps
+
+1. **Remove `javax.mail.jar` from Tomcat's `lib` directory**: This is important to reduce classloader conflicts. Rely on the version provided by `spring-boot-starter-mail`. Ensure that your `server.xml` and `context.xml` remain intact for the JNDI resource configuration.
+
+2. **Ensure Spring Boot is set to use JNDI for mail sessions**: You need to inform Spring Boot that you want to use the JNDI resource configured in Tomcat. It can be done by adding a `spring.datasource.jndi-name` or `spring.mail.jndi-name` configuration to your `application.properties` or `application.yml`.
+
+ Example for `application.properties`:
+ ```properties
+ spring.mail.jndi-name=java:comp/env/mail/support
+ ```
+
+ This explicitly tells Spring Boot to use the JNDI resource `mail/support`.
+
+3. **Add required dependencies**: Ensure that you have the necessary dependencies in your `pom.xml`. Since you are using `spring-boot-starter-mail`, it should automatically include the necessary JavaMail dependencies.
+
+4. **Verify your Spring Boot Configuration**: Double-check your Spring Boot JavaMail configuration in your application class so that it knows to utilize the JNDI configuration.
+
+5. **Avoid Classpath Conflicts**: Make sure you do not package the `javax.mail` classes in your Spring Boot application (e.g., avoid using the `provided` scope for the dependency if you are directly including it). 
+ 
+6. **Check ClassLoader**: If you continue having issues, ensure that there are no other conflicting `javax.mail` classes in your classpath. You might want to run a dependency tree to double-check:
+
+ ```sh
+ mvn dependency:tree
+ ```
+
+ Ensure that there isn't a duplicate or conflicting version of `javax.mail`.
+
+### Example Configuration
+
+Here’s how your `application.properties` might look:
+
+```properties
+# Mail configuration to use JNDI resource
+spring.mail.jndi-name=java:comp/env/mail/support
+```
+
+After making these changes, restart your Tomcat server and redeploy your Spring Boot application. This combination should solve the conflict issue, allowing you to use your globally configured JNDI mail session while still leveraging Spring Boot's mailing functionalities.
+
+If you still encounter issues after these steps, please check the full stack trace and any additional error messages that may provide more insights into what’s going wrong."
+P1-720407,"Question title: I am New To Flutter And I am In Bind with SetState Operation, I am Trying to Organize Code in a Block By Block way but setState is not working,
+Tags: flutter, dart
+Question body: This is The code I am using, I have Created a New Folder name HomePage in the lib folder and placed my Home.dart file there, Every thing was great until I got to setState. setState is Simply not Working.
+
+Main.Dart Code
+
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+main() => runApp(new DarkX());
+
+class DarkX extends StatefulWidget {
+
+ @override
+ State<StatefulWidget> createState() {
+ return new DarkXState();
+ }
+
+}
+
+class DarkXState extends State<DarkX>{
+
+@override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage();
+ return home;
+ }
+
+} 
+
+Home.Dart Code `
+
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage {
+
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ }
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+now when I use setState in refreshHomePage function, its not working and an warning ""The declaration 'setState' isn't referenced.
+Try removing the declaration of 'setState'.dart(unused_element)"" is showing. Any suggestions Please.
+Any help is Appreciated.","The first thing you should remember that's setState() method is a method of an State<E extends StatefulWidget> class. According your source code, you are calling setState() method of DarkXAppHomePage class. The DarkXAppHomePage class are not both of State class and State's subclass. So that reason, your code did not work. Your setState() method did wrong implement also. Your solution for you, I advise you 2 steps.
+
+The first step, you should read this docs again carefully.
+
+The second step, I will help you step by step modify your source.
+
+Step 1: Your original source.
+
+class DarkXAppHomePage {
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ } // ★ => Look at this, wrong implement. You have to put a method as `setState()` parameter instead of write a new `setState()` method liked that.
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+Step 2: Shorten this for make it easy to read. (Maybe not easy to understand. However we will update it soon.).
+
+class DarkXAppHomePage { 
+ var _isLoading = true;
+
+ createHomePage() => MaterialApp(home: createHomePageScaffold(), debugShowCheckedModeBanner: false);
+
+ //Scaffold For Home Page
+ createHomePageScaffold() => Scaffold(appBar: homeAppBar(), body: homeBody());
+
+ //AppBar For Home Page
+ homeAppBar() => AppBar(title: createText('Welcome'), actions: <Widget>[refreshButton(refreshHomePage)]);
+
+ //Body For Home Page
+ homeBody() => Center(child: _isLoading ? CircularProgressIndicator() : createText('Finished Loading'));
+
+ refreshButton(Function onPress) => IconButton(icon: refreshIcon(), onPressed: () => onPress());
+
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => _isLoading = false); // ★ => `() => _isLoading = false` is the short way represent an anonymous method. You put this anonymous method as a parameter of `setState()`
+
+ //Create Text
+ createText(String text) => Text(text);
+
+ //Refresh Icon
+ refreshIcon() => Icon(Icons.refresh);
+
+}
+
+Step 3: Now, just take a break. You have to create a StatefulWidget which include _isLoading property.
+
+class DarkXAppHomePage extends StatefulWidget {
+ var _isLoading = true;
+
+ @override
+ _DarkXAppHomePageState createState() => _DarkXAppHomePageState();
+}
+
+class _DarkXAppHomePageState extends State<DarkXAppHomePage> {
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => widget._isLoading = false); // ★ => Just look at this. It have a obscure technique here. If you have right impelement which detail here (https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html), Flutter framework auto put the instance of your `DarkXAppHomePage` inside `_DarkXAppHomePageState` with the named `widget`. As you see, the `_DarkXAppHomePageState` force state of `State<DarkXAppHomePage>` and `DarkXAppHomePage` have `createState()` method which provided `_DarkXAppHomePageState`.
+
+ @override
+ Widget build(BuildContext context …[truncated]","The issue you are facing is due to the way `setState` is being used. In your `DarkXAppHomePage` class, `setState` is declared in the `refreshHomePage` method, but it's not associated with any widget that extends `StatefulWidget`. The `setState` method is a part of `State` class and should be used within a `StatefulWidget`.
+
+To fix the problem, you need to ensure that the `refreshHomePage` function can properly call `setState`. One approach is to pass a callback to your `DarkXAppHomePage` class so that it can call `setState` from the parent `StatefulWidget`.
+
+Here’s how you can adjust your code:
+
+1. Modify the constructor of your `DarkXAppHomePage` class to accept a `VoidCallback` for `setState`:
+
+```dart
+Class DarkXAppHomePage {
+ final VoidCallback setStateCallback; // Add this line
+
+ DarkXAppHomePage(this.setStateCallback); // Modify constructor
+
+ //... Other methods remain unchanged
+}
+```
+
+2. Update the `createHomePage` method call in your `DarkXState` class to pass the `setState` function:
+
+```dart
+Var home = new DarkXAppHomePage(() {
+ setState(() {}); // Use setState here
+}).createHomePage();
+```
+
+3. Update the `refreshHomePage` method to simply call the passed `setStateCallback` instead of declaring a new `setState`.
+
+```dart
+RefreshHomePage() {
+ setStateCallback(); // Just call the callback
+}
+```
+
+With these changes, the `refreshButton` in your `homeAppBar` will correctly trigger the `setState` in the `DarkXState`, allowing you to update the UI when `_isLoading` changes.
+
+[catatan: informasi tidak tersedia] specific implementation details or examples for this particular case directly. However, they do provide insight into the use of `setState`. For instance, it's suggested that `setState` should be used where it is intended, typically within a `StatefulWidget`'s scope."
+P1-870925,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Your ng-change is attempting to save a single string as a record. You can't arbitrarily pass any value into $save; it must be a row index or the row itself.
+
+Looking at the documentation for row editable, it looks like you can trigger an event each time a row ""saves"". I'd recommend giving that document a heavy poring over.
+
+Something similar to this should do the trick, since the saveRow observable will return whatever data object exists in that spreadsheet row (i.e. the record from $asArray):
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function(item) {
+ $scope.comments.$save(item);
+};","To achieve a 3-way binding between UI-Grid and Firebase while ensuring that changes to the UI-Grid cells persist back to Firebase, you can follow the method that was shared in your context.
+
+1. **Set up the grid's API**:
+ You need to register an API for the grid where you can set up the saving logic when a row is edited. This is done in the `onRegisterApi` method for the `gridOptions`. 
+
+ ```javascript
+ $scope.gridOptions.onRegisterApi = function(gridApi) {
+ // set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+ };
+ ```
+
+2. **Define the saveRow function**:
+ Inside this function, you will need to invoke the `$save` method on your Firebase array (`$scope.comments`). Ensure to handle the returned promise correctly to maintain the UI-Grid's requirement for a save promise.
+
+ ```javascript
+ $scope.saveRow = function(rowEntity) { 
+ // Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref) {
+ ref = $scope.comments; 
+ });
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise($scope.gridApi.grid, rowEntity, promise.promise);
+ 
+ // fake a delay of 1 second whilst the save occurs, return error if item is empty
+ $interval(function() {
+ if (rowEntity === '') {
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+ };
+ ```
+
+3. **Using a fake promise**:
+ Since you are not quite sure how to handle the actual promise returned by the Firebase save operation, you're utilizing a fake promise. This is temporarily acceptable, but for a more accurate implementation, you should directly use the promise returned from the `$save()` function as your save promise for UI-Grid. 
+
+With these steps, your setup allows for 3-way data binding where changes in the UI-Grid will update Firebase, and updates from Firebase will reflect back in the UI-Grid.
+
+[catatan: informasi tidak tersedia] explicit instructions regarding integrating UI-Grid with Firebase, nor do they detail how to handle promises effectively, so it seems in this case, you'll be relying on your own adaptation based on the knowledge shared within your community context."
+P1-283640,"Question title: Clearcase: make baseline, but donot recommend, Can it cause error for others
+Tags: clearcase
+Question body: This is regarding, IBM Rational Clearcase Explorer application. If we deliver some files, and take the step of ""make baseline"". After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream?","After that, if we don't do the ""Recommend Baseline"" step, will it cause problem for others trying to deliver to the same stream? 
+
+deliver, no. Rebase maybe, as ClearCase will rebase by default the recommended baseline of the parent (source) UCM stream.
+
+But for delivering (cleartool deliver), you can deliver the baseline you want.
+
+Since the deliver stream's recommended baseline is selected by default, that could also trip a user not double-checking the exact name of the auto-selected baseline.","[catatan: informasi tidak tersedia] the scenario regarding not recommending a baseline after creating it in IBM Rational ClearCase. Specifically, there is no direct information on whether failing to recommend a baseline can cause problems for others trying to deliver to the same stream. 
+
+However, there are mentions of the importance of baseline recommendations in the context of delivering work. For instance, it is suggested to rebase before delivering, which typically involves the recommended baseline mechanism; this is meant to help developers integrate their work with the most recent stable baselines before delivery, minimizing merge conflicts. This implies that not having a recommended baseline may complicate the delivery process but does not provide a definitive answer to your specific question."
+P1-756401,"Question title: C# List<T> vs IEnumerable<T> performance question
+Tags: c#, performance, list, ienumerable
+Question body: Hi suppose these 2 methods:
+
+private List<IObjectProvider> GetProviderForType(Type type)
+ {
+ List<IObjectProvider> returnValue = new List<IObjectProvider>();
+
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ {
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+ {
+ returnValue.Add(provider.Value);
+ }
+ }
+ return returnValue;
+ }
+
+private IEnumerable<IObjectProvider> GetProviderForType1(Type type)
+ {
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+
+ yield return provider.Value; 
+ }
+
+Which one is quicker? When I look at the first method, I see that the memory is allocated for List, what in my opinion it's not needed. The IEnumerable method seems to be quicker to me.
+
+For instance, suppose you call 
+
+int a = GetProviderForType(myType).Count;
+int b = GetProviderForType1(myType).Count();
+
+Now, another issue is, is there a performance difference between these 2 above?
+
+What do you think?","In this particular case, using the IEnumerable<T> form will be more efficient, because you only need to know the count. There's no point in storing the data, resizing buffers etc if you don't need to.
+
+If you needed to use the results again for any reason, the List<T> form would be more efficient.
+
+Note that both the Count() extension method and the Count property will be efficient for List<T> as the implementation of Count() checks to see if the target sequence implements ICollection<T> and uses the Count property if so.
+
+Another option which should be even more efficient (though only just) would be to call the overload of Count which takes a delegate:
+
+private int GetProviderCount(Type type)
+{
+ return _objectProviders.Count(provider =>
+ (provider.Key.IsAssignableFrom(type) 
+ || type.IsAssignableFrom(provider.Key))
+ && provider.Value.SupportsType(type));
+}
+
+That will avoid the extra level of indirections incurred by the Where and Select clauses.
+
+(As Marc says, for small amounts of data the performance differences will probably be negligible anyway.)","There are some key differences between the two methods you outlined, `GetProviderForType` which returns a `List<IObjectProvider>` and `GetProviderForType1` which returns an `IEnumerable<IObjectProvider>`.
+
+1. **Memory Allocation**: The `GetProviderForType` method allocates a `List<IObjectProvider>` and fills it with items, thus it involves memory allocation upfront. In contrast, `GetProviderForType1` uses `yield return`, which does not allocate a `List` beforehand and produces each item on demand, potentially leading to lower memory usage if the full collection does not need to be materialized.
+
+2. **Execution Behavior**: The method returning `IEnumerable<IObjectProvider>` allows for deferred execution. This means that the items are only enumerated as they are needed, which can be more efficient if the entire collection is not required. However, if you call `Count()` on the `IEnumerable`, it will still need to enumerate through all items to count them and. Thus, while it can be quicker in terms of execution for fewer items, it may not provide a performance benefit when the entire collection size is needed immediately.
+
+3. **Performance Differences**: As for performance differences when calling `Count()` on the results of the methods, the first (`List<IObjectProvider>`) would return the count directly since it knows its size, leading to better performance when the complete list is needed. The second method, `IEnumerable<IObjectProvider>`, needs to enumerate through all the items to determine the count, which can lead to worse performance in scenarios where a full count is needed.
+
+In conclusion, the choice between returning `List<IObjectProvider>` versus `IEnumerable<IObjectProvider>` depends on the specific use case. If you mostly need to iterate through the result without needing the complete list immediately, `IEnumerable` can be advantageous due to lower initial memory allocation. If, however, you require the total count of items right away, `List` would be the better choice."
+P1-811721,"Question title: microchip exception handling
+Tags: exception, microchip, pic32
+Question body: While running my program on a microchip ICD3 device, the exception handling looks weird. The program will stop response while exception occurs. While checking the code, I noticed that the default-general-exception-handler.c will create an infinite loop. It is really confusing because I cannot know where the error occurs and what is the reason. Does that mean Microchip doesn't support exception handling? Or is there a way to read the error message?
+
+infinite loop:
+
+--- \home\c11067\work\C32\builds\pic32-microchip-release-1.12-20101221-rc2-20101221\pic32-libs\libc\stubs\default-general-exception-handler.c
+9D00DD28 1000FFFF beq zero,zero,0x9d00dd28
+9D00DD2C 00000000 nop 
+
+By defining a _general_exception_handler, it works!
+
+// declared static in case exception condition would prevent
+// auto variable being created
+static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+ EXCEP_AdES, // address error exception (store)
+ EXCEP_IBE, // bus error (ifetch)
+ EXCEP_DBE, // bus error (load/store)
+ EXCEP_Sys, // syscall
+ EXCEP_Bp, // breakpoint
+ EXCEP_RI, // reserved instruction
+ EXCEP_CpU, // coprocessor unusable
+ EXCEP_Overflow, // arithmetic overflow
+ EXCEP_Trap, // trap (possible divide by zero)
+ EXCEP_IS1 = 16, // implementation specfic 1
+ EXCEP_CEU, // CorExtend Unuseable
+ EXCEP_C2E // coprocessor 2
+} _excep_code;
+
+static unsigned int _epc_code;
+static unsigned int _excep_addr;
+
+// this function overrides the normal _weak_ generic handler
+void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"" : ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"" : ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify the type of exception
+ // Examine _excep_addr to find the address that caused the exception
+ }
+}","On most microcontrollers, there isn't any code beyond what you put there. In most cases, if an exception occurs and you haven't defined a handler for it, the processor would have no idea how to put up a ""Sorry, a system error occurred"" dialog box. Using two bytes for a ""branch-to-self"" instruction is enough to yield a predictable response to an exception; without particular knowledge of any better course of action, a branch-to-self or forced reset is probably as good a response as anything.
+
+PS--Some compilers for various platforms will omit vectors for unused interrupts or exceptions; if such exceptions occur unexpectedly, weird and bizarre things can happen. Some compilers will produce code that will force an immediate reset (note that if watchdog timer is enabled, a jump-to-self will cause a reset, eventually). Some compilers generate an immediate return-from-interrupt (which on some CPU's may be useless, and on others can cause bad behavior). My favorite pattern would be to have all unused interrupts make a call (not a branch) to an UnexpectedInterrupt label, which in the absence of any explicit definition will point to a branch-to-self instruction. If one does that, an UnexpectedInterrupt handler can pop the stack and record what type of unexpected interrupt occurred. I've not seen such a pattern, though, outside my own manually-generated interrupt vector tables.","To address the problem you're experiencing with Microchip exception handling, it seems that the default general exception handler is causing an infinite loop, which prevents any further execution and makes it difficult to identify the source of the error.
+
+One effective way to resolve this issue is to define your own `_general_exception_handler`. By doing this, you can override the default weak generic handler. In your custom handler, you should capture the exception code and the address that caused the exception. This allows you to examine these values, potentially providing insights into the specific nature of the exception.
+
+Here’s a simplified explanation of what you can implement:
+
+1. Define an enumeration for the various exception codes.
+2. Use assembly code to fetch the exception code and the address that raised the exception into your defined variables.
+3. In your infinite loop, analyze the `_excep_code` and `_excep_addr` to determine the specific type of exception and where it occurred.
+
+The code snippet you provided shows a basic structure for this handler:
+
+```c
+Static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+...
+} _excep_code;
+
+Static unsigned int _epc_code;
+Static unsigned int _excep_addr;
+
+Void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"": ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"": ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify type of exception
+ // Examine _excep_addr to find address that caused exception
+ }
+}
+```
+
+Note that in this custom handler, when an exception occurs, rather than getting stuck in a generic infinite loop, you can log the specific exception information or handle it as needed, which will help you diagnose and debug the issue more effectively.
+
+[catatan: informasi tidak tersedia] additional specifics about Microchip exception handling or any limitations related to it."
+P1-547952,"Question title: Backwards compatibility on iOS 8 with an app that uses NETunnelProviderManager
+Tags: ios, ios8, vpn, networkextension
+Question body: I have an app that is currently works fine on iOS 8, and we are adding support for a device-level VPN via NETunnelProviderManager. The app with the VPN extension works fine with iOS 9 and 10, but now no longer installs in iOS 8 with the following error:
+
+[Error :appex bundle at /private/var/mobile/Library/Caches/com.apple.mobile.installd.staging/temp.tdt5DO/extracted/MYAPP.app/PlugIns/NetworkExtension.appex with id myapp.ID specifies a value (com.apple.networkextension.packet-tunnel) for the NSExtensionPointIdentifier key in the NSExtension dictionary in its Info.plist that does not correspond to a known extension point] 
+
+I was planning on checking the iOS version at runtime and just not calling these APIs, but because of this failure the app doesn't even get to runtime.
+
+Is there anyway I can get this to install and deal with it at runtime? It isn't really feasible for me to make a separate app just for iOS 8.
+
+While my app uses the VPN extension, it can do some things w/o it so I want to keep iOS 8 support going forward, at least for a little while.","The solution was simply to choose the right iOS target for my plugin project, so it wouldn't get installed on OSes that don't support it.","[catatan: informasi tidak tersedia] a direct solution for the error you're encountering related to using NETunnelProviderManager on iOS 8, especially concerning its incompatibility with the NSExtensionPointIdentifier in the Info.plist. 
+
+However, it's clear that there are limitations based on version compatibility when it comes to network extensions. Specifically, one source states that the value for the key `com.apple.developer.networking.networkextension` must be `packet-tunnel-provider` instead of `packet-tunnel` to be deployable on real devices, indicating that there are specific requirements around the configurations needed for VPN apps that would not work on iOS 8.
+
+For maintaining compatibility with iOS 8 while using the NETunnelProviderManager in your app, the best course of action, would be to not include the VPN extension for the iOS 8 build. You could ensure that the app installs correctly on iOS 8 by modifying your build configuration and possibly creating a conditional compilation check or using preprocessor directives, as described in another context where settings for iOS 8 extensions were discussed. 
+
+[catatan: informasi tidak tersedia] specific methodologies for checking the iOS version at runtime before installation or for dealing with the extension point issue directly in regards to your app's current situation."
+P1-682851,"Question title: Discord.py suggestion command that dm's user id/ bot devs
+Tags: python, discord.py
+Question body: So I wanted to make a suggestion command that send's a direct message to the bot owner like
+?suggestion Add 8ball command
+and the bot would react to that message and dm the bot owner that suggestion","To react to a message, use
+
+await message.add_reaction(emoji)
+
+as defined here.
+
+For a bot to send a DM, you will need to create or retrieve the required channel object.
+
+userForDM = client.get_user(userID)
+if userForDM.dm_channel is None:
+ await userForDM.create_dm()
+await userForDM.dm_channel.send(content)
+
+Guessing that you're using the on_message() event, it would be something like
+
+@client.event
+async def on_message(message):
+ # your code
+
+ # if command is suggestion:
+ await message.add_reaction("""")
+
+ userForDM = client.get_user(123456789)
+ if userForDM.dm_channel is None:
+ await userForDM.create_dm()
+ await userForDM.dm_channel.send(message.content)
+
+Where 123456789 obviously has to be replaced with your user ID.","To create a suggestion command that sends a direct message (DM) to the bot owner (or developer), you can use the following implementation.
+
+First, you need to ensure that you are using the `discord.ext.commands` module, which is recommended for managing commands. Here is a simplified example:
+
+```python
+From discord.ext import commands
+
+Client = commands.Bot(command_prefix='?') # Setting the command prefix to '?'
+
+@client.command()
+Async def suggestion(ctx, *, suggestion_text):
+ owner_id = 1234567890 # Replace with the actual user ID of the bot owner
+ owner_user = client.get_user(owner_id) # Retrieve the User object for the bot owner
+ if suggestion_text is None:
+ await ctx.send(""Please provide a suggestion!"") # Prompt if no text provided
+ else:
+ await owner_user.send(f""{ctx.author.name} suggested: {suggestion_text}"") # Send the DM
+ await ctx.send(""Your suggestion has been sent!"") # Optionally inform the user
+
+Client.run('your_token') # Use your actual bot token
+```
+
+### Explanation:
+1. **Command Handling**: The example uses `@client.command()` to define a command called `suggestion` that the users can call with the prefix `?`.
+
+2. **Getting the Bot Owner's User Object**: The command retrieves the user object of the bot owner using `client.get_user(owner_id)`, where `owner_id` is your Discord user ID.
+
+3. **Sending the Suggestion**: If the user provides a suggestion, the bot sends a DM to the bot owner containing the suggestion and the name of the user who made it.
+
+4. **Handling Empty Suggestions**: If no suggestion text is provided, the bot prompts the user to input a suggestion.
+
+Make sure to replace the placeholder `owner_id` with your actual Discord user ID and provide the bot token when calling `client.run()`. This implementation should meet your requirements for handling suggestions and sending them via DM. 
+
+The details regarding sending a DM using `send()` and handling command structure are well-defined,, and."
+P1-619696,"Question title: How to bind HttpClient to a specific (source) ip address in .NET 5
+Tags: c#, dotnet-httpclient, .net-5
+Question body: According to issue #1793 it shouldn't be necessary to use quirks like this to bind a HttpClient in .NET 5 to a specific local ip address.
+
+However, I'm totally overwhelmed by this topic meanwhile where .NET Core developers aren't capable since years to bring the option of chosing the outgoing ip address of a http request to .NET Core. Even the backwards compatible WebClient isn't capable of doing this in earlier .NET Core versions nor any other high level HTTP API is capable of doing this. God (or whoever) praise .NET 5, which should (hopefully?) bring such capabilities back to a modern .NET framework.
+
+How can I configure a HttpClient object to chose a specific local ip address for outgoing connections only using on-bord methods in .NET 5? Or is it still impossible? Bonus question: How can I configure a ClientWebSocket object to chose a specific local ip address for the outgoing connection only using on-bord methods in .NET 5?
+
+In my setup computers have multiple ip addresses and the services I'm accessing have quite strict rate limits based on source ip addresses.
+
+Please refrain from telling me, that the operating system will chose the right adapter or ip address to use. Please don't send me to a 3rd party library. Yes, even if they fixed WebClient in this regard I don't wanna use it.
+
+Other issues of interest:
+
+#23267: HttpClient specify interface to bind to / make requests from
+
+#28721: Add ConnectCallback on SocketsHttpHandler (aka custom Dialers)",".NET Core and therefore also .NET 5 supports various HttpHandlers. The SocketsHttpHandler is used to configure a HttpClient to use the .NET internal socket implementation (not relying on WinHttp).
+
+Since .NET 5 you can use the ConnectCallback of the SocketsHttpHandler to configure how the connection should be established like this:
+
+public static HttpClient GetHttpClient(IPAddress address)
+{
+ if (IPAddress.Any.Equals(address))
+ return new HttpClient();
+
+ SocketsHttpHandler handler = new SocketsHttpHandler();
+
+ handler.ConnectCallback = async (context, cancellationToken) =>
+ {
+ Socket socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+
+ socket.Bind(new IPEndPoint(address, 0));
+
+ socket.NoDelay = true;
+
+ try
+ {
+ await socket.ConnectAsync(context.DnsEndPoint, cancellationToken).ConfigureAwait(false);
+
+ return new NetworkStream(socket, true);
+ }
+ catch
+ {
+ socket.Dispose();
+
+ throw;
+ }
+ };
+
+ return new HttpClient(handler);
+}","[catatan: informasi tidak tersedia] how to bind `HttpClient` to a specific (source) IP address in.NET 5. They also do not provide information on how to configure a `ClientWebSocket` object for the same purpose. If you're looking for methods to accomplish this using built-in.NET 5 capabilities, none of any solutions or methods available for that requirement."
+P1-149161,"Question title: Nodejs promise not working as it should?
+Tags: javascript, node.js, asynchronous, promise
+Question body: I am using nodejs and the library Promises/A+ (Chose this one as it seems to be the most popular) https://www.npmjs.com/package/promise. The problem I am facing is even though the async function is completing as it should, it is completing after the failure statement. So sv + ' No it failed' is always printed before a console.log message (which indicated it was successful) I have in the async method. This console.log message should be printed before as it is inside of the async method. I am stuck why this happening? The promise always runs as it failed even though the async method return as it has succeeded?
+
+My Code:
+
+ var promise = new Promise(function (resolve, reject) {
+
+ var u = asyncmethod(some_var);
+
+ if (u){
+ resolve(some_var)
+ }
+ else{
+ reject(some_var);
+ }
+ });
+
+ promise.then(function(sv) {
+ console.log(sv + ' Yes it worked');
+ }, function(em) {
+ console.log(sv + ' No it failed');
+ });","Problem in your asyncmethod, it should be async function
+
+var promise = new Promise(function (resolve, reject) {
+ //var u = asyncmethod(some_var); // <-- u is not defined, even if you return result stright, as it's the nature of async
+
+ asyncmethod(some_var, function(err, result){ //pass callback to your fn
+ if(err){
+ reject(err);
+ } else {
+ resolve(result);
+ }
+ });
+});
+promise.then(function(successResponse) { //better name variables 
+ console.log(successResponse + ' Yes it worked');
+}, function(errorResponse) {
+ console.log(errorResponse + ' No it failed');
+});
+
+//and simple implementation of async `asyncmethod`
+var asyncmethod = function(input, callback){
+ setTimeout(function(){
+ callback(null, {new_object: true, value: input});
+ }, 2000); //delay for 2seconds
+}
+
+Notice: as the name implies, this answer considers that asyncmethod is async","To address the problem with the asynchronous promise in your code, it's important to understand how promises work, especially in relation to the `async` functions. Here are a few points to consider:
+
+1. **Promise Resolution Timing**: The value returned from the `asyncmethod(some_var)` must be awaited in order to ensure that the promise resolves after the asynchronous operation completes. If you are not using `await`, the `if (u)` condition might be executed before the asynchronous function has finished, leading to premature resolution or rejection of the promise. This is a common issue where a promise is rejected or resolved too early because the asynchronous operation hasn’t completed yet. It's advisable to modify your promise to await the `asyncmethod`:
+
+ ```javascript
+ var promise = new Promise(async function (resolve, reject) {
+ var u = await asyncmethod(some_var);
+
+ if (u) {
+ resolve(some_var);
+ } else {
+ reject(some_var);
+ }
+ });
+ ```
+
+ This ensures that the promise only resolves or rejects after the async operation is complete, which aligns with the explanation provided in about handling promise rejections properly.
+
+2. **Unhandled Promise Rejection**: Make sure you handle potential rejections explicitly. If the `asyncmethod` can fail or throw an error, you should wrap it in a try/catch block to manage those errors appropriately. This will prevent unhandled promise rejections and allow for smoother error handling, as noted in.
+
+ ```javascript
+ var promise = new Promise(async function (resolve, reject) {
+ try {
+ var u = await asyncmethod(some_var);
+
+ if (u) {
+ resolve(some_var);
+ } else {
+ reject(some_var);
+ }
+ } catch (error) {
+ reject(error); // Handle any errors that occurred in asyncmethod here
+ }
+ });
+ ```
+
+3. **Execution Order**: The nature of JavaScript's event loop means that synchronous code continues to execute while asynchronous operations wait in the background. As explained in, the function inside `.then()` runs after the synchronous code completes, indicating that the issues you’re experiencing could be tied to the order of execution in JavaScript. By changing your implementation to adhere to proper asynchronous handling, you should find that the log indicating success will be displayed before the failure message when appropriate.
+
+Implementing these changes should help in fixing the order of execution in your promises and ensuring that the success message is logged before any failure message if the `asyncmethod` succeeds. If you continue experiencing issues, ensure that `asyncmethod` is implemented correctly and returns a promise or a value as expected in the context of your application."
+P1-461145,"Question title: HTML: Best tag for 'labels' outside of forms
+Tags: html
+Question body: What HTML tags would you use in for this kind of information:
+
+Name: John
+
+Age: 40
+
+City: Frankfurt
+
+Country: Germany
+
+Status: Active
+
+I like to use the <label> tag within p tags here, which sounds like good semantics. However, this information is NOT inside a form. And the W3C says: 
+
+label: The label element represents a caption for a form control.
+
+So what should I use then? I can clearly use <strong>, but this has no 'strong importance' and does not feel correct. 
+
+UPDATE
+
+After noticing the DEFINITION LIST suggestion, I'd like to ask if this would still be best if I have several pieces of this information on the same page? It would mean I define ""name"" with a different ""definition"" several times. Eg:
+
+Name: John
+
+Age: 40
+
+City: Frankfurt
+
+Country: Germany
+
+Status: Active
+
+Name: Maria
+
+Age: 30
+
+City: Bonn
+
+Country: Germany
+
+Status: Inactive
+
+Is <dl> still the best way to go?","A definition list could be suitable here:
+
+<dl>
+ <dt>Name</dt>
+ <dd>John</dd>
+ <dt>Age</dt>
+ <dd>40</dd>
+ <dt>City</dt>
+ <dd>Frankfurt</dd>
+ <dt>Country</dt>
+ <dd>Germany</dd>
+ <dt>Status</dt>
+ <dd>Active</dd>
+</dl>
+
+ http://www.w3.org/TR/html401/struct/lists.html#h-10.3 - Definition lists, created using the DL element, generally consist of a series of term/definition pairs (although definition lists may have other applications).
+
+However, just because you want bold formatting doesn't mean you are restricted to <strong> or <b>. You can use the non-semantic <span> and simply apply the formatting with CSS.
+
+In addition, you can use CSS to add the colons, rather than putting them in your markup:
+
+dt:after { content:"":""; }
+
+Perhaps to help clear up some confusion about it's proper usage, it looks like HTML5 will be referring to this tag as a description list.
+
+ http://www.w3.org/TR/html5/grouping-content.html#the-dl-element - The dl element represents an association list consisting of zero or more name-value groups (a description list).","[catatan: informasi tidak tersedia] the specific problem regarding the best tags to use for labels outside of forms or the appropriateness of using `<dl>` for presenting multiple pieces of information on the same page. They mention the usage of the `<label>` element specifically within forms, but do not discuss its usage in non-form contexts or alternatives like definition lists. 
+
+Therefore, I cannot provide a definitive answer."
+P1-774565,"Question title: how is boost::property_map implemented in boost and how to change it
+Tags: c++, algorithm, boost, graph, boost-graph
+Question body: I was wondering how the property maps are implemented in a boost Graph. For example, 
+
+I have vertex and edge properties defined like this:
+
+ //vertex property:-->
+ struct NodeInfo { int a , b , c; }; //actual bundled property
+
+ struct NodeInfoPropertyTag { // tag and kind (as in boost documentation)
+ typedef boost::vertex_property_tag kind;
+ static std::size_t const num;
+ };
+
+ std::size_t const NodeInfoPropertyTag::num = (std::size_t) &NodeInfoPropertyTag::num;
+
+ //typedef the Vertex Property
+ typedef boost::property <NodeInfoPropertyTag, NodeInfo> NodeProperty;
+
+ //Similar fashion for Edge Property --> some property for each edge of graph.
+ typedef boost::property <EdgeInfoPropertyTag, EdgeInfo> EdgeProperty;
+
+My graph is typedef'd as below:
+
+ typedef boost::adjacency_list <vecS, vecS, undirectedS, NodeProperty, EdgeProperty, no_property, listS> Graph_t;
+
+Now, while initializing the graph G using above typedef, I can assign properties to vertices and edges with the properties 
+
+for eg:
+
+ Graph_t G;
+ typedef graph_traits<Graph_t>::vertex_descriptor vd_t;
+ // edge_descriptor ed_t;
+
+ NodeInfo ninfo1, ninfo2; //put some values in ninfo 
+ vd_t v = add_vertex (ninfo1, G) //add a vertex in G with property ninfo1 
+ vd_t u = add_vertex (ninfo2, G) //add a vertex in G with property ninfo2
+
+ EdgeInfo einfo; //initialize edgeinfo for edge property
+ add_edge (u, v, einfo, G ) edge (u, v) with property einfo is added in G
+
+To access node property of any vertex I can use the any of the 2 methods as follows:
+
+ //method 1: direct method: using Tags
+
+ // for a vertex ""v"" --> get()
+ NodInfo info = boost::get (NodeInfoPropertyTag(), G, v) //get v's property
+
+ //modify info 
+
+ //put the modified property
+ put (NodeInfoPropertyTag(), G, v, info) // (put in G, key = v, value = info )
+
+ //method 2 : using property maps.
+
+ //Edge Map and Node Map 
+ typedef typename boost::property_map <Graph_t, EdgeInfoPropertyTag>::type EdgeMap;
+ typedef typename boost::property_map <Graph_t, NodeInfoPropertyTag>::type NodeMap;
+
+ //edge e --> get
+ EdgeInfo einfo = boost::get (EdgeMap, e)
+
+ //modify einfo
+
+ //put 
+ put (EdgeMap, e, einfo) //put in the EdgeMap key = e, value = einfo
+
+Now, both the operations are essentially same: i.e. using
+
+ //former is translated to the latter --> 
+ get(NodeInfoPropertyTag(), G, ""key"") is equivalent to get (NodeMap, ""key"")
+
+My question is:
+
+how are these properties are stored in the Graph object. 
+
+Is it stored in a map such as std::map<> ? or some list ? or some efficient map-like data structure. 
+
+If so, how can I modify the underlying data structure to std::unordered_map or even 
+concurrent_hashmap or boost::vector_property_map ? 
+
+Note: 
+I am not sure I could use vector_prop_map (here) but I would really like to use it so that
+the vertex id becomes the vector index and more efficient --> it could cause problem in edges though
+
+My graph would contain a million vertices and many many edges, in this way searching in 
+the std::map<> would still be log(n) as such but I want the portability to change the 
+underlying data structure so that I can use unordered_map / concurrent_hashmap 
+
+I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm 
+and so would desire concurrent access the to the property map which is going to be 
+modified by threads. 
+
+Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.","how are these properties are stored in the Graph object.
+
+The properties are not stored individually or anything like that.
+
+The vertex and edge properties are stored within the vertices and the edges of the graph. There is no use of std::map or some other associative container. Whatever you provide to the adjacency_list as the VertexProperties and EdgeProperties template parameter will be stored in the vertices and edges, i.e., it is the same as when you use std::list<T> where T will be stored in the nodes of the linked-list (along with the necessary next-prev pointers). In other words, adjacency_list will store vertices that contain an object of type VertexProperties, plus whatever edge-lists (in and out) that is needed.
+
+When you use property_map (via get/put functions), it is only doing a bit of template meta-programming magic to create a thin wrapper that will just read/write the correct individual property for a vertex or edge. Conceptually, this is the equivalence:
+
+NodeInfo info = boost::get (NodeInfoPropertyTag(), G, v);
+
+// is conceptual equivalent to:
+
+NodeInfo info = G[v].NodeInfoProperty;
+
+This is all the property-map really does, it looks up the vertex property (by the vertex-descriptor in the given graph object), and it fetches the data member (or sub-object) of the vertex property that corresponds to the given tag type. Figuring out how to obtain the correct data member (or sub-object) for the correct property tag is a piece of template meta-programming magic that figures it out at compile-time (no run-time overhead). And, in general, looking up the vertex property from the vertex-descriptor is a constant-time operation (e.g., dereference a pointer, lookup by index, etc.).
+
+Overall, fetching (for read or write) a specific property for a specific vertex is a constant-time operation. This is true for any of the choices you make with the template arguments of adjacency_list, as far as I know.
+
+ If so, how can I modify the underlying data structure to std::unordered_map or even concurrent_hashmap or boost::vector_property_map ?
+
+You can specify how you want vertices and edges to be stored, via the OutEdgeList, VertexList, and EdgeList. There is no additional storage method for the properties themselves. And using maps or hashmaps doesn't really make much sense in these contexts.
+
+ I would really like to use it so that the vertex id becomes the vector index
+
+This is already the case with adjacency_list when you specify vecS for the VertexList parameter.
+
+ I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm and so would desire concurrent access the to the property map which is going to be modified by threads.
+
+You should look into using Parallel Graph library instead.
+
+ Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.
+
+You can specify the data structures used to store vertex and edge lists. And you can (theoretically) add new types of containers for those as well. However, this is really difficult, in my experience, because the implementation of adjacency_list is very hard to wrap your mind around, and swapping its underlying containers is not nearly as easy as advertised on the Boost website.","[catatan: informasi tidak tersedia] specific claims about the internal storage or implementation details of boost::property_map in Boost Graph. Consequently, I can't provide an explanation on how these properties are stored in the Graph object, whether they are stored in a map like std::map or some list, or if it's feasible to modify the underlying data structure to std::unordered_map, concurrent_hashmap, or boost::vector_property_map. Additionally, the detailed concurrency aspects relating to property maps and their modification in a parallel context are not covered. 
+
+You may need to refer to the Boost Graph Library documentation for more in-depth explanations about implementation details and customization options regarding property maps."
+P1-803953,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Your ng-change is attempting to save a single string as a record. You can't arbitrarily pass any value into $save; it must be a row index or the row itself.
+
+Looking at the documentation for row editable, it looks like you can trigger an event each time a row ""saves"". I'd recommend giving that document a heavy poring over.
+
+Something similar to this should do the trick, since the saveRow observable will return whatever data object exists in that spreadsheet row (i.e. the record from $asArray):
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function(item) {
+ $scope.comments.$save(item);
+};","I'm glad to hear that you've made progress in binding UI-Grid with Firebase! This is a common challenge when working with Angular, especially considering Firebase's asynchronous data handling. Let's refine your solution and clarify the handling of promises between the UI-Grid's cell editing and Firebase saving mechanism.
+
+### Updated Solution
+
+To achieve proper 3-way data binding between UI-Grid and Firebase while ensuring that your changes persist upon editing, you can follow the outlined approach below:
+
+#### HTML View
+You already have your grid setup correctly:
+```html
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+```
+
+#### Controller View
+Here’s a complete example based on your findings while fine-tuning the promise management:
+
+```javascript
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// Create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// Create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = { text: '', date: '' };
+
+// Add Comment Function
+$scope.addComment = function() {
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = { text: '', date: '' };
+};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'text', field: 'text', editableCellTemplate: '<input type=""text"" ng-model=""COL_FIELD""/>' },
+ { name: 'date', field: 'date', editableCellTemplate: '<input type=""text"" ng-model=""COL_FIELD""/>' }
+ ],
+ data: $scope.comments,
+ onRegisterApi: function(gridApi) {
+ // Set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+ }
+};
+
+// Save Row Function
+$scope.saveRow = function(rowEntity) {
+ var promise = $scope.comments.$save(rowEntity); // Save to Firebase
+
+ promise.then(function(ref) {
+ // Handling success
+ console.log(""Saved successfully:"", ref.key());
+ // In case you want to do something after save
+ // e.g. notify user of success
+ }, function(error) {
+ // Handling error
+ console.error(""Error:"", error);
+ // In case you want to notify user of error
+ });
+
+ // Create a fake promise - UI-Grid needs a promise to allow for editing
+ var deferred = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise($scope.gridApi.grid, rowEntity, deferred.promise);
+
+ // Handle the promise from Firebase
+ promise.then(function() {
+ deferred.resolve(); // Resolve when the Firebase save is successful
+ }).catch(function() {
+ deferred.reject(); // Reject in case there was an error saving
+ });
+};
+```
+
+### Key Points in the Implementation:
+
+1. **Editable Template**: You are using `editableCellTemplate` correctly. Here, we directly bind `ng-model` to `COL_FIELD`, which represents the value for that cell.
+
+2. **Promise Management**:
+ - Instead of creating a fake promise, use the promise returned by `$save()`. This ensures that UI-Grid properly handles the edit state based on the actual completion of the save operation.
+ - Call `deferred.resolve()` after the successful save, and `deferred.reject()` if there is an error.
+
+3. **Error Handling**: It's always good to implement error handling to inform the user of success or failure when saving data.
+
+This allows you to achieve 3-way binding between your UI-Grid and Firebase, where any changes to the grid cells will persist back to Firebase seamlessly. With this pattern, you can effectively manage the asynchronous nature of data operations while maintaining a responsive UI."
+P1-499669,"Question title: Doctrine2 - Doctrine generating query with associated entity - InvalidFieldNameException
+Tags: doctrine-orm, zend-framework2, query-builder
+Question body: Yep, the title suggests: Doctrine is looking for a fieldname that's not there. That's both true and not true at the same time, though I cannot figure out how to fix it. 
+
+The full error: 
+
+ File: D:\path\to\project\vendor\doctrine\dbal\lib\Doctrine\DBAL\Driver\AbstractMySQLDriver.php:71
+
+ 
+ Message: An exception occurred while executing 'SELECT DISTINCT id_2
+ FROM (SELECT p0_.name AS name_0, p0_.code AS code_1, p0_.id AS id_2
+ FROM product_statuses p0_) dctrn_result ORDER BY p0_.language_id ASC, name_0 ASC LIMIT 25
+ OFFSET 0':
+
+ 
+ SQLSTATE[42S22]: Column not found: 1054 Unknown column
+ 'p0_.language_id' in 'order clause'
+
+The query the error is caused by (from error above): 
+
+SELECT DISTINCT id_2
+FROM (
+ SELECT p0_.name AS name_0, p0_.code AS code_1, p0_.id AS id_2
+ FROM product_statuses p0_
+ ) dctrn_result
+ORDER BY p0_.language_id ASC, name_0 ASC
+LIMIT 25 OFFSET 0
+
+Clearly, that query is not going to work. The ORDER BY should be in the sub-query, or else it should replace p0_ in the ORDER BY with dctrn_result and also get the language_id column in the sub-query to be returned.
+
+The query is build using the QueryBuilder in the indexAction of a Controller in Zend Framework. All is very normal and the same function works perfectly fine when using a the addOrderBy() function for a single ORDER BY statement. In this instance I wish to use 2, first by language, then by name. But the above happens.
+
+If someone knows a full solution to this (or maybe it's a bug?), that would be nice. Else a hint in the right direction to help me solve this issue would be greatly appreciated.
+
+Below additional information - Entity and indexAction()
+
+ProductStatus.php - Entity - Note the presence of language_id column
+
+/**
+ * @ORM\Table(name=""product_statuses"")
+ * @ORM\Entity(repositoryClass=""Hzw\Product\Repository\ProductStatusRepository"")
+ */
+class ProductStatus extends AbstractEntity
+{
+ /**
+ * @var string
+ * @ORM\Column(name=""name"", type=""string"", length=255, nullable=false)
+ */
+ protected $name;
+
+ /**
+ * @var string
+ * @ORM\Column(name=""code"", type=""string"", length=255, nullable=false)
+ */
+ protected $code;
+
+ /**
+ * @var Language
+ * @ORM\ManyToOne(targetEntity=""Hzw\Country\Entity\Language"")
+ * @ORM\JoinColumn(name=""language_id"", referencedColumnName=""id"")
+ */
+ protected $language;
+
+ /**
+ * @var ArrayCollection|Product[]
+ * @ORM\OneToMany(targetEntity=""Hzw\Product\Entity\Product"", mappedBy=""status"")
+ */
+ protected $products;
+
+ [Getters/Setters]
+}
+
+IndexAction - Removed parts not directly related to QueryBuilder. Added in comments showing params as they are.
+
+ /** @var QueryBuilder $qb */
+ $qb = $this->getEntityManager()->createQueryBuilder();
+ $qb->select($asParam) // 'pro'
+ ->from($emEntity, $asParam); // Hzw\Product\Entity\ProductStatus, 'pro'
+
+ if (count($queryParams) > 0 && !is_null($query)) {
+ // [...] creates WHERE statement, unused in this instance
+ }
+
+ if (isset($orderBy)) { 
+ if (is_array($orderBy)) { 
+
+ // !!! This else is executed !!! <-----
+ if (is_array($orderDirection)) { // 'ASC'
+ // [...] other code
+ } else {
+ // $orderBy = ['language', 'name'], $orderDirection = 'ASC'
+
+ foreach ($orderBy as $orderParam) {
+ $qb->addOrderBy($asParam . '.' . $orderParam, $orderDirection);
+ }
+ }
+ } else {
+ // This works fine. A single $orderBy with a single $orderDirection
+ $qb->addOrderBy($asParam . '.' . $orderBy, $orderDirection);
+ }
+ }
+
+================================================
+
+UPDATE: I found the problem
+
+The above issue is not caused by incorrect mapping or a possible bug. It's that the QueryBuilder does not automatically handle associations between entities when creating queries. 
+
+My expectation was that when an entity, such as ProductStatus above, contains the id's of the relation (i.e. language_id column), that it would be possible to use those properties in the QueryBuilder without issues. 
+
+Please see my own answer below how I fixed my functionality to be able to have a default handling of a single level of nesting (i.e. ProducStatus …[truncated]","Ok, after more searching around and digging into how and where this goes wrong, I found out that Doctrine does not handle relation type properties of entities during the generation of queries; or maybe does not default to using say, the primary key of an entity if nothing is specified. 
+
+In the use case of my question above, the language property is of a @ORM\ManyToOne association to the Language entity.
+
+My use case calls for the ability to handle at lease one level of relations for default actions. So after I realized that this is not handled automatically (or with modifications such as language.id or language.name as identifiers) I decided to write a little function for it. 
+
+/**
+ * Adds order by parameters to QueryBuilder. 
+ * 
+ * Supports single level nesting of associations. For example:
+ * 
+ * Entity Product
+ * product#name
+ * product#language.name
+ * 
+ * Language being associated entity, but must be ordered by name. 
+ * 
+ * @param QueryBuilder $qb
+ * @param string $tableKey - short alias (e.g. 'tab' with 'table AS tab') used for the starting table
+ * @param string|array $orderBy - string for single orderBy, array for multiple
+ * @param string|array $orderDirection - string for single orderDirection (ASC default), array for multiple. Must be same count as $orderBy.
+ */
+public function createOrderBy(QueryBuilder $qb, $tableKey, $orderBy, $orderDirection = 'ASC')
+{
+ if (!is_array($orderBy)) {
+ $orderBy = [$orderBy];
+ }
+
+ if (!is_array($orderDirection)) {
+ $orderDirection = [$orderDirection];
+ }
+
+ // $orderDirection is an array. We check if it's of equal length with $orderBy, else throw an error.
+ if (count($orderBy) !== count($orderDirection)) {
+
+ throw new \InvalidArgumentException(
+ $this->getTranslator()->translate(
+ 'If you specify both OrderBy and OrderDirection as arrays, they should be of equal length.'
+ )
+ );
+ }
+
+ $queryKeys = [$tableKey];
+
+ foreach ($orderBy as $key => $orderParam) {
+ if (strpos($orderParam, '.')) {
+ if (substr_count($orderParam, '.') === 1) {
+ list($entity, $property) = explode('.', $orderParam);
+ $shortName = strtolower(substr($entity, 0, 3)); // Might not be unique...
+ $shortKey = $shortName . '_' . (count($queryKeys) + 1); // Now it's unique, use $shortKey when continuing
+ $queryKeys[] = $shortKey;
+ $shortName = strtolower(substr($entity, 0, 3));
+ $qb->join($tableKey . '.' . $entity, $shortName, Join::WITH);
+
+ $qb->addOrderBy($shortName . '.' . $property, $orderDirection[$key]);
+ } else {
+
+ throw new \InvalidArgumentException(
+ $this->getTranslator()->translate(
+ 'Only single join statements are supported. Please write a custom function for deeper nesting.'
+ )
+ );
+ }
+ } else {
+ $qb->addOrderBy($tableKey . '.' . $orderParam, $orderDirection[$key]);
+ }
+ }
+}
+
+It by no means supports everything the QueryBuilder offers and is definitely not a final solution. But it gives a starting point and solid ""default functionality"" for an abstract function.","To resolve the issue with the `InvalidFieldNameException` in Doctrine where a query is failing due to an ""Unknown column"" error, you need to ensure that you are correctly handling associations in your query. The error suggests that the column `language_id` is being referenced in the `ORDER BY` clause, but it isn't present in the resulting selection from the subquery.
+
+As per your context, the following points should help address the issue:
+
+1. **Handling Associations**: The `QueryBuilder` does not automatically handle associations between entities when creating queries. In your case, since you are attempting to order by `language_id`, you need to explicitly include related fields in your selection. For example, if you intend to reference properties of the `Language` entity, you'll need to adjust your selection to include these properties (like `language.name`) in the `SELECT` list.
+
+2. **Adjusting the ORDER BY Clause**: Given the structure of your query, you can modify the `ORDER BY` clause to reference related entities correctly. Instead of relying on the alias `p0_`, which represents the main entity in the `SELECT`, you can change it to reference the `dctrn_result` or include the `language_id` column directly in the inner query.
+
+3. **Using `addOrderBy` with Nested Properties**: When building your query with `addOrderBy`, you can specify properties of related entities by dot notation. For instance:
+ ```php
+ $qb->addOrderBy('pro.language.name', 'ASC');
+ $qb->addOrderBy('pro.name', 'ASC');
+ ```
+
+By incorporating these adjustments, you can avoid the invalid field error, as the necessary columns and properties are explicitly defined in both your selection and ordering clauses.
+
+You've provided, the issue is due to the way `QueryBuilder` manages entity associations and does not suggest a mapping or bug issue but rather a query construction problem with related entities. [catatan: informasi tidak tersedia] a specific example of resolving the association handling; they only indicate that associations do not automatically manage such references in Doctrine queries."
+P1-923975,"Question title: Detect touch move event on mobile divices
+Tags: javascript, html, touch-event
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","pointer[...] events do not apply to touch. For touch you want touch[...] events.
+
+myObject.addEventListener(""touchstart"", (e) => {
+ ...
+});
+// touchstart, touchmove, touchend, touchcancel
+
+Other parts of the code is pretty much the same.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/Touch_events/Using_Touch_Events
+
+As a sidenote, pointer[...] events have been obsoleted in favour of mouse[...] events. You may wish to switch to those.
+
+Read more here: https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent
+
+Per OP's request, if you want the same action to happen on both events, just declare the event handler function explicitly, and pass it to addEventListener() two times. Something like this:
+
+function hdlr1(ev) {
+ // Handle event here
+}
+myObject.addEventListener(""touchstart"", hdlr1);
+myObject.addEventListener(""mousedown"", hdlr1);
+...
+
+However I personally do not recommend it in this case, since you may wish to give mouse and touch slightly different behaviours in the future. In addition, you should be careful to only use properties and functions common to mouse[...] and touch[...] events. I'm not going to explain polymorphism in this answer, but basically you should treat the event in this handler as a UIEvent, since UIEvent is the last common ancestor of MouseEvent and TouchEvent.","To detect horizontal drag features on mobile devices, you need to handle touch events in addition to pointer events, as mobile devices primarily use touch input rather than mouse input. Here’s how you can do that:
+
+1. **Add Touch Event Listeners**: In addition to `onpointerdown`, `onpointermove`, and `onpointerup`, you should add `ontouchstart`, `ontouchmove`, and `ontouchend` listeners to your element. This way, you can capture touch interactions.
+
+2. **Update Event Handling Logic**: Modify your existing event handling code to accommodate touch events. You can access touch positions using `event.touches` which differs from mouse events where you use `clientX`.
+
+Here’s a modified version of your code that integrates touch events:
+
+```javascript
+const myObject = document.getElementById(""scroll-window"");
+play3D();
+var a = 0;
+var b = 0;
+
+function handleStart(e) {
+ a = e.touches ? e.touches[0].clientX : e.clientX; // Use first touch point for touch events
+}
+
+function handleMove(e) {
+ b = e.touches ? e.touches[0].clientX : e.clientX; // Use first touch point for touch events
+ var motionx = e.movementX || 0; // Fallback for non-touch devices
+ if (motionx >= 10) {
+ motionx = 10;
+ }
+ var moveX = b - a;
+ if (moveX > 5) {
+ console.log(moveX);
+ setImage(+1);
+ a = b;
+ } else if (moveX < -5) { // Note: updated to check for negative movement
+ setImage(-1);
+ }
+ a = b;
+}
+
+function handleEnd() {
+ moveX = 0;
+}
+
+myObject.onpointerdown = handleStart;
+myObject.onpointermove = handleMove;
+myObject.onpointerup = handleEnd;
+
+myObject.ontouchstart = handleStart; // Handle touch start
+myObject.ontouchmove = handleMove; // Handle touch move
+myObject.ontouchend = handleEnd; // Handle touch end
+```
+
+By adding the touch event listeners, this code should now work for both desktop (using pointer events) and mobile devices (using touch events). The horizontal movement is calculated similarly in both cases.
+
+The retrieval sources do not cover specific implementation details of integrating touch events with existing pointer events in JavaScript. Therefore, I recommend testing the code on various devices to ensure compatibility."
+P1-649939,"Question title: How can we close a toggle menu with an outside click
+Tags: javascript, html, css, navigation-drawer, nav
+Question body: I'm new to coding, I am have a made a decent looking website (https://garibpathshala.in/) with a toggle nav menu for mobiles.
+
+is there any way so that if we click outside the menu it'll close the menu.
+
+Please have a look at my code and help me :)
+
+HTML
+
+ <ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+ </ul>
+ 
+ <div class=""burger"">
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+ </div>
+
+JS
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+//Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+//Animate Links
+links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """"
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+});
+});
+
+Here is a screenshot of the nav menu","You could remove ""open"" class from the menu if the event.CurrentTarget is not the hamburger menu and anything else in the document (html or body) is clicked.
+
+You would also need to stopImmediatePropagation on the .hamburger and navLinks itself to stop those from being registered as clicks to the body, since they are children of the body and the event would otherwise bubble up to the body.
+MDN reference: https://developer.mozilla.org/en-US/docs/Web/API/Event/bubbles
+
+
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+const body = document.querySelector('html');
+
+//Toggle Nav
+burger.addEventListener(""click"", (e) => {
+ navLinks.classList.toggle(""open"");
+ e.stopImmediatePropagation();
+
+ //Animate Links
+ links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """";
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+ });
+});
+
+navLinks.addEventListener(""click"", (eve) => {
+ eve.stopImmediatePropagation();
+});
+
+body.addEventListener(""click"", (ev) => {
+
+ if (ev.currentTarget != burger) {
+ navLinks.classList.remove(""open"");
+ }
+});
+
+.burger {
+ display: block;
+ cursor:pointer;
+}
+
+.header-nav-links {
+ display: block;
+}
+
+.header-nav-links.open {
+ transform: translateX(0%);
+}
+
+ 
+.header-nav-links {
+ right: 0;
+ position: fixed;
+ height: 92vh;
+ top: 16vh;
+ background-color: rgba(0, 0, 0, 0.7);
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ width: 50%;
+ transform: translateX(100%);
+ transition: transform 0.5s ease-in;
+}
+
+.header-nav-links li {
+ list-style-type: none;
+}
+
+.header-nav-links li:hover {
+ border: 1px solid #fff;
+ border-radius: 6pc;
+ background-color: #007bff;
+}
+
+.header-nav-links a {
+ color: whitesmoke;
+ text-decoration: none;
+ font-family: Arial, sans-serif;
+ font-weight: normal;
+ font-size: 16px;
+ border: 0px solid white;
+ transition: 400ms;
+ padding: 5px 15px;
+ border-radius: 19px; 
+}
+
+<ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+</ul>
+ 
+<div class=""burger"">
+ BURGER
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+</div>","To close your toggle menu when clicking outside of it, you can implement an event listener on the document that detects clicks. Here's how you can do it based on your code provided:
+
+1. **Add an Event Listener to the Document**: This will capture any click event on the page.
+2. **Check if the Click Occurs Outside the Menu**: You can check if the click event's target is not part of the navigation menu or the burger button.
+3. **Close the Menu**: If the click is outside, remove the ""open"" class from the navigation links.
+
+Here's an updated version of your JavaScript that incorporates these steps:
+
+```javascript
+Const burger = document.querySelector("".burger"");
+Const navLinks = document.querySelector("".header-nav-links"");
+Const links = document.querySelectorAll("".header-nav-links li"");
+
+// Toggle Nav
+Burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+ // Animate Links
+ links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """";
+ } else {
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7 + 0.2}s`;
+ }
+ });
+});
+
+// Close menu when clicking outside
+Document.addEventListener(""click"", (event) => {
+ if (!navLinks.contains(event.target) &&!burger.contains(event.target)) {
+ navLinks.classList.remove(""open"");
+ links.forEach(link => {
+ link.style.animation = """";
+ });
+ }
+});
+```
+
+### Explanation:
+- The event listener on `document` listens for clicks anywhere on the page.
+- The condition `!navLinks.contains(event.target) &&!burger.contains(event.target)` checks if the click was outside the navigation links and the burger button. If true, it removes the ""open"" class from the nav links.
+- This approach is similar to what is described in several sources which suggest attaching a click listener to the document and checking if clicks occur outside of the specified elements (,,, ).
+
+Make sure to test this implementation to ensure it fits well into your existing code structure!"
+P1-434217,"Question title: Lock landscape orientation in Swift iOS9
+Tags: ios, swift
+Question body: I'm struggling with locking my app in landscape mode. I only have one ViewController, and it's not in a NavigationController. Inside the view controller I have the following code:
+
+override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.LandscapeLeft
+}
+override func shouldAutorotate() -> Bool {
+ return false;
+}
+override func preferredInterfaceOrientationForPresentation() -> UIInterfaceOrientation {
+ return UIInterfaceOrientation.LandscapeLeft
+}
+
+In the ""General"" tab of the settings I have the following:
+
+And in the ViewController's attributes I have this:
+
+I've tried using UIDevice.currentDevice().setValue(...) in the ViewDidLoad, but that had no effect. I'm trying to run this app on an iPad mini and I'm totally at a loss. Any help would be much appreciated.","Update: I finally found the answer to this. In the ""Supporting Files"" folder, the info.plist file has attributes for ""Supported Interface Orientations"" and ""Supported Interface Orientations (iPad)"". 
+
+Evidently this was overriding all my other selections and code, since I was running the app on an iPad. Removing the unwanted orientations fixed my issue. Hope this helps someone!","To lock the orientation of your app to landscape mode for a specific ViewController, follow these steps:
+
+1. **Override supportedInterfaceOrientations():** You seem to already have the method set up, which is good. Return the landscape orientation mask in this method:
+ ```swift
+ override func supportedInterfaceOrientations() -> UIInterfaceOrientationMask {
+ return UIInterfaceOrientationMask.landscape
+ }
+ ```
+
+2. **Override shouldAutorotate():** Since this method returns `false`, your ViewController will not autorotate, which means it should only display in the specified orientations. However, if you want the app to be responsive to orientation changes while still restricting it to landscape, you should return `true`:
+ ```swift
+ override func shouldAutorotate() -> Bool {
+ return true
+ }
+ ```
+
+3. **preferredInterfaceOrientationForPresentation():** This method can also be used to define the initial orientation. Your implementation is good, but ensure it returns the desired landscape orientation:
+ ```swift
+ override func preferredInterfaceOrientationForPresentation() -> UIInterfaceOrientation {
+ return UIInterfaceOrientation.landscapeLeft
+ }
+ ```
+
+4. **Project Settings:** Ensure that the project settings under ""General"" allow only landscape orientations. You mentioned that you've tried changing this in the attributes of the ViewController, which is important to ensure that the system recognizes the desired orientation. The allowed orientations should be set at the project level first.
+
+5. **Handle Device Orientation (if needed):** You might want to add a check for device orientation, as seen in context. Implement a check similar to:
+ ```swift
+ override func shouldAutorotate() -> Bool {
+ return UIDevice.current.orientation.isLandscape
+ }
+ ```
+
+6. **Locking Orientation Programmatically:** If you still have troubles, you might consider using the AppDelegate approach mentioned to programmatically lock orientations across the application. This is done by adjusting the `orientationLock` variable as highlighted in.
+
+These steps should help you achieve locking your app to landscape orientation. If you still encounter issues, [catatan: informasi tidak tersedia] other details outside of these implementations."
+P1-830132,"Question title: function call within a vue js v-for directive makes the loop run into an infinite loop and I don't know why
+Tags: javascript, vue.js, vuejs2, vue-component
+Question body: I have this template:
+
+<template>
+<div>
+ <div v-for=""report in reports"">
+ <div class=""map"" v-bind:id=""mapID = report.started.toUpperCase()"" v-text=""report.started"">
+ {{hello(mapID)}}
+
+ </div>
+ </div>
+</div>
+
+and this model:
+
+<script>
+import addmap from '../components/addmap';
+export default {
+
+ data: function(){
+ return {
+ reports: [],
+ mapid: """",
+ map_id: ''
+ }
+ },
+
+ mounted: function(){
+ this.mapID = this.map_id;
+ this.allReport() 
+ },
+
+ components: {
+ 'addmap': addmap
+ },
+
+ computed: {
+ mapID: {
+ get: function(){
+ return this.map_id;
+ },
+
+ set: function(newValue){
+ this.map_id = newValue.toUpperCase();
+ }
+ } 
+ },
+
+ methods: {
+ hello: function(val){
+ console.log(val) 
+ },
+ allReport: function(){
+ axios.get('/reports').then(response => {
+ this.reports = response.data
+ });
+ }
+ }
+
+}
+
+Whenever I load this view, it report an infinite loop in the console, and I don't know why. 
+
+When I print just text it works fine, but whenever I try to call a function on each loop, it reports an infinite loop.
+
+I don't know why this happens and any possible recommendation or suggestion will be greatly appreciated. Thank you.","Your problem is this:
+
+v-bind:id=""mapID = report.started.toUpperCase()""
+
+You are changing a reactive data property during rendering, which triggers a re-render, which makes you change the property again, which triggers a re-render, and so on ...
+
+So in short: Don't do this. I'm not sure what you are trying to achieve, so I'm not sure what to advise instead. Maybe just this?
+
+v-bind:id=""report.started.toUpperCase()""","The issue you're encountering is primarily due to how Vue's reactivity system interacts with the use of computed properties and method calls within a template, especially within a `v-for` loop.
+
+### Problem Analysis
+
+In your template, you're using a computed property `mapID`, which has both a getter and a setter, and you call the method `hello(mapID)` directly within the `v-for` loop for each `report`. Every time `mapID` changes (because of the `v-bind:id`), it triggers a re-evaluation of the template. This results in `hello()` being called repeatedly, causing an infinite loop as the function is called many times while Vue is re-evaluating the component.
+
+### Suggested Fixes
+
+1. **Avoid Using Setters in v-for Loops**: You shouldn't use a computed property with a setter directly in a loop where it can bind to the DOM. Instead, you should separate the logic.
+
+2. **Use Inline Method Calls Sparingly**: Avoid calling methods directly in the template within a loop, as this can create performance issues and lead to unexpected behavior if state changes, creating re-renders.
+
+### Refactoring the Code
+
+1. Remove the setter functionality from `mapID` if it’s not necessary.
+2. Instead of calling `hello(mapID)` in the template, compute values in a separate method or a computed property that does not cause reactivity issues.
+
+Here is a potential restructuring of your component:
+
+```vue
+<template>
+ <div>
+ <div v-for=""report in reports"" :key=""report.id"">
+ <div class=""map"" :id=""report.started.toUpperCase()"" v-text=""report.started"">
+ </div>
+ {{ hello(report.started.toUpperCase()) }}
+ </div>
+ </div>
+</template>
+
+<script>
+import addmap from '../components/addmap';
+export default {
+ data() {
+ return {
+ reports: []
+ };
+ },
+ 
+ mounted() {
+ this.allReport();
+ },
+ 
+ components: {
+ 'addmap': addmap
+ },
+ 
+ methods: {
+ hello(val) {
+ console.log(val);
+ return val; // Return value to display if needed
+ },
+ 
+ allReport() {
+ axios.get('/reports').then(response => {
+ this.reports = response.data;
+ });
+ }
+ }
+}
+</script>
+```
+
+### Key Changes
+
+1. Removed computation related to `mapID` as an external dependency.
+2. Called the `hello()` function directly with `report.started.toUpperCase()` inside the loop without modifying reactive properties or computed values in a way that triggers reactivity in an unintended manner.
+3. Added a `key` attribute to the `v-for` loop for better performance and to help Vue identify DOM elements.
+
+### Conclusion
+
+By simplifying the logic and avoiding unnecessary reactivity triggers, you should resolve the infinite loop issue. Always ensure that when methods are called directly in templates like this, they do not cause side effects that could lead to Vue re-evaluating the rendering cycle."
+P1-536548,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Tags: c#, xml, unicode, mono, escaping
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","You need to pass settings to XmlReader.Create(Stream, XmlReaderSEttings) function if you want to customize settings.
+
+The Create function you use will use default settings as covered in Remarks section:
+
+ An XmlReaderSettings object with default settings is used to create the reader. If you wish to specify the features to support on the created reader, use the overload that takes an XmlReaderSettings object as one of its arguments, and pass in an XmlReaderSettings object with the correct settings.","The issue you're encountering seems to be related to how the `XmlReader` behaves in the Mono implementation, particularly concerning character validation. Even though you're trying to disable character checking by setting `CheckCharacters` to `false`, it appears that the `XmlReader` in your environment is either not honoring that setting or you're encountering a bug or a limitation of the Mono implementation.
+
+### Explanation of the Problems:
+1. **Illegal Characters**: When working with XML, certain characters, including surrogate pairs, are not allowed. In XML 1.0, any Unicode characters represented as high and low surrogates are invalid because they should be represented as a single character defined in the Unicode standard.
+
+2. **CheckCharacters Setting**: The `CheckCharacters` property of `XmlReaderSettings` allows you to specify whether to check for invalid characters. However, in practice, especially in Unity and potentially with Mono, this may not work as expected due to compatibility issues or non-compliance with the specification.
+
+3. **XDocument.Load**: When you load an XML file or stream into an `XDocument` using `XDocument.Load`, it bypasses the settings you've applied to the `XmlReader`. It internally creates a new `XmlReader` that might not inherit the properties of your custom settings.
+
+### Potential Solutions:
+
+1. **Pre-process the XML**: If possible, consider pre-processing the XML content to replace or remove the high and low surrogate pairs before parsing. You could use a simple regex to filter out or replace these characters before trying to load it into the `XmlReader`.
+
+ Example of removing surrogates:
+ ```csharp
+ string sanitizedXml = Regex.Replace(originalXml, @""[\uD800-\uDFFF]"", string.Empty);
+ using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(sanitizedXml)))
+ {
+ using (var reader = XmlReader.Create(stream))
+ {
+ m_Document = XDocument.Load(reader);
+ }
+ }
+ ```
+
+2. **Use a different XML parsing library**: If you have control over the libraries you use, consider alternatives to standard XML parsing libraries that might handle these cases more gracefully or allow you to set the character validation to your needs.
+
+3. **Switch to a different .NET implementation**: If feasible, you might consider moving the project to use .NET Core or .NET 5+ instead of Mono (if it is compatible with your project requirements) which likely has better support for XML character validation and might correctly interpret your settings.
+
+4. **Fallback to Streaming Parser**: Alternatively, you could leverage a more forgiving XML parser like `XmlReader` in a way that you manually handle the aspects of character validation by streaming the XML and catching exceptions, handling them according to your application logic.
+
+### Example of Handling Surrogates:
+Here’s an example that sanitizes and processes the XML:
+```csharp
+public void Load(MemoryStream stream)
+{
+ string xmlContent = Encoding.UTF8.GetString(stream.ToArray());
+ // Pre-process the XML to remove illegal characters (surrogate pairs)
+ string sanitizedXml = Regex.Replace(xmlContent, @""[\uD800-\uDFFF]"", string.Empty);
+ 
+ using (var memoryStream = new MemoryStream(Encoding.UTF8.GetBytes(sanitizedXml)))
+ {
+ var settings = new XmlReaderSettings
+ {
+ CheckCharacters = false,
+ IgnoreWhitespace = true,
+ IgnoreComments = true
+ };
+ 
+ using (var reader = XmlReader.Create(memoryStream, settings))
+ {
+ m_Document = XDocument.Load(reader);
+ }
+ }
+}
+```
+
+This handles surrogate characters by removing them before attempting to parse the document, thus bypassing the issue with illegal characters. Adjust the sanitization logic as needed to suit your requirements."
+P1-528090,"Question title: Ionic v1 / Angular - Remove Previous ion-view from DOM
+Tags: javascript, jquery, angular, ionic-framework
+Question body: I am modifying an App written in Ionic v1. 
+
+There is a main View called 'Client's Profile' which has links to two other Views: Support Request and Complaints.
+
+Inside the Support Request views there is a TextArea with Id ""description"", there is also a function that it's called when a button is tapped which gets the content of this textarea with jQuery.
+
+var request_description = $(""#description"").val();
+
+After the execution of this function, you come back to the Main View (Client's Profile). 
+
+If then you open the 'Complaints' View, here there is also a textarea with id ""description"" and there is another function that does the same and get's the content of this textarea with the same code above using jQuery.
+
+The problem is that this code fails because the ion-view of the previously opened 'Support Request' is still present in the DOM -i.e. the first occurence of the element with id ""description"" is matched, which belongs to the previous view and not the currently visible-. I understand that probably the problem is using a selector to get a value directly from the DOM and that this is against what you are supposed to do, but since this is old code, and I don't have the time to change it around too much...
+
+1) My question is why is this happening, is this the normal behavior of Angular -to keep previous views in the DOM- or am I missing something? 
+
+2) Appart from giving each text area a different id, what can I do to either delete the previous ion-view from the DOM or prevent this behavior entirely.","After some digging, I found that inside my app.js I had the following code that triggered the switch between views:
+
+ .state('app.Complaints', {
+ url: '/Complaints',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/Complaints.html',
+ controller: 'ComplaintsCtrl'
+ }
+ }
+ });
+ .state('app.SupportRequest', {
+ url: '/SupportRequest',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/SupportRequest.html',
+ controller: 'SupportRequestCtrl'
+ }
+ }
+ });
+
+Here the controller is binded to an HTML template, and the Url of this view/Controller is declared. In here, you can add a new prop to the object that you pass to this initialization. This prop is called cache and it can be set to false in order to stop the view from staying in the DOM after you leave it. So after modifying my app.js the old ion-view containers dissapeared from the DOM after I left said view.
+
+.state('app.Complaints', {
+ cache: false,
+ url: '/Complaints',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/Complaints.html',
+ controller: 'ComplaintsCtrl'
+ }
+ }
+ });
+ .state('app.SupportRequest', {
+ cache: false,
+ url: '/SupportRequest',
+ views: {
+ 'menuContent': {
+ templateUrl: 'templates/Client/SupportRequest.html',
+ controller: 'SupportRequestCtrl'
+ }
+ }
+ });","In Ionic v1 (which is built on AngularJS), it is indeed normal behavior to keep previous views in the DOM to improve performance and provide a smoother user experience with animations and transitions. This means that when you navigate back and forth between views, the elements from those views remain in the DOM, which can result in the issue you're experiencing with multiple elements having the same ID.
+
+Here are your questions addressed:
+
+### 1) Why is this happening?
+
+Yes, this is expected behavior in Ionic, especially in older versions. When navigating between views using `ion-nav-view`, Ionic maintains the previous views in the DOM. This is done for performance reasons, allowing for faster transitions and maintaining the state of the views (e.g., scroll position, form data). However, it presents challenges when using IDs that need to be unique across the application.
+
+### 2) Solutions to address the issue:
+
+Here are a few approaches you can take to resolve the issue:
+
+#### a) Use Unique IDs for Each View
+
+While you mentioned you would prefer to avoid this, the simplest and most robust solution is to give each textarea a unique ID. Append the name of the view or some unique identifier to the ID of the textarea, like so:
+
+```html
+<textarea id=""support-description""></textarea>
+```
+
+and 
+
+```html
+<textarea id=""complaints-description""></textarea>
+```
+
+Then update your jQuery selectors accordingly:
+
+```javascript
+var request_description = $(""#support-description"").val(); // for Support Request view
+var complaint_description = $(""#complaints-description"").val(); // for Complaints view
+```
+
+#### b) Use AngularJS’s Two-Way Data Binding
+
+Since you’re using Angular, consider leveraging Angular’s data-binding capabilities instead of jQuery for accessing your form fields. This way, you bind the textarea’s value to a scope variable, allowing clean access without needing IDs. 
+
+For example:
+
+```html
+<textarea ng-model=""requestDescription""></textarea>
+```
+
+In your controller:
+
+```javascript
+$scope.requestDescription = ''; // Initialize as needed
+
+// Access the value like this
+var request_description = $scope.requestDescription;
+```
+
+This helps in avoiding conflicts with DOM elements since Angular will handle the binding without relying on IDs.
+
+#### c) Clean Up Previous Views
+
+If you are determined to keep the current IDs, you can delete the previous views when navigating away using $ionicView lifecycle events, like so:
+
+```javascript
+$ionicView.afterLeave(function() {
+ // Clean up or manipulate DOM
+ $(""#description"").remove(); // Only if you are absolutely sure of the structure
+});
+```
+
+However, be careful with this approach as it can lead to unpredictable results if not handled properly, especially if you're trying to manipulate DOM elements that Angular and Ionic manage.
+
+### Conclusion
+
+The best practice in Angular is to avoid manipulating the DOM directly with jQuery when possible and take advantage of Angular's built-in capabilities like two-way data binding. This will help you avoid issues stemming from duplicate IDs while keeping your code clean and maintainable in the long run. If you can make a small effort to refactor this part of your code, it will pay off in terms of reliability and future flexibility."

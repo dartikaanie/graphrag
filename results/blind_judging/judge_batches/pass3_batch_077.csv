@@ -1,0 +1,1575 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-857370,"Question title: Why is `isDepthDataDeliverySupported` returning false on an iPad Pro using `builtInDualWideCamera`?
+Tags: ios, avfoundation, avcapturedevice, avcapture, avdepthdata
+Question body: I am trying to use the AVCamFilter Apple sample project discussed in this WWDC session to get depth data using the dual camera. The project has built-in features to get depth data from the dual camera.
+
+When the sample project was written builtInDualWideCamera didn't exist yet, and the project only tries to get builtInDualCamera and builtInWideAngleCamera. When I run the project on my iPad Pro it doesn't show any of the depth-related UI because the device doesn't have a builtInDualCamera device. So I added builtInDualWideCamera in to the videoDeviceDiscoverySession, and it seems to get that device properly, but isDepthDataDeliverySupported is returning false still.
+
+Is there some reason why isDepthDataDeliverySupported is false even though I seem to be using a dual camera device?
+
+I know the device has a builtInLiDARDepthCamera but I wanted to try out the dual camera depth data to see how it performs for shorter distances. I wouldn't have expected the dual camera depth data delivery to be made unavailable on the device just because the LiDAR sensor is already available.
+
+Using iPadOS 17.5.1, iPad Pro 11-inch 4th generation.
+
+The depth feature of this sample app works fine on an iPhone 15 I tested. Also tried on an iPhone 15 Pro and it worked even though that device also has a LiDAR sensor, so the issue is presumably not related to the fact that the iPad Pro has a LiDAR sensor.","Q: 'No active and enabled video connection' error when capturing photo with TrueDepth cam
+A: <p>solved it with the following implementation:</p>
+
+<p>Any comments / remarks are highly appreciated!</p>
+
+<pre><code>import AVFoundation
+import UIKit
+
+class CameraController: NSObject {
+
+    var captureSession: AVCaptureSession?
+    var videoDevice: AVCaptureDevice?
+    var previewLayer: AVCaptureVideoPreviewLayer?
+
+    var videoOutput = AVCaptureVideoDataOutput()
+    var photoOutput = AVCapturePhotoOutput()
+
+    func prepare(completionHandler: @escaping (Error?) -&gt; Void) {
+        func createCaptureSession() {
+            captureSession = AVCaptureSession()
+        }
+        func configureCaptureDevices() throws {
+            // Select a depth-capable capture device.
+            guard let vd = AVCaptureDevice.default(.builtInTrueDepthCamera,
+                                                            for: .video, position: .unspecified)
+                else { fatalError(""No dual camera."") }
+            videoDevice = vd
+
+            // Select a depth (not disparity) format that works with the active color format.
+            let availableFormats = videoDevice!.activeFormat.supportedDepthDataFormats
+            let depthFormat = availableFormats.first(where: { format in
+                let pixelFormatType = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+                return (pixelFormatType == kCVPixelFormatType_DepthFloat16 ||
+                    pixelFormatType == kCVPixelFormatType_DepthFloat32)
+            })
+
+            do {
+                try videoDevice!.lockForConfiguration()
+                videoDevice!.activeDepthDataFormat = depthFormat
+                videoDevice!.unlockForConfiguration()
+            } catch {
+                print(""Could not lock device for configuration: \(error)"")
+                return
+            }
+        }
+        func configureDeviceInputs() throws {
+            if( captureSession == nil) {
+                throw CameraControllerError.captureSessionIsMissing
+            }
+            captureSession?.beginConfiguration()
+
+            // add video input","Q: AVCam Project Crashes On iPad
+A: <p>So building on Soja's answer, I decided to interrogate the <code>supportedFlashModes</code> array provided by the <code>photoOutput</code> variable which is an <code>AVCapturePhotoOutput</code>.</p>
+
+<pre><code>self.inProgressPhotoCaptureDelegates[photoCaptureDelegate.requestedPhotoSettings.uniqueID] = photoCaptureDelegate
+
+if let _ = self.photoOutput.supportedFlashModes.filter({ (mode) -&gt; Bool in
+    return mode.intValue == AVCaptureFlashMode.auto.rawValue
+}).last {
+    let position = self.videoDeviceInput.device.position
+    photoSettings.flashMode = position == .front || position == .unspecified ? .off : .auto
+} else {
+    photoSettings.flashMode = .off
+}
+
+self.photoOutput.capturePhoto(with: photoSettings, delegate: photoCaptureDelegate)
+</code></pre>
+
+<p>There are probably some more comprehensive ways to do it, but this ensures that the <code>.auto</code> mode is supported before attempting to use it. The difference and issue here seems to relate to the type of device, iPhone vs iPad due to the fact that iPads don't have a flash on the back like iPhones do. In other words, it works fine on my phone.</p>
+","Q: AVCaptureSession crash on Swift 6
+A: <p>tl;dr</p>
+<p>The problem is that the <a href=""https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutputsamplebufferdelegate/"" rel=""noreferrer""><code>AVCaptureVideoDataOutputSampleBufferDelegate</code></a> protocol has a non-isolated requirement of <a href=""https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutputsamplebufferdelegate/captureoutput(_:didoutput:from:)"" rel=""noreferrer""><code>captureOutput</code></a>, but your implementation is isolated to the main actor. An isolated method cannot be used to satisfy a non-isolated protocol requirement.</p>
+<hr />
+<p>When you get this error, you can expand that panel on the left and you will see the name of the thread on which it is crashing, namely <code>VideoDataOutputQueue</code>:</p>
+<p><a href=""https://i.sstatic.net/yrHoqHp0.png"" rel=""noreferrer""><img src=""https://i.sstatic.net/yrHoqHp0.png"" alt=""crash"" /></a></p>
+<p>That is a thread associated with the queue that was supplied when the <code>AVCaptureVideoDataOutput</code> was instantiated and its buffer delegate and queue were specified:</p>
+<pre class=""lang-swift prettyprint-override""><code>let videoOutput = AVCaptureVideoDataOutput()
+videoOutput.setSampleBufferDelegate(self, queue: DispatchQueue(label: &quot;VideoDataOutputQueue&quot;))
+</code></pre>
+<p>That queue is used by <a href=""https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutputsamplebufferdelegate/"" rel=""noreferrer""><code>AVCaptureVideoDataOutputSampleBufferDelegate</code></a> method <a href=""https://developer.apple.com/documentation/av","Q: Camara preview not displayed in correct when developing a custom camera application for ios from av foundation frame work?
+A: <pre><code>//AVCaptureSession to show live video feed in view
+- (void) initializeCamera
+{
+    session = [[AVCaptureSession alloc] init];
+    if ([session canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
+        session.sessionPreset = AVCaptureSessionPresetPhoto;
+        devicesArray = [AVCaptureDevice devices];
+        for (AVCaptureDevice *device in devicesArray){
+            if ([device hasMediaType:AVMediaTypeVideo]){
+                if ([device position] == AVCaptureDevicePositionBack){
+                    NSLog(@""Device name: %@"", [device localizedName]);
+                    NSLog(@""Device position : back"");
+                    backCamera = device;
+                    backCameraCheck = YES;
+                }
+            }
+        }
+        if (backCameraCheck) {
+            NSError *error = nil;
+            inputDevice = [AVCaptureDeviceInput deviceInputWithDevice:backCamera error:&amp;error];
+            if (!inputDevice){
+                NSLog(@""ERROR: trying to open camera: %@"", error);
+            }else{
+                [session addInput:inputDevice];
+            }
+        }else{
+            UIAlertView *alert = [[UIAlertView alloc] initWithTitle:@""Cannot take photos using rear camera""
+                                                            message:@""Your device doesnot support this feature.""
+                                                           delegate:nil
+                                                  cancelButtonTitle:@""OK""
+                                                otherButtonTitles:nil];
+            [alert show];
+        }
+        output = [[AVCaptureVideoDataOutput alloc] init];
+        [session addOutput:output];
+        captureVideoPreviewLayer = [[AVCaptureVideoPreviewLayer alloc] initWithSession:session];
+        [captureVideoPreviewLayer setVideoGravity:AVLayerVideoGravityResizeAspectFill];
+        connection = [output connectionWithMediaType:AVMediaTypeVideo];
+        connection = captureVideoPreviewLayer.connection;
+        if ([[UIDevice currentDevice] orientation] == UIInterfaceOrientationPortrait ) {
+            captureVideoPreviewLayer.frame","Q: Value of type 'AVCaptureDevice' has no member 'supporteddepthdataformats'
+A: <pre><code>let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back )
+print(""depth data formats: \(device?.activeFormat.supportedDepthDataFormats)"")
+</code></pre>
+
+<p>Hope this helps</p>
+"
+P3-106273,"Question title: MVC 4 Web API OData Strange Results
+Tags: c#, asp.net-mvc, asp.net-web-api, odata
+Question body: I previously had my Web API controller working correctly with the following code: 
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<Lead> Get()
+ {
+ return _db.Leads;
+ }
+
+I then added a foreign Key on my Leads table. I was getting the JSON loop error. So I decided to select only the fields I need to be returned from the controller. The following is an example of the code:
+
+ [Queryable(ResultLimit = 30)]
+ public IQueryable<dynamic> Get()
+ {
+ return _db.Leads.Select(x => new
+ {
+ x.FirstName,
+ x.LeadTypeID,
+ x.DateSent
+ }).AsQueryable();
+ }
+
+When I call the api through my application or terminal, the results or returned correctly. However when I paste the url in the browser (Chrome), I get a server 500 error. Guessing an XML as opposed to JSON error. It worked before adding the relationship. I would like to solve the previous issue, but it is not critical. The area of concern is that the data is returned, but my OData filters are being ignored.
+
+Your help will be much appreciated.","Q: IQueryable, IEnumerable and async in REST Web API for ASP.NET Core and OData
+A: <p>Yes, you should return an <code>IQueryable</code> to translate your OData query into a database query:</p>
+<blockquote>
+<p>Returning System.Linq.IQueryable or ActionResult enables OData to translate queries to SQL queries using ef core capabilities. Returning other types such as IEnumerable causes OData to perform queries in the app.</p>
+</blockquote>
+<p><a href=""https://learn.microsoft.com/en-us/odata/webapi/first-odata-api#update-the-controller"" rel=""nofollow noreferrer"">https://learn.microsoft.com/en-us/odata/webapi/first-odata-api#update-the-controller</a></p>
+<p>Since support for <code>IQueryable</code> (and ef core) is baked into OData I would assume your action is still async, the difference is that the calls to <code>ToListAsync</code> and similar methods are now handled by the OData library.</p>
+","Q: Why does calling an webapi method throw error i.e. Invalid path?
+A: <p>You need to follow the default <a href=""https://learn.microsoft.com/en-us/odata/webapi/built-in-routing-conventions"" rel=""nofollow noreferrer"">routing conventions</a> unless you have customized them. In which case the <code>Get</code> method should likely return an <code>IQueryable&lt;TasksList&gt;</code> as queried directly from your <code>DbSet</code>.</p>
+<p>I can see that you have some customized logic going on that determines if your return list is actually populated from the database in which case I suggest that you implement this logic as a custom OData Function (<a href=""https://learn.microsoft.com/en-us/aspnet/web-api/overview/odata-support-in-aspnet-web-api/odata-v4/odata-actions-and-functions#example-adding-a-function"" rel=""nofollow noreferrer"">example here</a>) where you can define custom parameters that define the logic of your query.</p>
+<p>As an alternative approach that may work, you can try using your current code but change the parameter to <code>[FromQuery] string module</code> to indicate that the parameter isn't part of the OData route. It is also preferable to return an <code>IQueryable&lt;TasksList&gt;</code> directly instead of a new List object as the queryable is passed forward to the <code>EnableQuery</code> attribute filter.</p>
+<p>Something like this:</p>
+<pre><code>// GET: odata/TasksPlan?module=PEMS
+[EnableQuery]
+public IQueryable&lt;Models.TasksList&gt; Get([FromQuery] string module)
+{
+    using (var context = new TasksPlanEntities())
+    {
+        if (module.ToLower() == &quot;PEMS&quot;.ToLower())
+        {
+            var query = from PIRTL in context","Q: How do you create an action in MVC with oData
+A: <p>OData action invocations are HTTP POST's. So, your controller code should look like this instead,</p>
+
+<pre><code>[HttpPost]
+public ICollection&lt;AppAccount&gt; Service(ODataQueryOptions opts)
+{
+    var results = opts.ApplyTo(db.AppAccounts.Where(aa =&gt; aa.AppAccountClass.Name == ""Service"")) as IQueryable&lt;AppAccount&gt;;
+    if (results != null) return results.ToList();
+    throw new HttpResponseException(HttpStatusCode.BadRequest);
+}
+</code></pre>
+
+<p>Looking at your code, I think you want OData function support, which hasn't been implemented in web API yet.</p>
+","Q: Restful MVC Web Api Inheritance
+A: <p>The url <code>http://www.myurl.com/api/products?$filter= sellerID eq {id}</code> is using <a href=""http://www.odata.org/"" rel=""nofollow"">OData</a> filters, which in the Web API is consumed out of the box when your controller is returning the collection as <code>IQuerable</code>. The default in VS 2012 is currently set to <code>IEnumerable</code>, which does not support OData.</p>
+
+<p>You can find more about this <a href=""http://www.dotnetexpertguide.com/2012/03/odata-service-with-asp-net-web-api.html"" rel=""nofollow"">here</a> and <a href=""http://dotnet.learningtree.com/2012/04/03/exposing-iqueryableodata-endpoints-with-web-api/"" rel=""nofollow"">here</a>.</p>
+","Q: Items count in OData v4 WebAPI response
+A: <p><strong>For future reference (OData v4):</strong></p>
+
+<p>First of all <code>$inlinecount</code> it's not supported in <code>OData v4</code> so you should use <code>$count=true</code> instead.</p>
+
+<p>Second, if you have a normal <code>ApiController</code> and you return a type like <code>IQueryable&lt;T&gt;</code> this is the way you can attach a <code>count</code> property to the returned result:</p>
+
+<pre><code>using System.Web.OData;
+using System.Web.OData.Query;
+using System.Web.OData.Extensions;
+
+//[EnableQuery] // -&gt; If you enable globally queries does not require this decorator!
+public IHttpActionResult Get(ODataQueryOptions&lt;People&gt; queryOptions)
+{
+    var query = _peopleService.GetAllAsQueryable(); //Abstracted from the implementation of db access. Just returns IQueryable&lt;People&gt;
+    var queryResults = (IQueryable&lt;People&gt;)queryOptions.ApplyTo(query);
+    return Ok(new PageResult&lt;People&gt;(queryResults, Request.ODataProperties().NextLink, Request.ODataProperties().TotalCount));
+}
+</code></pre>
+
+<blockquote>
+  <p><strong>Note:</strong>
+  OData functionality does not supported by <code>ApiController</code>s so you
+  cannot have things like <code>count</code> or <code>$metadata</code>. If you choose to 
+  use simple <code>ApiController</code> the way above is the one you should use
+  to return a <code>count</code> property.</p>
+</blockquote>
+
+<hr>
+
+<p>For a full support of OData functionality you should implement a <code>ODataController</code> the following way:</p>
+
+"
+P3-876648,"Question title: VSCode theming apply styles to all childs
+Tags: vscode-extensions, visual-studio-code
+Question body: In vscode theming is it possible to apply a style to all childs of a group?
+For example in php exists a selector for support.function.array.php and support.function.file.php. 
+
+I thought that the styles of support.function.php would be applied to both childs, but unfortunately not.","Q: Is there a way to change background color of syntax highlight in Visual Studio Code
+A: <p>Not possible <a href=""https://github.com/Microsoft/vscode/issues/3429"" rel=""nofollow noreferrer"">#3429 Themes don't support background styling</a></p>
+","Q: How to tell VScode to format file-type A as file-type B, while preserving syntax highlighting?
+A: <p>Vetur currently doesn't support switching to the built-in HTML formatter, but you could request that as a new feature in <a href=""https://github.com/vuejs/vetur/issues"" rel=""nofollow noreferrer"">Vetur's issues</a>.</p>
+
+<p>Since the root problem seems to be the collapsing of newlines, I propose different solutions that address only that problem:</p>
+
+<ul>
+<li>Switch Vetur's HTML formatter to <code>js-beautify-html</code>, and configure it to preserve newlines</li>
+<li>Surround the newlines with ignore-comments</li>
+<li>Disable Vetur's HTML formatting</li>
+</ul>
+
+<h2>Option 1: Use <code>js-beautify-html</code></h2>
+
+<p>In VS Code preferences, set Vetur's HTML formatter to <a href=""https://vuejs.github.io/vetur/formatting.html#js-beautify-html"" rel=""nofollow noreferrer""><code>js-beautify-html</code></a>:</p>
+
+<p><img src=""https://i.sstatic.net/6yl4i.png"" alt=""screenshot of &lt;code&gt;js-beautify-html&lt;/code&gt;""></p>
+
+<p>Then in <a href=""https://code.visualstudio.com/docs/getstarted/settings#_settings-file-locations"" rel=""nofollow noreferrer""><code>settings.json</code></a> (<em>Choose <code>Preferences: Open settings (JSON)</code> from command palette</em>), add the JSON block shown below. The key is to set <code>max_preserve_newlines</code> to a high number that allows your desired number of newlines.</p>
+
+<pre class=""lang-js prettyprint-override""><code>""vetur.format.defaultFormatterOptions"":","Q: How to change the color of a specified syntax in VSCode, without affecting the rest of the syntax that is colored by the theme?
+A: <p>V.S. Code users have the ability to style the syntax that is displayed in the editor, as well as the ability to style the editor its self — this includes the workbench, and all off the items in the workbench. To start styling the workbench, or syntax in the editor, you must first add the following JSON properties to either your user-scoped <code>settings.json</code> file, or by adding it to a workspace-scoped <code>settings.json</code>.</p>
+<hr />
+<ul>
+<li><code>&quot;workbench.colorCustomizations&quot;:{ /* properties here */ }</code></li>
+<li><code>&quot;editor.tokenColorCustomizations&quot;:[ /* properties here */ ]</code></li>
+</ul>
+<hr />
+<p>Example of a properly configured <code>settings.json</code> file:</p>
+<pre class=""lang-json prettyprint-override""><code>// &quot;./.vscode/settings.json&quot;
+{
+    &quot;workbench.colorCustomizations&quot;: {
+        &quot;editor.background&quot;: &quot;#08182F&quot;,
+        &quot;sideBar.background&quot;: &quot;#00132D&quot;,
+        &quot;panel.background&quot;: &quot;#00132D&quot;,
+        &quot;activityBar.background&quot;: &quot;#002040&quot;,
+        &quot;editorGroupHeader.tabsBackground&quot;: &quot;#00132D&quot;,
+        &quot;tab.inactiveBackground&quot;: &quot;#00132D&quot;,
+        &quot;tab.activeBackground&quot;: &quot;#003054&quot;,
+        &quot;tab.activeBorder&quot;: &quot;","Q: Suggest CSS classes based on array of classes in VS Code
+A: <p>You can <a href=""https://code.visualstudio.com/docs/editor/userdefinedsnippets"" rel=""nofollow noreferrer"">create a snippet</a> for each class name.</p>
+
+<p>Or you can write a very simple extension that returns that list of class as intellisense suggestions. <a href=""https://github.com/Microsoft/vscode-extension-samples/tree/master/completions-sample"" rel=""nofollow noreferrer"">Here's</a> an example completion provider</p>
+","Q: An extension for auto complete of css in html
+A: <p>You are looking for the <a href=""https://marketplace.visualstudio.com/items?itemName=ecmel.vscode-html-css"" rel=""nofollow noreferrer"">HTML CSS Support</a> extension.</p>
+
+<blockquote>
+  <p>Visual Studio Code CSS Support for HTML Documents</p>
+  
+  <p>Missing CSS support for HTML documents.</p>
+  
+  <p>Features</p>
+</blockquote>
+
+<ul>
+<li><blockquote>
+  <p>Class attribute completion. </p>
+  
+  <p>Id attribute completion. </p>
+  
+  <p>Supports Zen</p>
+  
+  <p>Coding completion for class and id attributes. </p>
+  
+  <p>Scans workspace folder for css and scss files. </p>
+  
+  <p>Supports remote css files. </p>
+  
+  <p>Uses vscode-css-languageservice.</p>
+</blockquote></li>
+</ul>
+"
+P3-945818,"Question title: Specify an Index on a Spring Data TypedAggregation
+Tags: java, aggregation-framework, spring-data-mongodb, spring-mongo
+Question body: I'm using Spring Data Mongo and one of our aggregations are using the wrong index. I'm using :
+
+spring-data-mongodb v 1.10.11.RELEASE
+
+mongo driver 3.6.4
+
+JAVA 1.8
+
+A simplified version of the code would be something like this :
+
+Criteria criteria = createMatch(""user"", ""email"");
+AggregationOperation userCriteria = Aggregation.match(criteria);
+TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class,userCriteria);
+AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+
+In this case the aggregation is selecting the wrong index. I have been able to get it to use the correct index by adding a sort to the query, but this seems like a sloppy way of accomplishing this.
+
+I'm wondering if anyone has had any success with using aggregation or cursor hints (or any other way) to specify the index that should be used for aggregation.
+
+Update : As of Spring Data MongoDB 3.1 hinting for aggregations are supported by providing a BSON document as the hint on the AggregationOptions.Builder.","Q: spring mongodb - aggregation pipeline into java
+A: <p>You're using the incorrect method. </p>
+
+<p><code>sum</code> method takes reference and you get something like <code>""likes"" : { ""$sum"" : ""$1"" }</code>. </p>
+
+<p>Use <code>count</code> method instead to output <code>""likes"" : { ""$sum"" : 1 }</code></p>
+
+<pre><code>GroupOperation group = Aggregation.group(""favoriteItems"").count().as(""likes"");
+</code></pre>
+","Q: Specifying index method when using @Index annotation
+A: <p>I investigated the issue and it seems like Denis is right. From looking at the class <code>Index</code> from the current hibernate implementation (cf. <a href=""https://github.com/hibernate/hibernate-orm/blob/master/hibernate-core/src/main/java/org/hibernate/mapping/Index.java%5d"" rel=""nofollow"">1</a>), it becomes clear that specification of index types is not supported, yet.</p>
+
+<pre class=""lang-java prettyprint-override""><code>public static String buildSqlCreateIndexString(
+        Dialect dialect,
+        String name,
+        Table table,
+        Iterator&lt;Column&gt; columns,
+        java.util.Map&lt;Column, String&gt; columnOrderMap,
+        boolean unique,
+        String defaultCatalog,
+        String defaultSchema
+) {
+    StringBuilder buf = new StringBuilder( ""create"" )
+            .append( unique ?
+                    "" unique"" :
+                    """" )
+            .append( "" index "" )
+            .append( dialect.qualifyIndexName() ?
+                    name :
+                    StringHelper.unqualify( name ) )
+            .append( "" on "" )
+            .append( table.getQualifiedName( dialect, defaultCatalog, defaultSchema ) )
+            .append( "" ("" );
+    while ( columns.hasNext() ) {
+        Column column = columns.next();
+        buf.append( column.getQuotedName( dialect ) );
+        if ( columnOrderMap.containsKey( column ) ) {
+            buf.append( "" "" ).append( columnOrderMap.get( column ) );
+        }
+        if ( columns.hasNext() ) buf.append( "", "" );
+    }
+    buf.append( "")"" );
+    return buf.toString();
+}
+</code></pre>
+
+<p>The most simple workaround is to call <code>session.createSQLQuery()</code> and to issue <code>CREATE INDEX</code> yourself.","Q: How to use Aggregation Query with MongoItemReader in spring batch
+A: <p>extend MongoItemReader and provide your own implementation for method doPageRead(). This way you will have full pagination support and this reading of documents will be part of a step. </p>
+
+<pre><code>public class CustomMongoItemReader&lt;T, O&gt; extends MongoItemReader&lt;T&gt; {
+private MongoTemplate template;
+private Class&lt;? extends T&gt; inputType;
+private Class&lt;O&gt; outputType
+private MatchOperation match;
+private ProjectionOperation projection;
+private String collection;
+
+@Override
+protected Iterator&lt;T&gt; doPageRead() {
+    Pageable page = PageRequest.of(page, pageSize) //page and page size are coming from the class that MongoItemReader extends
+    Aggregation agg = newAggregation(match, projection, skip(page.getPageNumber() * page.getPageSize()), limit(page.getPageSize()));
+    return (Iterator&lt;T&gt;) template.aggregate(agg, collection, outputType).iterator();
+
+}
+}
+</code></pre>
+
+<p>And other getter and setters and other methods. Just have a look at sourcecode for MongoItemReader <a href=""https://github.com/spring-projects/spring-batch/blob/master/spring-batch-infrastructure/src/main/java/org/springframework/batch/item/data/MongoItemReader.java"" rel=""noreferrer"">here</a>.
+I also removed Query support from it. You can have that also in the same method just copy paste it from MongoItemReader. Same with Sort.  </p>
+
+<p>And in the class where you have a reader, you would do something like:</p>
+
+<pre><code>public MongoItemReader&lt;T&gt; reader() {
+    CustomMongoItemReader reader = new CustomMongoItemReader();
+    reader.setTemplate(mongoTemplate);
+    reader.setName(""abc"");
+    reader.setTargetType(input.class","Q: Spring data mongodb aggregation with Java list
+A: <p>You can use the group aggregation stage to get both the amount and the count. Here is a sample of how I tried:</p>
+<pre><code>    Criteria matchCriteria = Criteria.where(&quot;projectId&quot;).in(projectIdList)
+            .and(&quot;isAvailable&quot;).is(false)
+            .and(&quot;status&quot;).is(&quot;rejected&quot;);
+
+    // Match stage
+    MatchOperation matchStage = Aggregation.match(matchCriteria);
+    
+    // Group Operation 
+    GroupOperation group = group(&quot;projectId&quot;)
+                                    .sum(&quot;amount&quot;).as(&quot;totalAmount&quot;) // sum 
+                                    .count().as(&quot;count&quot;);                       // count
+    // Aggregation
+    Aggregation aggregation = newAggregation(matchStage, group);
+
+    AggregationResults&lt;Project&gt; result = mongoTemplate.aggregate(aggregation, &quot;projects&quot;, Project.class);
+</code></pre>
+<p>Result has both count and totalAmount:</p>
+<pre><code>[
+  {_id=1001, totalAmount=4000.0, count=4}, 
+  {_id=1002, totalAmount=4000.0, count=2}, 
+  {_id=1003, totalAmount=3000.0, count=1}}
+]
+</code></pre>
+","Q: Property 'mongoOperations' threw NoSuchMethodException
+A: <p>Looks like you don't have compatible dependencies - a class in spring-data-mongodb is looking for a method in spring-data-commons that doesn't exist.  This suggests to me that you're not using compatible versions of those two jars.</p>
+
+<p>Looking at the spring data <a href=""http://spring.io/blog/2013/02/13/spring-data-release-train-arora-available"" rel=""nofollow"">release notes for this version</a> of spring-data-mongodb suggests that for spring-data-mongodb 1.2 you want spring-data-commons 1.5.</p>
+
+<p>I can't find any official documentation on exactly which jars you're going to need, but using Gradle (which manages the dependencies correctly for me) with spring-data-mongodb 1.2. brings in spring-data-commons 1.5.1.  NOTE: this is spring-data-commons not spring-data-commons-<strong>core</strong> (the jar you said you were using).  I can't find any info on which version of core you might need, so I would switch to using spring-data-commons.jar, 1.5.1.</p>
+
+<p>On an unrelated note, mongo-java-driver 2.7.2 is pretty old (actually all the versions you've listed are pretty old).  If possible, look to update to the latest versions of all the jars.</p>
+"
+P3-316159,"Question title: eclipse rcp :how to select a single cell in tableviewer?
+Tags: eclipse-rcp
+Question body: hwo can I change the default selection behaviour of tables, I want to make a cell selected when user click it and make it editable when user double click it.
+
+with @nonty 's help, I get what I want.
+
+here is my cell highlighter implemention:
+
+package com.amarsoft.rcputil;
+
+import org.eclipse.jface.viewers.ColumnViewer;
+import org.eclipse.jface.viewers.FocusCellOwnerDrawHighlighter;
+import org.eclipse.jface.viewers.ViewerCell;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
+
+public class DefaultCellFocusHighlighter extends FocusCellOwnerDrawHighlighter {
+
+ public DefaultCellFocusHighlighter(ColumnViewer viewer) {
+ super(viewer);
+ }
+
+ protected boolean onlyTextHighlighting(ViewerCell cell) {
+ return false;
+ }
+
+ protected Color getSelectedCellBackgroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected Color getSelectedCellForegroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellForegroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellBackgroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected void focusCellChanged(ViewerCell newCell, ViewerCell oldCell) {
+ super.focusCellChanged(newCell, oldCell);
+ }
+
+}
+
+the code to use it : 
+
+TableViewerFocusCellManager focusCellManager = new TableViewerFocusCellManager(tv,new DefaultCellFocusHighlighter(tv));
+ ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(tv) {
+ protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+ return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+ || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+ || (event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED && event.keyCode == SWT.CR)
+ || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+ }
+ };
+
+ TableViewerEditor.create(tv, focusCellManager, actSupport, ColumnViewerEditor.TABBING_HORIZONTAL
+ | ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR
+ | ColumnViewerEditor.TABBING_VERTICAL | ColumnViewerEditor.KEYBOARD_ACTIVATION);
+
+but I got new problem : 
+
+when I double click on cell to edit it's value, there is a little area at the left side of the cell is still highlighted with dark blue color
+
+I know why :
+
+When a text control is created with a border, the operating system includes a platform specific inset around the contents of the control.
+
+still seeking for fixing...","Q: How to set double click to edit a Table cell in SWT/JFace?
+A: <p>You need to set your own <code>TableViewerEditor</code> on the <code>TableViewer</code>. Have a look at the code below:</p>
+
+<pre class=""lang-java prettyprint-override""><code>TableViewer viewer = ...
+
+TableViewerFocusCellManager focusCellManager = new TableViewerFocusCellManager(viewer, new FocusCellOwnerDrawHighlighter(viewer));
+
+ColumnViewerEditorActivationStrategy activationSupport = new ColumnViewerEditorActivationStrategy(viewer) {
+    protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+        // Enable editor only with mouse double click
+        if (event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION) {
+            EventObject source = event.sourceEvent;
+            if (source instanceof MouseEvent &amp;&amp; ((MouseEvent)source).button == 3)
+                return false;
+
+            return true;
+        }
+
+        return false;
+    }
+};
+
+TableViewerEditor.create(viewer, focusCellManager, activationSupport, ColumnViewerEditor.TABBING_HORIZONTAL | 
+    ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR | 
+    ColumnViewerEditor.TABBING_VERTICAL |
+    ColumnViewerEditor.KEYBOARD_ACTIVATION);
+</code></pre>
+","Q: SWT how to have table that highlights entire row with single click, and edits cell with double click?
+A: <p>Using <code>EditingSupport</code> on the table columns combined with the following TableViewerEditor seems to work for me:</p>
+<pre><code>TableViewer viewer = new TableViewer(tableComp, SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER | SWT.FULL_SELECTION);
+
+ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(viewer) {
+  @Override
+  protected boolean isEditorActivationEvent(final ColumnViewerEditorActivationEvent event) {
+    return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+        || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+        || event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED
+        || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+  }
+};
+
+int feature = ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR | ColumnViewerEditor.TABBING_HORIZONTAL
+    | ColumnViewerEditor.KEYBOARD_ACTIVATION
+    | ColumnViewerEditor.TABBING_CYCLE_IN_VIEWER;
+
+TableViewerEditor.create(viewer, actSupport, feature);
+</code></pre>
+","Q: Need to keep some columns editable and non-editable and allow cell editing on only double click on the cell
+A: <pre><code>is to allow edit the cell only on Double click i.e. if user double clicks 
+on cell then only it comes into editable mode.
+</code></pre>
+
+<p>you have look at <a href=""http://docs.oracle.com/javase/7/docs/api/javax/swing/DefaultCellEditor.html#clickCountToStart"" rel=""nofollow"">DefaultCellEditor#clickCountToStart</a></p>
+
+<p>for CellEditor or methods override isCellEditable (AbstractTableModel)</p>
+
+<pre><code>@Override
+public boolean isCellEditable(EventObject anEvent) {
+    if (anEvent instanceof MouseEvent) {
+        return ((MouseEvent) anEvent).getClickCount() &gt;= clickCountToStart;
+    }
+    return true;
+}
+</code></pre>
+
+<p>for DefaultTableModel could it be </p>
+
+<pre><code>import javax.swing.*;
+import javax.swing.UIManager.LookAndFeelInfo;
+import javax.swing.UnsupportedLookAndFeelException;
+import javax.swing.table.*;
+
+public class EditorRendererClickCountToStart {
+
+    public EditorRendererClickCountToStart() {
+        TableModel model = new DefaultTableModel(new Object[][]{
+                    {""A"", ""Item 0""}, {""B"", ""Item 1""}, {""C"", ""Item 2""},
+                    {""D"", ""Item 3""}, {""E"", ""Item 4""}}, new String[]{""TextField"", ""Combo""});
+        JTable table = new JTable(model);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        DefaultCellEditor editor = new DefaultCellEditor(new JComboBox(new Object[]{
+                    ""Item 0"", ""Item 1"", ""Item 2"", ""Item 3"", ""Item 4""}));
+        editor.setClickCountToStart(2);
+        table.getColumnModel().getColumn(1).setCellEditor(editor);
+       ","Q: Eclipse plugin - is TableViewer suitable when multiple tables required
+A: <p>You can use <a href=""http://code.google.com/a/eclipselabs.org/p/emf/source/browse/org.eclipselabs.emf.addon/src/org/eclipselabs/emf/addon/viewers/SelectionProviderIntermediate.java?r=975cbb8ca9e16d9018edb0c2c5f7c9dd3cdab8b5"" rel=""nofollow"">this approach</a> for supporting selection in multiple tables with some modification (add listener to each of your table viewers so if one of them is selected it automatically becomes the delegate).</p>
+","Q: SWT+ Jface,tableviewer : How to set combo box in the 3rd column?
+A: <p>Please only ask one question in a question.</p>
+
+<p>You set the editing support in the <code>TableColumnViewer</code> for the column you want to edit. So for the columns you want to edit do:</p>
+
+
+
+<pre class=""lang-java prettyprint-override""><code>tableViewerColumn.setEditingSupport(new FirstValueEditingSupport());
+</code></pre>
+
+<p>To set the data shown in each column you set a label provider of the column.</p>
+
+<pre class=""lang-java prettyprint-override""><code>tableViewerColumn.setLabelProvider(column label provider);
+</code></pre>
+
+<p>where the label provider is derived from <code>CellLabelProvider</code> or one of its many subclasses.</p>
+
+<p>Note: <strong>NEVER</strong> set the table viewer contents by creating <code>TableItem</code>s - you must always use a content provider and a <code>setInput</code> call on the table viewer. <code>TableViewer</code> is in complete control of the underlying <code>Table</code> and is free to discard any <code>TableItem</code>s you may create. With very few exceptions you should never be looking at the <code>Table</code> or <code>TableItem</code> objects when using <code>TableViewer</code>.</p>
+
+<p>The content provider should provide one object for each row in the table, the column label providers should use this row object to get labels for the individual columns.</p>
+"
+P3-930526,"Question title: OutOfMemoryError in a quicksort implementation in Java
+Tags: java, quicksort
+Question body: I'm trying to implement a Quicksort algorithm, I have read how to do it with pseudocode and since I'm learning Java ('cause I have already done quicksort some months ago in C++) I want to implmenet it to such language, but I get an stackoverflow or heap space problem whenever I try to run it, can you please check my code? :D
+
+ public static int[] quicksort(int arreglo[]){
+ int size=arreglo.length;
+ int pivote=arreglo[size/2];
+ int menor[] = new int[size+2]; //If I leave the +2 I get stack overflow
+ int mayor[] = new int[size+2]; //If I delete them I get heap space problems
+ int j=0,k=0;
+ if(size>2){
+ for(int i=0;i<size;i++){
+ if(arreglo[i]<=pivote){
+ menor[j]=arreglo[i];
+ j++;
+ }
+ else{
+ mayor[k]=arreglo[i];
+ k++;
+ }
+ }
+ if(menor.length>=1&&mayor.length>=1)
+ return concatena(Ordena.quicksort(menor),Ordena.quicksort(mayor),j,k);
+ else
+ if(menor.length>mayor.length)
+ return menor;
+ else
+ return mayor;
+ }
+ else
+ return arreglo;
+}
+
+public static int[] concatena(int menor[],int mayor[],int limite1,int limite2){
+ int completo[] = new int[limite1+limite2];
+ System.arraycopy(menor,0,completo,0,limite1);
+ System.arraycopy(mayor,0,completo,limite1,limite2);
+ return completo;
+}
+
+Thanks for all your comments and answers, I have made the suggested changes, I will paste the exact exception:
+
+ Exception in thread ""main"" java.lang.OutOfMemoryError: Java heap space
+ at Ordena.quicksort(Ordena.java:6)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+ at Ordena.quicksort(Ordena.java:21)
+
+And here's the modified code (I have translated my variables, sorry I haven't noticed):
+
+ public static int[] quicksort(int array[]){
+ int size=array.length;
+ int pivot=array[size/2];
+ int less[] = new int[size+2];
+ int greater[] = new int[size+2];
+ int j=0,k=0;
+ if(size>2){
+ for(int i=0;i<size;i++){
+ if(array[i]<=pivot){
+ less[j]=array[i];
+ j++;
+ }
+ else{
+ greater[k]=array[i];
+ k++;
+ }
+ }
+ less[j]=pivot;
+ if(j>=1&&j>=1)
+ return concatenate(Ordena.quicksort(less),Ordena.quicksort(greater),j,k);
+ else
+ if(j>k)
+ return less;
+ else
+ return greater;
+ }
+ else
+ return array;
+}
+
+public static int[] concatenate(int less[],int greater[],int limit1,int limit2){
+ int complete[] = new int[limit1+limit2];
+ System.arraycopy(less,0,complete,0,limit1);
+ System.arraycopy(greater,0,complete,limit1,limit2);
+ return complete;
+}","Q: Why my java program is showing StackOverflowError?
+A: <p>I see perfrmance issues first. I see in your partition method:</p>
+
+<pre><code>int n = start+end+1
+</code></pre>
+
+<p>Right there, if the method was called on an int[1000] with start=900 and end=999, you are allocating an int[1900]... Not intended, I think...!</p>
+
+<p>If you are really going to trash memory instead of an in-place partitioning,
+assume</p>
+
+<pre><code>int n = end-start+1
+</code></pre>
+
+<p>instead for a much smaller allocation, and j and k indexes b[], they would be j=0 and k=n, and return start + j.</p>
+
+<p>Second, your </p>
+
+<pre><code>else if(a[i]&lt;equal)
+</code></pre>
+
+<p>is not necessary and causes a bug. A simple else suffice. If you don't replace the 0's in b[j..k] you'll be in trouble when you refill a[].</p>
+
+<p>Finally, your final copy is bogus, from [0 to end] is beyond the bounds of the invocation [start..end], AND most importantly, there is usually nothing of interest in b[nearby 0] with your b[] as it is. The zone of b[] (in your version) is [start..end] (in my suggested version it would be [0..n-1])</p>
+
+<p>Here is my version, but it still has the O(n) stack problem that was mentioned in the comments.</p>
+
+<pre><code>public static int ashishPartion(int[] a, int start, int end) {
+    int n = end-start + 1;
+    int[] b = new int[n];
+    int bj = 0;
+   ","Q: ArrayList IndexOutOfBoundsException while processing user input
+A: <p>Some suggestions,,, </p>
+
+<pre><code>    do{
+        System.out.println(""enter pos nums (or a neg num to quit): "");
+        num = sc.nextInt();
+        if (num &gt;= 0)
+           break;
+        list.add(num);
+    }while (true);
+</code></pre>
+
+<p>.. and for the next loop</p>
+
+<pre><code>    int tot = 0;
+    for (int i : list ) {
+        //do your stuff
+    }
+</code></pre>
+
+<p>.. but you should really use a typed list</p>
+
+<pre><code>  List&lt;int&gt; list = new ArrayList&lt;int&gt;()
+</code></pre>
+
+<p>... or something like that</p>
+","Q: QuickSort Stack Overflow
+A: <p>Let's look at the out-of-order issue first.  the big loop goes until <code>leftPtr &gt;= rightPtr</code>.  Since your second loop tests for <code>leftPtr &lt;= rightPtr</code>, it is possible that at the end <code>leftPtr &gt; rightPtr</code>, in which case you are swapping (after the big loop) the pivot and an element that has been deemed ""OK"" (<code>rightPtr</code> points to something that has been passed by <code>leftPtr</code>)</p>
+
+<p>Not sure about the stack overflow issue, but Hammar's suggestion seems reasonable especially that you said the problem occurs on large lists of many equal elements</p>
+","Q: QuickSort and stack overflow exception
+A: <p>Thanks for your answers.</p>
+
+<p>Fortran, thanks for your suggestions concerning making a non-recursive method. Basing on them, I managed to make an iterational quick sort and it seems to be working properly :).</p>
+
+<p>Here's the code:</p>
+
+<pre><code>procedure QuickSortI(lLowBound, lHighBound: integer; lCompare: TListSortCompare;
+  lSwap: TListSortSwap);
+var
+  lLeft: Integer;
+  lRight: Integer;
+  lPivot: Integer;
+  lLeftCompare: Integer;
+  lRightCompare: Integer;
+  lStack: array of integer;
+  lStackLen: integer;
+begin
+  if lHighBound &gt; lLowBound then
+  begin
+    lStackLen := 2;
+    SetLength(lStack, lStackLen);
+    lStack[lStackLen - 1] := lLowBound;
+    lStack[lStackLen - 2] := lHighBound;
+
+    repeat
+      lLowBound := lStack[lStackLen - 1];
+      lHighBound := lStack[lStackLen - 2];
+      SetLength(lStack, lStackLen - 2);
+      Dec(lStackLen, 2);
+
+      lLeft := lLowBound;
+      lRight := lHighBound;
+      lPivot := (lLowBound + lHighBound) div 2;
+      repeat
+        lLeftCompare := lCompare(lLeft, lPivot);
+        while lLeftCompare &lt; 0 do
+        begin
+          Inc(lLeft);
+          lLeftCompare := lCompare(lLeft, lPivot);
+        end;
+        lRightCompare := lCompare(lRight, lPivot);
+        while lRightCompare &gt; 0 do
+        begin
+          Dec(lRight);
+          l","Q: I can't figure out why I'm getting StackOverFlowError
+A: <p>The main problem (the StackOverflowError you're getting) is, that you don't change <code>pivot</code> and hence the recursive call to <code>quickSort(pivot, last);</code> will be the same as <code>quickSort(first, last);</code> and thus <code>first != last</code> will always be true for any list of size > 1.</p>
+
+<p>You should first set <code>pivot</code> to the middle element, then sort elements according to being greater or smaller than the pivot and then call quicksort recursively for the sublists. Here though, you shouldn't pass pivot twice, otherwise you'd still get a stack overflow.</p>
+
+<p>Assume you end up with a sublist of only two elements and you pick one as the pivot. One recursive call would do nothing since <code>first = last</code> but the other would essentially be <code>quicksort(first, last)</code>, would select the same pivot and repeat with the very same sublist.</p>
+
+<p>So either pass <code>pivot +/- 1</code> to one of the recursive calls (since it's a linked list I'd suggest <code>quicksort(pivot.next, last)</code> ) or check whether the sublist has more than 2 elements before doing the recursion.</p>
+"
+P3-142860,"Question title: Script does nothing when trying to read file
+Tags: python-3.x
+Question body: I have a text file with a bunch of names separated by commas.
+
+I'm trying to read the file and then put each name into an array.
+
+The file looks like this:
+
+Billing,
+Accounting,
+Pediatrics,
+Human Resources,
+Divisional And Surgery,
+
+etc...
+
+import csv
+
+with open('MentorAffiliations.txt', newline='') as csvfile:
+ data = list(csv.reader(csvfile))
+
+print(data)
+
+when I run this, nothing happens. I don't get any errors though.
+
+What could I be doing wrong?
+
+Thanks!","Q: .readlines() returns empty list
+A: <p>I see a lot of people new to Python and CSVs trying to use filemode append, and they usually get themselves in some trouble because of it.</p>
+<p>In general, I recommend reading the source CSV, modifying the rows, then writing the modified rows to another file.  Once you've verified the validity of the new file, you can decide what to do with the old file.</p>
+<p>For reading/writing CSV, I recommend using the csv module's reader and writer.</p>
+<p>Given the CSV:</p>
+<pre class=""lang-none prettyprint-override""><code>Col1,Col2
+r1c1,r1c2
+r2c1,r2c2
+r3c1,r3c2
+</code></pre>
+<p>Use the csv.reader(some_file) function to create a <em>row iterator</em> for that file:</p>
+<pre class=""lang-py prettyprint-override""><code>with open('input.csv',newline='',encoding='utf-8') as f:
+    reader = csv.reader(f)
+</code></pre>
+<p>The local variable reader will yield completely decoded rows.  A row can be returned one-at-a-time with next(reader):</p>
+<pre class=""lang-py prettyprint-override""><code>next(reader)
+# ['Col1', 'Col2']
+next(reader)
+# ['r1c1', 'r1c2']
+</code></pre>
+<p>A <em>row</em> returned by reader is just a list of strings.</p>
+<p>The iterator can also be used in a for-loop, as the <a href=""https://docs.python.org/3/library/csv.html#module-contents"" rel=""nofollow noreferrer"">documentation shows us</a>:</p>
+<pre class=""lang-py prettyprint-override""><code>for","Q: Importing CSV-file as list returns empty list
+A: <p>This is because a variable declared inside a function is only available inside that function and not in the global scope. In this case my suggestion would be to return the data from the function after you have finished reading the file. In other words something like this:</p>
+<pre class=""lang-py prettyprint-override""><code>import csv
+
+def read_file():
+    with open ('filepath', 'r') as file:
+        csv_reader = csv.reader(file, delimiter=';') 
+        data=[] 
+        for rad in csv_reader: 
+            data.append(rad)
+
+    return data
+
+file_data = read_file()
+print(file_data)
+</code></pre>
+<p>It is also possible to make the <code>data</code> variable inside the function global, however this is normally not recommended due to global variables quickly becoming hard to keep track of, it is much easier to see where data is coming from when it is returned from a function like this.</p>
+","Q: i want to read csv file and parse it to array but always fail
+A: <p>This is what I get when I open your tes.csv with less or gedit:</p>
+
+<pre><code>""""""username"""",""""date"""",""""retweets"""",""""favorites"""",""""text"""",""""geo"""",""""mentions"""",""""hashtags"""",""""id"""",""""permalink""""""
+""""""Lexsa911"""",""""01/12/2016 0:05"""",0.0,0.0,""""Kecelakaan - Kecelakaan Pesawat yang Melibatkan Klub-Klub Sepakbola http:// ht.ly/1IdL306EzDH"""",,,,""""8,04E+17"""",""""https://twitter.com/Lexsa911/status/804008435020865536""""""
+""""""Widya_Davy"""",""""01/12/2016 0:05"""",0.0,0.0,""""Kecelakaan - Kecelakaan Pesawat yang Melibatkan Klub-Klub Sepakbola http:// ow.ly/h1Eh306EzHk"""",,,,""""8,04E+17"""",""""https://twitter.com/Widya_Davy/status/804008434588876803""""""
+""""""redaksi18"""",""""01/12/2016 0:05"""",0.0,0.0,""""Klub Brasil Korban Kecelakaan Pesawat Didaulat Jadi Juara http:// beritanusa.com/index.php?opti on=com_content&amp;view=article&amp;id=39769:klub-brasil-korban-kecelakaan-pesawat-didaulat-jadi-juara&amp;catid=43:liga-lain&amp;Itemid=112 … pic.twitter","Q: .readlines() returns empty list
+A: <p>Just in case anyone happens upon the same problem, here is what ended up working for me:</p>
+<pre><code>if save is True:
+     with open('dataset.csv', newline='') as f:
+          reader = csv.reader(f)
+          header = next(reader)
+          lines = list(reader)
+          old_line = ()
+          newlines = []
+          for line in lines:
+               if line[0] == name:
+                    old_line = line
+                    new_line = old_line + additional_data
+                    line = new_line
+                    newlines.append(line)
+               else:
+                    newlines.append(line)
+
+      with open('output.csv', 'w') as g:
+           writer = csv.writer(g)
+           writer.writerow(header)
+           writer.writerows(newlines)
+           print(&quot;Data added successfully.&quot;)
+</code></pre>
+<p>Not only did this simplify the saving process as opposed to using the <code>.readlines()</code> method, it worked exactly as I wanted. Thanks all for your help :)</p>
+","Q: How can I put a CSV file in an array?
+A: <p>Python by default support two type of csv files, one is like this, comma separated:</p>
+
+<pre><code>1,2,3
+</code></pre>
+
+<p>the other one is like, tab separated:</p>
+
+<pre><code>1    2    3
+</code></pre>
+
+<p>or </p>
+
+<pre><code> 1\t2\t3
+</code></pre>
+
+<p>Now suppose you have these raw data:</p>
+
+<pre><code> firstname,surname,..
+ Adam,Smith,...
+ ...
+</code></pre>
+
+<p>Now depending which type you had, you use this my mini wrapper library to get the two dimensional data that you would like to have:</p>
+
+<pre><code> &gt;&gt;&gt; import pyexcel as pe
+ &gt;&gt;&gt; sheet = pe.load(""your_file.csv"", name_columns_by_row=0) # or ""your_file.tsv""
+ &gt;&gt;&gt; records = sheet.to_records()
+ &gt;&gt;&gt; records[45][""firstname""]
+</code></pre>
+
+<p>The detailed documentation is <a href=""http://pyexcel.readthedocs.org/en/latest/api.html"" rel=""nofollow"">here</a></p>
+"
+P3-966567,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Q: How to disable firebase 3-way data binding
+A: <p>Yeah, that is what I also ran into. Sometimes you will repeat yourself with Firebase. Also when storing data. I would recommend just making a function to save the data that you don't want to be updated instantly.</p>
+
+<pre><code>&lt;button ng-click=""saveChanges""&gt;save&lt;/button&gt;
+</code></pre>
+
+<p>In controller</p>
+
+<pre><code>$scope.saveChanges = function () {
+var obj = $firebaseObject(ref);
+obj.foo = ""bar"";
+obj.$save().then(function(ref) {
+  ref.key() === obj.$id; // true
+}, function(error) {
+  console.log(""Error:"", error);
+});
+}
+</code></pre>
+
+<p><strong>edit</strong></p>
+
+<p>To desync a firebase object/array you can follow this answer: <strong><a href=""https://stackoverflow.com/questions/18144812/how-to-disassociate-angularfire-bound-object"">How to disassociate angularFire bound object?</a></strong></p>
+","Q: $loaded is not working properly when the server data is changed
+A: <p>Thank for the guide <a href=""https://stackoverflow.com/users/209103/frank-van-puffelen"">@Frank</a>. I read all your suggestions and found the solution. For contributing stackoverflow knowledge and to help others here is the complete solution for the problem.</p>
+
+<p>I first created a new factory that extends $firebaseArray and override $$added and $$updated methods to perform <strong>join</strong> to Users object each time when the data is updated or added.</p>
+
+<pre><code>angular.
+  module('core.sales').factory(""SalesFactory"", function ($firebaseArray, Sales) {
+    return $firebaseArray.$extend({
+      $$added: function (snap) {
+        return new Sales(snap);
+      },
+
+      $$updated: function (snap) {
+        return this.$getRecord(snap.key).update(snap);
+      }
+
+    });
+  });
+
+angular.
+  module('core.sales').factory(""Sales"", function ($firebaseArray, $firebaseObject) {
+    var refUsers = firebase.database().ref('users');
+
+    function Sales(snapshot) {
+      this.$id = snapshot.key;
+
+      this.update(snapshot);
+    }
+
+    Sales.prototype = {
+      update: function (snapshot) {
+        var oldTitle = angular.extend({}, this.title);
+        var oldPrice = angular.extend({}, this.price);
+        var oldQuantity = angular.extend({}, this.quantity);
+
+        this.userId = snapshot.val().user;
+        this.title = snapshot.val().title;
+        this.status = snapshot.val().status;
+        this.price = snapshot.val().price;
+        this.quantity = snapshot.val().quantity;
+        this.userObj = $firebaseObject(refUsers.child(this.userId));
+
+        if (oldTitle == this.title &amp;&amp; oldPrice == this.price &amp;&amp; 
+        oldQuantity.count == this.quantity.count &amp;&amp; old","Q: angularfire, callback on retrieved data
+A: <p>I wasted a sizeable chunk of time trying to do everything with Angularfire when in reality most of the Firebase functionality is more easily implemented without it.  </p>
+
+<p>To do what you require, I would suggest the following:  </p>
+
+<pre><code>var ref = new Firebase('myfirebaseurl');  // get your ref
+
+// Called once with the initial data and again every time the data changes
+ref.on(""value"", function(data) {
+  $scope.data = data.val();
+  someFunc();
+});
+</code></pre>
+
+<p>The code above satisfies your need. It will be called once when the data is retrieved, and again any time the data is updated. If you only want to call it the function the first time the data is loaded you can use:  </p>
+
+<pre><code>ref.once(""value"", function(data) { ... }); 
+</code></pre>
+","Q: How can I do ng-repeat with a firebase Array?
+A: <p>Thanks a lot Abdel, I fixed my problem :</p>
+
+<p><strong>Here is the solution</strong>  </p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>$scope.newFav = [];
+        console.log($scope.newFav);
+        
+        $scope.favorisTmp.$loaded().then(function()
+        {
+                angular.forEach($scope.favorisTmp, function(favoris) 
+                {
+                    console.log(favoris.$id);
+                    var refFavoris = firebase.database().ref(""events/""+favoris.$id);
+                    refFavoris.on('value', function(snap)
+                    {
+                       $scope.newFav.push(snap.val());
+                       console.log(""Scope newFav vaut :"", $scope.newFav);
+                    });
+                });
+        });</code></pre>
+</div>
+</div>
+</p>
+","Q: How to optimise data retrieval and inter-controller data sharing with AngularFire automatic binding?
+A: <p>The Firebase client is smart enough to use a local cache if it exists. Firebase instances are singletons for each base Firebase URL, so attaching multiple listeners at varying paths in the same Firebase will <em>not</em> result in unnecessary network activity.</p>
+
+<p>I recommend creating a <code>$firebase</code> reference in a service, and then using a 3-way data bind for the details of the item in a controller. For example:</p>
+
+<pre class=""lang-js prettyprint-override""><code>var myapp = angular.module(""myapp"", [""firebase""]);
+
+myapp.factory(""ItemService"", [""$firebase"", function($firebase) {
+  return $firebase(itemsListRef);
+}]);
+
+myapp.controller(""DetailCtrl"", [""$scope"", ""ItemService"", function($scope, items) {
+  items.$child(itemId).$bind($scope, 'itemDetail');
+}]);
+</code></pre>
+"
+P3-973203,"Question title: A mysterious exception here: XamlParseException
+Tags: c#, wpf, xaml, xamlparseexception
+Question body: Here is my code:
+
+ public partial class MainWindow : Window
+{
+ List<Cliente> CContent;
+ string mainPath = @""D:\70-536\Clientes.dat"";
+
+ public MainWindow()
+ {
+ InitializeComponent();
+ Do();
+ }
+
+ private void Do()
+ {
+
+ FileInfo fi = new FileInfo(mainPath);
+ if (fi.Exists)
+ {
+ CContent = ReturnListOfPersistentFile<Cliente>(mainPath);
+ }
+ else
+ {
+ CContent = new List<Cliente>();
+ }
+ }
+
+ public List<T> ReturnListOfPersistentFile<T> (string Filename)
+ {
+ SoapFormatter sf = new SoapFormatter();
+
+ using (Stream fStream = new FileStream(Filename,FileMode.Open, FileAccess.Read,FileShare.None))
+ {
+ List<T> list = new List<T>();
+ list = (List<T>)sf.Deserialize(fStream);
+
+ return list;
+ }
+
+ }
+
+This is the stacktrace of my innerexception:
+
+ en System.Xml.XmlTextReaderImpl.Throw(Exception e) en
+ System.Xml.XmlTextReaderImpl.Throw(String res, String arg) en
+ System.Xml.XmlTextReaderImpl.ThrowUnclosedElements() en
+ System.Xml.XmlTextReaderImpl.ParseAttributes() en
+ System.Xml.XmlTextReaderImpl.ParseElement() en
+ System.Xml.XmlTextReaderImpl.ParseDocumentContent() en
+ System.Xml.XmlTextReaderImpl.Read() en
+ System.Xml.XmlTextReader.Read() en
+ System.Runtime.Serialization.Formatters.Soap.SoapParser.ParseXml()
+
+ en System.Runtime.Serialization.Formatters.Soap.SoapParser.Run() en
+ System.Runtime.Serialization.Formatters.Soap.ObjectReader.Deserialize(HeaderHandler
+ handler, ISerParser serParser) en
+ System.Runtime.Serialization.Formatters.Soap.SoapFormatter.Deserialize(Stream
+ serializationStream, HeaderHandler handler) en
+ System.Runtime.Serialization.Formatters.Soap.SoapFormatter.Deserialize(Stream
+ serializationStream) en
+ Solution1.MainWindow.ReturnListOfPersistentFile[T](String Filename) en
+ c:\users\u201114160\documents\visual studio
+ 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 99 en
+ Solution1.MainWindow.Do() en c:\users\u201114160\documents\visual
+ studio 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 45
+
+ en Solution1.MainWindow..ctor() en
+ c:\users\u201114160\documents\visual studio
+ 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 36
+
+It drives me crazy, some ideas? This exception was throwed because ""ReturnListOfPersistentFile"" generic method, but WHY? 
+
+Thanks in advance.
+
+ANSWER:
+I was trying to serialize a generic list with SOAP formatter, but SOAP formatter doesn't support generic lists. 
+
+I ran into this thread on forums.microsoft.com. Let me quote what microsoft employee said:
+
+ We have decided not to invest in any significant new feature work for the SoapFormatter in Whidbey
+
+Thanks everyone.","Q: java.io.IOException: The system cannot find the path specified
+A: <p>Try to open a different file with other applications and see if other file types are supported. As Clarisse said, IOException is thrown from the 'open' method if the specified file has no associated application or the associated application fails to be launched. If the specified file doesn't exists IllegalArgumentException is thrown, which is not in your case. If for some reason opening a CSV file with Desktop doesn't work for you, try using krslynx approach. Same can be found <a href=""https://stackoverflow.com/questions/5182526/java-open-csv-file-using-excel"">here</a>. You can quickly assemble a test application for opening anything on your machine using the code found <a href=""http://java.sun.com/developer/technicalArticles/J2SE/Desktop/javase6/desktop_api/"" rel=""nofollow noreferrer"">here</a></p>
+","Q: java.io.IOException: The system cannot find the path specified
+A: <p>I found the real problem.
+It wasn't either the %20 as i supposed.
+I just hadn't the privileges to directly access the file location. It's a bit complicated to explain...
+i'm just sorry i coulnd't figure out the real problem before.</p>
+
+<p>Thanks for your suggestions anyway!</p>
+","Q: Visual C# - Unhandled Exception Issue
+A: <p>Instead of trying to show a message box, you should probably write to the windows event log.  Then, just log every step of the process to nail down where the problem lies.</p>
+
+<p>This <a href=""http://support.microsoft.com/kb/307024"" rel=""nofollow"">link might</a> give you a little help.</p>
+","Q: C# serialization UIElementCollection
+A: <p>A <code>UIElementCollection</code> instance is tied to a specific <code>Visual</code>, and as such, it is unsuitable for serialization (as @kostya-k points out).  The deserialization logic doesn't know how to create a new <code>UIElementCollection</code> because it doesn't know which <code>Visual</code> to associate it with.  And creating a new collection is pointless anyway, as you are simply transferring the values to <code>myCanvas.Children</code>.</p>
+
+<p>The good news is that you can use a <code>XamlObjectWriter</code> to populate <code>myCanvas.Children</code> <em>directly</em> instead of instantiatating a new collection:</p>
+
+<pre><code>public static void DeSerializeXAML(UIElementCollection elements, string filename)
+{
+    var context = System.Windows.Markup.XamlReader.GetWpfSchemaContext();
+
+    var settings = new System.Xaml.XamlObjectWriterSettings
+                       {
+                           RootObjectInstance = elements
+                       };
+
+    using (var reader = new System.Xaml.XamlXmlReader(filename))
+    using (var writer = new System.Xaml.XamlObjectWriter(context, settings))
+    {
+        System.Xaml.XamlServices.Transform(reader, writer);
+    }
+}
+
+private void btnLoad_Click(object sender, RoutedEventArgs e)
+{
+    Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+    dlg.DefaultExt = "".xaml""; // Default file extension
+    dlg.Filter = ""Xaml File (.xaml)|*.xaml""; // Filter files by extension
+
+    // Show open file dialog box
+    Nullable&lt;bool&gt; result = dlg.ShowDialog();
+
+    // Process open file dialog box results
+    if (result == true)
+    {
+        string filename = dlg.FileName;
+        myCanvas.Children.Clear();
+        DeSerializeXAML(myCanvas.Children","Q: Opening directory
+A: <pre><code>try {
+    Path dir = Paths.get(""./brieven"").toRealPath();
+    if (Files.exists(dir) &amp;&amp; Files.isDirectory(dir) &amp;&amp; Desktop.isDesktopSupported()) {
+        Desktop.getDesktop().open(dir.toFile());
+    }
+} catch (IOException exc) {
+    exc.printStackTrace();
+}
+</code></pre>
+"
+P3-765827,"Question title: Android Studio 2.1 NavigationDrawer (Framents)
+Tags: android, fragment, navigation-drawer
+Question body: I'm using Android Stduio 2.1. I generated a Navigation Drawer Activity.
+
+How can I call other Activitys or Fragments with the Same Navigation Drawer.
+But the Navigation Menu must be still there in every Fragment or Activity I call. How can I manage this?
+
+This is the MainActivity:
+
+public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener, GPS_Overview2.OnFragmentInteractionListener {
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ setSupportActionBar(toolbar);
+
+ DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+ ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
+ this, drawer, toolbar, R.string.navigation_drawer_open, R.string.navigation_drawer_close);
+ drawer.setDrawerListener(toggle);
+ toggle.syncState();
+
+ NavigationView navigationView = (NavigationView) findViewById(R.id.nav_view);
+ navigationView.setNavigationItemSelectedListener(this);
+
+ //GPS AN/AUS Überprüfung
+ LocationManager locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+
+ if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)){
+ Toast.makeText(this, this.getText(R.string.GPS_AN) , Toast.LENGTH_SHORT).show();
+ }else{
+ showGPSDisabledAlertToUser();
+ }
+}
+
+@Override
+public void onBackPressed() {
+ DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+ if (drawer.isDrawerOpen(GravityCompat.START)) {
+ drawer.closeDrawer(GravityCompat.START);
+ } else {
+ super.onBackPressed();
+ }
+}
+
+//GPS An Message
+private void showGPSDisabledAlertToUser(){
+ AlertDialog.Builder alertDialogBuilder = new AlertDialog.Builder(this);
+ alertDialogBuilder.setMessage(getApplicationContext().getString(R.string.GPS_ERROR))
+ .setCancelable(false)
+ .setPositiveButton(getApplicationContext().getString(R.string.GPS_SETTINGS),
+ new DialogInterface.OnClickListener(){
+ public void onClick(DialogInterface dialog, int id){
+ Intent callGPSSettingIntent = new Intent(
+ android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+ startActivity(callGPSSettingIntent);
+ }
+ });
+ alertDialogBuilder.setNegativeButton(getApplicationContext().getString(R.string.cancel),
+ new DialogInterface.OnClickListener(){
+ public void onClick(DialogInterface dialog, int id){
+ dialog.cancel();
+ }
+ });
+ AlertDialog alert = alertDialogBuilder.create();
+ alert.show();
+}
+
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+ // Inflate the menu; this adds items to the action bar if it is present.
+ getMenuInflater().inflate(R.menu.main, menu);
+ return true;
+}
+
+@Override
+public boolean onNavigationItemSelected(MenuItem item) {
+ int id = item.getItemId();
+ if (id == R.id.gps_overview) {
+
+ } else if (id == R.id.tachoscheibe) {
+
+ } else if (id == R.id.gps_overview) {
+
+ } else if (id == R.id.settings) {
+
+ } else if (id == R.id.nav_share) {
+
+ } else if (id == R.id.settings) {
+
+ } else if (id == R.id.exit) {
+ System.exit(0);
+ }
+
+ DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+ drawer.closeDrawer(GravityCompat.START);
+ return true;
+}
+
+}
+
+This is the activity_main.xml
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.v4.widget.DrawerLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/drawer_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:fitsSystemWindows=""true""
+ tools:openDrawer=""start"">
+
+ <FrameLayout
+ android:id=""@+id/container""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent""
+ android:focusableInTouchMode=""false"" />
+
+ <include
+ layout=""@layout/app_bar_main""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"" />
+
+ <android.support.design.widget.NavigationView
+ android:id=""@+id/nav_view""
+ android:layout_wid …[truncated]","Q: Fragment to fragment communication within a NavigationDrawer
+A: <p>The following code takes care of replacing your <code>Fragment</code> when the user clicks on one of the navigation items</p>
+
+<pre><code>// Insert the fragment by replacing any existing fragment
+FragmentManager fragmentManager = getSupportFragmentManager();
+fragmentManager.beginTransaction().replace(R.id.flContent, fragment).commit();
+</code></pre>
+
+<p>Besides replacing the fragment you will want to also <a href=""https://stackoverflow.com/questions/28954445/set-toolbar-title"">update the title</a> of your activity using something along the lines of:</p>
+
+<p><code>((AppCompatActivity)getActivity()).getSupportActionBar().setTitle(""Home"");</code></p>
+
+<p>And finally you must tell your <code>NavigationView</code> to highlight the right item using the <code>setChecked(boolean)</code> function. It should look something like this:</p>
+
+<p><code>nvDrawer.getMenu().findItem(/*your item id*/).setChecked(true);</code></p>
+
+<p>If you want to perform the same action when the user clicks on a menu item then make sure to add a new case to the switch block found in your <code>onOptionsItemSelected(MenuItem item)</code> and just call the same lines passing in the right <code>Fragment</code></p>
+","Q: Fragments Navigation with NavigationView
+A: <p>My solution is:</p>
+
+<pre><code>  ActionBar actionBar = getSupportActionBar();
+    int i = getSupportFragmentManager().getBackStackEntryCount();
+    if (i &gt; 0) {
+        actionBar.setDisplayHomeAsUpEnabled(false);
+        mDrawerToggle.setDrawerIndicatorEnabled(false);
+        mDrawerToggle.setToolbarNavigationClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                change();
+                onBackPressed();
+            }
+        });
+        actionBar.setDisplayHomeAsUpEnabled(true);
+    } else {
+        mDrawerToggle.setDrawerIndicatorEnabled(true);
+    }
+    mDrawerToggle.syncState();
+</code></pre>
+","Q: How to set one main activity and populate fragments in android
+A: <p>For solving your problem i am just using your code and doing some improvments ,just use required code in your activity file .</p>
+
+<pre><code>   protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+        mTitle = mDrawerTitle = getTitle();
+        setSupportActionBar(toolbar);
+///it is required code
+    if (savedInstanceState == null) {
+        Fragment fragment = null;
+        Class fragmentClass = null;
+        fragment = new Fragmentforslider();
+      fragmentClass= FragmentOne.class;
+        try {
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        FragmentManager fragmentManager = getSupportFragmentManager();
+        fragmentManager.beginTransaction().replace(R.id.flContent, fragment).commit();
+    }
+
+    drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+</code></pre>
+","Q: Switching and clicking on fragments inside navigation drawer
+A: <p>You are in the right direction. Just add the Fragment class in each of the Navigation items like below</p>
+
+<pre><code>@Override
+public boolean onNavigationItemSelected(MenuItem item) {
+    // Handle navigation view item clicks here.
+    int id = item.getItemId();
+
+    Fragment fragment = null;
+    FragmentManager fragmentManager = getSupportFragmentManager();
+
+    if (id == R.id.nav_camera) {
+        // Handle the camera action
+        fragment = new DefaultFragment();
+        fragmentManager.beginTransaction().replace(R.id.first_container, fragment).commit();
+
+    } else if (id == R.id.nav_gallery) {
+        fragment = new ItemListFragment();
+        fragmentManager.beginTransaction().replace(R.id.first_container, fragment).commit();
+
+    }
+}
+</code></pre>
+
+<p>at the end of <code>onCreate(Bundle savedInstanceState)</code>method, you can set the default Fragment to open on Activity load.</p>
+
+<pre><code>FragmentManager fragmentManager = getSupportFragmentManager();
+    DefaultFragment fragment = new DefaultFragment();
+    fragmentManager.beginTransaction().replace(R.id.first_container, fragment).commit();
+</code></pre>
+","Q: Switching and clicking on fragments inside navigation drawer
+A: <pre><code> public boolean onNavigationItemSelected(MenuItem item) {
+        // Handle navigation view item clicks here.`enter code here`
+        int id = item.getItemId();
+        FragmentManager fragmentManager =getSupportFragmentManager();
+        GoogleMap googleMap =getSupportFragmentManager();
+
+        if (id == R.id.alarme){
+
+        } else if (id == R.id.map) {
+            fragmentManager.beginTransaction().replace(R.id.contenedor,new    mapposta()).commit();
+        } else if (id == R.id.parametre) {
+
+        }
+
+        DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+        drawer.closeDrawer(GravityCompat.START);
+        return true;
+</code></pre>
+"

@@ -23,16 +23,23 @@ def read_jsonl(p):
     return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if p.exists() else []
 
 
+def runs_for(c, stage):
+    """Run numbers a stage executes. 'run3' = the third, final repetition only (runs 1-2 stay untouched in cache)."""
+    return [3] if stage == "run3" else list(range(1, c["controlled_injection"]["evaluation_runs"] + 1))
+
+
 def planned_calls(c, stage):
     ci = c["controlled_injection"]
     nq = ci["pilot"]["base_questions"] if stage == "pilot" else ci["base_questions"]
     if stage == "extend":
         nq = c["extension"]["additional_base_questions"]
+    if stage == "run3":
+        nq = c["extension"]["total_base_questions"]
     if stage == "evaluate":
         nq = ci["base_questions"] - (ci["pilot"]["base_questions"] if ci["pilot"]["enabled"] else 0)
     nj = len(c["judges"]["selected"])
-    return {"base_questions": nq, "answers": nq * ci["variants_per_question"], "judges": nj, "runs": ci["evaluation_runs"],
-            "calls": nq * ci["variants_per_question"] * nj * ci["evaluation_runs"]}
+    return {"base_questions": nq, "answers": nq * ci["variants_per_question"], "judges": nj, "runs": len(runs_for(c, stage)),
+            "calls": nq * ci["variants_per_question"] * nj * len(runs_for(c, stage))}
 
 
 def official_token_stats(judge_ids):
@@ -97,7 +104,7 @@ def plan(c, stage, root=None):
     rows = stage_samples(c, stage)
     tasks, cached = [], 0
     for jd in ja.judges(c["judges"]["selected"]):
-        for run in range(1, c["controlled_injection"]["evaluation_runs"] + 1):
+        for run in runs_for(c, stage):
             done = ch.load_done(ch.run_file(root, run, jd.judge_id))
             for r in rows:
                 messages, _ = ja.build({k: r[k] for k in ja.INPUT_FIELDS})
@@ -155,7 +162,7 @@ def prepared_projection(c, stage):
     for jd in js:
         rr = [official[(it["item_id"], jd.model)]["prompt_tokens"] / tok(m) for it, j, m in tasks if j.judge_id == jd.judge_id]
         ratio[jd.judge_id] = sum(rr) / len(rr)
-    st = official_token_stats([j.judge_id for j in js]); nruns = c["controlled_injection"]["evaluation_runs"]
+    st = official_token_stats([j.judge_id for j in js]); nruns = len(runs_for(c, stage))
     out, tot, totr, totw = {}, 0.0, 0.0, 0.0
     for jd in js:
         n = len(rows) * nruns; tin = sum(sizes) * nruns * ratio[jd.judge_id]; tout = n * st[jd.judge_id]["completion"]

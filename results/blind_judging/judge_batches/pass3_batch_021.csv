@@ -1,0 +1,1177 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-548405,"Question title: Java Memory Used
+Tags: java, memory, hashmap, jvm
+Question body: I am trying to find out the amount of RAM consumed by a map. So, I did the following;-
+
+Map<String,Double> cr = crPair.collectAsMap(); // 200+ entries
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+Map<String,Double> gen = new HashMap<>();
+gen.putAll(cr);
+System.out.println(""free memory = "" + Runtime.getRuntime().freeMemory());
+
+The response I got was:- 
+
+free memory = 940714880
+free memory = 940714880
+
+I basically wanted to see how many entries my map can support before exceeding a particular threshold. This however implies no extra bytes. What am I missing? Also, can anyone give a rough estimate as to the amount of space taken by a hashmap(order of 1000 entries).","Q: Memory Efficient way to Handle a Large HashMap
+A: <p>I did some research, by ending up on this page: <a href=""http://coding-geek.com/how-does-a-hashmap-work-in-java/"" rel=""nofollow"">How does a HashMap work in Java</a></p>
+
+<p>The second last heading has to do with resizing overhead, stating the defaults for a HashMap is a <code>size</code> of <code>16</code>, and a <code>factorLoad</code> of <code>0.75</code>.</p>
+
+<p>You could change these values on initialisation, so the <code>size</code> of <code>11300</code> and a <code>factorLoad</code> of 1, Meaning the map will not increase in size until your maximum has been met, which in your case, as I understand it, will be never.</p>
+
+<p>I did a quick experiment, using this code:</p>
+
+<pre><code>public static void main(String[] args) throws Exception {
+    Map&lt;String, Integer&gt; map = new HashMap&lt;&gt;(11000000, 1);
+    //        Map&lt;String, Integer&gt; map = new HashMap&lt;&gt;();
+    for (int i = 0; i &lt; 11000000; i++) {
+        map.put(i + """", i);
+    }
+    System.out.println(map.size());
+    Thread.sleep(9000);
+}
+</code></pre>
+
+<p>Swapping the two <code>Map</code> initialisations, and then checking the memory it consumes in <code>Task Manager</code>.</p>
+
+<p>With the initial size and and factorLoad set, it uses <code>~1.45GB</code> of memory.
+Without the values set, it uses <code>~1.87GB</code> of memory.</","Q: Single linked list still consuming memory after emptied
+A: <p>It seems from my testing that the memory is still allocated, but awaiting garbage collection.  The java.lang.Runtime class has some methods to inform you about memory usage, and a static method gc() to suggest running a garbage collect.  Here's an extra method and a modification of your <code>main()</code> class that might help you:</p>
+
+<pre><code>private final static long MB = 1024*1024;
+static void memStats(String when)
+{
+    Runtime rt = Runtime.getRuntime();
+    long max = rt.maxMemory();
+    long tot = rt.totalMemory();
+    long free = rt.freeMemory();
+    System.out.printf(
+        ""mem(mb): %5d tot, %5d free %5d used %5d max %s\n"",
+         tot/MB, free/MB, (tot-free)/MB, max/MB, when);
+}
+
+// unit testing (optional)
+public static void main(String[] args) {
+    Deque&lt;Integer&gt; deck = new Deque&lt;&gt;();
+    memStats(""startup"");
+    for( int i =0; i &lt; 500000;i++) {
+        deck.addFirst(i);
+    }
+    memStats(""after alloc"");
+
+    for( int i =0; i &lt; 500000;i++) {
+        deck.removeFirst();
+    }
+    memStats(""after removal"");
+    Runtime.getRuntime().gc();
+    memStats(""after gc"");
+
+    System.out.println(""end"");
+    try {
+        TimeUnit.MINUTES.sleep(5);
+    } catch (InterruptedException ex)
+    {
+    }
+}
+</code></pre>
+
+<p>Put those in place of main() in your Deque class and run it.  I get:</p>
+
+<pre><code>mem(mb):    15 tot,    15 free     0 used   247 max startup
+mem","Q: How do I monitor the computer's CPU, memory, and disk usage in Java?
+A: <p>In JDK 1.7, you can get system CPU and memory usage via <a href=""http://docs.oracle.com/javase/7/docs/jre/api/management/extension/com/sun/management/OperatingSystemMXBean.html"" rel=""noreferrer""><code>com.sun.management.OperatingSystemMXBean</code></a>.  This is different than <code>java.lang.management.OperatingSystemMXBean</code>.</p>
+<pre><code>long getCommittedVirtualMemorySize()
+// Returns the amount of virtual memory that is guaranteed to be available to the running process in bytes, or -1 if this operation is not supported.
+
+long getFreePhysicalMemorySize()
+// Returns the amount of free physical memory in bytes.
+
+long getFreeSwapSpaceSize()
+// Returns the amount of free swap space in bytes.
+
+double getProcessCpuLoad()
+// Returns the &quot;recent cpu usage&quot; for the Java Virtual Machine process.
+
+long getProcessCpuTime()
+// Returns the CPU time used by the process on which the Java virtual machine is running in nanoseconds.
+
+double getSystemCpuLoad()
+// Returns the &quot;recent cpu usage&quot; for the whole system.
+
+long getTotalPhysicalMemorySize()
+// Returns the total amount of physical memory in bytes.
+
+long getTotalSwapSpaceSize()
+// Returns the total amount of swap space in bytes.
+</code></pre>
+","Q: Java hashmap default size
+A: <p>You can provide an initial capacity in the <code>HashMap</code> constructor:</p>
+
+<pre><code>Map&lt;String&gt; map = new HashMap&lt;&gt;(1);
+</code></pre>
+
+<p>It <em>looks</em> like that is genuinely obeyed in the implementation I'm looking at, but I can easily imagine some implementations having a ""minimum viable capacity"" such as 16. You'd have to be creating a large number of maps for this to really be an issue.</p>
+
+<p>On the other hand, if you <em>really</em> only need a single-entry map and you're in a performance-sensitive situation, I would suggest you might not want to use <code>HashMap</code> at all. It wouldn't be hard to write a <code>Map</code> implementation which knew that it always had exactly one entry (which would presumably be provided on construction). If your code depends on having a <code>HashMap</code> rather than a <code>Map</code>, you should check whether you <em>really</em> want that top be the case.</p>
+","Q: Java process consuming 90% of swap space
+A: <p>Your Java process is made <em>not</em> only from heap memory, watch <a href=""https://www.youtube.com/watch?v=c755fFv1Rnk&amp;t=2486s"" rel=""nofollow noreferrer"">this for a good example</a>.</p>
+
+<p>Now, you say that you have <code>28GB</code> of RAM, out of which you allocate <code>20GB</code> for heap <em>only</em>. Not only do you reserve virtual memory, but you also <em>commit</em> it, via <code>AlwaysPreTouch</code> (I now doubt you even understand what this does). So your OS, maps <code>20GB</code> of RAM to your process (simplified explanation). </p>
+
+<p>Even if you see that only <code>50%</code> is occupied, the garbage collector that you use - does <em>not</em> release memory back to the OS, so the entire <code>20GC</code> are <em>always</em> occupied and can not be re-used by some other process. As such, it is pointless to measure or monitor the heap.</p>
+
+<p>Your process fails with <code>Native memory allocation (mmap) failed to map...</code>, as said this is unrelated to the heap. It fails in <em>native memory</em>, this is <code>!=</code> heap. I also do not know the specifics of your application, but <code>-XX:+DisableExplicitGC</code> might not be a good option; instead you might enable the concurrent invocation (if your GC supports that) via <code>-XX:+ExplicitGCInvokesConcurrent</code>. </p>
+
+<p>You also seem to be using <code>CMS</code> garbage collector"
+P3-593860,"Question title: Install VsVim in Visual Studio 2013
+Tags: visual-studio-2013, vsvim
+Question body: When I try to install VsVim in Visual Studio 2013, I receive the error:
+
+The installation was unable to install the extension to all the selected products. For more information, click on the install log link at the bottom of the dialog.
+This extension is not installable on any currently installed products.
+
+11/27/2013 6:32:49 PM - Microsoft VSIX Installer
+11/27/2013 6:32:49 PM - -------------------------------------------
+11/27/2013 6:32:49 PM - Initializing Install...
+11/27/2013 6:32:49 PM - Extension Details...
+11/27/2013 6:32:49 PM - Identifier : VsVim.Microsoft.e214908b-0458-4ae2-a583-4310f29687c3
+11/27/2013 6:32:49 PM - Name : VsVim
+11/27/2013 6:32:49 PM - Author : Jared Parsons
+11/27/2013 6:32:49 PM - Version : 1.4.2.0
+11/27/2013 6:32:49 PM - Description : VIM emulation layer for Visual Studio
+11/27/2013 6:32:49 PM - Locale : en-US
+11/27/2013 6:32:49 PM - MoreInfoURL : http://blogs.msdn.com/b/jaredpar
+11/27/2013 6:32:49 PM - InstalledByMSI : False
+11/27/2013 6:32:49 PM - SupportedFrameworkVersionRange : [4.0,5.0]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Supported Products : 
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.1]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - References : 
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Searching for applicable products...
+11/27/2013 6:32:49 PM - Found installed product - Microsoft Visual Studio Express 2013 for Windows Desktop
+11/27/2013 6:32:49 PM - Found installed product - Global Location
+11/27/2013 6:32:49 PM - VSIXInstaller.NoApplicableSKUsException: This extension is not installable on any currently installed products.
+ at VSIXInstaller.App.InitializeInstall()
+ at System.Threading.Tasks.Task.InnerInvoke()
+ at System.Threading.Tasks.Task.Execute()
+
+Any ideas? I really like this extension!","Q: VSIXInstaller.NoApplicableSKUsException: This extension is not installable on any currently installed products
+A: <p>From the log file, we can get this extension is support on VS 2012 ultimate/premium/professional, and it found the installed product is VS 2015, so the error message “This extension is not installable on any currently installed products” popups, and we can also know this from system requirement of <a href=""https://www.microsoft.com/en-us/download/details.aspx?id=38789"" rel=""noreferrer"">Microsoft Enterprise Library 6</a>.</p>
+
+<p>To solve it, you can have a look at <a href=""https://stackoverflow.com/questions/24309323/does-enterprise-library-6-work-with-visual-studio-2013-and-or-2015"">this similar issue</a> and directly download the <a href=""https://onedrive.live.com/download?cid=9B6A6E6A51692041&amp;resid=9B6A6E6A51692041%21129&amp;authkey=ABDRbapYkYrj8uI"" rel=""noreferrer"">Microsoft.Practices.EnterpriseLibrary.ConfigConsole.V6.VS2015.vsix (Source)</a> and use it to install, it works fine on my side.</p>
+","Q: VSIX Installer extension is not installable on any current installed products
+A: <p>You use the wrong extension. For Visual Studio 2017 install the <code>objc-language-services-VS2017.vsix</code> which supports VS2015 and Visual Studio 2017.</p>
+","Q: VSIX Installer extension is not installable on any current installed products
+A: <p>Looking at the log file you have included, you have VS2017 Community installed on your computer and we can see this confirmed in the latter part of the log file. From the middle of the log we can see that this extension is supported on VS2012 &amp; VS2015 community/ultimate/premium/professional/enterprise. Hence you get the error message:</p>
+<blockquote>
+<p>This extension is not installable on any currently installed products.</p>
+</blockquote>
+<p>The solution is to simply download the version of extension for VS2017 Community.</p>
+<p>However if this does not solve it, <a href=""https://stackoverflow.com/a/24348026/6075112"">there is a solution to a similar issue here</a>.</p>
+<p>The gist of the solution above is this:</p>
+<ul>
+<li>It turns out that the <code>.vsix</code> extension is just a <code>.zip</code> file.</li>
+<li>Rename the extension from <code>.vsix</code> to <code>.zip</code></li>
+<li>Locate the file called <code>extension.vsixmanifest</code> in the folder and open it in a text editor like notepad.</li>
+<li>Use <code>Ctrl + F</code> to find the <code>Supported Products</code> section.</li>
+<li>Add the following:</li>
+</ul>
+<pre class=""lang-xml prettyprint-override""><code>    &lt;VisualStudio Version=&quot;15.0&quot;&gt; &lt;!-- VS2017 --&gt;
+       &lt;Edition&gt;Community&lt;/Edition&gt;
+       &lt;Edition&gt;Ultimate&lt;/Edition&gt;
+       &lt;Edition&gt;Premium&lt;/Edition&gt;
+","Q: Cannot install Microsoft.Practices.EnterpriseLibrary.ConfigConsoleV6.vsix - “extension not installable on … installed products”
+A: <p>you can see from the logs it says</p>
+
+<p>Supported Products : 
+6/23/2015 10:45:41 AM -         Microsoft.VisualStudio.Ultimate
+6/23/2015 10:45:41 AM -             Version : [11.0]</p>
+
+<p>Version 11 is VS2012, looks like you are tying to install the extension for VS2013 which is Version 12.  You can install the Enterprise library as a nuget package; if you do want to install it as a VS extension then get the one for VS2013</p>
+
+<p><a href=""https://onedrive.live.com/download?cid=9B6A6E6A51692041&amp;resid=9B6A6E6A51692041%21123&amp;authkey=AMBzvwNr0425c_o"" rel=""nofollow"">Microsoft.Practices.EnterpriseLibrary.ConfigConsole.V6.VS2013.vsix</a></p>
+","Q: Not able to install ""Visual studio installer"" in visual studio 2015
+A: <p>It seems you download <a href=""https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2017InstallerProjects"" rel=""nofollow noreferrer"">Microsoft Visual Studio Installer Projects</a> that only support the VS 2017/2019, please download <a href=""https://marketplace.visualstudio.com/items?itemName=VisualStudioClient.MicrosoftVisualStudio2015InstallerProjects"" rel=""nofollow noreferrer"">Microsoft Visual Studio 2015 Installer Projects</a> and install it.</p>
+
+<p><a href=""https://i.sstatic.net/tJkJK.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/tJkJK.png"" alt=""enter image description here""></a></p>
+
+<p>Usually, we can also go to Tools-Extensions and Updates-Online, search the installer project and find it to download and install. </p>
+"
+P3-556010,"Question title: Kotlin 1.5.31 undefined methods
+Tags: android, android-studio, kotlin
+Question body: Recently I was unable to compile my app because functions like substringAfter or .let {} gives unresolved reference error
+
+Upgrading kotlin-gradle-plugin to 1.6.0 works fine but jetpack compose doesn't support it.
+
+What cause the unresolved reference in kotlin 1.5.31 in android studio I just don't understand
+
+My gradle looks like
+
+classpath ""org.jetbrains.kotlin:kotlin-gradle-plugin:1.5.31""","Q: Error compiling kotlin in Windows / Android Studio
+A: <p>Looks like this project uses symbolic links, which are not supported on Windows. To get past this immediate problem, you can copy build.gradle.kts from ../../buildSrc/build.gradle.kts to overwrite the file which contains this single line, but it's likely that you will encounter more problems later on.</p>
+","Q: Unresolved reference: kotlinx
+A: <p>When you use Android Studio 2.0 and kotlin 1.0.1-2, you will come up with the same wrong. You cann't configure kotlin android extensions in your project's build.gradle, you need to configure and kotlin android extensions in every Module's build.gradle like this:</p>
+
+<pre><code>apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+apply plugin: 'kotlin-android-extensions'
+
+buildscript {
+    ext.kotlin_version = '1.0.1-2'
+    repositories {
+        jcenter()
+    }
+    dependencies {
+        classpath ""org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version""
+        classpath ""org.jetbrains.kotlin:kotlin-android-extensions:$kotlin_version""
+    }
+}
+
+android {
+    compileSdkVersion 23
+    buildToolsVersion ""24.0.0 rc2""
+
+    defaultConfig {
+        applicationId ""com.dazd.kotlindemo""
+        minSdkVersion 14
+        targetSdkVersion 23
+        versionCode 1
+        versionName ""1.0""
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    sourceSets {
+       main.java.srcDirs += 'src/main/kotlin'
+    }
+}
+
+dependencies {
+    compile fileTree(dir: 'libs', include: ['*.jar'])
+    testCompile 'junit:junit:4.12'
+    compile 'com.android.support:appcompat-v7:23.3.0'
+    compile ""org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version""
+}
+</code></pre>
+
+<p>Most importantly, even through the kotlin plugin included the kotlin android extension, you also need to configure the kotlin-android-extensions in your Module's bulid","Q: Outdated Kotlin Runtime warning in Android Studio
+A: <p>search for these two lines of code</p>
+
+<p><strong>ext.kotlin_version</strong> = '1.3.11'</p>
+
+<p><strong>classpath</strong> ""org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version""</p>
+
+<p>replace $<strong>kotlin_version</strong> with actual value (here it's 1.3.11)</p>
+
+<p><strong>classpath</strong> ""org.jetbrains.kotlin:kotlin-gradle-plugin:1.3.11""</p>
+
+<p>after this your IDE will automatically suggest you the updated version</p>
+
+<p>happy coding :)</p>
+","Q: Kotlin module problem that turns into java noClassDefFoundError
+A: <p>These are the two Stack Overflow posts that led me to my answer (<a href=""https://stackoverflow.com/questions/17727645/how-to-update-gradle-in-android-studio"">1</a>, <a href=""https://stackoverflow.com/questions/49891730/invoke-customs-are-only-supported-starting-with-android-0-min-api-26"">2</a>).</p>
+<p>You need to update your Gradle settings. I updated mine to Gradle version 6.1.1 using the chart in the answer to the first SO post I referenced.</p>
+<p>The second thing you need to do is specify <code>sourceCompatibility</code> and <code>targetCompatibility</code> as <code>JavaVersion.VERSION_1_8</code> in the <code>compileOptions</code> section of the app level Gradle file.</p>
+","Q: Kotlin plugin error in android studio
+A: <p>Other answers cover the basics for this particular library.  But in general:</p>
+
+<p><strong>About the error message...</strong></p>
+
+<p>The ""unsupported format"" error comes when the ABI version number of the class files created by Kotlin does not match the expected used by the Kotlin compiler.  This is no longer an issue with Kotlin 1.0 Betas since the ABI number will not change again for 1.0.  But, there will be one forced recompile at 1.0 release candidate to ensure no old compiler bugs affect libraries or code and everything is rebuilt clean.  Afterwards no issues such as this will exist.</p>
+
+<p>Therefore if a library is not up to date with the same ABI, or hits this last ""1.0 recompile"" you may run into a similar error.  The solution is always to find the updated library.</p>
+
+<p>More about this in the <a href=""http://blog.jetbrains.com/kotlin/2015/12/kotlin-1-0-beta-4-is-out/"" rel=""nofollow"">Kotlin 1.0 Beta 4 announcement</a> ""What's Next"" section:</p>
+
+<blockquote>
+  <p>After the Beta period is over, there will an RC and then 1.0.</p>
+  
+  <p>We would really like to make sure that no code compiled with
+  pre-release versions of Kotlin are kept around after 1.0, so the RC
+  compiler will force recompilation of all the old code. We will
+  coordinate with library maintainers outside JetBrains to make sure
+  that all the widely-used libraries will be recompiled in time.</p>
+  
+  <p>We’ll also take the opportunity to remove some legacy at this point:</p>
+  
+  <ul>
+  <li>remove all the deprecations that"
+P3-940659,"Question title: how to assign a value to the 'Tensor' object in Keras?
+Tags: python, tensorflow, keras
+Question body: I want to assign value to a tensor variable in the following manner. However, I get an error saying: ""'Tensor' object does not support item assignment"". 
+
+I am trying to convert these python codes to tensorflow in Keras. However, the second line gives the error
+
+s1 = tf.zeros([5:256:256:3], tf.float64) 
+s1[:,:,:,2] = -1
+
+#depth is in shape [5:256,256,1]
+lamda = -(depth/s2[:,:,:,2])
+
+x_c = np.around(lamda * s1[:,:,:,0]/step,decimals=2) 
+y_c = np.around(lamda * s1[:,:,:,1]/step,decimals=2) 
+
+Please let me know how to fix this issue? Thank you in advance.","Q: how to assign the element of tensor from other tensor in tensorflow
+A: <p>Only Variables support sliced assignment, while <code>tf.zeros</code> creates a constant Value tensor; You need to declare <code>test</code> as a variable:</p>
+
+<pre><code>sess = tf.Session()
+test = tf.Variable(tf.zeros(shape=(3,),dtype = tf.float32))
+
+init_op = tf.global_variables_initializer()
+sess.run(init_op)
+sess.run(test)
+# array([ 0.,  0.,  0.], dtype=float32)
+
+assign_op = tf.assign(test[0], input[0])
+sess.run(assign_op)
+# array([ 1.,  0.,  0.], dtype=float32)
+sess.run(test)
+# array([ 1.,  0.,  0.], dtype=float32)
+</code></pre>
+","Q: TypeError: 'Tensor' object does not support item assignment in TensorFlow
+A: <p>In general, a TensorFlow tensor object is not assignable, so you cannot use it on the left-hand side of an assignment.</p>
+<p>The easiest way to do what you're trying to do is to build a Python list of tensors, and <a href=""https://www.tensorflow.org/api_docs/python/tf/stack"" rel=""noreferrer""><code>tf.stack()</code></a> them together at the end of the loop:</p>
+<pre><code>outputs, states = rnn.rnn(lstm_cell, x, initial_state=initial_state,
+                          sequence_length=real_length)
+
+output_list = []
+
+tensor_shape = outputs.get_shape()
+for step_index in range(tensor_shape[0]):
+    word_index = self.x[:, step_index]
+    word_index = tf.reshape(word_index, [-1,1])
+    index_weight = tf.gather(word_weight, word_index)
+    output_list.append(tf.mul(outputs[step_index, :, :] , index_weight))
+
+outputs = tf.stack(output_list)
+</code></pre>
+<hr />
+<p> * With the exception of <a href=""https://www.tensorflow.org/api_docs/python/tf/Variable"" rel=""noreferrer""><code>tf.Variable</code></a> objects, using the <code>Variable.assign()</code> etc. methods. However, <code>rnn.rnn()</code> likely returns a <a href=""https://www.tensorflow.org/api_docs/python/tf/Tensor"" rel=""noreferrer""><code>tf.Tensor</code></a> object that does not support this method.</p>
+","Q: PyTorch - Element-wise multiplication between a variable and a tensor?
+A: <p>Yes, you are correct. Elementwise multiplication (like most other operations) is only supported for <code>Tensor * Tensor</code> or <code>Variable * Variable</code>, but <strong>not</strong> for <code>Tensor * Variable</code>.</p>
+
+<p>To perform your multiplication above, wrap your <code>Tensor</code> as a <code>Variable</code> which doesn't require gradients. The additional overhead is insignificant. </p>
+
+<pre><code>y_variable = torch.autograd.Variable(y_tensor, requires_grad=False)
+x_variable * y_variable # returns Variable
+</code></pre>
+
+<p>But obviously, only use <code>Variables</code> though, if you actually require automatic differentiation through a graph. Else you can just perform the operation on the <code>Tensors</code> directly as you did in your question.</p>
+","Q: 'Tensor' object does not support item assignment while need to slice and then do assignmnet in tensor array
+A: <p>As the error message says, "" 'Tensor' object does not support item assignment"". But there are at least one workaround. One method is to element-wise multiply each element you want to change by zero (in the original matrix) and then create a new matrix (same shape) with all element zeros without the one you want to change. And then you can just add them together to get the desired matrix. </p>
+
+<p>If i understand you're numpy solution correctly for this specific case, you always want to ignore the first column? If that is so, I think this tensorflow solution should work for you (tested and verified for tensorflow version 1.13.1).</p>
+
+<pre><code>import tensorflow as tf
+tf.enable_eager_execution()
+
+tf_a2 = tf.Variable(([[2, 5, 1, 4, 3],
+                      [1, 6, 4, 2, 3],
+                      [0, 0, 0, 6, 6],
+                      [2, 1, 1, 3, 3],
+                      [4, 4, 1, 2, 3]]))
+
+N=9
+
+first_col_change = tf.zeros([tf_a2.shape[0],1], dtype=tf.int32)
+last_cols_change = tf.cast(tf.equal(tf_a2[:,1:], tf_a2[:, :-1]),tf.int32)
+change_bool = tf.concat([first_col_change, last_cols_change],axis=-1)
+not_change_bool = 1-change_bool
+tf_a2_changed = tf_a2*not_change_bool + change_bool*N
+
+print(tf_a2_changed)
+</code></pre>
+
+<p>which gives the output:</p>
+
+<pre><code>tf.Tensor(
+[[2 5 1 4 ","Q: Adjust Single Value within Tensor -- TensorFlow
+A: <p><strong>UPDATE:</strong> TensorFlow 1.0 includes a <a href=""https://www.tensorflow.org/api_docs/python/tf/scatter_nd"" rel=""noreferrer""><code>tf.scatter_nd()</code></a> operator, which can be used to create <code>delta</code> below without creating a <code>tf.SparseTensor</code>.</p>
+
+<hr>
+
+<p>This is actually surprisingly tricky with the existing ops! Perhaps somebody can suggest a nicer way to wrap up the following, but here's one way to do it.</p>
+
+<p>Let's say you have a <code>tf.constant()</code> tensor:</p>
+
+<pre><code>c = tf.constant([[0.0, 0.0, 0.0],
+                 [0.0, 0.0, 0.0],
+                 [0.0, 0.0, 0.0]])
+</code></pre>
+
+<p>...and you want to add <code>1.0</code> at location [1, 1]. One way you could do this is to define a <a href=""https://www.tensorflow.org/versions/master/api_docs/python/sparse_ops.html#SparseTensor"" rel=""noreferrer""><code>tf.SparseTensor</code></a>, <code>delta</code>, representing the change:</p>
+
+<pre><code>indices = [[1, 1]]  # A list of coordinates to update.
+
+values = [1.0]  # A list of values corresponding to the respective
+                # coordinate in indices.
+
+shape = [3, 3]  # The shape of the corresponding dense tensor, same as `c`.
+
+delta = tf.SparseTensor(indices, values, shape)
+</code></pre>
+
+<p>Then you can use the <a href=""https://www.tensorflow.org/"
+P3-206863,"Question title: Loading large images in XNA (Monogame), very unstable
+Tags: c#, xna
+Question body: In my game I'm trying to load very large 10,000 by 10,000 png images (they need to be that large because I'm using large non-repeating 4k textures as backgrounds), however loading them using
+
+Texture2D[] CMap = new Texture2D[10]; //This texture is 4k 10,000*10,000
+Texture2D[] Map = new Texture2D[10]; //This texture is just 2,500* 2,500, it's for collision
+
+...
+
+Map[i] = Content.Load<Texture2D>(PathString);
+CMap[i] = Content.Load<Texture2D>(cPathString);
+
+Is very hit or miss. Every now and then I get this error
+
+An unhandled exception of type 'System.InvalidOperationException' occurred in MonoGame.Framework.dll
+
+Additional information: This image format is not supported
+
+How I can fix this error is by simply cutting and pasting the declarations somewhere else in the same area but before or after other declarations. I'm guessing this is a memory management issue overlook with XNA (I'm actually using Monogame) having a hard time handling such large textures.
+
+Sometimes it loads the first two map textures but then gives me an error for the third one after that, or the one after that, so I know the code mostly works it's just very unstable for some reason. So is there something I can do to fix this?
+
+Also, I'm loading these textures during runtime. All my maps at once would hog ram I'd imagine.","Q: Bitmap size exceeds VM budget when game development
+A: <p>I am not a game dev however I would like to think I know Android enough.</p>
+
+<p>Loading images of the size is almost certain to throw errors. Why are the images that file size? </p>
+
+<p>There is an example at <a href=""http://p-xr.com/android-tutorial-how-to-paint-animate-loop-and-remove-a-sprite/"" rel=""nofollow noreferrer"">http://p-xr.com/android-tutorial-how-to-paint-animate-loop-and-remove-a-sprite/</a>. If you notice he has an explosion sprite of only ~200Kb. Even a more detailed image would not take much more file space.</p>
+
+<p>OK some suggestions:</p>
+
+<ul>
+<li><p>Are you loading <em>all</em> your spritesheets onto a single sheet or is
+each spritesheet in a seperate file? If they are all on one I would
+split them up.</p></li>
+<li><p>Lower the resolution of the images, an Android device is portable
+and <em>some</em> only have a low resolution screen. For example the HTC
+Wildfire has a resolution of 240x320 (LDPI device) and is quite a
+common device. You have not stated the image dimensions so we can't be sure if this is practical.</p></li>
+</ul>
+
+<p>Finally; I am not a game programmer but I found this tutorial (part of the same series) quite enlightening - <a href=""http://p-xr.com/android-tutorial-2d-canvas-graphics/"" rel=""nofollow noreferrer"">http://p-xr.com/android-tutorial-2d-canvas-graphics/</a>. I wonder if you are applying a pattern that is not appropriate for Android, however without code I cannot say.</p>
+
+<p><strong>Right something a little off topic but","Q: Bitmap size exceeds VM budget when game development
+A: <p>I've had this problem too; there's really no solution other than to reduce the number/size of bitmaps that you have loaded at once. Some older Android devices only allocate 16MB to the heap for your whole application, and bitmaps are stored in memory uncompressed once you load them, so it's not hard to exceed 16MB with large backgrounds, etc. (An 854x480, 32-bit bitmap is about 1.6MB uncompressed.) </p>
+
+<p>In my game I was able to get around it by only loading bitmaps that I was going to use in the current level (e.g. I have a single Bitmap object for the background that gets reloaded from resources each time it changes, rather than maintaining multiple Bitmaps in memory. I just maintain an int that tracks which resource I have loaded currently.)</p>
+
+<p>Your sprite sheet is huge, so I think you're right that you'll need to reduce the size of your animations. Alternatively, loading from resources is decently fast, so you might be able to get away with doing something like only loading the animation strip for the character's current direction, and have him pause slightly when he turns while you replace it with the new animation strip. That might get complicated though.</p>
+
+<p>Also, I highly recommend testing your app on the emulator with a VM heap set to 16mb, to make sure you've fixed the problem for all devices. (The emulator usually defaults to 24mb, so it's easy for that to go untested and generate some 1-star reviews after release.)</p>
+","Q: Out Of Memory Exception when working with large images
+A: <p>From In the <a href=""https://msdn.microsoft.com/en-us/library/stf701f5.aspx"" rel=""nofollow""><code>Image.FromFile</code></a> documentation we can read that :</p>
+
+<blockquote>
+  <p>If the file does not have a valid image format or if GDI+ does not support the pixel format of the file, this method throws an OutOfMemoryException exception.</p>
+</blockquote>
+
+<p>You might want to try to use alternative method <code>Image.FromStream</code>. You shouldn't get the exception</p>
+
+<pre><code>var fs = new FileStream(filepath, FileMode.Open, FileAccess.Read)
+var img = Image.FromStream(fs)
+fs.Dispose()
+</code></pre>
+","Q: Android memory limit test issue?
+A: <p>The <code>OutOfMemoryException</code> you are getting comes from the Java side. You cannot reproduce it by using only C# objects.</p>
+
+<p>You need to allocate big Java objects. It doesn't work with a lot of small objects because there is a limit to how many Java objects can be referenced from C# code.</p>
+
+<p><code>Android.Graphics.Bitmap</code> is a good candidate :</p>
+
+<pre><code>List&lt;Bitmap&gt; _ints = new List&lt;Bitmap&gt;();
+for (var i = 0; i &lt; 130000000; i++)
+{
+    _ints.Add(Bitmap.CreateBitmap(1000, 1000, Bitmap.Config.Argb8888));
+}
+</code></pre>
+
+<p>The resulting Java exception (wrapped in a mono exception) :</p>
+
+<pre><code>Java.Lang.OutOfMemoryError: Failed to allocate a 4000012 byte allocation with 219956 free bytes and 214KB until OOM
+    at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw () [0x0000c] in &lt;368820a9888f43ddb85d18e87189adbf&gt;:0
+    at Java.Interop.JniEnvironment+StaticMethods.CallStaticObjectMethod (Java.Interop.JniObjectReference type, Java.Interop.JniMethodInfomethod, Java.Interop.JniArgumentValue* args) [0x00082] in &lt;a043032cf94a485190047a14918b9f60&gt;:0
+    at Java.Interop.JniPeerMembers+JniStaticMethods.InvokeObjectMethod (System.String encodedMember, Java.Interop.JniArgumentValue* parameters) [0x00019] in &lt;a043032cf94a485190047a14918b9f60&gt;:0
+    at Android.Graphics.Bitmap.CreateBitmap","Q: Android memory limit test issue?
+A: <p>The size that an image take in memory is not 1MB, The actual size that an image take in memory can be counted as:</p>
+
+<p>Lets assume you have a image <code>2000x1250</code>. It needs <code>4x2000x1250</code> bytes of memory. 
+Each pixel has a part of red, green, blue and alpha channel information.</p>
+
+<p>So the actual size that would take in memory would be something like <code>4x2000x1250=10000000 Byte -&gt; 9.5MB</code></p>
+
+<p>The best way to load the images is using a library, Libraries takes good care of recycling the bitmaps and loading the images, caching them etc.</p>
+
+<p>Here is the collecting of my favorite ones, you can try and use whichever suits your needs. I always prefer the first one.</p>
+
+<p><a href=""https://github.com/bumptech/glide"" rel=""nofollow"">Glide</a>, <a href=""https://github.com/square/picasso"" rel=""nofollow"">Picasso</a>, <a href=""https://github.com/facebook/fresco"" rel=""nofollow"">Fresco</a></p>
+"
+P3-268552,"Question title: C# List<T> vs IEnumerable<T> performance question
+Tags: c#, performance, list, ienumerable
+Question body: Hi suppose these 2 methods:
+
+private List<IObjectProvider> GetProviderForType(Type type)
+ {
+ List<IObjectProvider> returnValue = new List<IObjectProvider>();
+
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ {
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+ {
+ returnValue.Add(provider.Value);
+ }
+ }
+ return returnValue;
+ }
+
+private IEnumerable<IObjectProvider> GetProviderForType1(Type type)
+ {
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+
+ yield return provider.Value; 
+ }
+
+Which one is quicker? When I look at the first method, I see that the memory is allocated for List, what in my opinion it's not needed. The IEnumerable method seems to be quicker to me.
+
+For instance, suppose you call 
+
+int a = GetProviderForType(myType).Count;
+int b = GetProviderForType1(myType).Count();
+
+Now, another issue is, is there a performance difference between these 2 above?
+
+What do you think?","Q: Performance impact of changing to generic interfaces
+A: <p>In the first version (IEnumerable) it is more generic and actually you say the method accepts any argument that implements this interface.</p>
+
+<p>Second version yo restrict the method to accept sepcific class type and this is not recommended at all. And the performance is mostly the same.</p>
+","Q: Having a collection in class
+A: <p>This is just a small adaptation of what Selman suggested so his answer meets my expectations:</p>
+
+<pre><code>public class MyClass : IEnumerable&lt;string&gt;
+{
+   private List&lt;string&gt; myList;
+
+   public MyClass()
+   {
+       myList = new List&lt;string&gt;();
+   }
+
+   public ICollection&lt;string&gt; MyList { get { return myList; } }
+
+   IEnumerator IEnumerable.GetEnumerator()
+   {
+      return GetEnumerator();
+   }
+
+   public IEnumerator&lt;T&gt; GetEnumerator(){
+      return myList.GetEnumerator();
+   }
+}
+</code></pre>
+","Q: How does this not lead to multiple enumerations of an IEnumerable?
+A: <p>Resharper probably suggested changing the type of the parameter to <code>IEnumerable</code>, because there is no caller who would pass other type than (derived from) <code>IEnumerable</code>, Resharper suggested the simplest type. </p>
+
+<p><code>ICollection</code> adds only a few properties and methods to <code>IEnumerable</code> from which it derives, most importantly the <code>Count</code> property.</p>
+
+<p>According to <a href=""http://c-sharp-snippets.blogspot.cz/2010/03/runtime-complexity-of-net-generic.html"" rel=""nofollow"">this table</a>, the <code>GetEnumerator()</code> method has the same complexity for most classes implementing <code>ICollection</code>.</p>
+","Q: Best practice for parameter: IEnumerable vs. IList vs. IReadOnlyCollection
+A: <p><code>IReadOnlyCollection&lt;T&gt;</code> adds to <code>IEnumerable&lt;T&gt;</code> a <code>Count</code> property and the corresonding promise that there is <em>no deferred execution</em>. It would be the appropriate parameter to ask for, if the parameter is where you want to tackle this problem.</p>
+<p><strong>However, I suggest asking for <code>IEnumerable&lt;T&gt;</code>, and calling <code>ToList()</code> in the implementation itself instead.</strong></p>
+<p>Observation: Both approaches have the drawback that the multiple enumeration may at some point be refactored away, rendering the parameter change or <code>ToList()</code> call redundant, which we may overlook. I do not think this can be avoided.</p>
+<p>The case does speak for calling <code>ToList()</code> in the method body: Since the multiple enumeration is an implementation detail, avoiding it should be an implementation detail as well. This way, we avoid affecting the API. We also avoid changing <em>back</em> the API if the multiple enumeration ever gets refactored away. We also avoid propagating the requirement through a chain of methods, all of which would have to ask for an <code>IReadOnlyCollection&lt;T&gt;</code> just because of <em>our</em> multiple enumeration.</p>
+<p>If you are concerned with the overhead of creating extra lists (when the output already is a list or so), Resharper suggests the following approach:</p>
+<pre><code>param = param as IList&lt;SomeType&gt; ?? param.ToList();
+</code></pre>
+<p>Of course, we can do even better, because we only need to protect against deferred execution - no need for a full-blown <code>IList","Q: Do .NET design guidelines suggest returning List<T> over IEnumerable<T>?
+A: <p>IMO it is important to remember that <code>List&lt;T&gt;</code> and <code>IEnumerable&lt;T&gt;</code> have different semantics. </p>
+
+<p>Returning <code>IEnumerable&lt;T&gt;</code> just gives the caller a sequence of something that can be enumerated (and possibly turned into a collection). However, there's no guarantee that the sequence has been materialized. So returning <code>IEnumerable&lt;T&gt;</code> supports deferred execution. Furthermore, it is implicitly ""read only"".</p>
+
+<p>Returning <code>List&lt;T&gt;</code> means here's a collection. All the work has been done when the method returns. Furthermore, the interface of <code>List&lt;T&gt;</code> lets the caller immediately modify the collection as well. </p>
+"
+P3-924180,"Question title: Why does Jest needs Babel to test async code?
+Tags: jestjs, babeljs
+Question body: The Jest ""An Async Example"" guide starts with:
+
+ First, enable Babel support in Jest...
+
+But I miss to see why and where does Jest needs Babel for.","Q: What's the difference between the following two ways of testing async functions expected to throw in Jest?
+A: <p>Yes, there is a difference. The second snippet <s>simply does not work</s> is not documented to work.</p>
+<p>Unlike the synchronous <a href=""https://jestjs.io/docs/expect#tothrowerror"" rel=""nofollow noreferrer""><code>.toThrow()</code></a>, testing for expected errors asynchronously is not done by passing a function to <code>expect()</code>. <a href=""https://jestjs.io/docs/expect#rejects"" rel=""nofollow noreferrer""><code>.rejects</code></a> is meant to be used on a promise, not on a function (although it still seems to call it when it gets one).</p>
+","Q: Jest import of plain javascript results in unexpected token
+A: <p>I have found the solution to my problem:</p>
+
+<p>As suggested in <a href=""https://stackoverflow.com/a/43368563/5909613"">this answer</a>, you need to use Babel. This can be done as suggested <a href=""https://gist.github.com/hliyan/c50bfe7d3a9d83216872d9b6271def8b"" rel=""nofollow noreferrer"">here</a>, but I used <a href=""https://babeljs.io/docs/en/babel-preset-env"" rel=""nofollow noreferrer""><code>@babel/env-preset</code></a> as it is suggested on the Babel website.
+This left me with the problem that jest internally uses <code>babel-core@6.26.3</code>, but at least babel 7 was required. This problem is described <a href=""https://github.com/facebook/jest/issues/6913"" rel=""nofollow noreferrer"">here</a>. I used the temporary fix of manually copying and overwriting <code>babel-core</code> from my node-modules directory to the node-modules directories of <code>jest-config</code> and <code>jest-runtime</code>. This dirty fix is also described in the previous link.</p>
+
+<p>I have yet to find a clean solution, but at least this works.</p>
+","Q: Jest - assert async function throws test fails
+A: <p>Seems like it's a known bug: <a href=""https://github.com/facebook/jest/issues/1700"" rel=""nofollow noreferrer"">https://github.com/facebook/jest/issues/1700</a></p>
+
+<p>This works though:</p>
+
+<pre><code>describe('foo', () =&gt; {
+  it('should log and rethrow', async () =&gt; {
+    await expect(foo()).rejects.toEqual('error')
+  });
+});
+</code></pre>
+","Q: Get original implementation during jest mock
+A: <p>First, Jest <a href=""https://jestjs.io/docs/ecmascript-modules#differences-between-esm-and-commonjs"" rel=""nofollow noreferrer"">doesn't support <code>jest.mock</code> in ESM</a> module for tests</p>
+<blockquote>
+<p>Please note that we currently don't support jest.mock in a clean way
+in ESM, but that is something we intend to add proper support for in
+the future. Follow this issue for updates.</p>
+</blockquote>
+<p>This is reasonable because <code>import</code> has different semantic than <code>require</code>. All imports are hoisted and will be evaluated at module load <strong>before any module code</strong>.</p>
+<p>So in your case because you are using <code>jest.mock</code> <strong>I assume that your test code are transformed</strong>. In this case, if you want to use non &quot;CommonJS&quot; package, you should transform it too. You can change <code>transformIgnorePatterns</code> in jest config to <code>[]</code>. It means that all packages from <code>node_modules</code> will go through transform. If it's too aggressive, you can pick specific modules which ignore like this <code>&quot;transformIgnorePatterns&quot;: [ &quot;node_modules/(?!(node-fetch))&quot; ]</code> but don't forget about transitive dependencies. ;)</p>
+<ul>
+<li>Add/change in jest config</li>
+</ul>
+<pre><code>  &quot;transformIgnorePatterns&quot;: []
+</code></pre>
+<ul>
+<li>jest.mock accept module factory which should returns exported code. In your case, you should write it like this.</li>
+</ul>
+<pre><code>jest.mock(&quot;node-fetch&quot;, () =&","Q: babel-node vs babel-register in development
+A: <p>I asked around at work and got an answer. I'm going to post it here in case anyone else is interested. </p>
+
+<p><code>babel-node</code> basically calls <code>babel-register</code> internally. see <a href=""https://github.com/babel/babel/blob/master/packages/babel-cli/src/_babel-node.js#L30-L36"" rel=""noreferrer"">source</a>. The differences are </p>
+
+<ol>
+<li><p>when using <code>babel-node</code> the entry-point itself will also run through babel vs. <code>babel-register</code> only files required after <code>babel-register</code> is required will be run through babel.</p></li>
+<li><p>if you need <code>babel-polyfill</code> (for eg. generators) <code>babel-node</code> will pull it in automatically, vs. <code>babel-register</code> you'd need to do that yourself. This is something to keep in mind when building for production. If you need <code>babel-polyfill</code> and you are using <code>babel-node</code> in development, you'd need to make sure you are building w/ <code>babel-polyfill</code> when building for production.</p></li>
+</ol>
+
+<p>One way doesn't seem to be recommended over the other. However, <code>babel-node</code> is a little cleaner b/c it'll keep the <code>require ('babel-register')</code> out of the codebase. It also seems to be a bit more intuitive to someone new to all this stuff. </p>
+"
+P3-758873,"Question title: Uncaught ReferenceError: firebase is not defined in Flutter
+Tags: firebase, flutter, dart, firebase-authentication, flutter-web
+Question body: I am not able to initialize Firebase in my Flutter project I have tried importing the firebase-app.js ,firebase-auth.js and firebase-analytics.js but nothing worked I am currently using Firebase 9.0.1, I am tired of solving this error its not been solved from 1 week and I have tried everything on Stackoverflow and searched the documentation on Firebase and Flutter I have attached screenshot of the error check below which I get when build and run,
+
+Also I have enabled firebase functions in my firebase console so does it needs to be imported to my project as of now I ain't using it but is it mandatory to so?
+
+First time when run flutter run -d chrome the Error Output is,
+
+main.dart:
+
+import 'package:flutter/material.dart';
+import 'package:devcom/auth.dart';
+import 'package:devcom/auth_provider.dart';
+import 'package:devcom/root_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+void main() async {
+ WidgetsFlutterBinding.ensureInitialized();
+ await Firebase.initializeApp();
+ runApp(MyApp());
+}
+
+class MyApp extends StatelessWidget {
+ @override
+ Widget build(BuildContext context) {
+ return AuthProvider(
+ auth: Auth(),
+ child: MaterialApp(
+ title: 'Flutter login demo',
+ theme: ThemeData(
+ primarySwatch: Colors.blue,
+ ),
+ home: RootPage(),
+ ),
+ );
+ }
+}
+
+index.html:
+
+<!DOCTYPE html>
+ <html>
+ <head>
+ 
+ <meta charset=""UTF-8"">
+ <meta content=""IE=Edge"" http-equiv=""X-UA-Compatible"">
+ <meta name=""description"" content=""A new Flutter project."">
+ 
+ <!-- iOS meta tags & icons -->
+ <meta name=""apple-mobile-web-app-capable"" content=""yes"">
+ <meta name=""apple-mobile-web-app-status-bar-style"" content=""black"">
+ <meta name=""apple-mobile-web-app-title"" content=""devcom"">
+ <link rel=""apple-touch-icon"" href=""icons/Icon-192.png"">
+ 
+ <!-- Favicon -->
+ <link rel=""shortcut icon"" type=""image/png"" href=""favicon.png"" />
+ 
+ <title>Devcom</title>
+ <link rel=""manifest"" href=""manifest.json"">
+ </head>
+<body > 
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-app.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-analytics.js"" type=""module""> </script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-auth.js"" type = ""module""></script>
+ <script src=""https://www.gstatic.com/firebasejs/9.0.1/firebase-firestore.js"" type=""module""></script>
+ <!-- The core Firebase JS SDK is always required and must be listed first --><script> var firebaseConfig = {
+ apiKey: ""..."",
+ authDomain: ""......"",
+ databaseURL: ""....."",
+ projectId: ""..."",
+ storageBucket: """",
+ messagingSenderId: """",
+ measurementId: """",
+ appId: ""1:.........:web:..........."",
+ };
+ firebase.initializeApp(firebaseConfig); // the error is pointing out this line for the cause 
+ firebase.analytics();
+</script><script>
+var serviceWorkerVersion = null;
+var scriptLoaded = false;
+function loadMainDartJs() {
+ if (scriptLoaded) {
+ return;
+ }
+ scriptLoaded = true;
+ var scriptTag = document.createElement('script');
+ scriptTag.src = 'main.dart.js';
+ scriptTag.type = 'application/javascript';
+ document.body.append(scriptTag);
+}
+
+if ('serviceWorker' in navigator) {
+ // Service workers are supported. Use them.
+ window.addEventListener('load', function () {
+ // Wait for registration to finish before dropping the <script> tag.
+ // Otherwise, the browser will load the script multiple times,
+ // potentially different versions.
+ var serviceWorkerUrl = 'flutter_service_worker.js?v=' + serviceWorkerVersion;
+ navigator.serviceWorker.register(serviceWorkerUrl)
+ .then((reg) => {
+ function waitForActivation(serviceWorker) {
+ serviceWorker.addEventListener('statechange', () => {
+ if (serviceWorker.state == 'activated') {
+ console.log('Installed new service worker.');
+ loadMainDartJs();
+ }
+ });
+ }
+ if (!reg.active && (reg.installing || reg.waiting)) {
+ // No active web worker and we have installed or are 
+ installing
+ // one for the first time. Simply wait for it to activate.
+ waitForActivation(reg.installing ?? reg.waiting);
+ } else if 
+ (!reg.active.scriptURL.endsW …[truncated]","Q: Flutter web firebase/firestore error running
+A: <p>I figured it out</p>
+
+<p>to file which is generated from firebase when adding web support, pay attention to add all needed  files. Firebase console generates just firebase-app.js and firebase-analytics.js
+, so if you are using some offirebase-firestore.js, firebase-auth.js or firebase-storage.js, you have to put it there on your own. This would be nice to be mentioned in documentation.</p>
+
+<pre><code>&lt;script src=""https://www.gstatic.com/firebasejs/7.14.4/firebase-app.js""&gt;&lt;/script&gt;
+&lt;script src=""https://www.gstatic.com/firebasejs/7.14.4/firebase-firestore.js""&gt;&lt;/script&gt;
+&lt;script src=""https://www.gstatic.com/firebasejs/7.14.4/firebase-auth.js""&gt;&lt;/script&gt;
+&lt;script src=""https://www.gstatic.com/firebasejs/7.14.4/firebase-storage.js""&gt;&lt;/script&gt;
+
+&lt;!-- TODO: Add SDKs for Firebase products that you want to use
+     https://firebase.google.com/docs/web/setup#available-libraries --&gt;
+
+&lt;script&gt;
+    var firebaseConfig = {
+        apiKey: ""YOUR_API_KEY"",
+        authDomain: ""YOUR_DOMAIN"",
+        databaseURL: ""YOUR_DATABASE"",
+        projectId: ""YOUR_PROJECT_ID"",
+        storageBucket: ""STORAGE"",
+        messagingSenderId: ""PUSH_ID"",
+        appId: ""APP_ID""
+    };
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+&lt;/script&gt;
+</code></pre>
+","Q: Initializing Flutter-Fire flutter Web
+A: <p>Try adding these lines under <code>&lt;body&gt;</code> in your <code>index.html</code>, the documentation suggests using version <code>8.6.1</code> this way:</p>
+<pre><code>&lt;script src=&quot;https://www.gstatic.com/firebasejs/8.6.1/firebase-app.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;https://www.gstatic.com/firebasejs/8.6.1/firebase-analytics.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>And don't forget running <code>flutter build web</code> before deploying.</p>
+","Q: Can't link flutter web application to firebase project / infinite loading
+A: <p>To ensure your Firebase setup works correctly for <strong>Flutter Web</strong>, you need to make sure of the following:</p>
+<ol>
+<li><p><strong>Web App is configured in Firebase Console</strong></p>
+<ul>
+<li><p>Go to your Firebase Console, select your project, and ensure that you’ve added a Web App.</p>
+</li>
+<li><p>This will generate the required Firebase configuration keys specific to the web platform.</p>
+</li>
+</ul>
+</li>
+<li><p><strong>Provide Web-specific <code>FirebaseOptions</code> in your code</strong></p>
+<ul>
+<li>When using <code>Firebase.initializeApp()</code>, make sure you pass in the correct options for web:</li>
+</ul>
+</li>
+</ol>
+<pre class=""lang-dart prettyprint-override""><code>dart
+
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform {
+    if (kIsWeb) {
+      return web;
+    }
+
+    // Add other platforms if needed (Android, iOS, macOS, etc.)
+    throw UnsupportedError('DefaultFirebaseOptions not set up for this platform.');
+  }
+
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: '&lt;YOUR-API-KEY&gt;',
+    appId: '&lt;YOUR-APP-ID&gt;',
+    messagingSenderId: '&lt;YOUR-MESSAGING-SENDER-ID&gt;',
+    projectId: '&lt;YOUR-PROJECT-ID&gt;',
+    authDomain: '&lt;YOUR-AUTH-DOMAIN&gt;',
+    storageBucket: '&lt;YOUR-STORAGE-BUCKET&gt;',
+    measurementId: '&lt;YOUR-MEASUREMENT-ID&gt;',
+  );
+}
+</code></pre>
+<ol","Q: Could not find com.google.firebase:firebase-crashlytics flutter
+A: <p>You need to <strong>implement</strong> the <strong>dependencies</strong> in app-level gradle file <code>app/build.gradle</code></p>
+<pre><code>// Add the Firebase Crashlytics SDK.
+    implementation 'com.google.firebase:firebase-crashlytics:17.2.2'
+    // Recommended: Add the Google Analytics SDK.
+    implementation 'com.google.firebase:firebase-analytics:18.0.0'
+</code></pre>
+<p>The <strong>dependencies</strong> section should look like this</p>
+<pre><code>dependencies {
+    implementation &quot;org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version&quot;
+    implementation 'com.android.support:multidex:1.0.3'
+    // Add the Firebase Crashlytics SDK.
+    implementation 'com.google.firebase:firebase-crashlytics:17.2.2'
+    // Recommended: Add the Google Analytics SDK.
+    implementation 'com.google.firebase:firebase-analytics:18.0.0'
+}
+</code></pre>
+<p>I hope this will fix your issue.</p>
+","Q: flutter web realtime database does not work
+A: <p>Looking at the example linked from the docs, I see that they only import <code>main.dart.js</code> into <a href=""https://github.com/FirebaseExtended/flutterfire/blob/master/packages/firebase_database/firebase_database/example/web/index.html"" rel=""nofollow noreferrer"">their HTML</a>:</p>
+<pre><code>&lt;script src=&quot;main.dart.js&quot; type=&quot;application/javascript&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>and leave the importing of the specific SDKs to the library, based on the <a href=""https://github.com/FirebaseExtended/flutterfire/blob/master/packages/firebase_database/firebase_database/example/lib/main.dart#L7-L36"" rel=""nofollow noreferrer"">config and imports in the dart code</a>:</p>
+<pre><code>import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_database/ui/firebase_animated_list.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/material.dart';
+
+...
+
+Future&lt;void&gt; main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyAHAsf51D0A407EklG1bs-5wA7EbyfNFg0',
+      appId: '1:448618578101:ios:2bc5c1fe2ec336f8ac3efc',
+      messagingSenderId: '448618578101',
+      projectId: 'react-native-firebase-testing',
+      databaseURL: 'https://react-native-firebase-testing.firebaseio.com',
+      storageBucket: 'react-native-firebase-testing.appspot.com',
+    ),
+  );
+  ...
+</code></pre>
+<p>I recommend giving that a try.</p>
+"
+P3-949507,"Question title: org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""
+Tags: selenium, webdriver
+Question body: The following code used to work a week ago, but now I'm getting an error:
+
+ org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""
+
+Please help. 
+
+ public analyticsLandingPage verifyReportingProfile() throws InterruptedException{
+ Select select = new Select(driver.findElement(By.xpath("".//* [@id='reporting_profile_id']"")));
+ select.selectByVisibleText(""Arria"");
+ Thread.sleep(1000L);
+ //reporting_profile.findElement(By.xpath(//[@id='s2id_reporting_profile_id']/a"")).isDisplayed();
+ //reporting_profile.sendKeys(""Arria"");
+ //reporting_profile.sendKeys(Keys.TAB);
+ reporting_profile.isDisplayed();
+
+Page HTML:
+
+ <div class=""form-group"">
+ <label class=""col-sm-2 control-label"" for=""reporting_profile_id"">Reporting profile</label>
+ <div class=""col-sm-10"">
+ <div id=""s2id_reporting_profile_id"" class=""select2-container select2-allowclear reporting_profile"" style=""width: 50%;"">
+ <a class=""select2-choice"" tabindex=""-1"" href=""javascript:void(0)"">
+ <span id=""select2-chosen-7"" class=""select2-chosen"">Agency B - No Adwords Cost or Conversions</span>
+ <abbr class=""select2-search-choice-close""></abbr>
+ <span class=""select2-arrow"" role=""presentation"">
+ </a>
+ <label class=""select2-offscreen"" for=""s2id_autogen7"">Reporting profile</label>
+ <input id=""s2id_autogen7"" class=""select2-focusser select2-offscreen"" type=""text"" role=""button"" aria-haspopup=""true"" aria-labelledby=""select2-chosen-7"">
+ </div>
+ <input id=""reporting_profile_id"" class=""reporting_profile"" 
+ type=""hidden"" name=""reporting_profile_id"" tabindex=""-1 
+ title=""Reporting profile"" style=""display: none;"" value=""12"">
+ </div>
+ </div>","Q: org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""span"" while selecting a dropdown value
+A: <p>As the error shows you are using <code>&lt;span&gt;</code> tag not <code>Select</code>.</p>
+
+<p>The <code>Select</code> element you are looking for is <code>//*[@id=""signup-username""]</code>.</p>
+
+<p>Also, you should use <a href=""https://seleniumhq.github.io/selenium/docs/api/java/org/openqa/selenium/support/ui/WebDriverWait.html"" rel=""nofollow noreferrer""><code>WebDriverWait</code></a> to wait for your locators:</p>
+
+<pre><code>WebDriverWait wait = new WebDriverWait(webDriver, timeoutInSeconds);
+wait.until(ExpectedConditions.visibilityOfElementLocated(By.id&lt;locator&gt;));
+</code></pre>
+
+<p>You should look at <a href=""https://seleniumhq.github.io/selenium/docs/api/java/org/openqa/selenium/support/ui/ExpectedConditions.html"" rel=""nofollow noreferrer""><code>ExpectedConditions</code></a> to wait for...</p>
+
+<p>Hope this helps you!</p>
+","Q: org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""span"" while selecting a dropdown value
+A: <p>This error message...</p>
+<pre><code>&quot;Exception in thread &quot;main&quot; org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been &quot;select&quot; but was &quot;span&quot;
+</code></pre>
+<p>...implies that you have used <code>Select</code> class to interact with the desired element where as the element was a <code>&lt;span&gt;</code>.</p>
+<p>To select a value e.g. <strong>User Name</strong> from the dropdown using <a href=""https://stackoverflow.com/questions/54459701/what-is-selenium-and-what-is-webdriver/54482491#54482491"">Selenium</a> you can use the following solution:</p>
+<ul>
+<li><p>Code Block:</p>
+<pre><code>  driver.get(&quot;https://ecabportal.azurewebsites.net/dashboard&quot;);
+  new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.name(&quot;email&quot;))).sendKeys(&quot;admin@malbork.in&quot;);
+  driver.findElement(By.name(&quot;password&quot;)).sendKeys(&quot;NsSaNj@0205&quot;);
+  driver.findElement(By.name(&quot;signIn&quot;)).click();
+  new WebDriverWait(driver, 20).until(ExpectedConditions.visibilityOfElementLocated(By.xpath(&quot;//h1[contains(., 'Dashboard')]&quot;)));
+  driver.get(&quot;https://ecabportal.azurewebsites.net/user&quot;);
+  new WebDriverWait(driver, 20).until(ExpectedConditions.invisibilityOfElementLocated(By.xpath(&quot;//div[@id='load']&quot;)));
+  new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.css","Q: Selenium Java - Error- org.openqa.selenium.support.ui.UnexpectedTagNameException: Element should have been ""select"" but was ""input""
+A: <p>Thanks @Eugene @Saifur. I tried value X01 and different element techniques( Xpath,css) but it's not working in IE 8 or 11 and this application only support IE</p>
+
+<p>I create HTML file and tried in firefox it's wokring.</p>
+
+<p>Then I tried </p>
+
+<pre><code>WebElement select = driverIE.findElement(By.tagName(""select""));
+        System.out.println(select);
+        List&lt;WebElement&gt; allOptions = select.findElements(By.tagName(""option""));
+        for (WebElement option : allOptions) {
+            System.out.println(String.format(""Value is: %s"", option.getAttribute(""value"")));
+            option.click();}
+</code></pre>
+
+<p>It provide me Values I wanted from dropdown.</p>
+
+<p>So i modified my code to</p>
+
+<pre><code>new Select(driverIE.findElement(By.tagName(""select""))).selectByVisibleText(""Auto"");
+</code></pre>
+
+<p>I know this is not proper solution but a temp workaround. Thanks .</p>
+","Q: selenium.common.exceptions.NoSuchElementException: Message: Unable to locate element [id=""""]
+A: <p>The element that you are looking for, is in <em>iframe</em>. So we would have to change the driver focus in order to interact with the desire element or elements :</p>
+<p><strong>Iframe xpath :</strong></p>
+<pre><code>//iframe[contains(@src, 'https://pxweb.gso.gov.vn/pxweb/vi')]
+</code></pre>
+<p>and switch it like this :</p>
+<pre><code>WebDriverWait(driver, 20).until(EC.frame_to_be_available_and_switch_to_it((By.XPATH,&quot;//iframe[contains(@src, 'https://pxweb.gso.gov.vn/pxweb/vi')]&quot;)))
+</code></pre>
+<p>and after this you can go ahead and do this :</p>
+<pre><code>selectButton= driver.find_element(By.ID,'ctl00_ContentPlaceHolderMain_VariableSelector1_VariableSelector1_VariableSelectorValueSelectRepeater_ctl01_VariableValueSelect_VariableValueSelect_SelectAllButton')
+</code></pre>
+<p>But I would suggest you to have a bit more reliable locator instead of the above ID.</p>
+<p><strong>Imports :</strong></p>
+<pre><code>from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+</code></pre>
+","Q: Unable to find input element with Selenium and Python
+A: <p>Given the HTML:</p>
+<pre><code>&lt;input data-v-0f8f86ae=&quot;&quot; type=&quot;email&quot; placeholder=&quot;Email*&quot; class=&quot;input&quot;&gt;
+</code></pre>
+<p>As the desired element is a dynamic element, to send a <em>character sequence</em> within the element you need to induce <a href=""https://stackoverflow.com/a/59130336/7429447"">WebDriverWait</a> for the <a href=""https://stackoverflow.com/a/54194511/7429447""><em>element_to_be_clickable()</em></a> and you can use either of the following <a href=""https://stackoverflow.com/a/48056120/7429447""><em>locator strategies</em></a>:</p>
+<ul>
+<li><p>Using <em>CSS_SELECTOR</em>:</p>
+<pre><code>WebDriverWait(driver, 20).until(EC.element_to_be_clickable((By.CSS_SELECTOR, &quot;input.input[type='email'][placeholder^='Email']&quot;))).click()
+</code></pre>
+</li>
+<li><p>Using <em>XPATH</em>:</p>
+<pre><code>WebDriverWait(driver, 20).until(EC.element_to_be_clickable((By.XPATH, &quot;//input[@class='input' and starts-with(@placeholder, 'Email')][@type='email']&quot;))).click()
+</code></pre>
+</li>
+<li><p><strong>Note</strong>: You have to add the following imports :</p>
+<pre><code>from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+</code></pre>
+</li>
+</ul>
+"
+P3-415774,"Question title: Python tool to check broken links on a big urls list
+Tags: python, scrapy
+Question body: I have a search engine in production serving around 700 000 url. The crawling is done using Scrapy, and all spiders are scheduled using DeltaFetch in order to get daily new links.
+
+The difficulty I'm facing is handling broken links.
+
+I have a hard time finding a good way to periodically scan, and remove broken links. I was thinking about a few solutions : 
+
+Developing a python script using requests.get, to check on every single url, and delete anything that returns a 404 status.
+
+Using a third party tool like https://github.com/linkchecker/linkchecker, but not sure if it's the best solution since I only need to check up a list of url, not a website.
+
+Using a scrapy spider to scrap this url list, and return any urls that are erroring out. I'm not really confident on that one since I know scrapy tends to timeout when scaning a lot of urls on different domains, this is why I rely so much on deltafetch
+
+Do you have any recommendations / best practice to solve this problem?
+
+Thanks a lot.
+
+Edit : I forgot to give one precision : I'm looking to ""validate"" those 700k urls, not to crawl them. actually those 700k urls are the crawling result of around 2500k domains.","Q: Creating a script in Python that will search for a specific URL on all pages of a website using BeautifulSoup, requests, and possibly Scrapy
+A: <p>You will need to implement some form of crawler.</p>
+
+<p>This can be done manually; essentially, you'd do this:</p>
+
+<ol>
+<li>check if a robots.txt exists and parse it for URLs, adding them to a list to visit later</li>
+<li>parse whatever the first page is you visit for further links; you will probably search for all <code>&lt;a&gt;</code> elements and parse out their <code>href</code>, then figure out if the link is to the same site, e.g. <code>href=""/info.html""</code>, but also <code>href=""http://lib.edu.org/info.html""</code></li>
+<li>add the identified URLs to a list of URLs to visit</li>
+<li>repeat from 2 until all URLs have been visited</li>
+</ol>
+
+<p>I'd recommend looking into Scrapy though. It lets you define <code>Spider</code>s that you feed with information about what URLs to start at and <a href=""https://doc.scrapy.org/en/latest/intro/tutorial.html#following-links"" rel=""nofollow noreferrer"">how to generate further links to visit</a>. The Spider has a <code>parse</code> method that you can utilize to search for your database. In case of a match, you could update a local SQLite-DB or simply write a count to a textfile.</p>
+
+<p>TL;DR: from visiting a single page, it is hard to identify what other pages exist. You have to parse all internal links. A <code>robots.txt</code> can be helpful in this effort, but is not guaranteed to exist.</p>
+","Q: Recursively scan all links in a website
+A: <p>I could recommend you an idea of a simple web crawler from <a href=""http://scraping.pro/simple-email-crawler-python/"" rel=""nofollow"">this post</a>.</p>
+","Q: Extensible/Customizable Web Crawling engines / frameworks / libraries?
+A: <p>I suppose you have already searched Stack Overflow yourself as there are quite a few pretty similar questions within those tagged <a href=""https://stackoverflow.com/questions/tagged/web-crawler"">web-crawler</a>? Having used none of the following extensively I refrain from elaborating and just list a few I feel worth reviewing for the task at hand:</p>
+
+<ul>
+<li>Python
+
+<ul>
+<li><a href=""http://scrapy.org/"" rel=""nofollow noreferrer"">Scrapy</a>: I mention this again to second it as a promising approach, especially because it is based on <a href=""http://twistedmatrix.com/trac/"" rel=""nofollow noreferrer"">Twisted</a>, a modern and highly regarded networking engine.</li>
+<li><a href=""http://wwwsearch.sourceforge.net/mechanize/"" rel=""nofollow noreferrer"">Mechanize</a>: based on <a href=""http://en.wikipedia.org/wiki/Web_crawler#Open-source_crawlers"" rel=""nofollow noreferrer"">WWW-Mechanize</a>, see Perl below.</li>
+<li><a href=""https://stackoverflow.com/questions/419235/anyone-know-of-a-good-python-based-web-crawler-that-i-could-use"">Similar question specific to Python</a>, a few more details on Mechanize, Scrapy and others.</li>
+</ul></li>
+<li>Ruby (never used these at all)
+
+<ul>
+<li><a href=""http://spidr.rubyforge.org/"" rel=""nofollow noreferrer"">Spidr</a></li>
+<li><a href=""http://anemone.rubyforge.org/"" rel=""nofollow noreferrer"">Anemone</a></li>
+</ul></li>
+<li>Perl
+
+<ul>
+<li><a href=""http://en.wikipedia.org/wiki/Web_crawler#Open-source_crawlers"" rel=""nofollow","Q: How many items has been scraped per start_url
+A: <p>challenge accepted!</p>
+
+<p>there isn't something on <code>scrapy</code> that directly supports this, but you could separate it from your spider code with a <a href=""http://doc.scrapy.org/en/latest/topics/spider-middleware.html"" rel=""nofollow""><code>Spider Middleware</code></a>:</p>
+
+<p><strong>middlewares.py</strong></p>
+
+<pre><code>from scrapy.http.request import Request
+
+class StartRequestsCountMiddleware(object):
+
+    start_urls = {}
+
+    def process_start_requests(self, start_requests, spider):
+        for i, request in enumerate(start_requests):
+            self.start_urls[i] = request.url
+            request.meta.update(start_request_index=i)
+            yield request
+
+    def process_spider_output(self, response, result, spider):
+        for output in result:
+            if isinstance(output, Request):
+                output.meta.update(
+                    start_request_index=response.meta['start_request_index'],
+                )
+            else:
+                spider.crawler.stats.inc_value(
+                    'start_requests/item_scraped_count/{}'.format(
+                        self.start_urls[response.meta['start_request_index']],
+                    ),
+                )
+            yield output
+</code></pre>
+
+<p>Remember to activate it on <code>settings.py</code>:</p>
+
+<pre><code>SPIDER_MIDDLEWARES = {
+    ...
+    'myproject.middlewares.StartRequestsCountMiddleware': 200,
+}
+</code></pre>
+
+<p>Now you should be able to see something like this on your spider stats:</p>
+
+<pre><code>'start_requests/item_scraped_count/START_URL1': ITEMCOUNT1,
+'start_requests/item_scraped_count/START_URL2': ITEMCOUNT2,
+</code></pre>
+","Q: how to get all the urls of a website using a crawler or a scraper?
+A: <p>You can use beautiful soup for parsing ,
+<a href=""http://www.crummy.com/software/BeautifulSoup/"" rel=""nofollow""> [http://www.crummy.com/software/BeautifulSoup/]</a></p>
+
+<p>More information about docs here <a href=""http://www.crummy.com/software/BeautifulSoup/bs4/doc/"" rel=""nofollow"">http://www.crummy.com/software/BeautifulSoup/bs4/doc/</a></p>
+
+<p><strong>I won't suggest scrappy because you don't need that for work you described in your question.</strong></p>
+
+<p>For e.g. this code will use urllib2 library to open a google homepage and find all links in that output in the form of list</p>
+
+<pre><code>import urllib2
+from bs4 import BeautifulSoup
+
+data=urllib2.urlopen('http://www.google.com').read()
+soup=BeautifulSoup(data)
+print soup.find_all('a')
+</code></pre>
+
+<p>For handling excel files take a look at <a href=""http://www.python-excel.org"" rel=""nofollow"">http://www.python-excel.org</a></p>
+"

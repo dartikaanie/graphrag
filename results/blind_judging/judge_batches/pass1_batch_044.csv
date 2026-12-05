@@ -1,0 +1,1852 @@
+row_id,question,reference_answer,generated_answer
+P1-162823,"Question title: Unable to run python package stand-alone and nested under another repoistory
+Tags: python, python-3.x, importerror, git-submodules
+Question body: I created a python package which I use for brain preprocessing - named bpt. I would also like to use the same package as a sub-module in another project named brain_seg.
+As a results, I am having problems with import statements which either results in errors when running the package stand-alone or nested.
+
+The structure of the bpt package is as follows:
+
+bpt
+ |--__init__.py
+ |--module1.py
+ |--module2.py
+ |--run.py
+
+Import statements in the file run.py look something like:
+
+import os
+import module1
+import module2
+
+.
+.
+.
+
+The structure of the brain_seg package is as follows:
+
+brain_seg
+ |--bpt
+ | |--__init__.py
+ | |--module1.py
+ | |--module2.py
+ | |--run.py
+ |
+ |--package2
+ | |--__init__.py
+ | |--module1a.py
+ |
+ |--__init__.py
+
+When running the run.py script which is part of the stand alone bpt package, everything runs as expected.
+
+If I try to run the same script as part of the brain_seg package, the following error is dispatched:
+
+ModuleNotFoundError: No module named 'module1'
+
+I tried to use relative imports so the nested project will work as expected, resulting in the following run.py file:
+
+import os
+from . import module1
+from . import module2
+
+.
+.
+.
+
+Following the change, execution of the brain_seg project worked as expected but when I tried to call the run.py script from the stand alone bpt package, it resulted in the following error being dispatched:
+
+ImportError: attempted relative import with no known parent package
+
+How should I handle the imports such that both options will be supported?","Imports in bpt.run must be absolute or relative:
+
+from bpt.module1 import ... # absolute
+from .module1 import ... # relative
+
+To run bpt.run from your repository root with your pythonpath getting correctly set, use -m:
+
+python bpt/run.py # bad
+python -m bpt.run # good
+
+If brain_seg is not truly meant to be a package itself, but just a project consisting of multiple packages and modules, get rid of brain_seg/__init__.py.
+
+If you do mean to use it as a package, then move it below the repo root, i.e.
+
+- README.md (etc.)
+- .gitignore (etc.)
+- brain_seg
+ - __init__.py
+ - bps
+ - __init__.py
+ - main.py
+
+and use e.g. python -m brain_seg.bps.run
+from the repository root.
+
+If you also intend to use bps as a standalone thing, I wouldn't recommend keeping it in the brain_seg hierarchy at all, but to make it pip installable (see https://packaging.python.org/tutorials/packaging-projects/) and then pip install -e ../somewhere/bps to have pip set up an editable link between your projects.","To solve the issue of having your Python package (`bpt`) work both stand-alone and as a submodule within another project (`brain_seg`), you need a strategy that allows you to handle imports in a way that is compatible with both execution contexts. Below are suggested approaches to achieve that.
+
+### 1. Structure Your Imports with Dynamic Handling
+
+You can modify your import statements in `run.py` to manage both situations by checking if the module is being run as a script or if it is being imported as part of a package.
+
+```python
+import os
+
+# Check if you are in the `bpt` package context
+try:
+ from . import module1
+ from . import module2
+except ImportError:
+ import module1
+ import module2
+```
+
+### 2. Use a Main Guard in `run.py`
+
+Implement a main guard in `run.py` so that it behaves correctly in both contexts. This allows you to call the script as a standalone while also facilitating imports when part of another package.
+
+```python
+import os
+
+# Attempting relative imports
+try:
+ from . import module1
+ from . import module2
+except ImportError:
+ import module1
+ import module2
+
+def main():
+ # Your main code logic here
+ pass
+
+if __name__ == ""__main__"":
+ main()
+```
+
+### 3. Package Configuration
+
+Ensure that your `setup.py` or relevant packaging configuration recognizes your modules properly. This helps when you're working with tools like pip to install packages.
+
+```python
+from setuptools import setup, find_packages
+
+setup(
+ name='bpt',
+ version='0.0.1',
+ packages=find_packages(),
+ # Add other options like author, license, etc.
+)
+```
+
+### 4. Running the Scripts
+
+#### Standalone Execution:
+
+To run `run.py` as part of the stand-alone package:
+
+```bash
+python -m bpt.run
+```
+
+This way, the package context is properly set.
+
+#### From the Parent Package:
+
+If you're running it as part of `brain_seg`, you would just ensure that your main entry point or script correctly imports and uses `bpt`.
+
+### Conclusion
+
+With the strategy outlined above, you can avoid import errors when executing the code in different contexts. Make sure to test both scenarios after making these adjustments. This modular import strategy enables flexibility and keeps your code manageable, irrespective of the running context."
+P1-265759,"Question title: .NET NumericTextBox
+Tags: .net, textbox, numerical
+Question body: Does anyone know why Microsoft does not ship a numeric text box with its .NET framework e.g. a text box which would ensure that the characters entered are always a valid number? It's something which is commonly used across applications of different flavours and indeed something which most GUI libraries (well, those that I know) deliver in some way. While it's not that difficult to write your own, it's not trivial either.
+
+So, I'm interested in finding out if anyone can rationalise this omission.
+
+edit: Thanks for the suggestions. Whilst masked text boxes and numeric up-downs have their place; I am interested in a control that looks like a text box but automatically performs validation on key press that the input corresponds to a valid number. In my (admittedly limited) experience, this is something which is used quite a bit (we don't always want the static constraints imposed by masked text boxes, just as we don't always want the up-down controls at the side). 
+
+There are lots of implementations with varying degrees of quality of this on the net and indeed there's even an example of this on the MSDN. 
+
+edit2: Thanks guys, so it sounds like the numeric up-down is the .NET control to use for numeric input only (and the reason why we don't actually have an explicit numeric text box control). It would have been great if it automatically disallowed the input of non-numeric characters (on keypress, on paste etc) but I guess it's good enough that it performs the validation when the control loses focus. And, one could do the on keypress, on paste validation if one were really keen...","I second Garry Shutlers recommendation of using NumericUpDown. You might not like the up-down-controls, but that is the standard look of a numeric entry control in Windows, and you should think twice about using a different look.
+
+If you end up coding your own implementation (or finding one on the web), there are some pitfalls to look out for. Remember that there are many ways for a value to get into a control besides keypresses. The one in your link on MSDN does not even override pasting, so you can easily ctrl-V a non-numeric string into the control.","To create a NumericTextBox in.NET that ensures only valid numeric input, you could either extend the existing TextBox control or implement a validation rule as part of your WPF application.
+
+1. **Extending the TextBox Control**: You can create a custom control by extending the `TextBox`. In doing so, you can override the `OnTextChanged` event and implement your validation logic. Here's a basic example of this approach:
+
+ ```csharp
+ public class NumericTextBox: TextBox
+ {
+ public NumericTextBox(): base()
+ {
+ TextChanged += OnTextChanged;
+ }
+
+ public void OnTextChanged(object sender, TextChangedEventArgs changed)
+ {
+ if (!String.IsNullOrWhiteSpace(Text))
+ {
+ try
+ {
+ int value = Convert.ToInt32(Text); // Adjust as necessary for different numeric types.
+ }
+ catch (Exception e)
+ {
+ MessageBox.Show(String.Format(""{0} only accepts numeric input."", Name));
+ Text = """"; // Clear non-numeric text
+ }
+ }
+ }
+ }
+ ```
+
+ This implementation allows the control to show a message if the input is invalid and clears the `Text` property if an exception occurs due to invalid input ().
+
+2. **Using Validation Rules**: Alternatively, you can use validation rules with data binding. You would define a validation rule to check that only numeric values are allowed. Here's a simple example:
+
+ ```xml
+ <TextBox>
+ <TextBox.Text>
+ <Binding Path=""OnyDigitInput"" Mode=""TwoWay"" UpdateSourceTrigger=""PropertyChanged"">
+ <Binding.ValidationRules>
+ <conv:OnlyDigitsValidationRule />
+ </Binding.ValidationRules>
+ </Binding>
+ </TextBox.Text>
+ </TextBox>
+ ```
+
+ The `OnlyDigitsValidationRule` could use regular expressions to validate its input:
+
+ ```csharp
+ public class OnlyDigitsValidationRule: ValidationRule
+ {
+ public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+ {
+ var validationResult = new ValidationResult(true, null);
+ if (value!= null)
+ {
+ if (!string.IsNullOrEmpty(value.ToString()))
+ {
+ var regex = new Regex(""[^0-9.-]+"");
+ var parsingOk =!regex.IsMatch(value.ToString());
+ if (!parsingOk)
+ {
+ validationResult = new ValidationResult(false, ""Illegal Characters, Please Enter Numeric Value"");
+ }
+ }
+ }
+ return validationResult;
+ }
+ }
+ ```
+
+ This approach allows for more flexibility and leverages WPF's binding capabilities ().
+
+3. **PreviewTextInput Event**: Another technique is to handle the PreviewTextInput event, which allows you to control input before it is added to the TextBox:
+
+ ```csharp
+ private void TextBox_OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+ {
+ var textBox = sender as TextBox;
+ var fullText = textBox.Text.Insert(textBox.SelectionStart, e.Text);
+ double val;
+ e.Handled =!double.TryParse(fullText, out val);
+ }
+ ```
+
+ This method can validate input as users type, effectively preventing the entry of non-numeric characters ().
+
+Each of these methods has its advantages depending on your needs, such as whether you want immediate feedback during input or validation after the fact. If you're looking for something that does both, extending the TextBox or handling the PreviewTextInput event would be beneficial. 
+
+[catatan: informasi tidak tersedia] why Microsoft does not provide a built-in numeric text box, leaving that aspect unanswered."
+P1-560959,"Question title: SAS. How to overcome cell storage limit issue?
+Tags: sas
+Question body: I have a problem. I am pulling data from Teradata Database directly into SAS. The data looks like this:
+
+id fragmentId fragment
+1 34 (some text)
+2 67 (some text)
+3 89 (some text) 
+.......
+
+The problem is that the fragment field contains text of 10 pages and even more (30,000,000 characters). Thus in SAS I get the column truncated and loose data.
+How can I increase the limit for a SAS column that would contain text?
+
+(PS: I have looked up dbmax_text option as @Joe suggested. However, it appears that this option applies to any dbms except teradata).
+How can i code it?","Teradata indeed does not support DBMAX_TEXT. It also does not seem to support character sizes nearly as high as you list; the doc page for teradata lists a maximum of 64,000 bytes; and further, SAS is only able to hold a maximum of 32767 characters in one column.
+
+In your case, you may want to consider splitting the column in-database into 32767 byte chunks (or whatever makes logical sense for your needs). Do that in passthrough in a view, and then read the data in from that view.
+
+-- Previous information (helpful for other DBMSs other than Teradata, not helpful here) --
+
+Odds are you need to change the dbmax_text option to something larger - it tends to default to 1024.
+
+You can change it in the pull (the data step or sql query) as a dataset option, or change it in the database libname statement.
+
+See the documentation page for more information.","[catatan: informasi tidak tersedia] information on how to specifically increase the limit for a SAS column that would contain large amounts of text data when pulling from Teradata. Therefore, I'm unable to provide a solution for the issue you're experiencing with column truncation in SAS from Teradata.
+
+However, you may consider using ""explicit pass-through"" which allows you to write native queries using the actual syntax of Teradata. This way, you can manage the character length in your SQL queries before the data is transferred to SAS, potentially helping you avoid truncation issues. This technique might not solve the SAS column limit but could help in retrieving the data before it gets to SAS.
+
+For further specific solutions on increasing character limits in SAS, please refer to other documentation or forums that focus on SAS and its limitations regarding character data."
+P1-535810,"Question title: Copy the schema of a SQL Azure data warehouse?
+Tags: sql-server, azure-sql-database, data-warehouse, azure-synapse
+Question body: I want to copy our data warehouse's tables, procs, users, etc. to a new staging DW, but I don't need any of the data. 
+
+I've tried creating a snapshot with Redgate SQL Compare and get an error saying DW snapshots aren't supported. I've also tried scripting the DW, but I get an error saying ""The 'DwTableDistribution' property is not supported on SqlDatabase edition database of SqlAzureDatabase SQL Server with version 13.0.0"". 
+
+The only idea I have left is just to restore a full copy of the prod DW and wipe out the data, but that seems like a pretty huge undertaking when all I need is the skeleton of the DW. Any ideas?","You have a few options:
+
+newer versions of SQL Server Management Studio (SSMS) have support for scripting Azure SQL Data Warehouse now known as Azure Synapse Analytics. Right-click the database in Object Explorer and explore the scripting options, making sure you set the version for Azure SQL Data Warehouse
+
+mssql-scripter - a command line scripting tool which supports SQL DW. See here.
+
+Visual Studio 2019 database projects - try importing the database schema into a Data Project which now supports SQL DW.","[catatan: informasi tidak tersedia] a specific method for copying the schema of a SQL Azure Data Warehouse (DW) without data. However, here are a few insights:
+
+1. The ""Auto table creation"" feature is currently available only for Azure Data Warehouse, which might suggest some automated options for schema management, but this does not directly apply to copying existing schema elements when data is not needed.
+
+2. Attempting to create snapshots with tools like Redgate SQL Compare does not work since it states that DW snapshots aren't supported. 
+
+3. It is mentioned that using the ""DWTableDistribution"" property can cause issues, as it is not supported on SQL Azure Database editions. 
+
+4. The idea of restoring a full copy of the production DW and then removing the data is noted, but it is acknowledged to be a significant effort for just obtaining the schema. 
+
+Ultimately, there isn't a direct procedure described for obtaining just the schema without data. You may want to explore other tools or methods specifically designed for schema extraction from Azure SQL Data Warehouse."
+P1-607774,"Question title: How to share a ZIO Queue between ZIO Tasks via the ZIO Environment
+Tags: scala, zio
+Question body: I'm somewhat new to Scala and ZIO and have run into something of an odd puzzle.
+
+I would like to setup a ZIO Environment containing a ZIO Queue and later
+have different ZIO Tasks offer and take from this shared Queue. 
+
+I tried defining my environment like this
+
+ trait MainEnv extends Console with Clock
+ {
+ val mainQueue = Queue.unbounded[String]
+ }
+
+and accessing the queue from separate tasks like this
+
+ for {
+ env <- ZIO.environment[MainEnv]
+ queue <- env.mainQueue
+ ...
+
+but in my test I observe each of my separate tasks is given a separate Queue instance.
+
+Looking at the signature for unbounded
+
+ def unbounded[A]: UIO[Queue[A]]
+
+I observe it doesn't immediately return a Queue but rather returns an effect which returns
+a queue so while the observed behavior makes sense it isn't at all what I was hoping for and
+I don't see a clear way to get the behavior I would like.
+
+Would appreciate any suggestions as to how to achieve my goal of setting up different
+tasks communicating via a shared queue stored in the Environment.
+
+For reference here is my code and output.
+
+sample execution
+
+bash-3.2$ sbt run
+[info] Loading project definition from /private/tmp/env-q/project
+[info] Loading settings for project root from build.sbt ...
+[info] Set current project to example (in build file:/private/tmp/env-q/)
+[info] Compiling 1 Scala source to /private/tmp/env-q/target/scala-2.12/classes ...
+[info] Done compiling.
+[info] Packaging /private/tmp/env-q/target/scala-2.12/example_2.12-0.0.1-SNAPSHOT.jar ...
+[info] Done packaging.
+[info] Running example.Main 
+env example.Main$$anon$1@36fbcafd queue zio.Queue$$anon$1@65b9a444
+env example.Main$$anon$1@36fbcafd queue zio.Queue$$anon$1@7c050764
+
+(hangs here - notice env object is the same but queue objects are different so second task is stuck)
+
+/tmp/env-q/test.scala
+
+Here is my complete test which is based on example from slide 37 of https://www.slideshare.net/jdegoes/zio-queue
+
+ package example
+ import zio.{App, Queue, ZIO}
+ import zio.blocking.Blocking
+ import zio.clock.Clock
+ import zio.console._
+
+ trait MainEnv extends Console with Clock // environment with queue
+ {
+ val mainQueue = Queue.unbounded[String]
+ }
+
+ object Main extends App // main test
+ {
+ val task1 = for { // task to add something to the queue
+ env <- ZIO.environment[MainEnv]
+ queue <- env.mainQueue
+ _ <- putStrLn(s""env $env queue $queue"")
+ _ <- queue.offer(""Give me Coffee!"")
+ } yield ()
+
+ val task2 = for { // task to remove+print stuff from queue
+ env <- ZIO.environment[MainEnv]
+ queue <- env.mainQueue
+ _ <- putStrLn(s""env $env queue $queue"")
+ _ <- queue.take.flatMap(putStrLn)
+ } yield ()
+
+ val program = ZIO.runtime[MainEnv] // top level to run both tasks
+ .flatMap {
+ implicit rts =>
+ for {
+ _ <- task1.fork
+ _ <- task2
+ } yield ()
+ }
+
+ val runEnv = new MainEnv with Console.Live with Clock.Live
+
+ def run(args: List[String]) =
+ program.provide(runEnv).fold(_ => 1, _ => 0)
+ }
+
+/tmp/env-q/build.sbt
+
+Here is the build.sbt I used
+
+val ZioVersion = ""1.0.0-RC13""
+
+lazy val root = (project in file("".""))
+ .settings(
+ organization := ""example"",
+ name := ""example"",
+ version := ""0.0.1-SNAPSHOT"",
+ scalaVersion := ""2.12.8"",
+ scalacOptions ++= Seq(""-Ypartial-unification""),
+ libraryDependencies ++= Seq(
+ ""dev.zio"" %% ""zio"" % ZioVersion,
+ ),
+ addCompilerPlugin(""org.spire-math"" %% ""kind-projector"" % ""0.9.6""),
+ addCompilerPlugin(""com.olegpy"" %% ""better-monadic-for"" % ""0.2.4"")
+ )
+
+scalacOptions ++= Seq(
+ ""-deprecation"", // Emit warning and location for usages of deprecated APIs.
+ ""-encoding"", ""UTF-8"", // Specify character encoding used by source files.
+ ""-language:higherKinds"", // Allow higher-kinded types
+ ""-language:postfixOps"", // Allows operator syntax in postfix position (deprecated since Scala 2.10)
+ ""-feature"", // Emit warning and location for usages of features that should be imported explicitly.
+ ""-Ypartial-unification"", // Enable partial unification in type constructor inference
+ ""-Xfatal-warnings"", // Fail the compilation if there are any warni …[truncated]","In the Official Gitter Channel for ZIO Core, Adam Fraser suggested
+
+ You would want to have you environment just have a Queue[String] and then you would want to use a method like provideM with Queue.unbounded to create one queue and provide it to your whole application. That's where provideM as opposed to provide comes in. It let's you satisfy an environment that requires an A by providing a ZIO[A].
+
+A little digging into the ZIO source revealed a helpful example in DefaultTestReporterSpec.scala.
+
+By defining the Environment as
+
+ trait MainEnv extends Console with Clock // environment with queue
+ {
+ val mainQueue: Queue[String]
+ }
+
+changing my tasks to access env.mainQueue with = instead of <- (because mainQueue is a Queue[String] now and not a UIO[Queue[String]], removing runEnv and changing the run method in my test to use provideSomeM
+
+ def run(args: List[String]) =
+ program.provideSomeM(
+ for {
+ q <- Queue.unbounded[String]
+ } yield new MainEnv with Console.Live with Clock.Live {
+ override val mainQueue = q
+ }
+ ).fold(_ => 1, _ => 0)
+
+I was able to get the intended result:
+
+sbt:example> run
+[info] Running example.Main 
+env example.Main$$anon$1@45bfc0da queue zio.Queue$$anon$1@13b73d56
+env example.Main$$anon$1@45bfc0da queue zio.Queue$$anon$1@13b73d56
+Give me Coffee!
+[success] Total time: 1 s, completed Oct 1, 2019 7:41:47 AM","To fix the issue of sharing a ZIO Queue between ZIO Tasks via the ZIO Environment, you need to ensure that the `mainQueue` in your `MainEnv` is a single instance of the queue rather than creating a new one each time. The problem arises because `Queue.unbounded[String]` creates a new effect for each environment definition.
+
+Here's how to define your environment so that the queue is properly instantiated and shared among tasks:
+
+1. Change the `mainQueue` so that it is instantiated once when the environment is created. You can achieve this by using `ZIO` to initialize the queue and defining it as a value in your environment.
+
+Here’s an updated version of your `MainEnv` trait:
+
+```scala
+Trait MainEnv extends Console with Clock {
+ val mainQueue: Queue[String]
+}
+
+Object Main extends App {
+ // Create a ZIO effect that constructs the environment with the shared queue
+ val runtimeEnv: ZIO[Console with Clock, Throwable, MainEnv] = for {
+ queue <- Queue.unbounded[String]
+ } yield new MainEnv {
+ val mainQueue: Queue[String] = queue
+ }
+
+ val task1 = for {
+ env <- ZIO.environment[MainEnv]
+ queue = env.mainQueue
+ _ <- putStrLn(s""env $env queue $queue"")
+ _ <- queue.offer(""Give me Coffee!"")
+ } yield ()
+
+ val task2 = for {
+ env <- ZIO.environment[MainEnv]
+ queue = env.mainQueue
+ _ <- putStrLn(s""env $env queue $queue"")
+ item <- queue.take
+ _ <- putStrLn(item)
+ } yield ()
+
+ val program = for {
+ env <- runtimeEnv // Get the environment with the shared queue
+ _ <- task1.fork.provide(env)
+ _ <- task2.provide(env)
+ } yield ()
+
+ def run(args: List[String]) =
+ program.fold(_ => 1, _ => 0)
+}
+```
+
+In this updated code:
+
+- The `mainQueue` is now a parameter of the `MainEnv` that is initialized in a `ZIO` effect (`runtimeEnv`), ensuring that it is only created once and shared across all tasks that use the environment.
+- Both tasks (`task1` and `task2`) now provide the same environment, giving them access to the same queue instance.
+
+This should resolve the issue of different tasks having their own separate queue instances, allowing them to effectively communicate via the shared queue stored in the environment. [catatan: informasi tidak tersedia] any additional details specific to how ZIO Queues operate or more advanced usage scenarios."
+P1-587002,"Question title: Meteor query runs perfectly fine on server but not on client
+Tags: meteor, meteor-blaze, meteor-collections
+Question body: So I have a simple server file:
+
+import { Meteor } from 'meteor/meteor';
+
+const Animals = new Mongo.Collection(""animals"");
+
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+console.log(_.get(animalsFindOne, 'food.favorite.amount'));
+
+And a animals.js file that renders to the template
+
+import {Template} from ""meteor/templating"";
+import {Mongo} from ""meteor/mongo"";
+
+import ""/imports/ui/targets/animals.html"";
+
+const Animals = new Mongo.Collection(""animals"");
+let animalsFindOne = Targets.findOne({animal: ""henry""});
+
+Template.targets.helpers({
+ foodAmount: function() {
+ return _.get(animalsFindOne, 'food.favorite.amount';
+ }
+});
+
+I could return ""foo"" as foodAmount and the template would render it perfectly fine. For _.get I use erasaur:meteor-lodash, which works perfectly fine in server.js. In the server console the output is ""5"", the output that is expected and great.
+
+What piece am I missing here?
+
+Edit: Also I have autopublish installed, and I am not looking forward to removing it, as this software is a test anyways.","The animalsFindOne is already defined outside the foodAmount helper, thus it won't trigger the Template's reactivity-based redrawing mechanism.
+
+In order to gain reactivity in helpers you need to call queries within the helper:
+
+import {Template} from ""meteor/templating"";
+import {Mongo} from ""meteor/mongo"";
+
+import ""/imports/ui/targets/animals.html"";
+
+const Animals = new Mongo.Collection(""animals"");
+
+Template.targets.helpers({
+ foodAmount: function() {
+ let animalsFindOne = Targets.findOne({animal: ""henry""});
+ return _.get(animalsFindOne, 'food.favorite.amount';
+ }
+});
+
+edit: Meteor allows optional chaining with the more recent versions, so no need for lodash here:
+
+Template.targets.helpers({
+ foodAmount: function() {
+ let animalsFindOne = Targets.findOne({animal: ""henry""});
+ return animalsFindOne?.food?.favorite?.amount
+ }
+});","[catatan: informasi tidak tersedia] information on how to fix the specific problem you are facing with access to the data from the `Animals` collection on the client side. However, I can provide some relevant context regarding the use of collections and publication/subscription patterns in Meteor, which may help you troubleshoot your issue.
+
+1. **Publication and Subscription**: For your client to receive documents from the `Animals` collection, you need to ensure that you are properly publishing the collection on the server and subscribing to it on the client. For instance, a server-side publication might look like this:
+ ```javascript
+ if (Meteor.isServer) {
+ Meteor.publish('animals', function() {
+ return Animals.find({});
+ });
+ }
+ ```
+ On the client side, you should subscribe to this publication:
+ ```javascript
+ if (Meteor.isClient) {
+ Meteor.subscribe('animals');
+ }
+ ```
+ This ensures that the client has access to the data you are trying to use in your template helpers.
+
+2. **Ensure that you are checking for data readiness**: When you're trying to access data in your template helpers, make sure the subscription is ready and the data is available. Perhaps, you might consider wrapping your access to the collection inside a reactive context to ensure that it is up-to-date.
+
+3. **Check the Collection Definition**: Ensure that the definition of the `Animals` collection is consistent across both the server and client files, and that there are no naming mismatches.
+
+4. **Using Template Helpers**: You might want to make sure your helpers are set up correctly. Instead of directly using `animalsFindOne` outside of your helper, ensure you're querying the collection within your helper to always grab the latest data:
+ ```javascript
+ Template.targets.helpers({
+ foodAmount: function() {
+ let animal = Animals.findOne({animal: ""henry""});
+ return _.get(animal, 'food.favorite.amount'); // Ensure this data exists
+ }
+ });
+ ```
+ This way, you access the most current data every time the helper is called.
+
+If you follow these steps and still face issues, it may also be beneficial to check your Meteor version and any additional packages that might affect collection handling. [catatan: informasi tidak tersedia] this part, so further investigation may be needed on your part."
+P1-313933,"Question title: SignalR Max Connections
+Tags: azure-web-app-service, signalr-hub, signalr.client
+Question body: On a Azure WebApp Service, with selfhosted SignalR Hub (inside IIS) does someone know the maximum number of concurrent connections that the Hub can broadcast to without problems? Can someone suggest any trick to avoid disconnection of the clients?","For SignalR, the limitation depends on your IIS Configuration.
+
+Thanks for Florin Secal's answer to explains the maximum number of connections.
+
+Can someone suggest any trick to avoid disconnection of the clients?
+
+I think we don't need any way to avoid this, we only need to use Reconnections reasonably.","When using SignalR in an Azure Web App Service, there are certain limitations and best practices to keep in mind to effectively manage the maximum number of concurrent connections. Here are some considerations and suggestions for managing disconnections:
+
+### Understanding the Maximum Connections
+
+1. **Azure Web App Plan Limits**:
+ - The maximum number of concurrent connections allowed by Azure App Service depends on the pricing tier you select. Higher tiers (like Standard, Premium, or Isolated plans) can handle more connections and also provide better performance.
+ - For example, the Free and Shared tiers are limited in terms of connections and may not be suitable for production use.
+
+2. **SignalR Architecture**:
+ - Keep in mind that SignalR utilizes WebSockets when available, and falls back to other techniques if not. However, maintaining connections might strain the resources of a web app if not managed correctly.
+
+### Strategies to Optimize SignalR Connections
+
+1. **Use Scaling**:
+ - If you expect a large number of concurrent connections, consider scaling out your Azure Web App. This can involve increasing the App Service plan to a higher tier or enabling multiple instances of your app.
+
+2. **Connection Id Management**:
+ - Ensure you are managing connection IDs properly. Reusing connection IDs can lead to issues. Always establish a new connection when necessary.
+
+3. **Reduce Broadcast Payload Size**:
+ - When broadcasting messages to clients, make sure the payload is as small as possible. Large messages consume more bandwidth and may lead to slower connections or timeouts.
+
+4. **Implement Message Queuing**:
+ - Consider queuing your messages rather than broadcasting them all at once. This method can help control the load and reduce the risk of disconnections.
+
+5. **Use Azure SignalR Service**:
+ - Instead of self-hosting SignalR, consider using **Azure SignalR Service**. This is a fully managed service that can scale automatically and handle a large number of connections, providing better performance and reliability.
+
+6. **Monitor Connection Health and Latency**:
+ - Use Azure Monitoring tools to keep track of your app's performance and health. Monitoring can help detect issues early before they lead to client disconnections.
+
+7. **Adjust Client Reconnection Logic**:
+ - Implement robust reconnect logic in your SignalR clients. If disconnections occur, make sure the clients attempt to reconnect with an appropriate exponential back-off strategy.
+
+8. **Testing and Load Simulation**:
+ - Before going live, simulate the expected number of users and their behavior to understand how your application performs under load. Tools like Locust or Apache JMeter can help in load testing.
+
+### Final Thoughts
+
+While there is no one-size-fits-all answer to how many concurrent connections a SignalR Hub can support without issues, by scaling resources, optimizing your application, and leveraging Azure features, you can significantly enhance your application's ability to manage connections. If client disconnection persists, consider reviewing logs and telemetry data for insights into what might be causing the disconnects."
+P1-456717,"Question title: How can I access my DataBase (using a context) with my class (which is not an activity)
+Tags: java, android, sqlite
+Question body: I am new to Android Developement and to Java too. I am working on a search tool. I have a SQLite database and the search tool search in it with success. Now I want to use custom suggestions.
+
+The problem is : I want to access my database inside my SearchSuggestionsProvider but can't because i need a context (and the class is not an Activity).
+
+I read that i could pass a context in the constructor but since i'm not creating any objects I can't. Maybe I'm missing something here.
+
+I followed this tutorial : http://weblog.plexobject.com/?p=1689.
+
+Here is my SearchSuggestionsProvider class :
+
+public class SearchSuggestionsProvider extends SearchRecentSuggestionsProvider {
+ static final String TAG = SearchSuggestionsProvider.class.getSimpleName();
+ public static final String AUTHORITY = SearchSuggestionsProvider.class
+ .getName();
+ public static final int MODE = DATABASE_MODE_QUERIES | DATABASE_MODE_2LINES;
+ private static final String[] COLUMNS = {
+ ""_id"", // must include this column
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION,
+ SearchManager.SUGGEST_COLUMN_SHORTCUT_ID };
+
+public SearchSuggestionsProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+}
+
+@Override
+public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() == 0) {
+ return null;
+ }
+
+ MatrixCursor cursor = new MatrixCursor(COLUMNS);
+
+ try {
+ List<Pokemon> list = callmyservice(query);
+ int n = 0;
+ for (Pokemon pokemon : list) {
+ cursor.addRow(createRow(new Integer(n), query, pokemon.getName(),
+ pokemon.getTier()));
+ n++;
+ }
+ } catch (Exception e) {
+ Log.e(TAG, ""Failed to lookup "" + query, e);
+ }
+ return cursor;
+}
+
+private Object[] createRow(Integer id, String text1, String text2,
+ String name) {
+ return new Object[] { id, // _id
+ text1, // text1
+ text2, // text2
+ text1, ""android.intent.action.SEARCH"", // action
+ SearchManager.SUGGEST_NEVER_MAKE_SHORTCUT };
+}
+
+(I didn't show the delete, insert, update function, which throw exceptions anyway)
+The only think I have to do is to create mt own ""callmyservice"" function. This is where I want to access my database.
+
+How can I do this ?
+
+PS : Yes i'm dealing with a Pokemon Application ;D.","You can use getContext() inside of your SearchSuggestionProvider class.
+
+Your class extends SearchRecentSuggestionsProvider which extends ContentProvider and has the method getContext().
+
+When you call callmyservice to pull database results, make sure to pass in getContext() to use that with your database.
+
+Context context = getContext();
+List<Pokemon> list = callmyservice(context, query);
+
+Alternatively you can use a reference to an application context within your database classes instead, depending on your code structure.","To access your SQLite database from a class that is not an Activity, you can pass a valid context to your `SearchSuggestionsProvider`. Here are the steps and recommendations:
+
+1. **Pass Context to the Constructor**: When creating your `SearchSuggestionsProvider`, consider initializing it with a context, which can be done by modifying the constructor. Although the current implementation does not allow you to pass parameters when calling `setupSuggestions`, you can manage context access in another way.
+
+2. **Use Application Context**: It's recommended to use the application context. In this case, you could modify your `SearchSuggestionsProvider` to hold a static reference to the application context, similar to practices observed with singleton patterns. An example approach could be:
+ ```java
+ public class SearchSuggestionsProvider extends SearchRecentSuggestionsProvider {
+ private static Context mContext;
+
+ public static void init(Context context) {
+ mContext = context.getApplicationContext();
+ }
+
+ @Override
+ public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+ // Now you can use mContext to access the database.
+ If (mContext == null) {
+ throw new IllegalStateException(""SearchSuggestionsProvider is not initialized. Call init() first."");
+ }
+ // Access your database using mContext
+ }
+ }
+ ```
+
+3. **Initialization**: You should call the `init()` method on your `SearchSuggestionsProvider` class during your application's start (such as in the `onCreate()` method of your `Application` class). For example:
+ ```java
+ @Override
+ public void onCreate() {
+ super.onCreate();
+ SearchSuggestionsProvider.init(this);
+ }
+ ```
+
+4. **Database Access**: With the application context stored, you can now safely use it to get your database instance. If you are using a custom database helper class, you would do something like:
+ ```java
+ SQLiteDatabase db = new DBHelper(mContext).getWritableDatabase();
+ ```
+
+By following these steps, you should be able to establish a proper connection to your database from your `SearchSuggestionsProvider` class without needing to be an Activity.
+
+The information about using application context and singleton patterns is supported by the sources and. If you need further specifics on database operations, [catatan: informasi tidak tersedia] that part."
+P1-736129,"Question title: Catching an exception from the setTimeout function executed inside an instance of a Promise object
+Tags: javascript, promise, settimeout
+Question body: Dear participants please tell me the solution.
+
+In this block of code, the catсh method perfectly catches the exception:
+
+const myPromise = new Promise(() => {
+ throw new Error(`Oops! Threw an exception`);
+});
+
+// We catch the exception in the method `catch`.
+myPromise
+ .catch((error) => console.log(error.message));
+
+And in this block, the catсh method will not be called:
+
+сonst TIMEOUT = 1000;
+
+const mySecondPromise = new Promise((resolve, reject) => {
+ setTimeout(() => {
+ throw new Error(`Error in asynchronous function`);
+ },
+ TIMEOUT
+ );
+});
+
+mySecondPromise
+ .catch(() => console.log(`This code will not be executed`));
+
+Please explain:
+
+Why is this happening (I suppose this is due to Event Loop)?
+
+How to rewrite the code so that catching an exception in the catch method works with setTimeout?
+
+Thank you all for the answers!
+
+Here is a life example:
+
+import moment from ""moment"";
+
+const Delay = (timeout, timePress) => {
+ return new Promise((res => setTimeout(() => {
+ res(`${moment().format(""LTS"")} ${timeout} ${timePress}`);
+ }, timeout * 1000)
+ ));
+};
+
+export default Delay;
+
+I want, If for some reason an exception is thrown in the setTimeout function, I should be able to catch it. Like this:
+
+Delay.catch(() => console.log(`This code will not be executed`));","After some discussions and comments, my task was solved by this approach:
+
+const someFunction = timeout => new Promise(resolve => setTimeout(resolve, timeout));
+
+someFunction(timeout).then(() => doSomething()).catch(() => console.log(`This code will not be executed`));
+
+If an exception occurs in an asynchronous function:
+
+someFunction(timeout).then(ErrorEvent).catch(() => console.log(`This code will not be executed`));
+
+Such solutions are still possible:
+
+const testF = () => { throw new Error(`Упс! Бросили исключение.`) }
+
+const genPromise = () => new Promise((resolve, reject) => {
+ setTimeout(() => {
+ try {
+ const res = testF()
+ resolve(res)
+ } catch (e) { reject(e) }
+ }, 1e3)
+})
+
+t1: {
+ const log = console.log.bind(console, 't1:')
+ const _then = log.bind(console, 'then:')
+ const _catch = log.bind(console, 'catch:')
+
+ genPromise()
+ .then(_then)
+ .catch(_catch)
+ .then(_then)
+}
+
+t2: {
+ const log = console.log.bind(console, 't2:')
+ const _then = log.bind(console, 'then:')
+ const _catch = log.bind(console, 'catch:')
+
+ void async function () {
+ let pRes = null
+ try {
+ pRes = await genPromise()
+ } catch (e) {
+ _catch(e.message)
+ }
+ _then(pRes)
+ }()
+}","1. The reason the `catch` method is not called when an exception is thrown inside the `setTimeout` function is that the exception in the `setTimeout` callback is handled asynchronously. As such, it does not propagate out to the `Promise` and cannot be caught by the `catch` method associated with that `Promise`. The exceptions that occur in the `setTimeout` callback do not go back to the promise, making it impossible for the promise to catch them. This is explained in , where it's stated that exceptions in a `setTimeout` only go into the timer event system. 
+
+2. To rewrite the code so that you can catch exceptions thrown inside the `setTimeout` function, you should call the `reject` method from within the `setTimeout` callback instead of throwing an error. This way, the promise will be rejected, and the `catch` method can correctly handle the error. An example of this can be seen in the solutions provided in and , where `reject` is called to handle errors properly within an asynchronous context. 
+
+Here’s how you could modify your `mySecondPromise` implementation:
+
+```javascript
+const TIMEOUT = 1000;
+
+const mySecondPromise = new Promise((resolve, reject) => {
+ setTimeout(() => {
+ reject(new Error(`Error in asynchronous function`)); // Use reject instead of throw
+ }, TIMEOUT);
+});
+
+mySecondPromise
+ .catch((error) => console.log(`Caught error: ${error.message}`));
+```
+
+This will ensure that if an exception occurs, the `catch` block will be executed."
+P1-250647,"Question title: RethinkDB (Python) Change Feed - How to avoid blocking?
+Tags: rethinkdb, rethinkdb-python
+Question body: New to RethinkDB and want to make sure I'm getting this right.
+
+Is a change feed in RethinkDb always blocking?
+
+The following example is given in the docs (https://rethinkdb.com/docs/changefeeds/python/)
+
+feed = r.table('users').changes().run(conn)
+for change in feed:
+ print change)
+
+running this in the main thread will block the thread forever. So basically I now have it running in a separate thread with a sleep timer. 
+
+This starts to feel a whole lot like polling, isn't the whole idea to not have to do that?
+
+So here's the questions:
+
+Is there a callback version of this I've missed?
+
+Is running the change feed loops in threads what's suggested? Any problems with doing so?
+
+Is it the same in node.js? (remember seeing a some callbacks in the node.js examples, but perhaps that was just the async .run call)
+
+Haven't been able to find any real-world examples of this in use, the docs simply tells you to open a separate terminal window / python process and run it there.
+
+Appreciate any help / clarification, thanks!","Is a change feed in RethinkDb always blocking?
+
+Yes, it must be a blocking queue in order to let your code accept each element from the changes stream that comes upon that changefeed (the documentation says: Unlike other cursors, the output of changes is infinite: the cursor will block until more elements are available.).
+
+ running this in the main thread will block the thread forever.
+
+Not really: you can still control your thread a new value is obtained from the changefeed, and you can do something else than just printing a change element or just break the for statement.
+But yes, it's blocked until the next changefeed value is read from a RethinkDB connection.
+
+ Is there a callback version of this I've missed?
+
+No, but you can easily implement callback-oriented code around the r.changes() method if you really need it.
+
+ Is running the change feed loops in threads what's suggested? Any problems with doing so?
+
+It depends on how your particular application is designed.
+You might have a single-threaded application that listens to an infinite changefeed and does something other than just printing the new change value.
+If your application should do more than just listening to the changefeed, then yes, you have to a create a new thread and iterate through the changefeed stream on that thread.
+
+ Is it the same in node.js? (remember seeing a some callbacks in the node.js examples, but perhaps that was just the async .run call)
+
+Yes, this is just because of node.js encourages applications to be completely asynchronous.
+Once you read the changefeed cursor with cursor.each(console.log);, it will run infinitely just like the Python version does (however, I don't really remember how to break the each method).
+Java, unlike JavaScript but like Python, also allows to iterate over each element in the cursor with the changes and blocks until a new change is accepted.
+
+ Haven't been able to find any real-world examples of this in use, the docs simply tells you to open a separate terminal window / python process and run it there.
+
+Well, this is the easiest example to demonstrate how it works: you listen to the changes upon a certain changefeed (let it just be a simple CLI application working in a terminal) and just do whatever you want with the change while you change the database from elsewhere (it may be a built-in web interface, recli, your RethinkDB-based application, etc).
+
+I can share a simple real-life example from my previous experience in Java (+ Spring Framework) where I used RethinkDB for the first time: imagine that you have a document conversion REST service that just accepts certain documents and converts them to images, but you also want to monitor the conversion status in real-time right in your browser.
+How it was implemented:
+
+The REST service can accept multiple connections to process multiple conversion requests in parallel (it must be multi-threaded, of course). These requests convert uploaded documents and save their conversion statuses to a specific table in the RethinkDB database.
+
+Also, this REST service listens to the changes that table in the RethinkDB database using the r.changes() method in a separate ""forever"" thread to read the statuses from the table infinitely and expose the statuses via a web socket to the outer world in order to let you monitor them right in your web browser without any kind of polling. You don't even need this thread to be terminated, because it's ""forever"" by design.
+
+Another good real-time examples that come to my mind are chats (instant messaging), document sharing (watching real-time folder changes), real-time multi-user document collaboration, etc, and anything you might need to build with real-time in mind.","To address the problem of blocking with the RethinkDB change feed in Python, here are some considerations:
+
+1. **Blocking Nature of Change Feeds**: The change feed in RethinkDB is inherently blocking when run in the main thread. As you've observed, using the `.run()` method on a change feed starts an infinite loop that will block that thread (this behavior is illustrated in your provided example).
+
+2. **Using a Separate Thread**: You mentioned running the change feed in a separate thread. This is a common approach to avoid blocking the main thread. By doing this, you allow your main application to continue executing other tasks while listening for changes in the background. Running change feed loops in separate threads is indeed suggested as a workaround to manage this blocking behavior; however, it's important to ensure proper thread management to avoid any complications ([catatan: informasi tidak tersedia] this, but you have indicated you are already doing it).
+
+3. **Callback Options**: [catatan: informasi tidak tersedia] whether there is a callback version of the change feed in RethinkDB when using Python. Hence, the existence of such an option is not covered.
+
+4. **Comparative Behavior in Node.js**: there are some callback implementations in Node.js examples, but it does not clarify whether this feature exists within the Python implementation or if the behavior is analogous. Therefore, no claims can be made about Node.js behavior relative to Python.
+
+In summary, you should continue running the change feed in a separate thread to avoid blocking, while also being aware that [catatan: informasi tidak tersedia] answers regarding callbacks or a direct comparison with Node.js behavior."
+P1-427766,"Question title: How to select an element based on other element in selenium webdriver
+Tags: java, selenium, selenium-webdriver
+Question body: I'm newby in selenium automation.
+
+I have one scenario where I have to click on a button based on some title. but the button element looking same for all all rows.
+This is the image:
+
+this is html for the same-
+
+<tr class=""odd gradeX"">
+<td class=""hide""></td>
+<td>My sample Test</td>
+<td> Priyank pareek </td>
+<td style=""width:50px;text-align:center;"">01/11/2017</td>
+<td style=""width:50px;text-align:center;""> Approved </td>
+<td style=""width:50px;text-align:center;"">
+<td style=""width:100px;"">
+<a class=""btn btnReject red btn-sm btn-outline sbold uppercase"" href=""javascript:;"" onclick=""updateTest(this)"" data-status=""0"" data-gui=""6438C99F-E166-49DA-8B89-DD0E2EF33A62"" title=""Reject"">
+</td>
+</tr>
+
+How can i click on the reject button ? please help me","Try to locate using following xpath -
+
+//td[text()='My sample Test']/following-sibling::td/a[@title='Reject']
+
+Explanation :-
+
+Find the td tag which having text as 'My sample Test'
+following-sibling used to navigate the sibling which have reject button","To click on the ""Reject"" button based on the title from your HTML structure, you can utilize the XPath functionality of Selenium. Since the button looks the same for all rows but is associated with the title in the previous `<td>`, you can create an XPath expression that navigates from the title cell to the corresponding button cell.
+
+Here is an example of how you can achieve this:
+
+```java
+WebDriverWait wait = new WebDriverWait(driver, 20);
+Wait.until(ExpectedConditions.elementToBeClickable(
+ driver.findElement(By.xpath(""//td[contains(text(), 'My sample Test')]/following-sibling::td/a[@title='Reject']""))
+)).click();
+```
+
+### Explanation:
+1. **`//td[contains(text(), 'My sample Test')]`**: This part of the XPath locates the `<td>` that contains the title ""My sample Test"".
+2. **`/following-sibling::td/a[@title='Reject']`**: This part navigates to the next sibling `<td>` and then finds the `<a>` element inside it with the title ""Reject"".
+
+This will successfully select the appropriate ""Reject"" button based on the title associated with it.
+
+[catatan: informasi tidak tersedia] additional details or alternatives for this specific use case, but the strategy outlined should effectively address the problem based on the information provided."
+P1-853258,"Question title: Are Service Workers supported in an Outlook OnSend AddIn?
+Tags: outlook, office-js, service-worker, office-addins, outlook-web-addins
+Question body: I'm writing an Outlook OnSend addin (new style web addin, not old style COM), and would like to use a Service Worker to provide functionality when the user is offline. I've written an addin, and when I hit the addin's html page in Edge, I can see the service worker being installed and caching the addin files successfully.
+
+However, when I run the addin in Outlook Desktop, it appears that the service worker is not being installed. I'm testing this by running Fiddler, and I can see that the adding files are being requested on each run, rather than coming from the cache that the service worker should be creating.
+
+My addin HTML references a main.js (see below), which attempts to register the service worker. To provide some tracing/troubleshooting ability, I make an ajax call to a service. What this tells me is that:
+
+The check for service worker support returns true
+
+The call to navigator.serviceWorker.register never returns (successfully or otherwise)
+
+Using Fiddler, I never see a request for the referenced ""sw.js"" file. I do see an edge process (microsoftedgesh) attempt to open an https connection to my server, but this doesn't request any files. All other traffic in fiddler is from the web view host component
+
+Are service workers supported for outlook addins? I'm running Outlook version 2004 (12730.20270 click to run) and Windows 1909, so I'd expect Outlook to be using Edge rather than IE 11, and therefore to have service worker support.
+
+For reference, my main.js looks like this:
+
+if ('serviceWorker' in navigator) {
+ sendMessage('1');
+ try {
+ navigator.serviceWorker.register('sw.js').then(function(registration) {
+ sendMessage('2'); // Never sent
+ }).catch(function(error) {
+ sendMessage('3'); // Never sent
+ });
+ }
+ catch(err) {
+ sendMessage(err.message);
+ }
+}
+else {
+ sendMessage('4');
+}
+
+function sendMessage(message) {
+ $.ajax({
+ url: ""../api/schedule"",
+ type: ""POST"",
+ crossDomain: true,
+ //contentType: ""jsonp"",
+ contentType: 'application/json; charset=utf-8',
+ data: message
+ });
+}","Service Workers are currently unsupported in addins and any Service Workers usage will be disabled in the near future.
+We track add-in feature requests on our user-voice page. Please add your request there. Feature requests on user-voice are considered, when we go through our planning process","[catatan: informasi tidak tersedia] information specifically addressing whether service workers are supported in Outlook OnSend Add-Ins. Therefore, I cannot provide an answer to that aspect of your question. 
+
+However, if you are encountering issues with the service worker installation in Outlook Desktop, here are a few considerations based on general best practices for service workers:
+
+1. **Service Worker Scope**: Ensure your service worker file (`sw.js`) is located properly relative to the HTML page that is trying to register it. The path provided in `navigator.serviceWorker.register('sw.js')` should align with where the service worker file is hosted.
+
+2. **Check for Errors**: Since the registration calls (both the success and failure callbacks) never seem to return, ensure you're able to catch any errors in the console log that may offer insights into why the service worker is failing to register.
+
+3. **Network Issues**: Verify that there are no network-related issues preventing the service worker registration. Check the configuration of Fiddler or other proxy software to ensure it's not interfering with requests.
+
+4. **Add-In Environment Restrictions**: Keep in mind that in specific environments (like Outlook Desktop), there may be limitations or security policies that prevent service workers from functioning as they would in a regular web environment.
+
+Some context on how service workers work generally, such as the relationship with the application cache and how the service worker lifecycle functions, but they do not specifically validate service worker usage in Outlook."
+P1-434827,"Question title: Send is not defined (suggest command)
+Tags: javascript, bots, discord.js, send, defined
+Question body: TypeError: Cannot read property 'send' of undefined What did i do wrong? I dont see where i should define it. Probably just a dumb thing i forgot. I would appreciate all improvements/suggestions.
+
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute( client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion)
+ message.channel.awaitMessages(filter, {max: 1,})
+ .then(async(collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."")
+ } 
+ else { client.channels.get(""702825446248808519"").send(collected.first().content)
+ message.channel.send(Your suggestion has been sent)
+ }
+ })
+ },
+ catch (err) {
+ console.log(err)
+ }
+};","message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion) 
+
+This won't work , with this code you are trying to send a var that doesn't exist, i guess you are trying to send a text so it should look like this :
+
+message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+
+It's the same here :
+
+message.channel.send(Your suggestion has been sent)
+
+Becomes :
+
+message.channel.send('Your suggestion has been sent')
+
+Also if you are using discord.js v12 change client.channels.get to client.channels.cache.get
+
+I hope this helps","The error `TypeError: Cannot read property 'send' of undefined` occurs because the object you're trying to use `send` on is not defined. In your code, you're trying to call `message.channel.send` and `client.channels.get(""702825446248808519"").send`, but it looks like there are some mistakes that might cause the problem.
+
+Here’s a breakdown of your code and what you need to fix:
+
+1. **Incorrect Syntax for Sending Messages**: The messages you're trying to send are not enclosed in quotes, which will cause syntax errors. Also, make sure to surround your message strings with quotes.
+
+2. **Accessing Channels**: The method `client.channels.get()` is deprecated. In Discord.js v12 and above, you should use `client.channels.cache.get()` instead.
+
+3. **Error Handling**: Ensure that if any part of the promise chain fails, you've properly caught the error. Your `catch` block is currently not executed because it's outside the promise chain.
+
+Here’s how you could rewrite your code to address these issues:
+
+```javascript
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute(client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+
+ message.channel.send('Suggest something for the Bot or send ""cancel"" to cancel the suggestion')
+ .then(() => {
+ message.channel.awaitMessages(filter, { max: 1, time: 30000, errors: ['time'] })
+ .then(async (collected) => {
+ if (collected.first().content.toLowerCase() === 'cancel') {
+ message.reply(""The suggestion has been cancelled."");
+ } else {
+ const suggestionChannel = client.channels.cache.get(""702825446248808519"");
+ if (suggestionChannel) {
+ suggestionChannel.send(collected.first().content);
+ message.channel.send('Your suggestion has been sent.');
+ } else {
+ message.channel.send('Suggestion channel not found. Please contact an administrator.');
+ }
+ }
+ })
+ .catch(err => {
+ message.channel.send('You did not provide a suggestion in time, please try again.');
+ console.error(err);
+ });
+ })
+ .catch(err => {
+ console.error('Could not send the initial message:', err);
+ });
+ }
+};
+```
+
+### Key Improvements:
+
+1. **Corrected Message Sending**: Wrapped the message strings in quotes.
+2. **Updated Channel Access**: Used `client.channels.cache.get()` instead of `client.channels.get()`.
+3. **Error Handling**: Added more robust error handling for both sending the initial message and waiting for user input, which improves user feedback.
+4. **Timeout for Awaiting Messages**: Added a `time` option to `awaitMessages` to avoid the operation hanging indefinitely.
+
+With these changes, the bot should function more reliably, and you will no longer encounter the `send is not defined` error. Make sure to also test your bot after making the changes to ensure that everything works as expected!"
+P1-869864,"Question title: New DBProject creation says Project type not available even though SSDT is installed
+Tags: visual-studio-2013, sql-server-data-tools, database-project
+Question body: I am trying to create a DB Project in Visual Studio 2013. I have installed SSDT Version 12.0.50730 . But when creating the db project it says project type is not supported by this version of application.","I would recommend installing the latest update for Visual Studio 2013: https://www.visualstudio.com/en-us/news/vs2013-update5-vs.aspx
+
+And then performing a re-install SSDT using SSDTSetup.exe: https://msdn.microsoft.com/library/mt204009.aspx","To resolve the issue of not being able to create a DB Project in Visual Studio 2013, which states that the project type is not supported even though SSDT is installed, you can consider the following steps:
+
+1. **Confirm SSDT Installation**: Ensure that the correct version of SQL Server Data Tools (SSDT) is installed. The project file for a DB project uses the extension.sqlproj, and SSDT must be properly installed to support this format. If SSDT was not installed from the appropriate source (e.g., SQL Server installation media or the Web Platform), it might not function correctly ().
+
+2. **Use a Compatible Version**: It has been noted that while Visual Studio 2010 had specific compatibility, SSDT has evolved with newer versions of Visual Studio. Visual Studio 2013 should naturally include the necessary support for database projects; if you have older versions of Visual Studio installed, they might conflict or cause issues. It might be necessary to upgrade or reinstall the latest version of SSDT that is compatible with Visual Studio 2013 ().
+
+3. **Check for Errors During Project Creation**: If errors occurred due to improper project setup, such as issues importing SQL scripts from older project types (e.g., dbproj), it may sometimes be necessary to create new projects rather than converting old ones. If you are converting an old project, ensure that all components are imported correctly ().
+
+4. **Seek Compatibility Information**: If you suspect compatibility issues with a specific SQL Server version, ensure that the version of SSDT you are using supports that SQL Server version. Keep an eye on any updates or announcements regarding SSDT and its compatibility with SQL Server ().
+
+[catatan: informasi tidak tersedia] all the specific installation steps or troubleshooting details for SSDT that might further assist in resolving your project creation issue."
+P1-462147,"Question title: is it possible to do some custom logic when the rust diesel insert conflict(not update)
+Tags: rust, rust-diesel
+Question body: Now I am using this rust cargo 1.69.0 (6e9a83356 2023-04-12) diesel diesel = { version = ""2.0.4"", features = [""postgres"",""64-column-tables"",""chrono"",""serde_json""] } code to insert some record like this:
+
+use crate::common::database::get_connection;
+use crate::diesel::RunQueryDsl;
+use crate::model::article::add_article::AddArticle;
+use crate::model::diesel::dolphin::custom_dolphin_models::Article;
+use crate::diesel::OptionalExtension;
+
+pub fn insert_article(input_article: &AddArticle) -> Result<Option<Article>, diesel::result::Error> {
+ use crate::model::diesel::dolphin::dolphin_schema::article::dsl::*;
+ let result = diesel::insert_into(article)
+ .values(input_article)
+ .on_conflict_do_nothing()
+ .get_result(&mut get_connection())
+ .optional();
+ return result;
+}
+
+this code works fine, but now I want to store the article to redis when the record conflict. is it possible to do like that? I have read the master branch document from here https://docs.diesel.rs/master/diesel/upsert/struct.IncompleteOnConflict.html seems impossible to do some custom logic when conflict happen(only support do update).","Your conflict logic doesn't do anything in the database so there's no reason for Diesel to support it. Instead of telling your database to silently ignore conflicts, just do the insert and let it return an error. You would get back a Error::DatabaseError with DatabaseErrorKind::UniqueViolation if there was a conflict and you can detect that and do your own logic afterwards.","In Diesel, when you're doing an insert with `on_conflict_do_nothing()`, you're right that there isn't built-in support to execute custom logic (like inserting into Redis) directly within the query itself. This is mainly because SQL databases handle conflicts at the data layer, while custom application logic typically resides at the application layer.
+
+However, you can achieve your goal by separating your logic into a few different steps. Here’s how you can do it:
+
+1. **Try to Insert the Article**:
+ First, you attempt to insert the article using Diesel.
+
+2. **Check for Conflict**:
+ If the insert operation returns a `None` (indicating a conflict if you're using `optional()`), you can then execute your custom logic (like storing the article in Redis).
+
+Here is how you can modify your existing function to handle this:
+
+```rust
+use crate::common::database::get_connection;
+use crate::diesel::RunQueryDsl;
+use crate::model::article::add_article::AddArticle;
+use crate::model::diesel::dolphin::custom_dolphin_models::Article;
+use crate::diesel::OptionalExtension;
+use redis::Commands; // Assuming you're using the redis crate
+
+pub fn insert_article(input_article: &AddArticle) -> Result<Option<Article>, diesel::result::Error> {
+ use crate::model::diesel::dolphin::dolphin_schema::article::dsl::*;
+ let connection = &mut get_connection();
+
+ // Attempt to insert the article
+ let result = diesel::insert_into(article)
+ .values(input_article)
+ .on_conflict_do_nothing()
+ .get_result(connection)
+ .optional();
+
+ match result {
+ Ok(Some(article)) => {
+ // Successfully inserted
+ return Ok(Some(article));
+ }
+ Ok(None) => {
+ // Conflict occurred (i.e., no new rows were inserted), handle it
+ // Here, you will add your custom logic to insert into Redis
+ // For example:
+ // Assuming you have a Redis connection setup
+ let redis_client = redis::Client::open(""redis://127.0.0.1/"").expect(""Invalid Redis URL"");
+ let mut redis_connection = redis_client.get_connection().expect(""Failed to connect to Redis"");
+
+ // You can convert your input_article to a Redis-compatible format
+ let _: () = redis_connection.set(input_article.title.clone(), input_article).expect(""Failed to store in Redis"");
+
+ return Ok(None); // Return None or however you want to indicate a conflict occurred
+ }
+ Err(err) => {
+ // Handle any other potential errors
+ return Err(err);
+ }
+ }
+}
+```
+
+### Explanation of Changes:
+1. **Connection Handling**: We create a `connection` variable to reuse it for both the insert and the Redis command.
+2. **Error Handling**: We match the output of the insert operation to handle both success and conflict cases explicitly.
+3. **Custom Redis Logic**: If the insert returns `None` (indicating a conflict), we connect to Redis and attempt to store the article there.
+
+To actually run the Redis commands, ensure you have the `redis` crate added to your `Cargo.toml` file like so:
+
+```toml
+[dependencies]
+redis = ""0.24"" # Please adjust to the latest version
+```
+
+Remember to handle Redis's potential errors as well in a production environment. 
+
+The above way allows you to execute custom logic on conflict after handling the insert operation without needing to have a special syntax in Diesel, as it effectively uses Rust's control flow to manage different outcomes of the database operation."
+P1-518084,"Question title: Return resultset from oracle 11g stored procedure using classic asp
+Tags: stored-procedures, asp-classic, oracle11g
+Question body: We recently upgraded from Oracle 10g to 11g and now the microsoft provider MSDAORA.1 won't work. I've changed to using the OraOLEDB.Oracle provider but now one of my stored procedures that is returning a resultset isn't going to work either.
+
+Old Call:
+ strSQL = ""{call SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?,{resultset 100, lss_media_cd, lss_page_num})}""
+
+So I've been trying to change it to return parameter values but I keep getting the following error: Error: -2147217900 - ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PL/SQL: Statement ignored
+
+I'm guessing that it's because of the data type of my output parameters but can't seem to find the right type to use. 
+
+Here is the code I'm using:
+
+dim con, rst1, prm1, prm2, prm3, prm4
+
+set cmCmd = Server.CreateObject(""ADODB.Command"")
+set con = Server.CreateObject(""ADODB.Connection"")
+Set Rst1 = Server.CreateObject(""ADODB.Recordset"")
+
+Con.Provider = ""OraOLEDB.Oracle""
+Con.ConnectionString = ""Data Source=XXXXXX;Password=XXXXXX;User ID=XXXXX;Persist Security Info=True""
+Con.Open
+
+cmCmd.ActiveConnection = Con
+cmCmd.CommandType = adCmdText
+
+Set Prm1 = cmCmd.CreateParameter(""PRODUCT_ID"", adVarChar, adParamInput, 20, strTempProductID)
+cmCmd.Parameters.Append Prm1 
+
+Set Prm2 = cmCmd.CreateParameter(""LSS_MEDIA_XX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm2 
+
+Set Prm3 = cmCmd.CreateParameter(""LSS_PAGE_XXX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm3 
+
+strSql = ""{ CALL SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?, ?, ?) }"" 
+
+cmCmd.CommandText = strSql
+cmCmd.Execute 
+
+I have other straight SQL and other stored procedure calls that return data just fine it's just this one stored procedure that isn't working properly.
+
+Edit:
+I was asked about the type declaration inside the Oracle stored procedure: 
+
+TYPE t_lss_media_XXX is TABLE of ps_lss_cat_XXXX.lss_XXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+TYPE t_lss_page_XXX is TABLE of ps_lss_cat_XXXX.lss_XXXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+If there is more information necessary from the store procedure let me know and I can post it.
+
+Any suggestions would be greatly appreciated.
+
+Thanks Robert",From a suggestion by @searchAnResQ in the comments I had our oracle team redo the stored procedure to return a Ref Cursor and that seemed to do the trick. I found that returning a table wasn't supported by the ODAC version we were working with.,"[catatan: informasi tidak tersedia] specific guidance on how to fix the problem with your Oracle 11g stored procedure call in Classic ASP. However, I can offer some general advice based on the errors you're encountering and practices mentioned:
+
+1. **Verify Parameter Count and Types**: The error you are receiving (`PLS-00306: wrong number or types of arguments`) suggests that the parameters you are passing to the stored procedure do not match the expected count or types. It would be useful to check the parameters in your Oracle stored procedure to ensure they align correctly with what you are trying to send from ASP. The second source mentions that ambiguous or NULL values can lead to similar issues.
+
+2. **Setting CommandType for Stored Procedures**: When using procedures in ADO.NET (though your context uses Classic ASP, the principles can be parallel), it's important to specify that you’re calling a stored procedure. You should explicitly set the command type to `CommandType.StoredProcedure`. You might want to verify if your command type is being set correctly in Classic ASP, as similar connections methods are used.
+
+3. **Parameter Size and Type**: Review the data types and sizes for your parameters. Ensure that you are using appropriate Oracle data types for parameters when you create them in your command object. If the stored procedure expects certain types, such as `VARCHAR2`, ensure that you're using those correctly in your parameter declaration, as mismatches can lead to execution errors.
+
+4. **ODBC vs. OLE DB Consideration**: Since you mentioned switching from the `MSDAORA.1` driver to `OraOLEDB.Oracle`, confirm that you have configured your environment properly for the new OLE DB. Occasionally, differing versions or configurations can impact how stored procedures are executed, resulting in errors that are not directly related to your code.
+
+If these suggestions do not resolve your issue, I recommend checking the declared types inside your stored procedure for clarity, [catatan: informasi tidak tersedia] further specifics on how to rectify mismatches in those types."
+P1-237118,"Question title: Reading BIG5 encoded data using XmlReader on Windows Phone
+Tags: c#, xml, windows-phone-7, character-encoding, big5
+Question body: I am trying to get a XML content from here link. Then get the content of ""item"" element to display on screen. It's kind of RSS Reader on WP7. The issue were when I examine the content, the bytes seems have been modified (translated) with different encoding way, which should be using BIG5 but it is not. However, the native browser does show those BIG5 encoded characters though. Don't know how they get it.
+
+I tried this
+
+using (XmlReader reader = XmlReader.Create(URL) //URL to a XML file on Internet
+while (reader.Read()) // iterate through the document
+ switch (reader.NodeType) 
+ case XmlNodeType.Text: 
+ string s = reader.Value; // The string displayed as garbage
+
+And I tried to use the EncodingGenerator as suggested by Jesse, but that didn't work as it doesn't support multibyte encodings.","I think that the non-support of the BIG5 encoding is an issue of Windows Phone in general, not of XmlReader. So you'll end up with the same issue if you switch to the HtmlAgilityPack.
+
+Check out https://stackoverflow.com/a/10277767/736079 for a possible solution.","To address the issue of reading BIG5 encoded data using XmlReader on Windows Phone 7 (WP7), you might consider the following approach:
+
+1. **Encoding Support Limitation**: It is important to note that the WP7 framework does not support the BIG5 encoding directly. The available encoding options are limited to UTF-8 and ISO-8859-1.
+
+2. **Custom Encoding Implementation**: Since you experienced issues with the EncodingGenerator not supporting multibyte encodings, a workaround could be to create your own encoding class that handles BIG5 encoding specifically. You can use the [Silverlight Encoding Generator](http://www.hardcodet.net/2010/03/silverlight-text-encoding-class-generator) to generate such a class.
+
+3. **Reading the Content**: Once you have your custom encoding implementation, you would read the XML content using a `StreamReader`. This allows you to specify the custom encoding when opening the stream. Below is a conceptual example of how your code might look:
+
+ ```csharp
+ using (StreamReader sReader = new StreamReader(URL, new CustomBig5Encoding()))
+ using (XmlReader xReader = XmlReader.Create(sReader))
+ {
+ while (xReader.Read())
+ {
+ if (xReader.NodeType == XmlNodeType.Text)
+ {
+ string s = xReader.Value; // This should now correctly display the characters.
+ }
+ }
+ }
+ ```
+
+4. **Fallback on Custom Handling**: If this approach still does not yield the expected results, you may need to manually handle the byte conversion and ensure that the correct encoding context is maintained throughout your XML reading process.
+
+[catatan: informasi tidak tersedia] additional specifics on implementation techniques or sample code beyond what was summarized."
+P1-897615,"Question title: How to make scrollable tab in Android?
+Tags: android, tabs, scrollable
+Question body: I have 9 tab but in fill mode. I want to make these thabs scrollable. But i dont know the trick. I tried many methods but still nothing.
+
+My Activity :
+
+ package com.bani.fragment2;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.support.v7.widget.Toolbar;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.WindowManager;
+
+public class MainActivity extends AppCompatActivity {
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+ WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ final Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ toolbar.setTitle(""Fragment 1"");
+ setSupportActionBar(toolbar);
+
+ TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 1""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 2""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 3""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 4""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 5""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 6""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 7""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 8""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 9""));
+ tabLayout.setTabGravity(TabLayout.GRAVITY_CENTER);
+
+ final ViewPager viewPager = (ViewPager) findViewById(R.id.pager);
+ final PagerAdapter adapter = new PageAdapter(getSupportFragmentManager(), tabLayout.getTabCount());
+ viewPager.setAdapter(adapter);
+ viewPager.addOnPageChangeListener(new TabLayout.TabLayoutOnPageChangeListener(tabLayout));
+ tabLayout.setOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+ @Override
+ public void onTabSelected(TabLayout.Tab tab) {
+ switch(tab.getPosition()) {
+ case 0:
+ viewPager.setCurrentItem(0);
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ case 1:
+ viewPager.setCurrentItem(1);
+ toolbar.setTitle(""Fragment 2"");
+ break;
+ case 2:
+ viewPager.setCurrentItem(2);
+ toolbar.setTitle(""Fragment 3"");
+ break;
+ case 3:
+ viewPager.setCurrentItem(3);
+ toolbar.setTitle(""Fragment 4"");
+ break;
+ case 4:
+ viewPager.setCurrentItem(4);
+ toolbar.setTitle(""Fragment 5"");
+ break;
+ case 5:
+ viewPager.setCurrentItem(5);
+ toolbar.setTitle(""Fragment 6"");
+ break;
+ case 6:
+ viewPager.setCurrentItem(6);
+ toolbar.setTitle(""Fragment 7"");
+ break;
+ case 7:
+ viewPager.setCurrentItem(7);
+ toolbar.setTitle(""Fragment 8"");
+ break;
+ case 8:
+ viewPager.setCurrentItem(8);
+ toolbar.setTitle(""Fragment 9"");
+ break;
+ default:
+
+ viewPager.setCurrentItem(tab.getPosition());
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ }
+
+ }
+
+ @Override
+ public void onTabUnselected(TabLayout.Tab tab) {
+
+ }
+
+ @Override
+ public void onTabReselected(TabLayout.Tab tab) {
+
+ }
+ });
+}
+
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.menu_main, menu);
+ return true;
+}
+
+@Override
+public boolean onOptionsItemSelected(MenuItem item) {
+ int id = item.getItemId();
+ if (id == R.id.action_settings) {
+ return true;
+ }
+
+ return super.onOptionsItemSelected(item);
+}
+}
+
+And this is my layout with Tab:
+ 
+
+<android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_alignParentTop=""true""
+ android:background=""?attr/colorPrimary""
+ android:elevation=""6dp""
+ android:minHeight=""?attr/actionBarSize""
+ android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""
+ app:popupTheme=""@style/ThemeOverlay.AppCompat.Light""/>
+
+<android.support.design.widget.TabLayout
+ android:id=""@+id/tab_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_below=""@+id/toolbar""
+ android:background=""?attr/colorPrimary""
+ android …[truncated]","I tried to set tab gravity to MODE_SCROLLABLE
+
+That is not a gravity value. That is a value to be passed to setTabMode() on the TabLayout (tabs.setTabMode(TabLayout.MODE_SCROLLABLE)).
+
+This sample project from this book has an activity that toggles between three fixed tabs and ten scrollable tabs:
+
+/***
+ Copyright (c) 2012-15 CommonsWare, LLC
+ Licensed under the Apache License, Version 2.0 (the ""License""); you may not
+ use this file except in compliance with the License. You may obtain a copy
+ of the License at http://www.apache.org/licenses/LICENSE-2.0. Unless required
+ by applicable law or agreed to in writing, software distributed under the
+ License is distributed on an ""AS IS"" BASIS, WITHOUT WARRANTIES OR CONDITIONS
+ OF ANY KIND, either express or implied. See the License for the specific
+ language governing permissions and limitations under the License.
+
+ From _The Busy Coder's Guide to Android Development_
+ https://commonsware.com/Android
+ */
+
+package com.commonsware.android.tablayout;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.view.Menu;
+import android.view.MenuItem;
+
+public class MainActivity extends AppCompatActivity {
+ private SampleAdapter adapter;
+ private TabLayout tabs;
+
+ @Override
+ public void onCreate(Bundle savedInstanceState) {
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.main);
+
+ ViewPager pager=(ViewPager)findViewById(R.id.pager);
+
+ adapter=new SampleAdapter(this, getSupportFragmentManager());
+ pager.setAdapter(adapter);
+
+ tabs=(TabLayout)findViewById(R.id.tabs);
+ tabs.setupWithViewPager(pager);
+ tabs.setTabMode(TabLayout.MODE_FIXED);
+ }
+
+ @Override
+ public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.actions, menu);
+
+ return(super.onCreateOptionsMenu(menu));
+ }
+
+ @Override
+ public boolean onOptionsItemSelected(MenuItem item) {
+ if (item.getItemId()==R.id.fixed) {
+ item.setChecked(!item.isChecked());
+
+ if (item.isChecked()) {
+ adapter.setPageCount(3);
+ tabs.setTabMode(TabLayout.MODE_FIXED);
+ }
+ else {
+ adapter.setPageCount(10);
+ tabs.setTabMode(TabLayout.MODE_SCROLLABLE);
+ }
+
+ adapter.notifyDataSetChanged();
+ tabs.setTabsFromPagerAdapter(adapter);
+
+ return(true);
+ }
+
+ return(super.onOptionsItemSelected(item));
+ }
+}","To make your TabLayout scrollable in Android, you need to set it to be scrollable by using `TabLayout.MODE_SCROLLABLE`. The mode determines whether the tabs allow scrolling or not. In your current implementation, you are not setting the tab mode, which is why the tabs are not scrollable. 
+
+Here’s how you can update your code to make the TabLayout scrollable:
+
+1. Update your TabLayout setup in `onCreate()` method to use `MODE_SCROLLABLE`:
+
+```java
+TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+tabLayout.setTabMode(TabLayout.MODE_SCROLLABLE); // Set to MODE_SCROLLABLE
+```
+
+2. You can keep the rest of your tab setup as is.
+
+Here’s the modified part of the `onCreate()` method:
+
+```java
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+ WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ final Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ toolbar.setTitle(""Fragment 1"");
+ setSupportActionBar(toolbar);
+
+ TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+ tabLayout.setTabMode(TabLayout.MODE_SCROLLABLE); // Set to MODE_SCROLLABLE
+
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 1""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 2""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 3""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 4""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 5""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 6""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 7""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 8""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 9""));
+
+ final ViewPager viewPager = (ViewPager) findViewById(R.id.pager);
+ final PagerAdapter adapter = new PageAdapter(getSupportFragmentManager(), tabLayout.getTabCount());
+ viewPager.setAdapter(adapter);
+ viewPager.addOnPageChangeListener(new TabLayout.TabLayoutOnPageChangeListener(tabLayout));
+ tabLayout.setOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+ @Override
+ public void onTabSelected(TabLayout.Tab tab) {
+ viewPager.setCurrentItem(tab.getPosition());
+ toolbar.setTitle(""Fragment "" + (tab.getPosition() + 1));
+ }
+
+ @Override
+ public void onTabUnselected(TabLayout.Tab tab) {}
+
+ @Override
+ public void onTabReselected(TabLayout.Tab tab) {}
+ });
+}
+```
+
+### Key Changes:
+- Added `tabLayout.setTabMode(TabLayout.MODE_SCROLLABLE);` to make the TabLayout scrollable.
+
+### Additional Considerations:
+- Make sure you have enough space in your layout to allow scrolling.
+- Ensure that the rest of your layout does not interfere with the rendering of the tabs.
+
+This should resolve your issue and allow you to have a scrollable tab layout with 9 tabs in your Android application."
+P1-488539,"Question title: eclipse rcp :how to select a single cell in tableviewer?
+Tags: eclipse-rcp
+Question body: hwo can I change the default selection behaviour of tables, I want to make a cell selected when user click it and make it editable when user double click it.
+
+with @nonty 's help, I get what I want.
+
+here is my cell highlighter implemention:
+
+package com.amarsoft.rcputil;
+
+import org.eclipse.jface.viewers.ColumnViewer;
+import org.eclipse.jface.viewers.FocusCellOwnerDrawHighlighter;
+import org.eclipse.jface.viewers.ViewerCell;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Color;
+
+public class DefaultCellFocusHighlighter extends FocusCellOwnerDrawHighlighter {
+
+ public DefaultCellFocusHighlighter(ColumnViewer viewer) {
+ super(viewer);
+ }
+
+ protected boolean onlyTextHighlighting(ViewerCell cell) {
+ return false;
+ }
+
+ protected Color getSelectedCellBackgroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected Color getSelectedCellForegroundColor(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellForegroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_WHITE);
+ }
+
+ protected Color getSelectedCellBackgroundColorNoFocus(ViewerCell cell) {
+ return cell.getControl().getDisplay().getSystemColor(SWT.COLOR_DARK_BLUE);
+ }
+
+ protected void focusCellChanged(ViewerCell newCell, ViewerCell oldCell) {
+ super.focusCellChanged(newCell, oldCell);
+ }
+
+}
+
+the code to use it : 
+
+TableViewerFocusCellManager focusCellManager = new TableViewerFocusCellManager(tv,new DefaultCellFocusHighlighter(tv));
+ ColumnViewerEditorActivationStrategy actSupport = new ColumnViewerEditorActivationStrategy(tv) {
+ protected boolean isEditorActivationEvent(ColumnViewerEditorActivationEvent event) {
+ return event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL
+ || event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION
+ || (event.eventType == ColumnViewerEditorActivationEvent.KEY_PRESSED && event.keyCode == SWT.CR)
+ || event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC;
+ }
+ };
+
+ TableViewerEditor.create(tv, focusCellManager, actSupport, ColumnViewerEditor.TABBING_HORIZONTAL
+ | ColumnViewerEditor.TABBING_MOVE_TO_ROW_NEIGHBOR
+ | ColumnViewerEditor.TABBING_VERTICAL | ColumnViewerEditor.KEYBOARD_ACTIVATION);
+
+but I got new problem : 
+
+when I double click on cell to edit it's value, there is a little area at the left side of the cell is still highlighted with dark blue color
+
+I know why :
+
+When a text control is created with a border, the operating system includes a platform specific inset around the contents of the control.
+
+still seeking for fixing...","Have a look at these two JFace Snippets:
+
+Snippet036FocusBorderCellHighlighter - Demonstrates keyboard navigation by highlighting the currently selected cell with a focus border showing once more the flexibility of the new cell navigation support
+
+Snippet034CellEditorPerRowNewAPI - Demonstrates different CellEditor-Types in one COLUMN with 3.3-API of JFace-Viewers","To select a single cell in a `TableViewer` and make it editable upon double-clicking, as you've already implemented with the `DefaultCellFocusHighlighter`, you can leverage the `TableViewerFocusCellManager` along with an `ActivationStrategy` for the editor.
+
+Here’s a breakdown of the process:
+
+1. **Highlight Cell on Click**: You correctly set up a custom `FocusCellOwnerDrawHighlighter` (like your `DefaultCellFocusHighlighter`) that changes the background color of the selected cell. This will visually indicate which cell is currently selected.
+
+2. **Cell Editing on Double Click**: To make a cell editable on double-click, you've implemented the `ColumnViewerEditorActivationStrategy`. The method `isEditorActivationEvent` checks for the event type `MOUSE_DOUBLE_CLICK_SELECTION` to trigger cell editing. This is supported by the framework, as you can see in, which details how to set up the activation strategy to include double-click selections.
+
+3. **TableViewer Setup**: The `TableViewerEditor` is created with the focus cell manager and your editing strategy. The setup code is correct, and it conforms to the examples provided (, ). The features you're using, such as `TABBING_HORIZONTAL` and `KEYBOARD_ACTIVATION`, are appropriate for the desired behavior.
+
+However, you mention an issue where a portion of the cell remains highlighted even when editing begins. This can happen due to the border settings of the text control used for editing, which can create an inset that does not update visually when entering edit mode. [catatan: informasi tidak tersedia] the specifics required to adjust the visual aspects of the text control directly, such as setting insets or styling the editor text control beyond the existing highlights.
+
+### Suggested Approaches to Fix the Highlighting Issue:
+
+To resolve the issue with the leftover highlight:
+- **Modify Editor Control Style**: You might need to look into the styling options provided by the SWT or JFace libraries to specifically customize the editor's border or inset properties when the cell enters editing mode. Customizing the `Control` used for editing can often resolve these visual quirks.
+ 
+- **Custom Cell Editor**: If the default behavior doesn't fit, consider creating a custom cell editor that properly manages focus and highlight states during transitions to editing.
+
+[catatan: informasi tidak tersedia] these specific adjustments related to editor control insets or style changes. You may need to refer to the SWT or JFace documentation for more guidance on these aspects."
+P1-639995,"Question title: ng-click event on html5 datalist not working angularjs
+Tags: javascript, angularjs, json, html-datalist
+Question body: Iam trying an auto search and on selecting a product., I need to redirect to the product URL associated to selected dropdown. Iam able to get all search results.
+
+I have created datalist for all search list and created ng-click event on datalist to send the selected details to controller. But ng-click is not working in datalist. Can you help me out
+
+for.eg. in (key,data) ., I need to show data in front end search box., but on selecting that data from datalist., I need to send its respective key to controller
+
+problematic section for your reference (Full code in plunker):
+
+<h2>Custom search field</h2>
+ <div id=""custom-search-input"">
+ <div class=""input-group col-md-12"">
+ <input type=""text"" class=""form-control input-lg"" list=""suggestions"" placeholder=""search"" ng-model=""obj.searchText"" ng-focus=""searchSuggest()"" />
+ <span class=""input-group-btn"">
+ <button class=""btn btn-info btn-lg"" type=""button"" ng-click=""showProduct(obj)"">
+ <i class=""glyphicon glyphicon-search""></i>
+ </button>
+ </span>
+ </div>
+ </div>
+ <div>
+ <datalist id=""suggestions"">
+ <p ng-repeat=""values in suggestionResults track by $index""><option ng-repeat=""(key,data) in values"" value=""{{data}}"" ng-model=""selectedProduct"" ng-click=""showProduct({key: key, data: data})""></p>
+ </datalist>
+
+ </div>
+
+ Here in above code., u can see key and data. I need to just show Data value but on selecting one option., i need to send the respective URL link to conroller. Created datalist in ng-repeat
+
+ 
+ Please select a value from dropdown in textbox from plunker link below
+
+*
+
+ I have updated plunker so that URL also can be seen in search
+ dropdown., I need to pass that URL to conroller in short. please help
+ me how to achieve it
+
+*
+
+ plnker code here","Your ng-click triggered fine in chrome, I can see your console.logs data.
+
+I check your code, the reason that your search logic is not working and you keep getting ""not matching"" in your console, is that you are using wrong condition, you are not checking the value, with search string, you are checking ""Key/Value object"" with search string. 
+
+change your if condition in showProduct method to this : 
+
+if ($scope.suggestionResults[i][Object.keys($scope.suggestionResults[i])[0]] == searchText) {
+ console.log(Object.keys(response.data[i])[0]);
+ $scope.redirectLink = Object.keys(response.data[i])[0];
+}else{
+ $scope.redirectLink = ""not matching"";
+}","To resolve the issue where the `ng-click` event is not functioning correctly within an HTML5 `<datalist>` in AngularJS, you can modify your approach to handling the selection of items.
+
+1. **Use a different approach for interactions**: The `<option>` elements within a `<datalist>` do not trigger AngularJS directives like `ng-click`. Instead of placing `ng-click` on the `<option>`, you can attach the functionality to the associated input field. You need to handle a change event when a user selects an item from the `<datalist>`. You can do this using `ng-change` on the `<input>` element which is associated with the `<datalist>`.
+
+2. **Example Modification**:
+ - Remove the `ng-click` from your `<option>` elements.
+ - Use `ng-change` on your input and call a function that gets the selected value and its corresponding key.
+
+Here's how you could modify the code:
+
+```html
+<input type=""text"" class=""form-control input-lg"" list=""suggestions"" placeholder=""search"" ng-model=""obj.searchText"" ng-change=""updateSelection()"" />
+<datalist id=""suggestions"">
+ <option ng-repeat=""values in suggestionResults track by $index"" ng-repeat=""(key,data) in values"" value=""{{data}}"">{{data}}</option>
+</datalist>
+```
+
+3. **Create the `updateSelection` Function**: In your controller, you need to define a function that updates the selection based on the input value:
+
+```javascript
+$scope.updateSelection = function() {
+ const selectedData = $scope.obj.searchText;
+ const selectedItem = $scope.suggestionResults.find(value => value.data === selectedData);
+ 
+ if (selectedItem) {
+ $scope.showProduct({ key: selectedItem.key, data: selectedData });
+ }
+};
+```
+
+This way, when a user selects an item from the suggestions in the `<datalist>`, it will update your model accordingly and trigger the necessary function without needing to rely on `ng-click` being on the `<option>`, which is ineffective in a `<datalist>` context ().
+
+Please let me know if you need further assistance!"

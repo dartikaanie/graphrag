@@ -1,0 +1,1277 @@
+row_id,question,generated_answer
+P2-535318,"Question title: How can I load a stylesheet through ajax AND have a callback when the loading is done
+Question body: I need to load a bunch of CSS files through ajax and call an animation when the stylesheet has finished loading, otherwise the animation will fail.
+
+What I have done so and used to work pretty well until I came accross doing this cross-domain is this:
+
+$.get(resource.url, {cache:true}, function(css) {
+ //Now that the stylesheet is in the browser cache, it will load instantly: 
+
+ $(""head"").append($(""<link>"",{
+ rel: ""stylesheet"",
+ type: ""text/css"",
+ href: resource.url
+ }));
+
+}).then(function(){
+ //Animation here that depends on the loaded css
+});
+
+This works fine as long as resource.url is on the same domain. Once I try to load the css from another domain $.get will fail like this:
+
+XMLHttpRequest cannot load https://example.com/style.css. Origin https://example.com is not allowed by Access-Control-Allow-Origin.
+
+So I have tried to add CORS into the header through .htaccess:
+
+<IfModule mod_headers.c>
+ #cross domain access is okay for resources (#107)
+ <FilesMatch ""\.(css|js)$""> 
+ Header add Access-Control-Allow-Origin ""*""
+ </FilesMatch>
+</IfModule>
+
+This adds the CORS header to all CSS and JS resources.
+
+For some reason CORS doesn't seem to have an effect on either chrome or firefox (newest versions).
+
+I also came to notice that same domain policy is not enforced when doing $.getScript for js files, but it is for $.get:
+
+$.get(""https://example.com/script.js"", {cache: false}, $.noop, ""script""); 
+
+//works regardless of CORS
+
+but:
+
+$.get(""https://example.com/script.js"", {cache: false}, $.noop); 
+
+//does not work (cross domain policy violation)
+
+So since CORS is not widely supported and doesn't even seem solve the problem for a modern browser, I need something that behaves like $.getScript, but for CSS stylesheets.
+
+It needs to be asynchronous and have a callback mechanism.
+
+Any ideas? Thanks in advance...","To load a stylesheet from a different domain while ensuring that you can run a callback once the stylesheet has finished loading, you need a different approach since directly fetching CSS via AJAX (with jQuery's `$.get`) will be blocked by the browser’s same-origin policy unless the server explicitly allows it via CORS.
+
+The method you should use is to dynamically create a `<link>` element to load the CSS file, and you can utilize the `load` event to trigger your callback function once the stylesheet is loaded. Here’s how you can do it:
+
+```javascript
+function loadStylesheet(url, callback) {
+ // Create a new link element
+ var link = $(""<link>"", {
+ rel: ""stylesheet"",
+ type: ""text/css"",
+ href: url
+ });
+
+ // Append the link to the head
+ $(""head"").append(link);
+
+ // Attach the load event to the link element
+ link.on(""load"", function () {
+ // Call the callback function once the stylesheet is fully loaded
+ callback();
+ }).on(""error"", function () {
+ console.error(""Failed to load the CSS file: "" + url);
+ });
+}
+
+// Usage example
+loadStylesheet(""https://example.com/style.css"", function () {
+ // This function will be called once the CSS has been loaded
+ // Place your animation code here
+ console.log(""Stylesheet loaded, starting animation..."");
+ // Your animation or related code here
+});
+```
+
+### Explanation:
+
+1. **Creating the `<link>` element**: A new `<link>` element is created dynamically using jQuery, pointing to the provided CSS URL.
+
+2. **Appending to `<head>`**: This link element is appended to the document's `<head>`, which triggers the browser to load the stylesheet.
+
+3. **Handling the load event**: The `.on(""load"", ...)` method listens for when the stylesheet has finished loading, at which point the provided callback function is executed. 
+
+4. **Error handling**: The `.on(""error"", ...)` method can also be used to handle cases where the stylesheet fails to load (which can happen due to CORS issues or if the URL is incorrect).
+
+### CORS note:
+Make sure that the external CSS URL you're loading from has proper CORS headers set up (i.e., `Access-Control-Allow-Origin`), or else the stylesheet will not load, and any requests you make for it will fail with a CORS error.
+
+This method allows you to utilize the asynchronous loading of stylesheets while providing a mechanism for executing callbacks after the stylesheet has successfully loaded."
+P2-881111,"Question title: How to facilitate OCamljava compilation of ocaml library with C function calls?
+Question body: I'm using ocamljava, and it's working beautifully. It's very natural, admitting the whole of the ocaml language with a simple compiler name exchange in most cases being all that is required in order to compile to java byte-code and then produce a workable jar.
+
+So, I need to use java for the libraries that it has, but ocaml has a very respectable library that I want to take advantage of. I don't want to redo any work at all really. The problem is, as far as I know, ocamljava doesn't support callbacks into C code from ocaml using the simple process admitted by each of the ocamlc and ocamlopt compilers. So compilation is stuck; but am I wrong-is it true that ocamljava does not have this support yet? It seems clear to me that java can call into C, it should be possible to generate java-byte-code that makes this call equivalently.","[catatan: informasi tidak tersedia] the specifics of facilitating OCamljava compilation of OCaml libraries with C function calls. They provide insights into building OCaml projects, using OCaml tools, and some details about the interaction between OCaml and C, but there is no specific mention of OCamljava's capabilities regarding C callbacks or integration in that context."
+P2-177922,"Question title: Descriptor in nodeJS google-protobuf
+Question body: Hello I am new with gRPC and ProtoBuf
+I am trying to communicate from a microservice written with Go via grpc.
+In some operation, to send a request, it is necessary that I set type the message when sending in the request. I read some sources in golang and python languages. This is how they determine the type of messages.
+
+I have a namespace with TypedMessage name in typescript to keeping message type and message value :
+
+export namespace TypedMessage {
+ export type AsObject = {
+ type: string,
+ value: Uint8Array | string,
+ }
+}
+
+I need to convert every message to this type, so I wrote such a function :
+
+function toTypedMessage(message: proto.Message) {
+ const typedMessage = new TypedMessage();
+ typedMessage.setType(""Its not complete"");
+ typedMessage.setValue(message.serializeBinary());
+ return typedMessage;
+}
+
+I inspired this from the Python and Go resources :
+
+Go :
+
+func GetMessageType(message proto.Message) string {
+ return string(message.ProtoReflect().Descriptor().FullName())
+}
+
+func ToTypedMessage(message proto.Message) *TypedMessage {
+ if message == nil {
+ return nil
+ }
+ settings, _ := proto.Marshal(message)
+ return &TypedMessage{
+ Type: GetMessageType(message),
+ Value: settings,
+ }
+}
+
+Python :
+
+class Message:
+ def __new__(cls, message) -> TypedMessage:
+ return TypedMessage(
+ type=message.DESCRIPTOR.full_name,
+ value=message.SerializeToString()
+ )
+
+My problem in this part is the function I wrote typedMessage.setType("""");
+As it is known, this value must be a string. According to Go and Python sources, a descriptor is needed to return the message to the proto name like message.ProtoReflect().Descriptor().FullName() in go and like message.DESCRIPTOR.full_name in python. But it seems that there is no such thing in nodeJS google-protobuf.
+Is there another solution or not?
+
+I saw different sources. But I could not solve the problem
+Here someone also said this:
+
+Unfortunately this is not supported.
+
+Other languages embed a ""descriptor"" for the proto file in the generated code. The descriptor contains information about a message, its fields, and also the custom options, all in binary protobuf format. See descriptor.proto
+
+The code to read the extension is generated. If you had a FieldDescriptor, you could read your FieldOption extension. But you don't have this descriptor in Javascript generated code.
+
+There is a possible workaround: You can use protoc to dump a FileDescriptorSet for your .proto file (see --descriptor_set_out option). You can read this binary message using Javascript (proto.google.protobuf.FileDescriptorSet from google-protobuf), navigate to your message, to the field in question, and then read your extension data to get the custom option value.","[catatan: informasi tidak tersedia] a specific solution for obtaining a message descriptor in nodeJS using google-protobuf, as this function is indeed not supported. However, it is mentioned that other languages, such as Go and Python, embed a ""descriptor"" for the proto file in the generated code. This descriptor includes information about a message and its fields, but such a feature is lacking in the JavaScript generated code. 
+
+A proposed workaround includes using `protoc` to dump a `FileDescriptorSet` for your `.proto` file using the `--descriptor_set_out` option. This descriptor, which is in binary format, can then be read within JavaScript (using `proto.google.protobuf.FileDescriptorSet` from google-protobuf) to navigate to your message and field, ultimately allowing you to access the needed information like custom options. Unfortunately, the specific details and code implementations for this workaround are not covered.
+
+For these points, please refer to the claim: ""Unfortunately this is not supported."" and the workaround suggestion from the same source."
+P2-448797,"Question title: microchip exception handling
+Question body: While running my program on a microchip ICD3 device, the exception handling looks weird. The program will stop response while exception occurs. While checking the code, I noticed that the default-general-exception-handler.c will create an infinite loop. It is really confusing because I cannot know where the error occurs and what is the reason. Does that mean Microchip doesn't support exception handling? Or is there a way to read the error message?
+
+infinite loop:
+
+--- \home\c11067\work\C32\builds\pic32-microchip-release-1.12-20101221-rc2-20101221\pic32-libs\libc\stubs\default-general-exception-handler.c
+9D00DD28 1000FFFF beq zero,zero,0x9d00dd28
+9D00DD2C 00000000 nop 
+
+By defining a _general_exception_handler, it works!
+
+// declared static in case exception condition would prevent
+// auto variable being created
+static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+ EXCEP_AdES, // address error exception (store)
+ EXCEP_IBE, // bus error (ifetch)
+ EXCEP_DBE, // bus error (load/store)
+ EXCEP_Sys, // syscall
+ EXCEP_Bp, // breakpoint
+ EXCEP_RI, // reserved instruction
+ EXCEP_CpU, // coprocessor unusable
+ EXCEP_Overflow, // arithmetic overflow
+ EXCEP_Trap, // trap (possible divide by zero)
+ EXCEP_IS1 = 16, // implementation specfic 1
+ EXCEP_CEU, // CorExtend Unuseable
+ EXCEP_C2E // coprocessor 2
+} _excep_code;
+
+static unsigned int _epc_code;
+static unsigned int _excep_addr;
+
+// this function overrides the normal _weak_ generic handler
+void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"" : ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"" : ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify the type of exception
+ // Examine _excep_addr to find the address that caused the exception
+ }
+}","To address the issue you're experiencing with exception handling on the Microchip PIC32, it seems that the default general exception handler creates an infinite loop, which complicates error diagnosis. You mentioned that defining a `_general_exception_handler` resolves the problem, which is a good approach.
+
+Here are some key points to consider:
+
+1. **Infinite Loop Handling**: The infinite loop in the default handler can lead to program non-responsiveness. The suggestion to define your own `_general_exception_handler` is a valid workaround since it allows you to override the default behavior. This custom handler captures the exception code and the address of the exception that occurred, enabling you to diagnose the issue more effectively.
+
+2. **Exception Codes**: The exception codes (e.g., `EXCEP_IRQ`, `EXCEP_AdEL`, etc.) provide specific information about the type of exception that occurred. By examining `_excep_code` in your custom handler, you can identify what type of error occurred, which is crucial for debugging.
+
+3. **Continuous Execution After Exceptions**: While some exceptions can be handled smoothly allowing the software to continue (like a page fault), others indicate serious errors that shouldn't be ignored. It seems your implementation handles these cases by capturing relevant data before entering an infinite loop, which is reasonable.
+
+4. **Diagnosing Errors**: Inside the infinite loop of your custom handler, you should implement a mechanism to at least log or display the `_excep_code` and `_excep_addr`, so that you can diagnose issues as they arise. This information is crucial for understanding what caused the exception and why the program stopped responding.
+
+[catatan: informasi tidak tersedia] specific debugging techniques or the implementation details of exception handling for Microchip PIC32. Therefore, while the custom exception handler can be defined to circumvent the infinite loop issue, you may need additional references or community support for further details on how to effectively read and utilize the error messages generated by exceptions in the PIC32 environment."
+P2-264010,"Question title: inverse of EnumConstant as u32
+Question body: Say I have
+
+enum Grades { A, B, C, D, E, F }
+
+Then I can easily use the associated value for each grade with
+
+Grades::C as u32
+
+However, there seems to be no opposite way. I understand that, in general, this would be a partial function, as, for example
+
+42 as Grades
+
+makes no sense. However, what is the idiomatic way to do this? Is it
+
+impl From<u32> for Grades { ... }
+
+with a panic! if the argument is invalid? Or even
+
+impl From<u32> for Option<Grades> { ... }
+
+A related question, is there something like an Enum trait? As the need to convert between integer and enumerations often arises because (to my bloody beginner knowledge) there is apparently nothing that provides the functionality of Haskells Enum and Bounded typeclasses. Hence, if I need a range of Grades B..E, or the next Grade (succ B) or the previous Grade (pred E) I feel out of luck.
+
+(The suggested question doesn't answer my question fully, since it occured to me that the deeper reason I need this functionality in the first place is most often ""missing"" enum functionality - that is, ""missing"" from the standpoint of a Haskell programmer. This is what the second part is all about.)","In Rust, you can implement conversions between integers and enums using traits like `From`, but you also need to consider handling invalid inputs appropriately. Let's go through your requirements step by step.
+
+### 1. Converting from `u32` to `Grades`
+
+You have two common approaches:
+
+#### Option 1: Use `From<u32> for Grades`
+
+This approach can be used to convert a `u32` into a `Grades` enum, and you can choose to panic on invalid values. Here's how you can implement it:
+
+```rust
+#[derive(Debug)]
+enum Grades {
+ A,
+ B,
+ C,
+ D,
+ E,
+ F,
+}
+
+impl From<u32> for Grades {
+ fn from(value: u32) -> Self {
+ match value {
+ 0 => Grades::A,
+ 1 => Grades::B,
+ 2 => Grades::C,
+ 3 => Grades::D,
+ 4 => Grades::E,
+ 5 => Grades::F,
+ _ => panic!(""Invalid value for Grades: {}"", value),
+ }
+ }
+}
+```
+
+#### Option 2: Use `From<u32> for Option<Grades>`
+
+If you prefer to handle invalid inputs gracefully, you can return an `Option<Grades>` instead. This prevents panicking and allows users to check for validity.
+
+```rust
+impl From<u32> for Option<Grades> {
+ fn from(value: u32) -> Self {
+ match value {
+ 0 => Some(Grades::A),
+ 1 => Some(Grades::B),
+ 2 => Some(Grades::C),
+ 3 => Some(Grades::D),
+ 4 => Some(Grades::E),
+ 5 => Some(Grades::F),
+ _ => None, // No panic, just return None on invalid values
+ }
+ }
+}
+```
+
+### 2. Enum Trait-like Functionality
+
+Rust does not have built-in traits like Haskell's `Enum` or `Bounded` for enums. However, you can define your own methods to achieve similar functionality. For instance, you could implement methods to iterate over the enum or get the next and previous variants.
+
+Here's an example implementation:
+
+```rust
+impl Grades {
+ fn next(self) -> Option<Grades> {
+ match self {
+ Grades::A => Some(Grades::B),
+ Grades::B => Some(Grades::C),
+ Grades::C => Some(Grades::D),
+ Grades::D => Some(Grades::E),
+ Grades::E => Some(Grades::F),
+ Grades::F => None,
+ }
+ }
+
+ fn previous(self) -> Option<Grades> {
+ match self {
+ Grades::A => None,
+ Grades::B => Some(Grades::A),
+ Grades::C => Some(Grades::B),
+ Grades::D => Some(Grades::C),
+ Grades::E => Some(Grades::D),
+ Grades::F => Some(Grades::E),
+ }
+ }
+
+ fn as_u32(self) -> u32 {
+ self as u32
+ }
+}
+```
+
+### 3. Iteration Over Enum Variants
+
+You can also implement an iterator to iterate over the enum values, similar to Haskell's ranges:
+
+```rust
+impl Iterator for Grades {
+ type Item = Grades;
+
+ fn next(&mut self) -> Option<Self::Item> {
+ let current = *self;
+ *self = self.next().unwrap_or_else(|| {
+ panic!(""No more grades available"");
+ });
+ Some(current)
+ }
+}
+
+// Usage example
+fn main() {
+ let mut grade = Grades::A;
+ while let Some(next_grade) = grade.next() {
+ println!(""{:?}"", next_grade);
+ grade = next_grade;
+ }
+}
+```
+
+### Summary
+
+- Use `From<u32> for Grades` if you want to panic on invalid values, or `From<u32> for Option<Grades>` for a safer approach.
+- Implement methods for `next` and `previous` to get similar functionalities to Haskell's `Enum`.
+- Consider creating an iterator for your enum if you want to iterate through the variants.
+
+Rust encourages explicit handling of cases rather than relying on default or ambiguous behavior, so leveraging `Result` or `Option` types is idiomatic."
+P2-191669,"Question title: What is the current state of XSLT 2.0 availability within .NET
+Question body: The latest I can find from the web and blogosphere indicate that Microsoft's XML team would be supporting XSLT 2.0 (now that it was a full blown W3C recommendation). I can't find anything beyond that. 
+
+What's the current status? Is it available in .NET 3.5/4.0 or are they stuck with XSLT 1.1 and pushing XQUERY and LINQ?","The current state of XSLT 2.0 availability within.NET indicates that Microsoft has not implemented support for XSLT 2.0 in the.NET Framework. As of the latest updates, the Microsoft XML team has decided not to pursue an XSLT 2.0 implementation, which means that.NET continues to rely on XSLT 1.0 and has not made advancements toward XSLT 2.0 or XPath 2.0 natively in its Base Class Library (BCL).
+
+However, there are third-party implementations available that support XSLT 2.0 for.NET. These include XmlPrime and Saxon, which can be utilized for XSLT 2.0 processing within the.NET environment. Saxonica now offers SaxonCS, which is compatible with.NET 5, converting its Java codebase into C#. 
+
+In conclusion, while native support for XSLT 2.0 in.NET is absent, developers can turn to third-party libraries to achieve this functionality. [catatan: informasi tidak tersedia] information regarding specific versions like.NET 3.5 or 4.0 confirming the presence or absence of XSLT 2.0 therein."
+P2-505366,"Question title: JQuery: Combine multiple pages into one
+Question body: I am developing an application by using phonegap and jQuery Mobile. Phonegap recommends a single document structure. As 5 divs or more in a document are pretty unclear, I'm trying to split up my pages (the div's) into multiple documents. As soon as phonegap loads the app, I want to insert these documents into the index.html.
+
+function loadPage(external_document) {
+ var docname=external_document+"".html"";
+ $.get(docname, function(data) {
+ console.log(docname+"" loading"");
+ $(""body"").append($(data).find(""body""));
+ $(""head"").append($(data).find(""head""));
+ console.log(docname+"" loaded"");
+ });
+
+}
+
+document.addEventListener(""deviceready"", function(){
+ loadPage(""DialogCredentials"");
+}, false);
+
+DialogCredentials.html
+
+<html>
+<head>
+ <script type=""text/javascript"" src=""js/DialogCredentials.js""></script>
+</head>
+<body> 
+ <div data-role=""page"" id=""dlg_credentials"">
+ <div data-role=""header""><h1>Login</h1></div>
+ <div data-role=""content"">
+ ... 
+</div>
+</div><!-- /page -->
+</body>
+</html>
+
+As soon as the loadPage gets executed there should be a <div id=""dlg_credentials""… and the corresponding javascript tag in the dom of my main document. But it isn't. There are no errors shown in the web inspector.
+So what am I doing wrong here?","To address your issue with loading multiple pages into a single document using jQuery Mobile in a PhoneGap application, there are a few things to consider:
+
+1. **Single Page Approach**: PhoneGap (now part of Apache Cordova) generally recommends utilizing a single-page structure to avoid performance issues associated with reloading libraries like jQuery and jQuery Mobile. This means you might want to consider managing the visibility of your different sections (divs) within a single HTML document rather than splitting them into multiple documents, which could lead to a more efficient application performance. 
+
+2. **Loading External Pages**: When you are trying to load an external page and append it to your main document, ensure you are correctly targeting the specific elements you want to extract. The code snippet you provided attempts to append both the `<head>` and `<body>`, but jQuery Mobile may not handle this well within the framework. Instead, focus on only appending the specific content you need, like the `<div data-role=""page"">` from your external HTML, without pulling in the `<head>` section.
+
+3. **Create and Initialize Pages**: After appending new content to the DOM, remember to initialize or refresh the jQuery Mobile framework for the new elements. This can usually be achieved with `$(document).trigger(""create"");`, which may help in rendering the new page properly in jQuery Mobile.
+
+Here is a modified version of your loadPage function accounting for these points:
+
+```javascript
+Function loadPage(external_document) {
+ var docname = external_document + "".html"";
+ $.get(docname, function(data) {
+ console.log(docname + "" loading"");
+ var newContent = $(data).find(""div[data-role='page']"").first(); // Get only the relevant page div
+ $(""body"").append(newContent); // Append new content
+ $(document).trigger(""create""); // Refresh jQuery Mobile
+ console.log(docname + "" loaded"");
+ });
+}
+
+Document.addEventListener(""deviceready"", function(){
+ loadPage(""DialogCredentials"");
+}, false);
+```
+
+This adjusted function fetches only the required content from your external HTML and triggers a jQuery Mobile refresh. Make sure your HTML files are formatted correctly and accessible from the path specified in your AJAX call. 
+
+[catatan: informasi tidak tersedia] potential errors in loading content; thus, if issues persist beyond these suggestions, it may be worthwhile to check network activity or console errors in the debugger."
+P2-753775,"Question title: C# List<T> vs IEnumerable<T> performance question
+Question body: Hi suppose these 2 methods:
+
+private List<IObjectProvider> GetProviderForType(Type type)
+ {
+ List<IObjectProvider> returnValue = new List<IObjectProvider>();
+
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ {
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+ {
+ returnValue.Add(provider.Value);
+ }
+ }
+ return returnValue;
+ }
+
+private IEnumerable<IObjectProvider> GetProviderForType1(Type type)
+ {
+ foreach (KeyValuePair<Type, IObjectProvider> provider in _objectProviders)
+ if ((provider.Key.IsAssignableFrom(type) ||
+ type.IsAssignableFrom(provider.Key)) &&
+ provider.Value.SupportsType(type))
+
+ yield return provider.Value; 
+ }
+
+Which one is quicker? When I look at the first method, I see that the memory is allocated for List, what in my opinion it's not needed. The IEnumerable method seems to be quicker to me.
+
+For instance, suppose you call 
+
+int a = GetProviderForType(myType).Count;
+int b = GetProviderForType1(myType).Count();
+
+Now, another issue is, is there a performance difference between these 2 above?
+
+What do you think?","To address your performance question regarding the two methods `GetProviderForType` and `GetProviderForType1`, here are some insights:
+
+1. **Memory allocation**: In the first method, `GetProviderForType`, a `List<IObjectProvider>` is created, which involves memory allocation upfront to store the elements. This can be seen as unnecessary if the number of elements cannot be determined before the method is called. On the other hand, `GetProviderForType1`, which returns `IEnumerable<IObjectProvider>`, uses deferred execution. It does not allocate memory for a list until an enumerator is explicitly requested (e.g., when using `Count()`), which could potentially lead to more efficient memory usage if the number of elements can be large or not predictable.
+
+2. **Performance difference when counting items**: When you call `GetProviderForType(myType).Count;`, this will iterate over the entire list to return the count. In contrast, `GetProviderForType1(myType).Count();` employs `yield return`, which can provide a more efficient count if it can exit early without needing to create a full list of results first. However, it's essential to note that both approaches will ultimately require iterating through the same `_objectProviders` collection to produce their outputs.
+
+3. **General recommendations**: Overall, if the primary goal is to enumerate items without requiring specific indexing or list-like behaviors, using `IEnumerable<IObjectProvider>` is preferable for its flexibility and potential performance benefits. However, if you find that you often need to reference elements by index or perform further manipulations on the full collection, `List<IObjectProvider>` may be more beneficial despite the initial memory allocation overhead.
+
+In summary, `GetProviderForType1` may reasonably appear quicker due to its deferred execution and reduced memory allocation, particularly in scenarios where the number of items is either large or not known ahead of time. However, you will want to measure performance in your specific context to make a fully informed decision, as actual performance can be influenced by various factors like data size and access patterns. [catatan: informasi tidak tersedia] any specifics regarding performance benchmarks between these two methods directly."
+P2-279106,"Question title: Detect touch move event on mobile divices
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","To detect horizontal drag features on mobile devices, you need to handle touch events in addition to pointer events, as mobile devices primarily use touch input rather than mouse input. Here’s how you can do that:
+
+1. **Add Touch Event Listeners**: In addition to `onpointerdown`, `onpointermove`, and `onpointerup`, you should add `ontouchstart`, `ontouchmove`, and `ontouchend` listeners to your element. This way, you can capture touch interactions.
+
+2. **Update Event Handling Logic**: Modify your existing event handling code to accommodate touch events. You can access touch positions using `event.touches` which differs from mouse events where you use `clientX`.
+
+Here’s a modified version of your code that integrates touch events:
+
+```javascript
+const myObject = document.getElementById(""scroll-window"");
+play3D();
+var a = 0;
+var b = 0;
+
+function handleStart(e) {
+ a = e.touches ? e.touches[0].clientX : e.clientX; // Use first touch point for touch events
+}
+
+function handleMove(e) {
+ b = e.touches ? e.touches[0].clientX : e.clientX; // Use first touch point for touch events
+ var motionx = e.movementX || 0; // Fallback for non-touch devices
+ if (motionx >= 10) {
+ motionx = 10;
+ }
+ var moveX = b - a;
+ if (moveX > 5) {
+ console.log(moveX);
+ setImage(+1);
+ a = b;
+ } else if (moveX < -5) { // Note: updated to check for negative movement
+ setImage(-1);
+ }
+ a = b;
+}
+
+function handleEnd() {
+ moveX = 0;
+}
+
+myObject.onpointerdown = handleStart;
+myObject.onpointermove = handleMove;
+myObject.onpointerup = handleEnd;
+
+myObject.ontouchstart = handleStart; // Handle touch start
+myObject.ontouchmove = handleMove; // Handle touch move
+myObject.ontouchend = handleEnd; // Handle touch end
+```
+
+By adding the touch event listeners, this code should now work for both desktop (using pointer events) and mobile devices (using touch events). The horizontal movement is calculated similarly in both cases.
+
+The retrieval sources do not cover specific implementation details of integrating touch events with existing pointer events in JavaScript. Therefore, I recommend testing the code on various devices to ensure compatibility."
+P2-344133,"Question title: Install VsVim in Visual Studio 2013
+Question body: When I try to install VsVim in Visual Studio 2013, I receive the error:
+
+The installation was unable to install the extension to all the selected products. For more information, click on the install log link at the bottom of the dialog.
+This extension is not installable on any currently installed products.
+
+11/27/2013 6:32:49 PM - Microsoft VSIX Installer
+11/27/2013 6:32:49 PM - -------------------------------------------
+11/27/2013 6:32:49 PM - Initializing Install...
+11/27/2013 6:32:49 PM - Extension Details...
+11/27/2013 6:32:49 PM - Identifier : VsVim.Microsoft.e214908b-0458-4ae2-a583-4310f29687c3
+11/27/2013 6:32:49 PM - Name : VsVim
+11/27/2013 6:32:49 PM - Author : Jared Parsons
+11/27/2013 6:32:49 PM - Version : 1.4.2.0
+11/27/2013 6:32:49 PM - Description : VIM emulation layer for Visual Studio
+11/27/2013 6:32:49 PM - Locale : en-US
+11/27/2013 6:32:49 PM - MoreInfoURL : http://blogs.msdn.com/b/jaredpar
+11/27/2013 6:32:49 PM - InstalledByMSI : False
+11/27/2013 6:32:49 PM - SupportedFrameworkVersionRange : [4.0,5.0]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Supported Products : 
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Ultimate
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Premium
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.Pro
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [10.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [11.0]
+11/27/2013 6:32:49 PM - Microsoft.VisualStudio.IntegratedShell
+11/27/2013 6:32:49 PM - Version : [12.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.0]
+11/27/2013 6:32:49 PM - AtmelStudio
+11/27/2013 6:32:49 PM - Version : [6.1]
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - References : 
+11/27/2013 6:32:49 PM - 
+11/27/2013 6:32:49 PM - Searching for applicable products...
+11/27/2013 6:32:49 PM - Found installed product - Microsoft Visual Studio Express 2013 for Windows Desktop
+11/27/2013 6:32:49 PM - Found installed product - Global Location
+11/27/2013 6:32:49 PM - VSIXInstaller.NoApplicableSKUsException: This extension is not installable on any currently installed products.
+ at VSIXInstaller.App.InitializeInstall()
+ at System.Threading.Tasks.Task.InnerInvoke()
+ at System.Threading.Tasks.Ta …[truncated]","The error message you are encountering indicates that the VsVim extension is not compatible with the version of Visual Studio you currently have installed. Based on the installation log you provided, it appears that you are trying to install VsVim into ""Microsoft Visual Studio Express 2013 for Windows Desktop."" This version of Visual Studio is a limited edition, and many extensions (including VsVim) may not support it.
+
+Here are steps you can take to resolve this issue:
+
+1. **Upgrade to a Supported Version**:
+ - The best solution would be to upgrade from ""Visual Studio Express 2013"" to either Visual Studio Professional or Visual Studio Ultimate. These versions have broader support for extensions like VsVim.
+ 
+ - If you have a license or subscription for Professional or Ultimate, install that version. If not, consider using [Visual Studio Community](https://visualstudio.microsoft.com/vs/community/), which is a free version of Visual Studio that is fully-featured and supports many extensions, including VsVim.
+
+2. **Verify Extension Compatibility**:
+ - Make sure you are trying to install a version of VsVim that is compatible with Visual Studio 2013. Versions after certain releases may drop support for older editions or specific Visual Studio installations.
+
+3. **Check for Updates**:
+ - If you are already using a supported version of Visual Studio, ensure that Visual Studio itself is fully updated. To do this:
+ - Open Visual Studio.
+ - Go to `Tools` -> `Extensions and Updates`.
+ - Check for any available updates and install them.
+ 
+4. **Install from the Extension Marketplace**:
+ - Sometimes, installing directly from the Visual Studio Marketplace can resolve installation issues. You can try to install VsVim using the Extensions and Updates dialog in Visual Studio:
+ - Go to `Tools` -> `Extensions and Updates`.
+ - Search for VsVim and install it from there.
+
+5. **Manual VSIX Installation**:
+ - If you've downloaded a `.vsix` file for the extension, you can attempt to manually install it:
+ - Open Command Prompt with administrative privileges.
+ - Navigate to the directory where the `.vsix` file is located.
+ - Run the command: `VSIXInstaller.exe <path_to_vsix_file>` (replace `<path_to_vsix_file>` with the actual file name and path).
+
+6. **Read Documentation and Community Feedback**:
+ - Refer to the [official VsVim repository](https://github.com/jaredpar/VsVim) for any specific instructions or common troubleshooting steps that others have discussed.
+
+By following these steps, you should be able to resolve the installation error and get VsVim working in Visual Studio 2013 or an appropriate replacement version."
+P2-616236,"Question title: Building a custom Linux Live CD
+Question body: Can anyone point me to a good tutorial on creating a bootable Linux CD from scratch?
+
+I need help with a fairly specialized problem: my firm sells an expansion card that requires custom firmware. Currently we use an extremely old live CD image of RH7.2 that we update with current firmware. Manufacturing puts the cards in a machine, boots off the CD, the CD writes the firmware, they power off and pull the cards. Because of this cycle, it's essential that the CD boot and shut down as quickly as possible.
+
+The problem is that with the next generation of cards, I have to update the CD to a 2.6 kernel. It's easy enough to acquire a pre-existing live CD - but those all are designed for showing off Linux on the desktop - which means they take forever to boot.
+
+Can anyone fix me up with a current How-To?
+
+Update:
+
+So, just as a final update for anyone reading this later - the tool I ended up using was ""livecd-creator"".
+
+My reason for choosing this tool was that it is available for RedHat-based distributions like CentOs, Fedora and RHEL - which are all distributions that my company supports already. In addition, while the project is very poorly documented it is extremely customizable. I was able to create a minimal LiveCD and edit the boot sequence so that it booted directly into the firmware updater instead of a bash shell.
+
+The whole job would have only taken an hour or two if there had been a README explaining the configuration file!","To create a bootable Linux CD from scratch, especially one that boots quickly and directly into a firmware updater, here are some steps and considerations based on your requirements:
+
+1. **Use LiveCD Creation Tools**: Consider using tools like `livecd-creator`, which you mentioned having chosen. This tool is suitable for RedHat-based distributions, and it allows for significant customization, including the ability to edit the boot sequence to skip unnecessary steps and boot directly into the desired application (your firmware updater) instead of a shell.
+
+2. **Minimizing Boot Time**: Focus on creating a minimal LiveCD. This means stripping down unnecessary components and services that are typically included in desktop-oriented live CDs. Most desktop live CDs include a lot of software designed for demonstrating Linux, which is often the reason they take longer to boot.
+
+3. **Configuration and Customization**: Your experience indicates that documentation for `livecd-creator` is lacking. However, you'll want to familiarize yourself with its configuration file to define what packages are necessary and how to structure your CD. Customizing the boot scripts will be essential for ensuring the system boots directly into the firmware updater.
+
+4. **Utilizing Current Kernels**: Since you mentioned needing a 2.6 kernel, ensure that the base image you use as a starting point for your LiveCD creation supports this kernel. 
+
+5. **Practice and Testing**: Once you create your LiveCD, test it in the manufacturing environment to ensure it reliably performs the firmware update and shuts down quickly after the process.
+
+[catatan: informasi tidak tersedia] detailed step-by-step tutorials for creating a bootable Linux CD from scratch or specifics on the `livecd-creator` documentation. However, the advice provided highlights the key considerations for your project."
+P2-727153,"Question title: Specify an Index on a Spring Data TypedAggregation
+Question body: I'm using Spring Data Mongo and one of our aggregations are using the wrong index. I'm using :
+
+spring-data-mongodb v 1.10.11.RELEASE
+
+mongo driver 3.6.4
+
+JAVA 1.8
+
+A simplified version of the code would be something like this :
+
+Criteria criteria = createMatch(""user"", ""email"");
+AggregationOperation userCriteria = Aggregation.match(criteria);
+TypedAggregation<NucleusOccupancySummary> aggregation = Aggregation.newAggregation(User.class,userCriteria);
+AggregationResults<NucleusOccupancySummary> aggregationResults = mongoOperations.aggregate(aggregation, User.class, User.class);
+
+In this case the aggregation is selecting the wrong index. I have been able to get it to use the correct index by adding a sort to the query, but this seems like a sloppy way of accomplishing this.
+
+I'm wondering if anyone has had any success with using aggregation or cursor hints (or any other way) to specify the index that should be used for aggregation.
+
+Update : As of Spring Data MongoDB 3.1 hinting for aggregations are supported by providing a BSON document as the hint on the AggregationOptions.Builder.","[catatan: informasi tidak tersedia] how to specify an index on a Spring Data TypedAggregation or the use of aggregation hints. However, it is noted that as of Spring Data MongoDB 3.1, there is support for hinting in aggregations by providing a BSON document as the hint in the AggregationOptions.Builder (). 
+
+If you are using spring-data-mongodb version 1.10.11.RELEASE, this functionality would not be available, and you would need to consider upgrading to at least version 3.1 to utilize this feature. 
+
+For your current situation, while you have managed to get the aggregation to use the correct index by adding a sort, it's understandable to want a more explicit method. Unfortunately, specifics on using cursor hints or how to set this in the older version you are using are not covered."
+P2-497866,"Question title: Symfony2 double nested dynamic form fields
+Question body: I have a Symfony2 Form with two layered dynamic fields. The first Layer is no problem implementing the documented way with form events: http://symfony.com/doc/current/cookbook/form/dynamic_form_modification.html#dynamic-generation-for-submitted-forms
+
+But then comes a third field, which depends on the second field, which is already a dynamic field.
+
+To demonstrate the problem, here is my stripped code:
+
+<?php
+class ServiceeventType extends AbstractType
+{
+ /**
+ * @param FormBuilderInterface $builder
+ * @param array $options
+ */
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ // just a placeholder for the $builder->get('facility')->addEventListener to have something to bind to
+ // I'm aware, that this is just a symptom of my problem
+ ->add('facility', 'choice', array(
+ 'choices' => array(),
+ 'expanded' => true,
+ 'multiple' => false,
+ 'label' => 'Facility',
+ 'required' => false,
+ 'invalid_message' => 'Choose a Park first',
+ 'placeholder' => 'Please choose a Park first',
+ ))
+ // other fields
+ ;
+
+ $formModifierPark = function (FormInterface $form, Park $park = null) {
+ // overwrite the facility field with the desired entity type
+ $form->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => null === $park ? array() : $park->getFacilities(),
+ 'label' => 'Facility',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Facility',
+ 'placeholder' => null === $park ? 'Please choose a Park first' : 'Please choose',
+ ));
+ };
+
+ $formModifierFacility = function (FormInterface $form, Facility $facility = null) {
+ $form->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => null === $facility ? array() : $facility->getFacilityStatuscodeType()->getFacilityStatuscodes(),
+ 'label' => 'Statuscode',
+ 'required' => null === $facility ? false : true,
+ 'invalid_message' => 'Choose a Statuscode',
+ 'placeholder' => null === $facility ? 'Please choose a Facility first' : 'Please choose',
+ ));
+ };
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm(), $event->getData()->getPark());
+ }
+ );
+ $builder->get('park')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) use ($formModifierPark) {
+ $formModifierPark($event->getForm()->getParent(), $event->getForm()->getData());
+ }
+ );
+
+ $builder->addEventListener(
+ FormEvents::PRE_SET_DATA,
+ function (FormEvent $event) use ($formModifierFacility) {
+ $formModifierFacility($event->getForm(), $event->getData()->getFacility());
+ }
+ );
+ $builder->get('facility')->addEventListener(
+ FormEvents::POST_SUBMIT,
+ function (FormEvent $event) u …[truncated]","The challenge you're facing involves managing two levels of dynamic form fields in Symfony2, where the second field depends on the first, and the third field depends on the second. The main issue is that when the `facility` field is replaced with new options in the handler for the `park` field, any event listeners associated with the original `facility` field are lost.
+
+To fix this, you can use a slightly different approach that preserves the ability to handle both dependencies without losing event listeners. The key points will be:
+
+1. Set up a single event listener for the `PRE_SET_DATA` and `POST_SUBMIT` events that updates both the `facility` and `facilityStatuscode` fields when their dependencies change.
+2. Use the `PRE_SET_DATA` event to adjust both fields based on the initial values.
+3. On `POST_SUBMIT`, re-trigger the modifications for both fields after the form goes through submission. 
+
+Here’s how you can refactor your code to implement this approach:
+
+```php
+class ServiceeventType extends AbstractType
+{
+ public function buildForm(FormBuilderInterface $builder, array $options)
+ {
+ $builder
+ ->add('park', 'entity', array(
+ 'class' => 'AppBundle:Park',
+ 'property' => 'identifyingName',
+ 'label' => 'Park',
+ 'required' => true,
+ 'invalid_message' => 'Choose a Park',
+ 'placeholder' => 'Please choose',
+ ))
+ ->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => array(),
+ 'label' => 'Facility',
+ 'required' => false,
+ 'placeholder' => 'Please choose a Park first',
+ ))
+ ->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => array(),
+ 'label' => 'Statuscode',
+ 'required' => false,
+ 'placeholder' => 'Please choose a Facility first',
+ ));
+
+ // Event listener for dynamically populating both fields
+ $formModifier = function (FormInterface $form, Park $park = null, Facility $facility = null) {
+ // Update facility field based on selected park
+ $form->get('facility')->setData(null); // Reset facility selection
+ $form->get('facility')->add('facility', 'entity', array(
+ 'class' => 'AppBundle:Facility',
+ 'property' => 'identifyingName',
+ 'choices' => null === $park ? array() : $park->getFacilities(),
+ 'required' => null === $park,
+ 'placeholder' => null === $park ? 'Please choose a Park first' : 'Please choose',
+ ));
+
+ // Update facilityStatuscode field based on selected facility
+ $form->get('facilityStatuscode')->setData(null); // Reset status code selection
+ $form->get('facilityStatuscode')->add('facilityStatuscode', 'entity', array(
+ 'class' => 'AppBundle:FacilityStatuscode',
+ 'property' => 'identifyingName',
+ 'choices' => null === $facility ? array() : $facility->getFacilityStatuscodeType()->getFacilityStatuscodes(),
+ 'required' => null !== $facility,
+ 'placeholder' => null === $facility ? 'Please choose a Facility first' : 'Please choose',
+ ));
+ };
+
+ $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event) use ($formModifier) {
+ $data = $event->getData();
+ if ($data instanceof YourDataClass) {
+ $formModifier($event->getForm(), $data->getPark(), $data->getFacility());
+ }
+ });
+
+ // On park change
+ $builder->get('park')->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($formModifier) {
+ $form = $event->getForm();
+ $data = $form->getData();
+ $formModifier($form->getParent(), $data->getPark(), null); // Reset facility and statuscode
+ });
+
+ // On facility change
+ $builder->get('facility')->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($formModifier) {
+ $form = $event->getForm();
+ $data = $form->getData();
+ $formModifier($form->getParent(), $form->getParent()->get('park')->getData(), $data); // Update statuscode
+ });
+ }
+}
+```
+
+### Key Changes:
+1. **Single Modifier Function**: Instead of having separate modifiers for `facility` and `facilityStatuscode`, a single function is now responsible for updating both based on their prerequisites.
+ 
+2. **Resetting Fields**: Before adding new items to `facility` or `facilityStatuscode`, the current selections are reset to `null` to clear their values.
+
+3. **Adaptive LISTENERS**: Each listener calls the modifier function with the current form state whenever a dependency changes, keeping track of both the park and facility status.
+
+This setup ensures that you maintain the integrity of both dependencies without losing the associated event listeners."
+P2-481804,"Question title: How to set the background color of a search container put into a blue top bar?
+Question body: I'm setting up a search field on my website's topbar and all my attempts to style it have failed. Topbar and topbar icons background color are blue (#6495ed) as it should be, the icons are white (as it should be), but the search container stays white. How to set it blue?
+
+As the search input and button are placed in a search container (= a div), I have set background:#6495ed of the button and its container. I have modified several times their margin, their padding, but I haven't figured out the proper combination.
+
+I've set a JsFiddle and weird, I can't reproduce the problem within JsFiddle! Why, strange isn't it?
+https://jsfiddle.net/r5uqb8v0/1/ 
+
+So this picture should explain.
+
+https://drive.google.com/file/d/1idQKbtKHaOT-QXByAMw1tXR9l9owMUlc/view?usp=sharing 
+
+It's same problem on Chrome and Firefox.
+
+I'm coding on a Windows 10, running MySQL 5.7.22, PHP 7.2.4 and Apache 2.4.33 (WampServer).
+
+This is the search field HTML :
+
+<div class=""item3 search-container"">
+ <form action=""/action_page.php"">
+ <input type=""text"" placeholder=""Search..."" name=""search"">
+ <button type=""submit""><i class=""fa fa-search""></i></button>
+ </form>
+</div>
+
+As for the CSS : 
+
+.topnav .search-container {
+ border: none;
+ outline: none;
+ color: inherit;
+ padding: 0;
+ float: right;
+ background: #6495ed;
+ margin: 0;
+ text-decoration: none;
+ cursor: pointer;
+}
+.topnav .search-container input {
+ padding: 0px;
+ margin: 0;
+ border: none;
+ font-size: 1em;
+ display: none;
+ width: 100%; /* Full width */
+ cursor: pointer;
+}
+.topnav .search-container button {
+ font-size: 1.875em;
+ border: none;
+ outline: none;
+ color: white;
+ padding: 6px 10px;
+ background: #6495ed;
+ margin: 0;
+ display: inline;
+ cursor: pointer;
+ width: 100%; /* Full width */
+}
+
+Topbar and topbar icons background color are blue (#6495ed) as it should be, the icons are white (as it should be), but the search container stays white (this is the problem). 
+
+Any suggestion would be very appreciated! Thank you already for reading!
+
+ 
+Best regards
+ 
+Samuel","[catatan: informasi tidak tersedia] the specific issue you are facing regarding the background color of the search container in your HTML and CSS setup. 
+
+However, I can suggest general troubleshooting steps based on common practices in similar scenarios:
+
+1. **Inspect Elements**: Use your browser's developer tools (usually accessible by pressing F12) to inspect the search container and check if there are any CSS rules that might be overriding your specified background color.
+
+2. **Check for Display Issues**: Ensure that the `display` property on your search container is not affecting its rendering. You mentioned you're using `display: none;` on the input, which means it won't appear. Make sure that when you want it to be visible, you change that property.
+
+3. **Padding and Margins**: Since you've mentioned you've already played with margins and paddings, double-check that there's no additional padding or margin on parent elements that might push the search container outside of your desired area.
+
+4. **CSS Specificity**: Verify that your CSS selectors have enough specificity to apply styles correctly. If there are other styles applied elsewhere that are more specific, your rules might not take effect.
+
+If you continue to have issues, providing additional context or a minimal working example can help diagnose the problem more effectively."
+P2-270860,"Question title: Trying to inherit three base classes and can't
+Question body: I have a few questions related to the design of my User class but
+they are different enough that I think they should be independent
+questions.
+
+So, the first is related to inheritance of base classes. I am currently
+inheriting two classes, ProfileBase and ISessionMgrEntry as such:
+
+public class User : ProfileBase, ISessionMgrEntry
+
+But, I also want to inherit a third class, MembershipUser, like this:
+
+public class User : ProfileBase, MembershipUser, ISessionMgrEntry
+
+However, the compiler won't let me do that. Why? And, how do I get
+around this?
+
+Thanks.
+
+PS - ASP.NET 3.5 / C#
+
+EDIT
+
+Hi. I think the below solution may work for what I am trying to acheive. It seems pretty simple and straight forward. I am doing this so I can create a complete/combined User object. Does anybody see any reason why this might cause problems? One that came up while I was ding this is overlapping properties. For example, both MembershipUser and ProfileBase share ""UserName"". Should I just chose one or the other or will this be a design flaw? Suggestions? Thanks again.
+
+public class User
+{
+ #region Constructors
+ 
+ private readonly MembershipUser _MembershipUser;
+ private readonly ProfileBase _ProfileBase;
+ 
+ #endregion
+
+ public User()
+ {
+ _MembershipUser = new MembershipUser();
+ _ProfileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _MembershipUser.Comment as string; }
+ set { _MembershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _ProfileBase.IsAnonymous as bool; }
+ } 
+
+ ....
+}","The reason you cannot inherit from three classes in C# is that C# does not support multiple implementation inheritance. You can only derive from one class while implementing multiple interfaces. When you attempt to declare your `User` class as inheriting from `ProfileBase`, `MembershipUser`, and `ISessionMgrEntry`, the compiler will generate an error because you are trying to do something that the language does not allow; C# only permits inheritance from one base class (, ).
+
+To work around this limitation, the approach you've proposed—using composition instead of inheritance—is a suitable solution. By creating instances of `MembershipUser` and `ProfileBase` within your `User` class, you can access their properties and methods as needed. Your implementation of `User`, where you have declared private members for `MembershipUser` and `ProfileBase`, and provided properties like `Comment` and `IsAnonymous` that delegate to these members, effectively allows you to combine their functionalities without inheritance (, ).
+
+As for your concern about overlapping properties (like `UserName` in both `MembershipUser` and `ProfileBase`), it's indeed wise to handle them carefully. You might need to choose one or implement additional logic to determine which class's property should take precedence in your `User` class. It's important to ensure that your design remains clear and maintainable (). 
+
+If you have further questions or need clarification on any aspect of this design, feel free to ask!"
+P2-718243,"Question title: Creating thousands of records in Rails
+Question body: Let me set the stage: My application deals with gift cards. When we create cards they have to have a unique string that the user can use to redeem it with. So when someone orders our gift cards, like a retailer, we need to make a lot of new card objects and store them in the DB.
+
+With that in mind, I'm trying to see how quickly I can have my application generate 100,000 Cards. Database expert, I am not, so I need someone to explain this little phenomena: When I create 1000 Cards, it takes 5 seconds. When I create 100,000 cards it should take 500 seconds right?
+
+Now I know what you're wanting to see, the card creation method I'm using, because the first assumption would be that it's getting slower because it's checking the uniqueness of a bunch of cards, more as it goes along. But I can show you my rake task
+
+desc ""Creates cards for a retailer""
+task :order_cards, [:number_of_cards, :value, :retailer_name] => :environment do |t, args|
+ t = Time.now
+ puts ""Searching for retailer""
+ @retailer = Retailer.find_by_name(args[:retailer_name])
+ puts ""Retailer found""
+ puts ""Generating codes""
+ value = args[:value].to_i
+ number_of_cards = args[:number_of_cards].to_i
+ codes = []
+ top_off_codes(codes, number_of_cards)
+ while codes != codes.uniq
+ codes.uniq!
+ top_off_codes(codes, number_of_cards)
+ end
+ stored_codes = Card.all.collect do |c|
+ c.code
+ end
+ while codes != (codes - stored_codes)
+ codes -= stored_codes
+ top_off_codes(codes, number_of_cards)
+ end
+ puts ""Codes are unique and generated""
+ puts ""Creating bundle""
+ @bundle = @retailer.bundles.create!(:value => value)
+ puts ""Bundle created""
+ puts ""Creating cards""
+ @bundle.transaction do
+ codes.each do |code|
+ @bundle.cards.create!(:code => code)
+ end
+ end
+ puts ""Cards generated in #{Time.now - t}s""
+end
+
+def top_off_codes(codes, intended_number)
+ (intended_number - codes.size).times do
+ codes << ReadableRandom.get(CODE_LENGTH)
+ end
+end
+
+I'm using a gem called readable_random for the unique code. So if you read through all of that code, you'll see that it does all of it's uniqueness testing before it ever starts creating cards. It also writes status updates to the screen while it's running, and it always sits for a while at creating. Meanwhile it flies through the uniqueness tests. So my question to the stackoverflow community is: Why is my database slowing down as I add more cards? Why is this not a linear function in regards to time per card? I'm sure the answer is simple and I'm just a moron who knows nothing about data storage. And if anyone has any suggestions, how would you optimize this method, and how fast do you think you could get it to create 100,000 cards?
+
+(When I plotted out my times on a graph and did a quick curve fit to get my line formula, I calculated how long it would take to create 100,000 cards with my current code and it says 5.5 hours. That maybe completely wrong, I'm not sure. But if it stays on the line I curve fitted, it would be right around there.)","To optimize the card creation process in your Rails application, consider the following strategies:
+
+1. **Batch Inserts**: Instead of creating each card individually within the loop, group your inserts into larger batches. You might find that inserting in groups of 10,000 records is significantly faster than inserting one at a time. This approach helps reduce the overhead associated with multiple database transactions, as each transaction incurs certain costs. A user found success by chopping values into groups of 10,000 during bulk inserts, which worked well for their situation.
+
+2. **Indexing**: Ensure that you have appropriate indexing on the columns that need to be unique (like the code for the cards). Proper indexing can speed up the uniqueness checks significantly, allowing faster searches during insertion. When using `find_or_create_by`, indexing the relevant columns will provide a notable performance boost for operations in larger databases.
+
+3. **Use of Background Jobs**: Running operations in the background can prevent blocking the main thread and possibly allow for processing in parallel, which can improve performance, especially for long-running tasks like creating a large number of records. Implementing a background job processor like Sidekiq could be beneficial.
+
+4. **Batch Processing with `find_each`**: When retrieving and processing records, consider using `find_each` to fetch records in batches instead of loading all at once into memory. This can help manage memory consumption better and keep your application responsive.
+
+5. **Avoid Full Table Scans**: The uniqueness checks you perform before creating cards can be expensive if they involve table scans. Ensure that the uniqueness checking mechanism is efficient and minimizes the need for scanning the entire table of existing card codes.
+
+By implementing these strategies, particularly batching inserts and ensuring efficient indexing, you may significantly reduce the time needed to create a large number of card records. [catatan: informasi tidak tersedia] specific methods for measuring performance improvement or detailed algorithmic approaches beyond what's mentioned."
+P2-196436,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","To address the issues you're facing with your Android NDK library and C++ STL runtime, here are some recommendations:
+
+1. **Using Static C++ Runtime with c++_static**: When you choose to use a static C++ runtime (like `c++_static`), it is generally advised to avoid conflicts with other libraries that may use a different static runtime, such as `gnustl_static`. If there are multiple shared libraries or executables linking against the same static C++ runtime, this can lead to problems due to multiple definitions and duplicate global variables used by the runtime. This means that using `c++_static` might not be safe if you can't control or ascertain the STL usage of the app embedding your library (). It's recommended to use the shared version of the STL (`c++_shared`) instead, especially if other libraries might be using a different static variant, as having multiple instances of the static runtime can cause issues because of variable duplication ().
+
+2. **Using Shared C++ Runtime with c++_shared**: If you choose to use a shared C++ runtime (`c++_shared`), it ensures that all native libraries in the application will share the same C++ runtime. This helps prevent conflicts that may arise from mixing static and shared runtime libraries. However, it is crucial to ensure that your library does not inadvertently use different STL implementations. As if you have a library built with `gnustl_static`, it could theoretically conflict with your usage of `std::string` when using `c++_shared` as the runtime implementation could switch between different STL implementations; thus, you would need to keep your native libraries consistent with their STL choices to avoid issues (, ).
+
+3. **Stripped Down Static C++ Runtime**: [catatan: informasi tidak tersedia] information on creating a stripped-down version of a static C++ runtime or specifically controlling which elements are included in a static library. Therefore, I cannot provide guidance on achieving this particular setup.
+
+It is safer to use the shared C++ runtime (`c++_shared`) unless you have strict control over the environment in which your library will be used. Mixing different C++ runtimes can lead to problematic scenarios, particularly in large applications with multiple dependencies."
+P2-451822,"Question title: Win32: Graphical debugger that supports symbol server?
+Question body: i'm trying to debug a program, that i don't have the source code for: explorer.exe
+
+It's a native Win32 application from Microsoft, and symbols are avilable.
+
+All i need now is a (graphical) debugger that supports symbols.
+
+OllyDbg is a graphical debugger, but doesn't support symbols.
+
+Delphi is a graphical debugger, but doesn't support symbols.
+
+WinDbg is not a graphical debugger, which supports symbols.
+
+Visual C# Express Edition is not Win32 a debugger.
+
+Process Explorer supports symbols, but isn't a debugger
+
+Process Monitor supports symbols, but isn't a debugger
+
+Have any new graphical debuggers that support Microsoft's symbols server, been written in the last 6 months that i don't know about?
+
+A graphical debugger is one where you can see the disassembly, and can Step Into and Stop Over instructions, e.g.:
+
+Delphi
+
+OllyDebug:
+
+IDA Pro 
+
+alt text http://www.hex-rays.com/idapro/linux/remotedebugger2.gif
+
+WinDbg does not show you a series of instructions:
+
+alt text http://windowsitpro.com/Files/11/21217/Figure_01.gif","[catatan: informasi tidak tersedia] any new graphical debuggers that support Microsoft's symbols server. However, it is worth noting that while WinDbg is indeed a powerful tool for debugging native Win32 applications and supports fetching symbols from Microsoft’s symbol server, it is not a graphical debugger in the traditional sense that visualizes the disassembly for stepping through instructions. 
+
+As mentioned, Visual Studio is capable of working with symbol servers and can provide a graphical interface for debugging processes, but [catatan: informasi tidak tersedia] its capability to debug `explorer.exe` without source code directly. You might consider using the debugging features of Visual Studio or checking if there are updates to graphical debuggers that have surfaced recently, [catatan: informasi tidak tersedia] their existence. 
+
+For practical debugging of `explorer.exe`, focusing on using the available symbol server with tools like Visual Studio might be beneficial, although it may not completely fulfill the graphical interface requirement specified in your query."
+P2-478206,"Question title: How to write correct C# GraphClient filter to retrieve users with ExternalUserState = null?
+Question body: I don't manage to create a filter to get the users that have null in the ExternalUserState property
+
+My attempts:
+
+var users = await graphClient.Users.Request()
+ .Filter(""ExternalUserState eq null"")
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+
+ // .Filter(""ExternalUserState not in ('PendingAcceptance', 'Accepted')""
+
+Both filters ""ExternalUserState eq null"" and (in another attempt) filter ""ExternalUserState not in ('PendingAcceptance', 'Accepted')"" result in Invalid filter clause
+
+The User.ExternalUserState attribute Help mentions:
+
+Returned only on $select. Supports $filter (eq, ne, not, in)
+
+Any idea how to compose a working filter?","When using the Microsoft Graph API to filter users based on the `ExternalUserState` property, it's important to note that not all properties can be filtered using the `eq` or `ne` operators in the same way due to the limitations of OData query capabilities.
+
+The `ExternalUserState` property is a nullable string, and querying for `null` values can sometimes be counterintuitive. In OData, you cannot directly filter for properties that are null using the standard OData filters like `eq null`. Instead, you might have to use a different approach.
+
+### Suggested Approaches
+
+1. **Using the `ne` Operator**:
+ You can filter out the users whose `ExternalUserState` is not equal to a value you expect. Assuming the only valid states are `PendingAcceptance` and `Accepted`, you could query for users whose `ExternalUserState` is anything other than these values and also not defined:
+
+ ```csharp
+ var users = await graphClient.Users.Request()
+ .Filter(""ExternalUserState ne 'PendingAcceptance' and ExternalUserState ne 'Accepted'"")
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+ ```
+
+ This would return users whose `ExternalUserState` is either `null` or any value other than `PendingAcceptance` or `Accepted`.
+
+2. **Selecting Users and Filtering in Memory**:
+ If the filtering capabilities through the Graph API aren't yielding the expected results, you could retrieve all users and then filter them in memory. Be cautious with this approach if the number of users is large, as it can lead to performance issues.
+
+ ```csharp
+ var users = await graphClient.Users.Request()
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+
+ var filteredUsers = users.Where(u => string.IsNullOrEmpty(u.ExternalUserState)).ToList();
+ ```
+
+3. **Using `$count`**:
+ If you're only interested in the count of users with a null `ExternalUserState`, you can make a request that counts users without specifically returning them.
+
+### Conclusion
+
+While filtering directly for `null` may not be supported through the Graph API as you expected, using `ne` comparisons or filtering in memory are often effective workarounds. Be mindful of performance when fetching large datasets; try to limit the number of results you pull from the Graph API when possible."
+P2-646594,"Question title: Does Login With Amazon (LWA) service produce a JWT token?
+Question body: The access token produced by Login with Amazon (LWA) service produces a bearer token which doesn't seem to be a valid JWT token according to https://jwt.io/ and http://jwt.calebb.net decoders:
+
+Atza|IwEBIB2nUez1mH8PBGvzX5FbKb7zKdMJJd_isubqRPZub***sT7ubOV_IFiS-isAvrd-tIV4-1FkH8nZ3q8pjAsQ8bSpm812VdzJ2KLdHgRDRDd1F8b0oO4gYiVoW_2ROOysAT5DvEz7MzlVMVSwFgrOPLwYA_naa6qV0osBrAz4VM_rIXYWj*********_40DDEwNcz27myJvXJUTObwiG02P6jbcqqNZy1AlGG2spaz0WfIWbuX1b5XFmroB1lPavu8l0PIq3QNn5J38PdqCYqpOuZqIKvLkSVVB9YonX6E33Z4wR9cpQWGUWrEuXwcUdxVEaN0PtzbdDfXXXXXX10XsR7tgjSjBahyn40vzfSWe_P-jkuKN-7Bxy5vARughxeKSZ0el0kFeoYXdJlNR5qE8VQQpQHBe7Y-JrmA4VyGo6MyqgJvrAvFtvee5Pn8bTSV**********0t4sOQH1FzN2Rsdikp26sGnSWwPmGiD_VNvubIHCnXtkKPq62TnFMHsptl-va1I_4gVZgYt6dBylCA08-s9lKwq8orWcWvcnUtw
+
+I just wanted to verify that the above statement is a correct assertion. As well as get some clarification on the following:
+
+What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+Is it possible to convert from one format to another?
+
+Are they interchangealbe?
+
+Is LWA OpenID Connect compliant?
+
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?","[catatan: informasi tidak tersedia] whether the Login With Amazon (LWA) service produces a JWT token or the specifics of the relationship between bearer tokens and JWTs. 
+
+However, I can confirm that:
+
+1. The access token produced by LWA is indeed a bearer token, regarding its definition ().
+
+2. The specific JWT standards or characteristics are not discussed. 
+
+Regarding your requests for clarification:
+- [catatan: informasi tidak tersedia] the relationship or differences between bearer tokens and JWTs, nor do they cover whether they can be converted, if they are interchangeable, if LWA is OpenID Connect compliant, or if an OpenID Connect compliant IdP is required to produce an ID token in the JWT format.
+
+Please refer to additional documentation or sources for those specific inquiries."

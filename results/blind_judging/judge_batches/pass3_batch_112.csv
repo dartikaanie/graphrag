@@ -1,0 +1,1317 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-406768,"Question title: Programmatically detect and convert “pixel format not supported” images
+Tags: c#, wpf
+Question body: When I debug WPF apps with first-chance exception on, I got a lot of NotSupportedException with message “pixel format not supported”. If I ignore the exception, the images work just fine but I want to fix them anyway so I get a chance to look at other first-chance exceptions.
+
+Currently I am looking into the callstack to figure out the file name, convert it manually using an image editor, and restart debugging to catch the next one. However, I wonder if I can automate this with a small console app to detect such images and convert them to the format that WPF is happy with. 
+
+I've read some references but with limited image knowledge I am unable to understand the exact problem WPF is having with these images, or how can I program it to detect these images as if they're loaded from XAML, or how to convert them programmatically to the format that WPF is happy with.","Q: What is the best way to determine if WPF can load an image file?
+A: <p>I recently asked a very similar question and got an excellent answer <a href=""https://stackoverflow.com/a/36391517/5728488"">here</a>. </p>
+
+<p>Basically, you find all the codecs on a user's machine which BitmapImage can use to open various image formats. From these codecs, you build a list of the file extensions that these can open. </p>
+
+<p>Then, when your program tries to open a file, check the extension of that file against this list.</p>
+
+<p>WPF uses WIC to handle images. It contains a core set of codecs that handle common image formats, and I believe you can hard-code the extensions of these from <a href=""https://msdn.microsoft.com/en-us/library/ee719654(v=VS.85).aspx"" rel=""nofollow noreferrer"">here</a>. WIC is also extensible, so, for example, camera manufacturers can incorporate custom image formats into WIC. The code in <a href=""https://stackoverflow.com/a/36391517/5728488"">the answer above</a> searches your computer for these extra codecs, and provides the corresponding file extensions for these. </p>
+
+<p>This method assumes that the file extensions are correct for a file. This is usually a fair assumption in most cases though - even Windows Explorer is happy to assume this. Still, I would wrap the BitmapImage construction in a try-catch, should the odd rogue file appear where the extension appears to be an image, but it still won't open.</p>
+
+<p>EDIT: I have also wrapped this functionality into a class you can copy-paste into your own project <a href=""http://james-ramsden.com/get-file-types-supported-by-bitmapimage/"" rel=""nofollow noreferrer"">here</a>.</p>
+","Q: Get supported image formats from BitmapImage
+A: <p>If you do not want to deal with WIC directly as shown in the source code linked to in the <a href=""http://stackoverflow.com/a/8343497/1136211"">answer</a> mentioned by Clemens, you can read a list of additional codecs (those that are not supported by WIC by default) with their names and supported file extensions directly from the registry.</p>
+<p>See the following sample code.</p>
+<pre><code>/// &lt;summary&gt;
+/// Sample code: Show the additional registered decoders 
+/// &lt;/summary&gt;
+private void Button_Click(object sender, RoutedEventArgs e)
+{
+    var additionalDecoders = GetAdditionalDecoders();
+
+    foreach(var additionalDecoder in additionalDecoders)
+    {
+        MessageBox.Show(additionalDecoder.FriendlyName + &quot;:&quot; + additionalDecoder.FileExtensions);
+    }
+}
+
+/// &lt;summary&gt;
+/// GUID of the component registration group for WIC decoders
+/// &lt;/summary&gt;
+private const string WICDecoderCategory = &quot;{7ED96837-96F0-4812-B211-F13C24117ED3}&quot;;
+
+/// &lt;summary&gt;
+/// Represents information about a WIC decoder
+/// &lt;/summary&gt;
+public struct DecoderInfo
+{
+    public string FriendlyName;
+    public string FileExtensions;
+}
+
+/// &lt;summary&gt;
+/// Gets a list of additionally registered WIC decoders
+/// &lt;/summary&gt;
+/// &lt;returns&gt;&lt;/returns&gt;
+public static IEnumerable&lt;DecoderInfo&gt; GetAdditionalDecoders()
+{
+    var result = new List&lt;DecoderInfo&gt;();
+
+    string baseKeyPath;
+    
+    // If we are a 32 bit process running on a 64 bit operating system, 
+    // we find our config in Wow643","Q: How to quickly load and display images with WPF/BitmapImage?
+A: <p>If you cannot use prepared preview (downscaled) images, at least do not render image at it's full size. To avoid doing that, use <code>DecodePixelWidth</code> (or <code>DecodePixelHeight</code>) property. Set it to some reasonable value (maybe based on current monitor resolution), and you will already see significant perfomance improvement:</p>
+
+<pre><code>public class FilenameToImageConverter : IValueConverter {
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) {
+        string uri = value as string;
+
+        if (uri != null &amp;&amp; File.Exists(uri)) {
+            BitmapImage image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri(uri);
+            image.DecodePixelWidth = 1920; // should be enough, but you can experiment
+            image.EndInit();
+            return image;
+        }
+
+        return null;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) {
+        throw new NotSupportedException();
+    }
+}
+</code></pre>
+
+<p>EDIT in response to comments.
+With just converter it's not easy to achieve what you want, but you can just add one more property to your ViewModel and do it like this (note that you now need to bind to CurrentImage directly, without converters):</p>
+
+<pre><code>    private string _currentFile;
+
+    public string CurrentFile
+    {
+        get { return _currentFile; }
+        set
+        {
+            if (value == _currentFile) return;
+            _currentFile = value;
+            OnPropertyChanged();
+            UpdateImage();
+        }
+    }
+
+    private ImageSource _currentImage;
+
+    public ImageSource CurrentImage
+    {
+        get { return _currentImage;","Q: Creating BitmapImage from MemoryStream causes crash - used to work
+A: <p>""No imaging component suitable to complete this operation was found."" gets thrown when the call to <a href=""http://msdn.microsoft.com/en-us/library/ee690124%28v=VS.85%29.aspx"" rel=""nofollow"">IWICBitmapEncoder_Initialize_Proxy</a> fails. Because your VS2010 (which also uses this stuff) is acting funny as well I'm guessing that some of your dlls are hosed. Your best bet may be to ask how to restore Windowscodecs.dll and Wincodec.lib on SuperUser</p>
+","Q: How to do XML parsing and decoding the bitmaps and loading images in Custom gridView in android
+A: <p>You should check the size of the image to be downloaded before decoding the image into the memory which can be done by enabling <code>inJustDecodeBounds</code> from BitmapFactory Options. After that you can scale your Bitmap according to the required size to be loaded. I had answered <a href=""https://stackoverflow.com/a/12819091/726863""><code>here</code></a> in detail how we can get the size of the Bitmap before loading it in memory.</p>
+
+<p>I had created a method that takes the url, requiredHeight, requiredWidth of the Image and returns a Bitmap that is suitable after scaling. </p>
+
+<pre><code>private static Bitmap decodeBitmapFromStream(String urlString, 
+                                              int reqWidth, int reqHeight) {
+
+        URL url = null;
+            InputStream is = null;
+            try {
+                url = new URL(urlString);
+                is = (InputStream) url.getContent();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+            // First decode with inJustDecodeBounds=true to check dimensions
+            final BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(is, null, options);
+
+            // Height and Width of downloaded Image
+            int height = options.outHeight;
+            int width = options.outWidth;
+
+            // Calculate inSampleSize
+            options.inSampleSize = Math.min(width/reqWidth, height/reqHeight);
+
+       // As InputStream can be used only once we have to regenerate it again.
+            try {
+                is = (InputStream) url.getContent();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+            // Decode bitmap with inSampleSize set
+            options.inJustDecodeBounds = false;
+            return  BitmapFactory.decodeStream(is, null, options);
+        }
+</code></"
+P3-165595,"Question title: Detect touch move event on mobile divices
+Tags: javascript, html, touch-event
+Question body: I am working on detecting horizontal drag feature which would detect the changes in movement in X direction.Following is the code:
+
+const myObject = document.getElementById(""scroll-window"");
+play3D()
+var a = 0
+var b = 0
+myObject.onpointerdown = (e) => {
+
+ a = e.clientX;
+ myObject.onpointermove = (e) => {
+
+ b = e.clientX;
+ var motionx = e.movementX
+ if (e.movementX >=10){
+ motionx = 10
+ }
+ moveX = b-a;
+ if (moveX>5){
+ console.log(moveX)
+ setImage(+1);
+ a = b;
+ } else if (moveX<5){
+ setImage(-1);
+ }
+ a = b;
+ }
+}
+myObject.onpointerup = (e) => {
+ moveX = 0;
+ myObject.onpointermove = null;
+}
+
+This works for desktop, but it does not work for mobile divices.
+Can anyone please suggest me what can be done to achieve this ?","Q: How to identify if a mouseover event object came from a touchscreen touch?
+A: <p><a href=""https://caniuse.com/?search=pointer%20events"" rel=""nofollow noreferrer"">Pointer Events are widely supported now</a>. So now we can use <code>pointerenter</code> and check <code>event.pointerType</code>:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const element = document.getElementById(""hoverableElement"")
+
+element.addEventListener(""pointerenter"", (event) =&gt; {
+  if (event.pointerType === ""mouse"") {
+    alert(""Hovered"")
+  }
+})</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div id=""hoverableElement""&gt;Trigger on hover, but not on touch&lt;/div&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: multitouch support in cgscenegraph
+A: <p>yes it's supported : check this <a href=""https://github.com/GwennaelBuchet/cgSceneGraph/blob/master/api/v1.4.2/files/src_utils_util.global.js.html"" rel=""nofollow"">here</a></p>
+
+<pre><code>var touch = event;
+&amp;#x2F;&amp;#x2F;if multi-touch, get all the positions
+if (event.targetTouches) { &amp;#x2F;&amp;#x2F; or changedTouches
+var touchPoints = (typeof event.targetTouches !== &amp;#x27;undefined&amp;#x27;) ? event.targetTouches : [event];
+for (var i = 0; i &amp;lt; touchPoints.length; i++) {
+touch = touchPoints[i];
+
+positions.push(new CGSGPosition((touch.pageX - offsetX) &amp;#x2F; cgsgDisplayRatio.x,
+(touch.pageY - offsetY) &amp;#x2F; cgsgDisplayRatio.y));
+}
+}
+</code></pre>
+","Q: Multi-touch for HTML5 Canvas
+A: <p>To support some kind of muli-touch feature, you have to handle the touch events <code>touchstart touchmove touchend touchcancel</code> (and pointer events if you want to support IE). The touch events have a <code>changedTouches</code> property. Read added or removed touches from this property and store that information.</p>
+
+<pre><code>function touchStart(evt) {
+  var changedTouches = evt.changedTouches;   
+  for (var i = 0; i &lt; changedTouches.length; i++) {
+    // remember new touches and its key
+    var key = changedTouches[i].target;
+    touches.push({ id : changedTouches[i].identifier, key: key });
+  }
+  updateKeys();
+}
+
+function touchEnd(evt) {
+  var changedTouches = evt.changedTouches;
+  for (var i = 0; i &lt; changedTouches.length; i++) {
+    // Remove this touch
+    var index = getTouchIndex(changedTouches[i].identifier);
+    if (index &gt;= 0) {
+        touches.splice(index, 1);
+    }  
+  }
+  updateKeys();
+}
+</code></pre>
+
+<p>The tricky event is <code>touchmove</code>, since the event target is still the target of the corresponding <code>touchstart</code> event. In your case, you have to calculate the next piano key, when a finger moves from one key to another.</p>
+
+<pre><code>function touchMove(evt) {
+  var changedTouches = evt.changedTouches;
+  for (var i = 0; i &lt; changedTouches.length; i++) {
+    var touch = changedTouches[i];
+    var index = getTouchIndex(touch.identifier);
+    if (index &gt;= 0) {
+      // Update stored key to the new key
+      var key = document","Q: Looking for canvas events library truly cross platform
+A: <p>Canvas doesn't have elements, nor does a circle that you draw, for example, on a canvas have any events attached to it - it's quite different from working in the DOM.</p>
+
+<p>You need to keep track of the x/y positions of each of the 'elements' that you draw on your canvas, and when a mouse, or touch, event occurs, take the x/y position of that event and match it against the x/y position of your canvas 'elements'.</p>
+
+<p>However, what you'll need to do also, it a bit of basic collision detection, so that the x/y positions of your input (mouse/touch) don't have to match up exactly with the x/y position of your canvas 'elements'.</p>
+
+<p>Using Kinetic, though, you could fairly easily detect when you're on a mobile device that has touch event support, and then alter the 'mousedown', 'mouseup', 'click', etc. events within Kinetic:</p>
+
+<pre><code>var _START, _MOVE, _END;
+if('ontouchstart' in window) {
+    _START = 'touchstart';
+    _MOVE = 'touchmove';
+    _END = 'touchend';
+}
+else {
+    _START = 'mousedown';
+    _MOVE = 'mousemove';
+    _END = 'mouseup';        
+}
+</code></pre>
+
+<p>...and then use _START/_MOVE/_END in Kinetic's addEventListener function.</p>
+
+<p>Hope that helps somewhat. Of course, do be careful setting global variables, it's generally bad practice, and this is only an example.</p>
+
+<p>Kinetic is <a href=""http://www.kineticjs.com/"" rel=""nofollow"">here</a>, and there's a good write up of touch and gesture events (gestures for pinch/zoom) <a","Q: Loop for onmousemove event
+A: <p>I'm also not entirely sure what your end-goal is, but I'll take a stab at it.</p>
+
+<p>I would recommend changing <code>moveHover</code> to being the class instead of the ID. Then you could do something like this:</p>
+
+<pre><code>var mouseHover = null;
+
+window.onmousemove = function (e) {
+  if(mouseHover != null){
+    var x = e.clientX;
+    var y = e.clientY;
+    mouseHover.style.top = (y+20) + 'px';
+    mouseHover.style.left = (x+20) + 'px';
+  }
+};
+
+function onHover(e){
+  mouseHover = e.target.querySelector('.moveHover');
+}
+
+var elements = document.getElementsByClassName('imgHover');
+for(var i = 0; i &lt; elements.length; i++){
+  elements[i].onmouseenter = onHover;
+}
+</code></pre>
+
+<p>The loop runs one time to set the <code>onmouseenter</code> event. Sure beats moving all <code>.moveHover</code> elements all the time.</p>
+"
+P3-333773,"Question title: How to Practically Ship GLSL Shaders with your C++ Software
+Tags: c++, opengl, glsl
+Question body: During OpenGL initialization, the program is supposed to do something like:
+
+<Get Shader Source Code>
+<Create Shader>
+<Attach Source Code To Shader>
+<Compile Shader>
+
+Getting source code could be as simple as putting it in a string like:
+(Example taken from SuperBible, 6th Edition)
+
+static const char * vs_source[] =
+{
+ ""#version 420 core \n""
+ "" \n""
+ ""void main(void) \n""
+ ""{ \n""
+ "" gl_Position = vec4(0.0, 0.0, 0.0, 1.0); \n""
+ ""} \n""
+};
+
+The problem is that it is hard to edit, debug and maintain GLSL shaders directly in a string. So getting the source code in a string from a file is easier for development:
+
+std::ifstream vertexShaderFile(""vertex.glsl"");
+std::ostringstream vertexBuffer;
+vertexBuffer << vertexShaderFile.rdbuf();
+std::string vertexBufferStr = vertexBuffer.str();
+// Warning: safe only until vertexBufferStr is destroyed or modified
+const GLchar *vertexSource = vertexBufferStr.c_str();
+
+The problem now is how to ship the shaders with your program? Indeed, shipping source code with your application may be a problem. OpenGL supports ""pre-compiled binary shaders"" but the Open Wiki states that:
+
+ Program binary formats are not intended to be
+ transmitted. It is not reasonable to expect different hardware vendors
+ to accept the same binary formats. It is not reasonable to expect
+ different hardware from the same vendor to accept the same binary
+ formats. [...]
+
+How to practically ship GLSL shaders with your C++ software?","Q: How to import libraries in OpenGL GLSL
+A: <p>There is no way that is supported by OpenGL itself without extensions. Many engines that wrap OpenGL add their own preprocessor to handle #include macros to solve this problem, but this qualifies as ""a facade over the API which concatenates strings in order to mix shader code with a library code.""</p>
+
+<p>The <a href=""https://stackoverflow.com/questions/10754437/how-to-using-the-include-in-glsl-support-arb-shading-language-include"">ARB_shading_language_include</a> extension provides an OpenGL version of this functionality, but may not be available on your particular machine. For an overview on this extension, see this question: <a href=""https://stackoverflow.com/questions/10754437/how-to-using-the-include-in-glsl-support-arb-shading-language-include"">How to Using the #include in glsl support ARB_shading_language_include</a></p>
+","Q: Why does my #version 330 shader run on older opengl?
+A: <p>It is possible (and confirmed by your comment), that if you request an OpenGL context older than your driver supports, GLSL shaders with a <code>#version</code> tag higher than advertised by <code>GL_SHADING_LANGUAGE_VERSION</code> will still compile. The spec does not directly relate a <code>GL_SHADING_LANGUAGE_VERSION</code> to support for a <code>#version</code> tag. It only says ""Any number representing a version of the language a compiler does not support will cause an error to be generated."" (section 3.3).</p>
+","Q: Colors set in fragment shader not showing GLSL 1.30
+A: <p>I got some time to look at this and found that you had a small copy paste error:</p>
+
+<pre class=""lang-cpp prettyprint-override""><code>unsigned int CreateShader(std::string&amp; vertexShader, std::string&amp; fragmentShader) {
+    unsigned int program = glCreateProgram();
+    unsigned int vs = CompileShader(GL_VERTEX_SHADER, vertexShader);
+    unsigned int fs = CompileShader(GL_FRAGMENT_SHADER, fragmentShader);
+
+    glAttachShader(program, vs);
+    glAttachShader(program, vs); //&lt;--should be fs
+</code></pre>
+
+<p>You are attaching the vertex shader twice. This will set an OpenGL error and actually the way I found it is with a OpenGL debugging method I usually use. When I went to test your code more in depth, I surrounded all OpenGL calls with a define which stops execution if OpenGL sets an error. I put this at the top of the source and recommend using this:</p>
+
+<pre class=""lang-cpp prettyprint-override""><code>#include &lt;cstdlib&gt;
+#include &lt;iostream&gt;
+#include &lt;iomanip&gt;
+
+void CheckOpenGLError(const char *stmt, const char *fname, int line);
+#define GL_CHECK(stmt)                                   do                                                   {                                                        stmt;                                                CheckOpenGLError(#stmt, __FILE__, __LINE__);     } while (0)
+
+void CheckOpenGLError(const char *stmt, const char *fname, int line)
+{
+    GLenum err = glGetError();
+    if (err != GL_NO_ERROR)
+    {
+        std::cout &lt;&lt; ""OpenGL error 0x"" &lt;&lt; std::setfill('0') &lt;&lt; std::setw(8) &lt;&lt; std::hex &lt;&lt; err &lt;&lt; std::dec","Q: OpenGL - Why am i getting this error? COMPILATION_FAILED version '330' is not supported
+A: <p>You're trying to compile <code>#version 330</code> GLSL code on a GL 3.2 context.  Since <a href=""https://en.wikipedia.org/wiki/OpenGL_Shading_Language#Versions"" rel=""nofollow noreferrer"">GL 3.2 only supports <code>#version</code>s up to <code>150</code></a> that won't work.</p>
+<p>Either re-write your GLSL to target <code>#version 150</code> or request a GL 3.3 context.</p>
+","Q: OpenGL Shader Version Compile Error
+A: <pre><code>#version 330 core
+</code></pre>
+
+<p>This says that your shader uses GLSL version 3.30.</p>
+
+<p>This:</p>
+
+<blockquote>
+  <p>Version: 3.2.9756 Compatibility Profile Context</p>
+</blockquote>
+
+<p>Means that your OpenGL version is 3.2. <a href=""http://www.opengl.org/wiki/GLSL_Core_Language#Version"" rel=""noreferrer"">The GLSL version that corresponds with OpenGL 3.2 is 1.50.</a> Which is less than 3.30. Hence the lack of compilation.</p>
+
+<p>Update your drivers; those are extremely old. Your card should be able to support GL 4.2.</p>
+"
+P3-578941,"Question title: How to refer to dataTable parent within the dataTable?
+Tags: java, jsf, jsf-2
+Question body: Consider a dummy case:
+
+<h:form id=""wrapperForm"">
+ <h:panelGroup id=""rowsContainer"">
+ <h:dataTable id=""rowsTable"" value=""#{bean.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me to update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+</h:form>
+
+On button click, the id=rowsContainer gets successfully updated as it should.
+
+However, if I add ui:repeat there, it does not work anymore:
+
+<h:form id=""wrapperForm"">
+ <ui:repeat id=""blocksRepeat"" var=""block"" value=""#{bean.blocks}"">
+ <h:panelGroup id=""rowsWrapper"">
+ <h:dataTable id=""rowsTable"" value=""#{block.rows}"" var=""row"" >
+ <h:column>
+ <h:commandButton value=""Click me 2 update (#{component.parent.parent.parent.clientId})"">
+ <f:ajax render="":#{component.parent.parent.parent.clientId}"" />
+ </h:commandButton>
+ </h:column>
+ </h:dataTable>
+ </h:panelGroup>
+ </ui:repeat>
+</h:form>
+
+Instead, this gets:
+
+<f:ajax> contains an unknown id ':wrapperForm:blocksRepeat:0:rowsWrapper' - cannot locate it in the context of the component j_idt363
+
+However, that component is really there with that ID, so the EL should be ok. Somehow the ui:repeat breaks the case. Is it possibly trying to evaluate the EL before the actual loop?
+
+How do you refer to the rowsWrapper element from within the dataTable?
+
+Note: I recently asked about odd dataTable naming within ui:repeat, which turned out to be a bug. This issue should not be related to that, however, as I am wrapping the dataTable within a panelGroup as suggested here.","Q: How to pass parameter to valueChangeListener in p:dataTable?
+A: <p>In this particular case, you could get it by evaluating the <code>#{supplier}</code> programmatically:</p>
+
+<pre><code>public void checkBoxListener(ValueChangeEvent event) {
+    FacesContext context = FacesContext.getCurrentInstance();
+    Supplier supplier = context.getApplication().evaluateExpressionGet(context, ""#{supplier}"", Supplier.class);
+    // ...
+}
+</code></pre>
+
+<p>However, this is plain ugly, you're synchronously submitting the entire form by <code>onchange=""submit()""</code>. I recommend to throw in some ajax for that. </p>
+
+<pre><code>&lt;h:selectBooleanCheckbox value=""#{supplierAccount.supported}""&gt;
+    &lt;f:ajax listener=""#{bean.checkBoxListener}"" render=""???"" /&gt;
+&lt;/h:selectBooleanCheckbox&gt;
+</code></pre>
+
+<p><em>(the <code>render</code> attribute is up to you)</em></p>
+
+<p>with</p>
+
+<pre><code>public void checkBoxListener(AjaxBehavior event) {
+    Boolean value = (Boolean) ((UIInput) event.getComponent()).getValue();
+    FacesContext context = FacesContext.getCurrentInstance();
+    Supplier supplier = context.getApplication().evaluateExpressionGet(context, ""#{supplier}"", Supplier.class);
+    // ...
+}
+</code></pre>
+
+<p>Or if your environment supports EL 2.2 and thus specifying method arguments in EL:</p>
+
+<pre><code>&lt;h:selectBooleanCheckbox value=""#{supplierAccount.supported}""&gt;
+    &lt;f:ajax listener=""#{bean.checkBoxListener(component, supplier)}"" render=""???"" /&gt;
+&lt;/h:selectBooleanCheckbox&gt;
+</code></pre>
+
+
+
+<pre><code>public void checkBoxListener(UISelectBoolean checkbox, Supplier supplier) {
+    boolean selected = checkbox.isSelected();
+    //","Q: JSF-dialog disappears instantly
+A: <p>Could it be that the page is refreshing right after the dialog is shown? I would suggest trying to use the primefaces commandLink rather than the native jsf commandLink since the primefaces commandLink has <code>ajax=true</code> set by default I believe.</p>
+
+<p>change <code>&lt;h:commandLink...</code> to <code>&lt;p:commandLink...</code></p>
+","Q: Primefaces: Update (refresh) p:panel inside p:rowExpansion
+A: <p>I recommend you to try using ID of the panel without colon on the beginning, so:</p>
+
+<pre><code>update=""mainForm:vmt:0:refreshRowExpPanel""
+</code></pre>
+
+<p>Also you may like to read this post about <a href=""https://stackoverflow.com/questions/8634156/how-to-reference-components-in-jsf-ajax-cannot-find-component-with-identifier/8644762#8644762"">making references</a>.</p>
+","Q: update rich:datatable when rich:inputNumberSlider value change
+A: <p>You should put <code>a4j:support</code> as a child of <code>rich:inputNumberSlider</code> in order to make it work.</p>
+
+<p>Also for performance and usability reasons I would consider using <code>ignoreDupResponses</code> and <code>requestDelay</code> attributes (<a href=""http://livedemo.exadel.com/richfaces-demo/richfaces/support.jsf?tab=info"" rel=""nofollow"">Documentation</a>):</p>
+
+<pre><code>&lt;rich:inputNumberSlider id=""slider""
+    rendered=""#{bean.showReductionForm}""
+    value=""#{bean.reduction}"" 
+    showArrows=""true""
+    width=""220""&gt;
+
+    &lt;a4j:support event=""onchange"" reRender=""datatableId""
+        ajaxSingle=""true""
+        actionListener=""#{bean.appRed}""
+        ignoreDupResponses=""true""
+        requestDelay=""300""/&gt; 
+
+&lt;/rich:inputNumberSlider&gt;
+</code></pre>
+","Q: Multiple rowSelection listeners in p:dataTable
+A: <p>I would go with having just one <code>rowSelect</code> listener, without any <code>disabled</code> conditions:</p>
+
+<pre><code>&lt;p:ajax event=""rowSelect"" listener=""#{backingOne.tableChangeListnener}"" 
+    update=""menuArea"" /&gt;
+</code></pre>
+
+<p>Then let the backing bean decide what should be done given the selected row. Have a look at the <a href=""http://www.primefaces.org/showcase/ui/datatableRowSelectionInstant.jsf"" rel=""nofollow"">PrimeFaces ShowCase</a> for an example on how to get the selected row in the backing bean. From that information the backing bean surely must know what to do. Basically, you could just call the appropriate backing bean implementation in one of the backing beans.</p>
+
+<p>You haven't given us any code for the left view, but I would recommend something like (if you don't do already):</p>
+
+<pre><code>&lt;h:panelGroup id=""menuArea""&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'ONE'}""&gt;
+        ... code for selection ""ONE"" ...
+    &lt;/ui:fragment&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'TWO'}""&gt;
+        ... code for selection ""TWO"" ...
+    &lt;/ui:fragment&gt;
+    &lt;ui:fragment rendered=""#{leftMenuBacking.selection == 'THREE'}""&gt;
+        ... code for selection ""THREE"" ...
+    &lt;/ui:fragment&gt;
+&lt;/h:panelGroup&gt;
+</code></pre>
+
+<p>In this way, your left area will be re-rendered (i.e. updated) for every <code>rowSelect</code> and"
+P3-903928,"Question title: Using a web URL for SUGGEST_COLUMN_ICON_1 for Search Suggestions
+Tags: android, url, uri, search-suggestion, android-searchmanager
+Question body: I have a SearchManager setup where a suggestions dropdown will display as the user types. The results are from my server (http). I would like to display an icon with each option (if the file in fact does exist).
+
+Looking at the docs, I see the options for the constant column SUGGEST_COLUMN_ICON_1 allows for these options:
+
+Column name for suggestions cursor. Optional. If your cursor includes this column, then all suggestions will be provided in a format that includes space for two small icons, one at the left and one at the right of each suggestion. The data in the column must be a resource ID of a drawable, or a URI in one of the following formats:
+
+content (SCHEME_CONTENT)
+android.resource (SCHEME_ANDROID_RESOURCE)
+file (SCHEME_FILE) 
+
+All I have is a URL. Which option would work best for me?
+
+Here is the class where I am doing this:
+
+public class MyCustomSuggestionProvider extends SearchRecentSuggestionsProvider {
+
+ public static final String AUTHORITY = ""---.MyCustomSuggestionProvider"";
+ public static final int MODE = DATABASE_MODE_QUERIES;
+ private final static String[] COLUMN_NAMES = {BaseColumns._ID,
+ SearchManager.SUGGEST_COLUMN_TEXT_1,
+ SearchManager.SUGGEST_COLUMN_TEXT_2,
+ SearchManager.SUGGEST_COLUMN_QUERY,
+ SearchManager.SUGGEST_COLUMN_INTENT_DATA,
+ SearchManager.SUGGEST_COLUMN_INTENT_EXTRA_DATA,
+ SearchManager.SUGGEST_COLUMN_ICON_1,
+ SearchManager.SUGGEST_COLUMN_INTENT_ACTION};
+
+ public MyCustomSuggestionProvider() {
+ setupSuggestions(AUTHORITY, MODE);
+ }
+
+ @Override
+ public Cursor query(Uri uri, String[] projection, String selection,
+ String[] selectionArgs, String sortOrder) {
+
+ Cursor recentCursor = super.query(uri, projection, selection,
+ selectionArgs, sortOrder);
+
+ String query = selectionArgs[0];
+ if (query == null || query.length() < 3) {
+ return recentCursor;
+ }
+
+ final MatrixCursor customCursor = new MatrixCursor(COLUMN_NAMES);
+
+ // Get web results from Retrofit Library
+ List<TheProfile> suggestions = RestClient.get().getCustomSearch(query, MyApp.getUserId());
+
+ for (TheProfile suggestion : suggestions) {
+
+ Uri searchIconUri = Uri.parse(""http:/---/profile_images/"" + String.valueOf(suggestion.id) + "".png"");
+ try {
+ customCursor.addRow(new Object[]{
+ suggestion.id, suggestion.profile, suggestion.subcategory, suggestion.profile, suggestion.profile, suggestion.subcategory, searchIconUri, ""android.intent.action.SEARCH""});
+ } catch (Exception e) {
+ e.printStackTrace();
+ }
+ }
+ return customCursor;
+ }
+}","Q: Using SearchManager's SUGGEST_COLUMN_ICON_1 to display a local file
+A: <p>One way is to copy source code from <code>android.content.SearchRecentSuggestionsProvider</code>, place it in your class that extends ContentProvider, and customize <code>setupSuggestions(String, int)</code>. Specifically, you would be changing this:</p>
+
+<pre><code>Uri uriFile = Uri.fromFile(new File(""path/to/file""));
+
+mSuggestionProjection = new String [] {
+        ""0 AS "" + SearchManager.SUGGEST_COLUMN_FORMAT,
+
+        // Here, you would return a file uri: 'uriFile'
+        ""'android.resource://system/""
+                + com.android.internal.R.drawable.ic_menu_recent_history + ""' AS ""
+                        + SearchManager.SUGGEST_COLUMN_ICON_1,
+        ""display1 AS "" + SearchManager.SUGGEST_COLUMN_TEXT_1,
+        ""query AS "" + SearchManager.SUGGEST_COLUMN_QUERY,
+        ""_id""
+};
+</code></pre>
+
+<p>I prefer the following though. Extend <code>SearchRecentSuggestionsProvider</code> and override the <code>query(...)</code> method. Here, intercept <code>SearchManager.SUGGEST_URI_PATH_QUERY</code> and return a cursor.</p>
+
+<pre><code>public class SearchSuggestionProvider extends SearchRecentSuggestionsProvider {
+
+    private UriMatcher matcher;
+
+    private static final int URI_MATCH_SUGGEST = 1;
+
+    public SearchSuggestionProvider() {
+        super();
+
+        matcher = new UriMatcher(UriMatcher.NO_MATCH);
+
+        // Add uri to return URI_MATCH_SUGGEST
+        matcher.addURI(SearchSuggestionProvider.class.getName(), 
+                         SearchManager.SUGGEST_URI_PATH_QUERY, URI_MATCH_SUGGEST);
+
+        setupSuggestions(SearchSuggestionProvider.class.getName(), 
+                                                           DATABASE_MODE_QUERIES);
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, 
+","Q: Using SearchManager's SUGGEST_COLUMN_ICON_1 to display a local file
+A: <p>I had a similar issue and could not make the other solutions work. I finally substituted the cursor with a new one containing the data I needed in query().</p>
+
+<pre><code>public class RecentQueriesProvider extends SearchRecentSuggestionsProvider {
+    public final static String AUTHORITY = ""com.package.RecentQueriesProvider"";
+    public final static int MODE = DATABASE_MODE_QUERIES;
+
+    public RecentQueriesProvider() {
+        setupSuggestions(AUTHORITY, MODE);
+    }
+
+    // We override query() to replace the history icon in the recent searches suggestions. We create a new cursor
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        Cursor superCursor = super.query(uri, projection, selection, selectionArgs, sortOrder);
+        Uri iconUri = Uri.parse(""android.resource://"" + getContext().getPackageName() + ""/drawable/ic_action_time"");
+        MatrixCursor newCursor = new MatrixCursor(superCursor.getColumnNames());
+        superCursor.moveToFirst();
+        while (superCursor.moveToNext()){
+            newCursor.addRow(new Object[]{
+                    superCursor.getInt(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_FORMAT)),
+                    iconUri,
+                    superCursor.getString(superCursor.getColumnIndex(SearchManager.SUGGEST_COLUMN_TEXT_1)),
+                    superCursor.getString(superCursor.getColumnIndex(""suggest_intent_query"")),
+                    superCursor.getInt(superCursor.getColumnIndex(""_id""))
+            });
+        }
+       return newCursor;
+    }
+}
+</code></pre>
+","Q: Custom Suggestions in Search with custom layout
+A: <p>So this is possible, but it's quite a doozy and kind of hacky. You have to create a ContentProvider to serve up the images from your app's internal cache directory (see my answer here <a href=""https://stackoverflow.com/a/15667914/473201"">https://stackoverflow.com/a/15667914/473201</a> ). </p>
+
+<p>Then, since your file ContentProvider is going to be accessed on the main UI thread, you can't download the images there. You have to download all the images in the query() function of your search suggestions ContentProvider. If you put them in your app's internal cache dir, the file ContentProvider can return them when the SearchView asks for them.</p>
+
+<p>Something like:</p>
+
+<pre><code>class ImagesProvider extends ContentProvider {
+...
+// stuff from https://stackoverflow.com/a/15667914/473201
+...
+}
+</code></pre>
+
+<p>Then in your search ContentProvider:</p>
+
+<pre><code>@Override
+public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+
+   // create a cursor table of results
+   MatrixCursor mc = new MatrixCursor(columns);
+   for (SearchResult res : results) {
+
+      String filename = res.getId();
+      ImagesProvider.downloadAndSaveFile(filename, res.getPictureUrl());
+
+      mc.addRow(new Object[] {
+        res.getId(),
+        res.getName(),
+        ContentUris.withAppendedId(ImagesProvider.CONTENT_URI, filename)
+      });
+   }
+   return mc;
+}
+</code></pre>
+","Q: Custom Suggestions in Search with custom layout
+A: <p>I know this is an old question, but StackOverflow posts on the topic seem sparse. </p>
+
+<p>I spent a good amount of time (~5 hours) trying to get search to work with a custom layout (wanted results to be full screen and segmented by category, it is quite a custom layout) and using the methodology described in the <a href=""http://developer.android.com/guide/topics/search/adding-custom-suggestions.html"" rel=""nofollow"">android documentation</a> on the subject, however my SearchActivity (with its defined custom layout) was never being created when using the SearchWidget as the Android system was calling my Content Provider's query method directly and presenting results in an ugly dropdown list. I ended up rolling my own custom search and it took ~1 hour, so short answer is, roll your own.</p>
+","Q: Android: Add images from url on custom suggest icon on search widget
+A: <p>You can use this:</p>
+
+<pre><code>Uri.parse(""android.resource://"" + YOUR_APP_PACKAGE + ""/"" + resourceId);
+</code></pre>
+
+<p>E.g.:</p>
+
+<pre><code>Uri.parse(""android.resource://com.mycompany.myapp/"" + R.drawable.suggest_icon);
+</code></pre>
+"
+P3-442637,"Question title: /s/S in ANTLR parser rules
+Tags: java, regex, escaping, antlr, antlr4
+Question body: I want to write a parser rule to parse a valid String, my rule goes like this:
+
+STRING: '""' [\s\S]+ '""';
+
+But it gives me a warning saying invalid escape sequence \s. I tried other escape sequence like \t, \n... they are all fine.
+
+Can anyone tell me what's going on? \s\S is not supported? What alternatives can I find for parse a valid String?
+
+Thanks!","Q: Dealing with escape sequences in ANTLR string literals
+A: <p>There are different approaches possible. I recommend not to touch the text in any way until you really need it. In my code base I have a function which takes any rule context and returns its text. If that rule context is a special text literal context, then it also does unquoting and escape conversion:</p>
+<pre class=""lang-js prettyprint-override""><code>/**
+ * Returns the text which the given context matched.
+ *
+ * @param context The parser context for which to return the text. If that is a text literal, some special
+ *                processing takes place to replace escape sequences, double quotes etc.
+ *
+ * @param convertEscapes Indicates if escape sequences should be handled for text literals.
+ *
+ * @returns The text for the context.
+ */
+export const getText = (context: RuleContext, convertEscapes: boolean): string =&gt; {
+    if (context instanceof TextLiteralContext) {
+        let result = &quot;&quot;;
+
+        for (let index = 0; index &lt; context.getChildCount(); ++index) {
+            const child = context.textStringLiteral(index);
+            // eslint-disable-next-line no-underscore-dangle
+            const token = child._value;
+            if (token.type === MySQLParser.DOUBLE_QUOTED_TEXT || token.type === MySQLParser.SINGLE_QUOTED_TEXT) {
+                let text = token.text || &quot;''&quot;;
+                const quoteChar = text[0];
+                const doubledQuoteChar = quoteChar.repeat(2);
+                text = text.substring(1, text.length - 1); // Remove outer quotes.
+                text = text.replace(doubledQuoteChar, quoteChar); // Add replace double quote chars.
+
+                result += text;
+
+                break;
+            }
+        }
+
+        if (convertEscapes) {
+            const temp = result;
+            result = &quot;&","Q: Does ANTLR provide these features?
+A: <ol>
+<li>ANTLR reports the possible tokens at mismatch, so you could use it for autocompletion</li>
+<li>The ANTLR visitor pattern is very generic. ANTLR generates the interface, you have to implement it, so you could give in features you want</li>
+<li>ANTLR strictly separates lexing and parsing. So assigning different token types to the same token is not possible</li>
+<li>You probably may implement a search mode with ANTLR, but it would not be rather efficient (unless you add a separate efficient search besides)</li>
+</ol>
+
+<p>I think that a PEG-Parser would be more suitable for your requirements. Yet keep in mind that the strict separation of parsing and lexing is more performant.</p>
+
+<p>If you do not already use DFA-regexes for lexing and if performance is an issue, than switching technology (either to ANTLR or to PEG-Parsers) could be a good next step.</p>
+","Q: Grammar To Parse Multiline Comments and String Literals Simultaneously
+A: <p>Basically your problem is: inside a string literal, comments (/* and //) must be ignored, and vice versa. IMO this can only be tackled by sequential reading. when walking through the source file on a character-by-character basis, you might approach this as a state machine with the states Text, BlockComment, LineComment, StringLiteral.</p>
+
+<p>This is a hard problem to try to solve with regex, or even a grammar.</p>
+
+<p>Mind you, any C/C++/C#/Java lexer also needs to handle this exact same problem. I'm quite sure it employs a state machine-like solution. So what I'm suggesting is, if you can, customize your lexer in this way.</p>
+","Q: ANTLR vs parboiled
+A: <p>Today, Parboiled is mainly scala-tool. So, if you are using scala it may be better solution for most cases.</p>
+
+<h1>Ease of use</h1>
+
+<p>ANTLR should be much easier for beginners. It's easier to start with.</p>
+
+<ul>
+<li>There's the <a href=""https://pragprog.com/book/tpantlr2/the-definitive-antlr-4-reference"" rel=""nofollow"">book</a> about ANTLR. It's also well described in <a href=""https://www.manning.com/books/dsls-in-action"" rel=""nofollow"">DSLs in action</a>. And it has better documentation in general.</li>
+<li>There are ANTLR plugins for different IDEs. They will allow you to see the AST and give you some other support.</li>
+</ul>
+
+<p>Parboiled is a scala library. You will have syntax highlights and type check out of the box. Parboiled1 works fine in most IDEs. Parbiled2 doesn't (will be fixed soon in Idea). The library uses macro-expressions and the most IDEs are not comfortable with it. That's why you will have everything red.</p>
+
+<p>But both are pretty easy to start with.</p>
+
+<ul>
+<li>You can try ANTLR from console (please correct me if I'm wrong).</li>
+<li>You can install sbt add parboiled as a dependency and play in scala console.</li>
+</ul>
+
+<h1>Scalability</h1>
+
+<p>In my opinion Parboiled is more scalable. Because you are writing scala code. You can decompose your parser to multiple scala traits and mix them one with another. You may create DateTime parser, and mix it to LogEvent parser or $PROTOCOL_NAME parser. And reuse them easily.
+For","Q: ANTLR vs parboiled
+A: <p>Well if I have to compare as a developer who have recently used both frameworks as a newbie to parsing frameworks, then I have the below comparison.</p>
+<div class=""s-table-container"">
+<table class=""s-table"">
+<thead>
+<tr>
+<th></th>
+<th>ANTLR</th>
+<th>Parboiled</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>It has better documentation in general, has its own website, there’s a book (The Definitive ANTLR reference by Terrence Parr), have multiple examples available in git.</td>
+<td>It has limited documentation, that is only available in git.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>There are ANTLR plugins for different IDEs that allows to see the syntax diagram of rules, check parseTree for the inputs. It helps a lot in writing the rules.</td>
+<td>It does not have any plugins for IDEs.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>It’s a java framework, written in java.</td>
+<td>It’s a Scala library/framework and is good if we are writing the parser in Scala. And Parboiled2 doesn’t support java. So, if we have to use it in java, we need the old Parboiled1.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>In Antlr we write the parsing rules or the grammars separately in .g4 files. We need to generate *.java files corresponding to the grammar first. And regenerate every time we change the grammar.</td>
+<td>In Parboiled we have to write the parsing rules and grammar in the java itself.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>In antlr we get the ParseTree (which is similar to AST) by passing"
+P3-292183,"Question title: SQL get the specific results based on date
+Tags: sql, if-statement, case
+Question body: I have a table like this, 
+
+Country | Store | Stock | Display | Designation | Date
+--------------- | --------- | ----- | ------- | -------------| ----------
+USA | USD | 10 | Yes | Merchandiser | 2017-07-16 
+USA | USD | 20 | Yes | Merchandiser | 2017-07-16
+USA | USD | 30 | Yes | Promoter | 2017-07-16
+USA | USD | 40 | Yes | Promoter | 2017-07-16
+
+I want to be result like this
+
+Country | Store | Stock | Display | Designation | Date
+--------------- | --------- | ----- | ------- | -------------| ----------
+USA | USD | 30 | Yes | Promoter | 2017-07-16
+USA | USD | 40 | Yes | Promoter | 2017-07-16
+
+Condition is date are some in both merchandiser and promoter get only promoter records only. if same date get promoter data, Dynamically check the date.
+How can i achieve this?","Q: if else condition using sql query
+A: <p>Try This    </p>
+
+<pre><code>SELECT County, 
+           Store , 
+           (CASE WHEN (Designation = 'Merchandiser') THEN (SELECT SUM(STOCK) FROM TABLE WHERE County = County AND Designation = 'Promoter' GROUP BY County) ELSE STOCK END) AS ""stock"",
+           Display, 
+           Designation
+FROM table
+</code></pre>
+
+<p>This request give you the needed result.</p>
+","Q: if else condition using sql query
+A: <pre><code>Select a.Country, a.Store
+, Stock = CASE WHEN a.Designation = ""Merchendiser"" THEN b.Stock ELSE a.Stock
+, Display = CASE WHEN a.Designation = ""Merchendiser"" THEN b.Display ELSE a.Display
+, a.Designation
+FROM YourTable a LEFT JOIN YourTable b WHERE b.Designation = ""Promoter""
+</code></pre>
+
+<p>may do the trick. Unable to test at the moment. </p>
+
+<p>Edit: I see that you havent stated which SQL you use (i.e. SQL server, MySQL, PostgreSQL etc., so depending on that this solution may not be able to run). </p>
+","Q: if else condition using sql query
+A: <p>Please try the below code to create temporary table</p>
+
+<pre><code>--===== If the test table already exists, drop it
+ IF OBJECT_ID('TestDB..#mytable','U') IS NOT NULL
+     DROP TABLE #mytable
+ --===== Create the test table with 
+ CREATE TABLE #mytable 
+        (
+        Country varchar(20),
+        Store varchar(20),
+        Stock int,
+        Display varchar(5),
+        Designation varchar(20)
+        )
+   --===== Insert the test data into the test table
+ INSERT INTO #mytable 
+       (Country, Store, Stock, Display, Designation)
+
+
+ SELECT 'SG','a','2','YES','Merchandiser' UNION ALL
+ SELECT 'SG','a','4','YES','Promoter' 
+</code></pre>
+
+<p>Now use the below above query</p>
+
+<pre><code>SELECT Country, 
+       Store , 
+       (CASE WHEN (Designation = 'Merchandiser') THEN (SELECT SUM(STOCK) FROM #mytable WHERE Country = Country AND Designation = 'Promoter' GROUP BY Country) ELSE STOCK END) AS ""stock"",
+       Display, 
+       Designation FROM #mytable
+</code></pre>
+","Q: Top two days select for multiple rows?
+A: <p>Your desired result set has the prices in separate columns rather than separate rows.  That suggests conditional aggregation:</p>
+<pre><code>SELECT TICKERID,
+       MAX(CASE WHEN SEQNUM = 1 THEN CLOSEPRICE END) as CURRENT_CLOSEPRICE,
+       MAX(CASE WHEN SEQNUM = 2 THEN CLOSEPRICE END) as  PREVIOUS_CLOSEPRICE,
+       MAX(TICKERDATE) AS CURRENT_TRADEDATE,
+       MIN(TICKERDATE) AS PREVIOUS_TRADEDATE
+FROM (SELECT SP.*,
+             ROW_NUMBER() OVER (PARTITION BY TICKERID ORDER BY TICKERDATE DESC) AS SEQNUM
+      FROM STOCKPRICES SP
+     ) SP
+WHERE SEQNUM &lt;= 2
+GROUP BY TICKERID;   
+</code></pre>
+<p>Then for performance, you can add an index on <code>(TICKERID, TICKERDATE DESC)</code>.</p>
+","Q: if else condition using sql query
+A: <p>I think you are expecting query like this</p>
+
+<pre>
+
+    Select a.Country, a.Store
+    , (CASE WHEN a.Designation = ""Merchendiser"" THEN (select  Top 1 b.Stock from YourTable b where b.Designation = ""Promoter"" and b.Country = a.Country and b.Store = a.Store order by id desc) ELSE a.Stock) as Stock
+    , a.Display
+    , a.Designation
+    FROM YourTable a WHERE b.Designation = ""Promoter""
+
+</pre>
+"
+P3-222837,"Question title: Auto Creating a Table in SQL
+Tags: php, mysql, sql
+Question body: I wonder if someone can help?
+
+I am new to PHP and have started creating a membership based website as a project to try and learn some new PHP and I was wondering what the correct syntax would be to auto-create a table?
+
+Here is my current code, I am looking to create an individual table for each user however upon trying and trying I can't seem to get it to work!
+
+Any suggestions/corrections?
+
+<?php
+ require(""dbconnection.php"");
+
+ if(empty($_SESSION['username'])) {
+ header(""Location: index.php"");
+ die(""Redirecting to index.php""); 
+ }
+
+ $user = $_SESSION['username'];
+ $sql = ""CREATE TABLE $user (id int(5) NOT NULL)"";
+ $result = mysql_query($sql);
+
+ if(!$result) {
+ echo ""FAILED"";
+ }
+ echo ""CREATED"";
+?>
+
+The dbconnection.php file is working correctly as all my other pages call it in order to carry out other tasks.","Q: Prepared statement for adding tables to MySQL (PHP)
+A: <p>I guess you're thinking about how to avoid SQL injection into your query via that <code>$MyServer</code> variable in your sample program.</p>
+
+<p>You cannot use a parameterized value to name a table (or a database, or a column) in SQL. You must do the variable substitution shown in your program.</p>
+
+<p>You can use php to sanitize your <code>$MyServer</code> variable before you use it for subsitution though.</p>
+
+<p>For example:   <a href=""https://stackoverflow.com/questions/9351306/how-to-check-if-a-php-string-contains-only-english-letters-and-digits"">How to check, if a php string contains only english letters and digits?</a>  </p>
+
+<p>You could do this, or something like it. This requires the variable to start with a letter, then contain up to seven more characters that are letters or digits. If the variable doesn't match it throws an exception.</p>
+
+<pre><code>if (!preg_match('^/[A-Za-z][A-Za-z0-9]{0,7}$/', $MyServer)) {
+     throw new Exception ('username unsuitable for use as a table name');
+}
+</code></pre>
+","Q: How to pass form data to another page and database both?
+A: <p>Why would you let the user create tables in your database in the first place (with root privileges!)?</p>
+
+<p>As for your question... Both php files submit to EnterData.php (that is if EnterData.php's <a href=""https://stackoverflow.com/questions/12680007/can-the-action-attribute-on-a-form-element-be-empty"">blank action attribute</a> is properly interpreted by the browser), so your CreateTable.php has no idea of what <code>$_POST['tableName']</code> is.</p>
+
+<p>I don't know what it is you are trying to do, but php files don't magically get to know each other's variables - you actually have to <a href=""http://php.net/manual/en/function.include.php"" rel=""nofollow noreferrer"">include</a> a file in another one to let them share a set of variables, pass the variables through <a href=""http://php.net/manual/en/reserved.variables.request.php"" rel=""nofollow noreferrer"">$_REQUEST</a> or use <a href=""https://en.wikipedia.org/wiki/Ajax_(programming)"" rel=""nofollow noreferrer"">AJAX</a> to take care of things.</p>
+
+<p>I would personally recommend using uppercase for <code>GET</code> and <code>POST</code> <a href=""https://stackoverflow.com/questions/7790576/what-are-http-method-capitalization-best-practices"">whenever possible</a>.</p>
+","Q: I want to insert members from php code into mysql database, it auto increment but no data is added
+A: <p>It seems most of the queries you made were pretty close. I would use this one:<br />
+<code>INSERT INTO `membros` (`primeironome`, `ultimonome`, `endereco`, `cidade`, `provincia`, `codigopostal`, `pais`, `telefone`, `email`) VALUES (:primeironome, :ultimonome, :endereco, :cidade, :provincia, :codigopostal, :pais, :telefone, :email);</code><br />
+or this one:<br />
+<code>INSERT INTO `membros` SET `primeironome` = :primeironome, `ultimonome` = :ultimonome, `endereco` = :endereco, `cidade` = :cidade, `provincia` = :provincia, `codigopostal` = :codigopostal, `pais` = :pais, `telefone` = :telefone, `email` = :email;</code></p>
+<p>Call <code>prepare()</code> with that, and then make sure the array you pass to <code>execute()</code> looks like this (replace <code>[...]</code> with the actual value):<br />
+<code>[&quot;primeironome&quot; =&gt; [...], &quot;ultimonome&quot; =&gt; [...], &quot;endereco&quot; =&gt; [...], &quot;cidade&quot; =&gt; [...], &quot;provincia&quot; =&gt; [...], &quot;codigopostal&quot; =&gt; [...], &quot;pais&quot; =&gt; [...], &quot;telefone&quot; =&gt; [...], &quot;email&quot; =&gt; [...] ]</code></p","Q: Dynamically insert data in a table name
+A: <p>You mean something like this?</p>
+
+<pre><code>""INSERT INTO '$table' (username,password) VALUES ('$username','$password')""
+</code></pre>
+
+<p>I'd recommend you to use prepared statements instead, though.
+<a href=""http://php.net/manual/en/pdo.prepared-statements.php"" rel=""nofollow"">http://php.net/manual/en/pdo.prepared-statements.php</a></p>
+","Q: How to insert form data using MySqli/PHP?
+A: <p>Remove quotes in your INSERT query.</p>
+
+<pre><code>$query = $db-&gt;prepare(""INSERT INTO dbname(password,email) VALUES (?,?);"");
+</code></pre>
+
+<p>Also, I'd suggest you to use functions like <a href=""http://php.net/manual/en/function.stripslashes.php"" rel=""nofollow"">stripslahes()</a> and <a href=""http://php.net/manual/en/function.trim.php"" rel=""nofollow"">trim()</a></p>
+
+<p>Use:</p>
+
+<pre><code>$loginEmail    = trim (stripslashes( $_POST['loginEmail'] ));
+$loginPassword = stripslashes( $_POST['loginPassword'] );
+</code></pre>
+"
+P3-353269,"Question title: What's wrong with this e-mail validator expression?
+Tags: regex, validation
+Question body: A contact form on a website rejected an email address I've been using for years. I assumed it was because my TLD is .Email, so I put the real address in the body and put Wrong.Address@Nowhere.com in the field. Still claimed invalid. Made it all lower case. Still claimed invalid. Removed the period. Still rejected. Examined their source code, but it looks to me like it should have accepted everything I tried except the first (which has five characters in the TLD).
+
+
+
+<input id='Textbox-2'
+ data-sf-role=""text-field-input""
+ type=""email""
+ name=""TextFieldController_0""
+ placeholder=""Email""
+ value=""""
+ pattern=\A[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\z
+ class=""form-control"" />
+
+
+
+
+
+
+(I added the line breaks to save y'all from lots of horizontal scrolling). Why is the pattern failing? Could it be the failure to surround it with quote marks?","Q: Email validation using javascript/Jquery
+A: <p>I would suggest you do some research on this.  Email addresses cannot, repeat <strong>CANNOT</strong> easily be verified by regular expressions.</p>
+
+<p>If you are looking to just validate the address portion user@host.domain that is doable. But validating ""Foo Bar"" &lt;foo@bar.baz&gt; is not easily verifiable.</p>
+
+<p>I would suggest looking at the RFCs with regard to SMTP specifically with regard to addressing to possibly craft a regular expression that will do what you want.</p>
+","Q: How could ""Beach2018!"" be a valid email address for input type ""email""?
+A: <p>I found an old iPad 2 (<a href=""https://support.apple.com/en-us/HT201471"" rel=""nofollow noreferrer"">Model A1395</a>) running iOS 9.1, and tested the form using Google Chrome (which probably uses the same engine as Safari):</p>
+
+<p>There seemed to be no validation for the <code>type=email</code> field.</p>
+
+<p>P.S. When I opened Safari and Googled ""what is my usergent"", it said Safari/601.1.  I don't know how to compare that to Safari 3-4 listed in <a href=""https://www.caniuse.com/#search=email"" rel=""nofollow noreferrer"">https://www.caniuse.com/#search=email</a>.</p>
+","Q: Validate Form not working - form and validation
+A: <p>The <code>click</code> handler does not work because you bind it to the HTML element with the id <code>submit</code> - <code>$(&quot;#submit&quot;)</code>.</p>
+<p>In the provided HTML you're using a class <code>submit</code>, not the id.</p>
+<pre><code>&lt;button type=&quot;text&quot; class=&quot;submit&quot;&gt;submit&lt;/button&gt;
+
+</code></pre>
+<p>To make a handler work change this line:</p>
+<pre class=""lang-js prettyprint-override""><code>$(&quot;#submit&quot;).click(function(){
+</code></pre>
+<p>to this one</p>
+<pre><code>$(&quot;.submit&quot;).click(function(){
+</code></pre>
+<hr />
+<p>Another option is to use id instead of class in the HTML</p>
+<pre><code>&lt;button type=&quot;text&quot; id=&quot;submit&quot;&gt;submit&lt;/button&gt;
+</code></pre>
+<hr />
+<blockquote>
+<p>any suggestions to make in javascript section or maybe i can delete this section and write another better one ....</p>
+</blockquote>
+<p>If you are a beginner, it's completely ok to have it like this. If you want to make it a bit cleaner <em>(since you're using jQuery)</em>, I'd suggest you take a look at the plugin like - <a href=""https://github.com/jquery-validation/jquery-validation"" rel=""nofollow noreferrer"">jquery-validation</a></p>
+","Q: Best practices for email address validation (including the + in gmail addresses)
+A: <p>If you need to validate emails via regexp, then <a href=""https://www.rfc-editor.org/rfc/rfc2822#section-3.4.1"" rel=""nofollow noreferrer"">read the standard</a> or at least <a href=""http://www.regular-expressions.info/email.html"" rel=""nofollow noreferrer"">this article</a>.</p>
+<p>The standard suggests to use this regexp:</p>
+<pre><code>(?:[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+)*|&quot;(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*&quot;)@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x","Q: javascript email regex validation
+A: <p>The regex is <i>valid</i> but I'll get to this in a moment. First of all, you must have extra characters in that field or something like that - running your code in the JS console in the console worked with just setting the email manually.</p>
+<p>Now the more important part - do not use that regex to check for emails - I second @PeeHaa's suggestion of <code>^.+@.+\..+$</code> - it's simple and works well enough. Yours constricts the user too much, for example, nobody can use an email from a .info domain because they can only have 2 or 3 characters at the end. As another example, a user cannot use <code>+</code> in an email, which is valid (Gmail uses to great effect). And the third thing glaringly wrong with it is it cannot handle non-English names - domains in, say, Cyrillic exist, too.</p>
+<p>If you are setting <code>email</code> to be the field.value property, then try to take <code>email.value</code> which would return <code>undefined</code></p>
+"
+P3-291807,"Question title: Android constraintlayout vertical textview alignment
+Tags: android, android-constraintlayout
+Question body: I have following layout:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+ xmlns:app=""http://schemas.android.com/apk/res-auto""
+ xmlns:tools=""http://schemas.android.com/tools""
+ android:id=""@+id/dishContainer""
+ android:layout_width=""match_parent""
+ android:layout_height=""100dp""
+ android:background=""#0ff""
+ android:clickable=""true""
+ android:focusable=""true"">
+
+ <TextView
+ android:id=""@+id/one""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:layout_marginStart=""16dp""
+ android:layout_marginEnd=""16dp""
+ android:maxLines=""3""
+ android:background=""#ff0""
+ app:layout_constraintStart_toStartOf=""parent""
+ app:layout_constraintTop_toTopOf=""parent""
+ tools:text=""One line lsfdjslkdf jksdljsdkljf sklksf klsjklsksjskfljsaklfj slkjfslkjfdskljfalskjflksdajfaklsjksadljfksfjksjkslfjsljsk lskjslksj ks flks jklsfjsl lsk slk"" />
+
+ <TextView
+ android:id=""@+id/two""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content""
+ android:background=""#0f0""
+ app:layout_constraintStart_toStartOf=""@+id/one""
+ app:layout_constraintTop_toBottomOf=""@+id/one""
+ app:layout_constraintBottom_toTopOf=""@+id/three""
+ tools:text=""Two kksldfj lskfd lksd jlkfsd jksld ksldfj sdlks dklfklsffsd klsdfjklsdf kdsflkj skldfsf sdfksdjf jsdfsjklfklskfls fklsf jklsdfjksf lksjdflk sdklsf lksfdjkls fk"" />
+
+ <TextView
+ android:id=""@+id/three""
+ android:layout_width=""wrap_content""
+ android:background=""#f00""
+ android:lines=""1""
+ android:layout_height=""wrap_content""
+ app:layout_constraintStart_toStartOf=""@+id/two""
+ app:layout_constraintTop_toBottomOf=""@+id/two""
+ app:layout_constraintBottom_toBottomOf=""parent""
+ tools:text=""Third text that dissapears, but should not go below the parent"" />
+
+</android.support.constraint.ConstraintLayout>
+
+The problem is that green textview takes too much space and ignores top and bottom constraints. If I set green text view height to 0dp
+I get this:
+
+Which is almost what I want, but if I only have very little text I get:
+
+Here my red textview is left at the bottom, even though green text view has enough free space to shrink and let red textview go up.
+
+Basically I want my red view to always be bellow green view, but when red hits the bottom of parent window it should stop there and also stop green textview from expanding.
+
+How do I achieve this?","Q: Cannot align textview
+A: <p>try this and let me know if its work.</p>
+
+<pre><code>&lt;FrameLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""&gt;
+
+&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""&gt;
+
+    &lt;TextView
+        android:id=""@+id/textView""
+        android:layout_width=""match_parent""
+        android:layout_height=""match_parent""
+        android:gravity=""center""
+        android:text=""Welcome to my app""
+        android:textAlignment=""center""
+        android:textColor=""#000000""
+        android:textSize=""18sp""
+        android:textStyle=""bold""
+        app:layout_constraintEnd_toEndOf=""parent""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintRight_toRightOf=""parent""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent"" /&gt;
+&lt;/android.support.constraint.ConstraintLayout&gt;
+</code></pre>
+
+<p></p>
+","Q: How do I align my TextView below 2 other Views in a ConstraintLayout?
+A: <p>Here is and example a <code>Button</code> below 2 <code>TextView</code> using <code>android.support.constraint.Barrier</code></p>
+
+<pre><code>&lt;android.support.constraint.ConstraintLayout 
+    xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""&gt;
+
+    &lt;TextView
+        android:id=""@+id/text1""
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        app:layout_constraintStart_toStartOf=""parent""
+        android:text=""TextView1 Line1\nLine2""
+        android:background=""#f00""
+        /&gt;
+
+    &lt;TextView
+        android:id=""@+id/text2""
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        android:layout_marginTop=""16dp""
+        android:text=""TextView2 Line1\nLine2\nLine3\nLine4""
+        app:layout_constraintStart_toEndOf=""@+id/text1""
+        android:background=""#0ff""
+        /&gt;
+
+    &lt;android.support.constraint.Barrier
+        android:id=""@+id/barrier""
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        app:barrierDirection=""bottom""
+        app:constraint_referenced_ids=""text1,text2"" /&gt;
+
+    &lt;Button
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        android:text=""Button below text 1 and text 2""
+        app:layout_constraintStart_to","Q: Android - Constraint Layout wont respect margins?
+A: <p>Please user below <code>xml</code> code to achieve proper result  </p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    android:id=""@+id/layoutNewsEventsItemContainer""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:clickable=""true""
+    android:focusable=""true""
+    android:padding=""20dp""&gt;
+
+
+    &lt;TextView
+        android:id=""@+id/lblNewsEventsItemHeadline""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:layout_marginRight=""20dp""
+        android:text=""TextViewnsd,n,snfklsdnfknkfnm,nfm,nf,mn,mfnm,sdnfm,dnf,mnsd,mfn,sdmfn,dmsnf,sdnf,nsd,fn,sdf,nms,fn,fsd""
+        app:layout_constraintEnd_toStartOf=""@id/layoutNewsEventsItemImageContainer""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent""
+
+        /&gt;
+
+    &lt;TextView
+        android:id=""@+id/lblNewsEventsItemCopy""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:layout_marginRight=""20dp""
+        android:layout_marginTop=""10dp""
+        android:text=""88888888888888888888888888888888888888888888888888888888888888888888888888""
+        app:layout_constraintEnd_toStartOf=""@id","Q: Cannot align textview
+A: <p>Remove <strong><code>FrameLayout</code></strong>  and make <strong><code>ConstraintLayout</code></strong> as root <code>view</code> it will work</p>
+
+<p>try this</p>
+
+<pre><code>&lt;android.support.constraint.ConstraintLayout
+    xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""&gt;
+
+    &lt;TextView
+        android:id=""@+id/textView""
+        android:layout_width=""wrap_content""
+        android:layout_height=""wrap_content""
+        android:gravity=""center""
+        android:layout_marginLeft=""50dp""
+        android:layout_marginRight=""50dp""
+        android:layout_marginTop=""30dp""
+        android:gravity=""center""
+        android:text=""Welcome to my app""
+        android:textAlignment=""center""
+        android:textColor=""#000000""
+        android:textSize=""18sp""
+        android:textStyle=""bold""
+        app:layout_constraintEnd_toEndOf=""parent""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintRight_toRightOf=""parent""
+        app:layout_constraintStart_toStartOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent"" /&gt;
+&lt;/android.support.constraint.ConstraintLayout&gt;
+</code></pre>
+
+<p><strong>RESULT</strong></p>
+
+<p><a href=""https://i.sstatic.net/n7xn3.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/n7xn3.png"" alt=""enter image description here""></a></p>
+","Q: ConstraintLayout - Have element take necessary space up to what's available
+A: <p>Try something like this:</p>
+
+<pre><code>&lt;android.support.constraint.ConstraintLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    xmlns:tools=""http://schemas.android.com/tools""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:layout_margin=""16dp""&gt;
+
+    &lt;TextView
+        android:id=""@+id/element1""
+        android:layout_width=""0dp""
+        android:layout_height=""wrap_content""
+        android:layout_marginEnd=""8dp""
+        android:layout_marginRight=""8dp""
+        app:layout_constraintBottom_toBottomOf=""parent""
+        app:layout_constraintLeft_toLeftOf=""parent""
+        app:layout_constraintRight_toLeftOf=""@+id/element2""
+        app:layout_constraintTop_toTopOf=""parent""
+        tools:text=""A longer text that will cause most of the bottom to get pushed outside of the parent view bounds"" /&gt;
+
+    &lt;Button
+        android:id=""@+id/element2""
+        android:layout_width=""wrap_content""
+        android:layout_height=""48dp""
+        android:layout_marginEnd=""8dp""
+        android:layout_marginLeft=""8dp""
+        android:layout_marginRight=""8dp""
+        android:layout_marginStart=""8dp""
+        android:text=""Action""
+        app:layout_constraintBottom_toBottomOf=""parent""
+        app:layout_constraintHorizontal_bias=""1.0""
+        app:layout_constraintRight_toRightOf=""parent""
+        app:layout_constraintTop_toTopOf=""parent"" /&gt;
+
+&lt;/android.support.constraint.ConstraintLayout&gt;
+</code></pre>
+"

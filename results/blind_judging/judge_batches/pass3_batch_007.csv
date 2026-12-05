@@ -1,0 +1,1195 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-224253,"Question title: How to Load a Quantized Fine-tuned LLaMA 3-8B Model in vLLM for Faster Inference?
+Tags: python, deployment, large-language-model, llama, vllm
+Question body: I am working on deploying a quantized fine-tuned LLaMA 3-8B model and I aim to use vLLM to achieve faster inference. I am currently using the following Python code to load the model:
+
+import torch
+import transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+import bitsandbytes as bnb
+import accelerate
+
+# model_id = ""meta-llama/Meta-Llama-3-8B"" #""mistralai/Mistral-7B-Instruct-v0.1""
+model_id = ""meta-llama/Meta-Llama-3-8B-Instruct""
+quantization_config = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
+
+base_model = AutoModelForCausalLM.from_pretrained(
+ model_id,
+ trust_remote_code=True,
+ quantization_config=quantization_config, #load_in_8bit=True,#
+ device_map='auto',
+ token=MYTOKEN
+)
+peft_model = ""BojanaBas/Meta-Llama-3-8B-Instruct-pqa-10""
+model = PeftModel.from_pretrained(base_model, peft_model)
+
+The code successfully loads the model, but I am not sure how to integrate this with vLLM to optimize for faster inference. I read that it is not possible to load a model using PEFT in vLLM; instead, the PEFT model needs to be merged and loaded on Hugging Face.
+
+I have merged and loaded the model on Hugging Face as described in the
+article, after that, I am trying to use the model pushed to Hugging Face to load it on vLLM with the following code:
+
+from vllm import LLM
+
+merged_peft_model_name=""lcass00/Meta-Llama-3-8B-Instruct-pqa-10-merged-peft""
+model_id = ""meta-llama/Meta-Llama-3-8B-Instruct""
+
+llm = LLM(model=merged_peft_model_name, tokenizer=model_id)
+
+but when I try to load the model on vLLM I get the following error:
+
+---------------------------------------------------------------------------
+ValueError Traceback (most recent call last)
+<ipython-input-14-c306a36d9c21> in <cell line: 3>()
+ 1 from vllm import LLM
+ 2 
+----> 3 llm = LLM(model=merged_peft_model_name, tokenizer=model_id)
+
+4 frames
+/usr/local/lib/python3.10/dist-packages/vllm/entrypoints/llm.py in __init__(self, model, tokenizer, tokenizer_mode, skip_tokenizer_init, trust_remote_code, tensor_parallel_size, dtype, quantization, revision, tokenizer_revision, seed, gpu_memory_utilization, swap_space, enforce_eager, max_context_len_to_capture, max_seq_len_to_capture, disable_custom_all_reduce, **kwargs)
+ 142 **kwargs,
+ 143 )
+--> 144 self.llm_engine = LLMEngine.from_engine_args(
+ 145 engine_args, usage_context=UsageContext.LLM_CLASS)
+ 146 self.request_counter = Counter()
+
+/usr/local/lib/python3.10/dist-packages/vllm/engine/llm_engine.py in from_engine_args(cls, engine_args, usage_context)
+ 333 """"""Creates an LLM engine from the engine arguments.""""""
+ 334 # Create the engine configs.
+--> 335 engine_config = engine_args.create_engine_config()
+ 336 distributed_executor_backend = (
+ 337 engine_config.parallel_config.distributed_executor_backend)
+
+/usr/local/lib/python3.10/dist-packages/vllm/engine/arg_utils.py in create_engine_config(self)
+ 557 def create_engine_config(self, ) -> EngineConfig:
+ 558 device_config = DeviceConfig(self.device)
+--> 559 model_config = ModelConfig(
+ 560 self.model, self.tokenizer, self.tokenizer_mode,
+ 561 self.trust_remote_code, self.dtype, self.seed, self.revision,
+
+/usr/local/lib/python3.10/dist-packages/vllm/config.py in __init__(self, model, tokenizer, tokenizer_mode, trust_remote_code, dtype, seed, revision, code_revision, rope_scaling, tokenizer_revision, max_model_len, quantization, quantization_param_path, enforce_eager, max_context_len_to_capture, max_seq_len_to_capture, max_logprobs, disable_sliding_window, skip_tokenizer_init, served_model_name)
+ 141 self._verify_tokenizer_mode()
+ 142 self._verify_embedding_mode()
+--> 143 self._verify_quantization()
+ 144 self._verify_cuda_graph()
+ 145 
+
+/usr/local/lib/python3.10/dist-packages/vllm/config.py in _verify_quantization(self)
+ 201 if self.quantization is not None:
+ 202 if self.quantization not in supported_quantization:
+--> 203 raise ValueError(
+ 204 f""Unknown quantization method: {self.quantization}. Must ""
+ 205 f""be one of {supporte …[truncated]","Q: How to run any quantized GGUF model on CPU for local inference?
+A: <p>Transformers now supports loading quantized models in GGUF format as unquantized versions, allowing them to be run like standard models. Please note that this feature is still experimental and subject to change:
+<a href=""https://huggingface.co/docs/transformers/main/en/gguf"" rel=""noreferrer"">https://huggingface.co/docs/transformers/main/en/gguf</a></p>
+<pre><code>from transformers import AutoTokenizer, AutoModelForCausalLM
+
+model_id = &quot;TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF&quot;
+filename = &quot;tinyllama-1.1b-chat-v1.0.Q6_K.gguf&quot;
+
+tokenizer = AutoTokenizer.from_pretrained(model_id, gguf_file=filename)
+model = AutoModelForCausalLM.from_pretrained(model_id, gguf_file=filename)
+</code></pre>
+","Q: How to make sure that TFLite Interpreter is only using int8 operations?
+A: <p>Depending on your requirements (performance, memory and runtime), post training quantization can be done in two ways. </p>
+
+<p>Approach #1: Post training weight quantization (quantizes weights only)
+In this case only weights are quantized to int8 but activations remain as they were. Inference input and output are floating-point.</p>
+
+<pre><code>converter = tf.lite.TFLiteConverter.from_keras_model(model)
+converter.experimental_new_converter = True
+# Post training quantization
+converter.optimizations = [tf.lite.Optimize.OPTIMIZE_FOR_SIZE]
+tflite_quant_model = converter.convert()
+tflite_model_quant_file = tflite_models_dir/""lstm_model_quant.tflite""
+tflite_model_quant_file.write_bytes(tflite_quant_model)
+</code></pre>
+
+<p>Approach #2: Full integer quantization (Quantizes weights and activations)
+In this case weights and activations are quantized to int8. First we need to follow the approach #1 to quantize weight and then implement following code to do full integer quantization. This uses quantized input and output, making it compatible with more accelerators, such as the Coral Edge TPU. Inference input and output are integers.</p>
+
+<pre><code>converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+converter.inference_input_type = tf.uint8
+converter.inference_output_type = tf.uint8
+
+tflite_model_quant = converter.convert()
+tflite_model_quant_file = tflite_models_dir/""lstm_model_quant_io.tflite""
+tflite_model_quant_file.write_bytes(tflite_model_quant)
+</code></pre>
+
+<p>More details on weight quantization are <a href=""https://www.tensorflow.org/l","Q: ""Didn't find engine for operation quantized"" error while using dynamic quantization with Huggingface transformer
+A: <p>With mine which is (M1)</p>
+<pre><code>print(torch.backends.quantized.supported_engines)
+['qnnpack', 'none']
+</code></pre>
+<p>After</p>
+<pre><code>import torchvision.models as models
+
+# Load, fuse, and quantize the model
+model = models.resnet18(pretrained=True)
+
+model.qconfig = torch.backends.quantized.engine = 'qnnpack'
+</code></pre>
+","Q: run LLM on single gpu with 8GB ram
+A: <p>Since Llama 3 has been released, I am suggesting quantizing the model using <a href=""https://opennmt.net/CTranslate2/quickstart.html"" rel=""nofollow noreferrer"">ctranslate2</a>, its a C++ library that can quantize the model in 8-bit and provide fast inference on CPU and GPU as well.</p>
+<p>Install dependencies:</p>
+<pre><code>pip install -q transformers ctranslate2 OpenNMT-py==2.* sentencepiece sacremoses
+</code></pre>
+<p>Llama 3 is gated model on Hugging Face so you need to have access to the model on your Hugging Face account and then generate access token to be used in this command:</p>
+<pre><code>huggingface-cli login
+</code></pre>
+<p>Quantize the model and save it, the size should be around 8GB in memory:</p>
+<pre><code>ct2-transformers-converter --model meta-llama/Meta-Llama-3-8B-Instruct --output_dir Meta-Llama-3-8B-Instruct --force  --quantization int8
+</code></pre>
+<p>Use the model in your code:</p>
+<pre><code>import ctranslate2
+import transformers
+
+generator = ctranslate2.Generator(&quot;/content/drive/MyDrive/models/Meta-Llama-3-8B-Instruct&quot;, device=&quot;cuda&quot;) # device=&quot;cuda&quot; or &quot;cpu&quot;
+tokenizer = transformers.AutoTokenizer.from_pretrained(&quot;meta-llama/Meta-Llama-3-8B-Instruct&quot;)
+
+messages = [
+    {&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;Help","Q: half() is not supported for quantized model when using FineTuned
+A: <p>Based on the stacktrace, I'd suggest to set the <code>dtype</code> from the <code>deepspeed.init_inference</code> invocation to <code>None</code>:</p>
+<pre><code>    model = deepspeed.init_inference(
+        model,
+        mp_size=tensor_parallel,
+        dtype=None,
+        replace_method=&quot;auto&quot;,
+        replace_with_kernel_inject=True,
+    )
+</code></pre>
+<p>If a value other than <code>None</code> is provided for <code>dtype</code>, the engine attempts to convert the model to the provided type which causes the exception (<a href=""https://github.com/microsoft/DeepSpeed/blob/master/deepspeed/inference/engine.py#L116"" rel=""nofollow noreferrer"">source code</a> for reference).</p>
+<p><code>None</code> is listed as one of the <a href=""https://github.com/microsoft/DeepSpeed/blob/master/deepspeed/inference/engine.py#L324"" rel=""nofollow noreferrer"">supported values</a> in the engine itself.</p>
+"
+P3-420811,"Question title: Loop over a set of reg3 models in Stata
+Tags: loops, stata
+Question body: For looping over a set of ordinary regressions in Stata, I know I can use the following codes. First define several locals and then use forv
+
+local v1 ""y1 x1 x2 ""
+local v2 ""y2 x3 x4""
+local v3 ""y3 x5 x6""
+
+// regressions
+forv i=1/2 {
+ reg `v`i''
+}
+
+My question is how to do the same with reg3? I conjectured that I should be able to do the following
+
+local v1 ""(y1 x1 x2) (y2 x3 x4) ""
+local v2 ""(y2 x3 x4) (y3 x5 x6)""
+
+// regressions
+forv i=1/2 {
+ reg3 `v`i''
+}
+
+However, I got the error ""last estimates not found r(301);""
+
+Any suggestion is welcomed!","Q: Loop analysis in R
+A: <p>You need to store each shapRes. I would recommend to use a list to store them:</p>
+
+<pre><code>mylist &lt;- list()
+
+for(v in my_vars) {
+  shapRes= shapiro.test(data[[v]])
+  mylist[[v]] &lt;- shapRes
+}
+</code></pre>
+","Q: loop over variable names
+A: <p>You do not technically need to use <code>as.formula()</code> as @Sonny suggests, but you cannot mix a character representation of the formula and formula notation. So, you need to fix that. However, once you do, you'll notice that there are other issues with your code that @Sonny either did not notice or opted not to address.</p>
+
+<p>Most notably, the line</p>
+
+<pre class=""lang-r prettyprint-override""><code>reg.pred = rep(0, ncol(dt))
+</code></pre>
+
+<p>implies you want a single prediction from each model, but </p>
+
+<pre><code>predict(reg, data = dt[(0.8*nrow(dt)):nrow(dt),])
+</code></pre>
+
+<p>implies you want a prediction for each of the observations not in the training set (you'll need a +1 after <code>0.8*nrow(dt)</code> for that by the way).</p>
+
+<p>I think the following should fix all your issues:</p>
+
+<pre><code>set.seed(0)
+True = rnorm(20, 100, 10)
+v = matrix(rnorm(120, 10, 3), nrow = 20)
+dt = data.frame(cbind(True, v))
+colnames(dt) = c('True', paste0('ABC', 1:6))
+# Make a matrix for the predicted values; each column is for a model
+reg.pred = matrix(0, nrow = 0.2*nrow(dt), ncol = ncol(dt)-1)
+for (i in 1:(ncol(dt)-1)){
+    # Get the name of the predictor we want here
+    this_predictor &lt;- paste0(""ABC"", i)
+    # Make a character representation of the lm formula
+    lm_formula &lt;-","Q: R: Extracting values from list of model summaries using pattern matching
+A: <p>You were quite close, you just needed to tell <code>grep</code> what to search on, which is the rownames of the coefficient matrix returned by <code>coef()</code> (which is a better way to get them than <code>[[4]]</code>). Also so as not to reuse that name, I suggest saving the result in something different, like <code>coefs</code>.</p>
+
+<pre><code>coefs &lt;- sapply(modelsummaries, function(x) {
+  coef(x)[grep(""^V"", rownames(coef(x))),""Estimate""]
+})
+       V_0.1        V_0.2        V_0.3        V_0.4        V_0.5        V_0.6        V_0.7        V_0.8 
+ 0.030927774 -0.053437459  0.009335911 -0.011009187 -0.010303494 -0.001705420 -0.036297492  0.021838044 
+       V_0.9 
+ 0.005457086 
+</code></pre>
+
+<p>Also, check out the new <code>broom</code> package which can make it easier to extract certain information from models in a tidy way.</p>
+",,
+P3-416554,"Question title: How to select the first auto suggestion using Selenium and Java
+Tags: java, selenium-webdriver, xpath, css-selectors, autosuggest
+Question body: I am entering the name which is I want to search then it is displayed auto suggestion, but I am not able to select the first option from autosuggestion.
+
+This is eclipse oxygen with TestNG plugin
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");// This is working But after that option selection is not working
+
+driver.findElement(By.cssSelector("".list-group-item:first-child"")).click(); // Issue is here
+
+Html code:
+
+<li class=""list-group-item list-group-item-action py-3 tabindex fs-1-1 bg-offwhite"" id=""indexTab1"" href=""970-ABILIFY"" name=""ABILIFY - ARIPIPRAZOLE"">ABILIFY - ARIPIPRAZOLE</li>","Q: How to select drop down option in Selenium webdriver?
+A: <p>You are getting this error because you have imported a different <code>Select</code> class.</p>
+
+<p>Please remove below statement from your imports and it would work fine:-</p>
+
+<pre><code>import org.openqa.jetty.html.Select; // This one you have to remove
+</code></pre>
+
+<p>To work with <code>Select WebElement</code> you need to <code>import</code> the <code>Select</code> from <code>Selenium</code></p>
+
+<pre><code>import org.openqa.selenium.support.ui.Select; // This one you have to use
+</code></pre>
+
+<p>Hope it helps!</p>
+","Q: How to find the auto suggestion on google search with Xpath
+A: <p>Try this:</p>
+<pre><code>List&lt;WebElement&gt; options = new WebDriverWait(driver, 10).until(ExpectedConditions.numberOfElementsToBeMoreThan(By.xpath(&quot;//ul[@role='listbox']//li/descendant::span&quot;), 0));
+
+    System.out.println(&quot;no. of suggestions:&quot;+options.size());
+    
+    for(int i=0;i&lt;options.size();i++) {
+        
+        System.out.println(options.get(i).getText());
+    }
+</code></pre>
+","Q: To perform Autosuggestion using Selenium
+A: <p>Think your question as google search when u do some google search google provides u auto suggestion </p>
+
+<pre><code>public static void main(String[] args) throws InterruptedException {
+// TODO Auto-generated method stub
+String textToSelect = ""headlines today"";
+
+WebDriver driver = new FirefoxDriver();
+driver.get(""https://www.google.co.in/"");
+Thread.sleep(2000);
+WebElement autoOptions= driver.findElement(By.id(""lst-ib""));
+autoOptions.sendKeys(""he"");
+
+List&lt;WebElement&gt; optionsToSelect = driver.findElements(By.xpath(""//div[@class='sbqs_c']""));
+
+for(WebElement option : optionsToSelect){
+    System.out.println(option);
+    if(option.getText().equals(textToSelect)) {
+        System.out.println(""Trying to select: ""+textToSelect);
+        option.click();
+        break;
+    }
+}
+</code></pre>
+","Q: Unable to locate element using xpath from Auto suggest dropdown
+A: <p>I don't know about your locators, as I can not see any element with id 'engagement code'. I yo can provide more coverage of HTML, then it will be easier to answer. 
+I would suggest to use Firefox plugin Firebug to inspect elements and Firepath to validate your xpath.
+I have tried Google page autosuggestion box. Giving the code snippet below, See if this can help you.</p>
+
+<pre><code> WebElement searchBox= driver.findElement(By.xpath(""//input[@id='lst-ib']""));
+    System.out.println(""searchBox.isDisplayed(): ""+searchBox.isDisplayed());
+    searchBox.sendKeys(""Seleni"");
+
+    System.out.println(""search value: ""+searchBox.getAttribute(""value""));
+    WebDriverWait wait = new WebDriverWait(driver, 10);
+    wait.until(ExpectedConditions.presenceOfElementLocated(By.xpath(""//div[@class='sbqs_c']"")));
+
+    List&lt;WebElement&gt; autoTextList = driver.findElements(By.xpath(""//div[@class='sbqs_c']""));
+
+    System.out.println(""List size: ""+autoTextList.size());
+    for(WebElement listItem : autoTextList){
+        System.out.println(""List item: ""+listItem.getText());
+        if(listItem.getText().equals(""selenium webdriver"")) {
+            listItem.click();
+            break;
+        }
+    }
+</code></pre>
+","Q: Unable to locate element using xpath from Auto suggest dropdown
+A: <p>To <strong><code>click(select)</code></strong> the <code>autosuggestion</code> <strong><code>111</code></strong>, you can use the following block of code :</p>
+
+<pre><code>WebDriverWait wait = new WebDriverWait(driver, 10);
+WebElement elem = wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath(""//li[@class='ng-scope active']/a[@class='ng-binding ng-scope']/strong"")));
+elem.click();
+</code></pre>
+"
+P3-775456,"Question title: How to get unique selector on jQuery
+Tags: javascript, jquery
+Question body: I'm trying to get unique selector on jQuery. There is two codes with same selector ? How can I choose the second part ??
+
+
+
+const data = $('.row table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr><td>App Download Version</td><td><span>1.12</span></td></tr>
+ <tr><td>Last Updated</td><td><span>April 8, 2018</span></td></tr>
+ <tr><td>Apk Size</td><td><span>3.0M</span></td></tr>
+ <tr><td>App by</td><td><span>Free Music - </span></td></tr>
+ <tr><td>Category</td><td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td></tr>
+ <tr><td>Content Rating</td><td>Teen</td></tr>
+ <tr><td>Support Android Version</td><td><span>Android 15 and above</span></td></tr>
+ <tr><td>App Package</td><td class=""hide-on-small-only"">com.musicstreaming.freemusic</td><td class=""hide-on-med-and-up"">com.musicstr...</td></tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title=""download Free Music 1.12 apk "" onclick=""ga('send', 'event', 'button', 'download_ver', 'com.musicstreaming.freemusic_2018-04-08.apk');"" href=""/download-app/com.musicstreaming.freemusic/4_com.musicstreaming.freemusic_2018-04-08.apk/"">1.12</a></td>
+ <td>April 8, 2018</td>
+ </tr>
+ </tbody>
+ </table>","Q: Get the value of Table's td content when clicked on some input type that is inside other td of the same table
+A: <p><a href=""https://jsfiddle.net/e8Lwp5Lg/4/"" rel=""nofollow noreferrer"">DEMO Click</a></p>
+
+<p><strong>javascript</strong></p>
+
+<pre><code>&lt;script src=""//code.jquery.com/jquery-1.11.0.min.js""&gt;&lt;/script&gt;
+
+&lt;script type=""text/javascript""&gt;
+$(document).ready(function()
+{
+    $('.fileup').on('click', function(){
+
+    var Result = $(this).parents('tr').closest('tr').find('td.UpdateX').text();
+
+    alert(Result);
+
+    });
+});
+&lt;/script&gt;
+</code></pre>
+
+<p><strong>HTML</strong></p>
+
+<pre><code>&lt;table width=""100%"" border=""1""&gt;
+&lt;thead&gt;
+    &lt;tr&gt;
+        &lt;th&gt;&lt;/th&gt;
+        &lt;th&gt;C1&lt;/th&gt;
+        &lt;th&gt;&lt;i class=""font-xs""&gt;&lt;/i&gt; C2&lt;/th&gt;
+        &lt;th&gt;&lt;i class=""font-xs""&gt;&lt;/i&gt; C3&lt;/th&gt;
+        &lt;th&gt;&lt;i class=""text-muted hidden-md hidden-sm hidden-xs""&gt;&lt;/i&gt; C4&lt;/th&gt;
+        &lt;th&gt;&lt;i class=""text-muted hidden-md hidden-sm hidden-xs""&gt;&lt;/i&gt; C5&lt;/th&gt;
+        &lt;th&gt;&lt;i class=""text-muted hidden-md hidden-sm hidden-xs""&gt;&lt;/i&gt;C6&lt;/th&gt;
+        &lt;th&gt;","Q: How to get the id of td,div tag when mouse up
+A: <p>If I understood well, what you are trying to do is to fetch the element under your mouse when you finish to drag.</p>
+
+<p>You can retrieve it with the function <code>document.elementFromPoint(x, y);</code></p>
+
+<p>To get all the overlapping elements under the mouse here is a useful function.  </p>
+
+<pre><code>function getAllElementsFromPoint(x, y) {
+    var elements = [];
+    var visibility = [];
+    var item = document.elementFromPoint(x, y);
+    while (item &amp;&amp; item !== document.body &amp;&amp; item !== window &amp;&amp; item !== document &amp;&amp; item !== document.documentElement) {
+        elements.push(item);
+        visibility.push(item.style.visibility);
+        item.style.visibility = ""hidden"";
+        item = document.elementFromPoint(x, y);
+    }
+    // restore display property
+    for (var i = 0; i &lt; elements.length; i++) {
+        elements[i].style.visibility = visibility[i];
+    }
+    return elements;
+}
+</code></pre>
+
+<p>Once you get them, you just have to fetch from the returning array the first element that suits you.</p>
+
+<p>Here is the full exemple.</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>window.console = window.console || function(t) {};
+if (document.location.search.match(/type=embed/gi)) {
+  window.parent.postMessage(""resize"", ""*"");
+}
+window.onload = function() {
+  initDragElement();
+  initResizeElement();
+};
+
+function initDragElement() {
+  var pos1 = 0,
+    pos2 = ","Q: showing input after selecting other in a dynamic table
+A: <p>The first issue in your code is because you're attempting to work around the fact that you have used dynamically generated incremental <code>id</code> attributes in your HTML. This is making your JS much more complicated than it needs to be.</p>
+<p>To improve your code and fix the issue, change these <code>id</code> attributes to common <code>class</code> instead. You can then attach the event handler to them usnig that class and traverse the DOM to find the <code>input</code> related to the <code>select</code> which triggered the event. You can then hide/show that <code>input</code> based on the selected value.</p>
+<p>Here's a working example:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>jQuery($ =&gt; {
+  $('table').on('change', '.insurer_multi', e =&gt; {
+    let $el = $(e.target);
+    $el.next('input.insurer_multi_add').toggle($el.val() === 'other');
+  });
+});</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.1/jquery.min.js""&gt;&lt;/script&gt;
+&lt;table&gt;
+  &lt;tr&gt;
+    &lt;td class=""col col-1""&gt;
+      &lt;select class=""small insurer_multi"" name=""insurer_multi"" data-timsupport=""dropdown"" data-timdatasource=""insurer"" data-timdisplaytype=""label"" index=""field1""&gt","Q: Get id of clicked row
+A: <p>Considering your ultimate goal (editable DataTable), I'll allow myself to suggest few improvements to your app, so that you <strong>don't</strong> really need to get id of clicked row and do all the HTML heavy lifting on your own.</p>
+
+<ul>
+<li>Instead of using external AJAX-call to populate your DataTables, I'd recommend to use embedded <a href=""https://datatables.net/reference/option/ajax"" rel=""nofollow noreferrer""><code>ajax</code></a> option</li>
+</ul>
+
+<pre><code>$(""#posts"").DataTable({
+    //specify URL for AJAX-call that retrieves table data in format of array of arrays or array of objects
+    //where each element/property corresponds to table columns, ajax.dataSrc property should be set to ''
+    //if data array encompassed into 'data' property (default format), 'dataSrc' can be ommitted
+    ...
+    ajax: {
+      url: ""/getdata""
+      dataSrc: ''
+    }
+})
+</code></pre>
+
+<ul>
+<li>use <a href=""https://datatables.net/reference/option/columns.render"" rel=""nofollow noreferrer""><code>columns.render</code></a> option to modify cell contents, to make it appear as a  badge or drop-down menu</li>
+</ul>
+
+<pre><code>dataTable = $(""#posts"").DataTable({
+    ...
+    columns: [
+      { data: ""id"", title: ""Id"" },
+      {
+        data: ""status"",
+        title: ""Status"",
+        //render status as a badge, having class, based on status value
+        render: data =&gt; `&lt;span class=""badge ${data == ""posted"" ? ""badge-success"" : ""badge-secondary""}""&gt;${data}&lt;/span&gt;`
+      }
+      ...
+    ]
+})
+</code></pre>
+
+","Q: Hiding an HTML form option until any dropdown value is selected
+A: <p>You have a typo in the <code>id</code> of the paragraph containing the hidden input. It should be <code>id=&quot;hideMe&quot;</code> to match the CSS and the call to <code>showDiv()</code>.</p>
+<p>The call to <code>showDiv()</code> shouldn't be in the <code>onchange</code> of the hidden input, it should be in the previous dropdown.</p>
+<p>The condition in <code>showDiv()</code> is backwards. It should show the element when the dropdown's value is <em>not</em> empty.</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>function showDiv(divId, element) {
+  document.getElementById(divId).style.display = element.value !== """" ? 'table-row' : 'none';
+}
+
+var data = {
+        ""coh_mst"": [""AUDIT_ID"", ""AUDIT_TimeStamp"", ""AUDIT_UID"", ""AUDIT_RecType"", ""AUDIT_TransId"", ""site_ref"", ""type"", ""co_num"", ""est_num"", ""cust_num"", ""cust_seq"", ""contact"", ""phone"", ""cust_po"", ""order_date"", ""taken_by"", ""terms_code"", ""ship_code"", ""price"", ""weight"", ""qty_packages"", ""freight"", ""misc_charges"", ""prepaid_amt"", ""sales_tax"", ""stat"", ""cost"", ""close_date"", ""slsman"", ""eff_date"", ""exp_date"", ""whse"", ""sales_tax_2"", ""logifld"", ""edi_order"", ""trans_nat"", ""process_ind"", ""del"
+P3-765370,"Question title: Detect long click event for seekbar thumb
+Tags: android, view
+Question body: I have a seekbar in my android app. I need to detect the long click event for the seekbar in order to perform some action. Suggest me any solution. I have tried out onLongClickListener on the seekbar, but it is not working.","Q: How to detect click and longClick on canvas
+A: <blockquote>
+  <p>i need to know where was the click on the canvas</p>
+</blockquote>
+
+<p>You have a custom view, hence you can easily use <code>GestureDetector.SimpleOnGestureListener</code>. Just override the <code>onTouchEvent()</code> of your CustomView and use the <code>onLongPress</code> of the <code>GestureDetector</code>. I would suggest you to handle this within the CustomView itself, rather than do it in <code>Activity</code> or <code>Fragment</code>. This would keep things modularized.</p>
+
+<p>You can follow the code below to get this done:</p>
+
+<p><strong>CustomView.java</strong></p>
+
+<pre><code>public class CustomView extends View {
+
+        private GestureDetectorCompat mGestureDetector;
+        private LongPressGestureListener longPressGestureListener;
+
+        CustomView(Context context, AttributeSet attrs) {
+            super(context, attrs);
+            longPressGestureListener= new LongPressGestureListener(this);
+            mGestureDetector = new GestureDetectorCompat(context, longPressGestureListener);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            mGestureDetector.onTouchEvent(event);
+            // Handle any other event here, if not long press.
+            return true;
+        }
+}
+</code></pre>
+
+<p><strong>LongPressGestureListener.java</strong></p>
+
+<pre><code>public class LongPressGestureListener extends GestureDetector.SimpleOnGestureListener {
+
+        @Override
+        public void onLongPress(MotionEvent e) {
+            super.onLongPress(e);
+            // e will give you the location and everything else you want
+            // This is where you will be doing whatever you want to.
+            int eIndex = MotionEventCompat.getActionIndex(e);
+            float eX = MotionEventCompat.getX(e, eIndex);
+            float eY = MotionEvent","Q: SeekBarPreference with discrete values ()
+A: <p>You need to use the support <code>SeekbarPreference</code> to customize the <code>thumb</code> and all. You can pass in your own custom layout for your seek bar preference. please check the example from below.</p>
+
+<p><strong>Your activity where you will add your preference fragment</strong></p>
+
+<pre><code>public class MainActivity extends AppCompatActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        BlankFragment mPrefsFragment = new BlankFragment();
+
+        FragmentManager mFragmentManager = getSupportFragmentManager();
+        FragmentTransaction mFragmentTransaction = mFragmentManager
+                .beginTransaction();
+        mFragmentTransaction.replace(android.R.id.content, mPrefsFragment);
+        mFragmentTransaction.commit();
+
+    }
+}
+</code></pre>
+
+<p><strong>You have to add a specific theme in your manifest for this activity</strong></p>
+
+<pre><code>&lt;activity
+    android:name="".MainActivity""
+    android:theme=""@style/AppTheme.SettingsTheme"" /&gt;
+</code></pre>
+
+<p><strong>styles.xml</strong></p>
+
+<pre><code>&lt;style name=""AppTheme.SettingsTheme"" parent=""AppTheme.NoActionBar""&gt;
+    &lt;item name=""preferenceTheme""&gt;@style/PreferenceThemeOverlay&lt;/item&gt;
+&lt;/style&gt;
+</code></pre>
+
+<p>Your fragment where you load your preferences from xml</p>
+
+<p><strong>BlankFragment.java</strong></p>
+
+<pre><code>public class BlankFragment extends PreferenceFragmentCompat {
+
+    @Override
+    public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+        setPreferencesFromResource(R.xml.preferences, rootKey);
+    }
+}
+</code></pre>
+
+<p><strong>And your preference file from <em>xml</em> res folder</strong></p>
+
+<pre><code>&lt;?xml version=""","Q: Creating a SeekBar position popup in Android
+A: <p>The thumb is a drawable, so a solution could be to set the thumb to a drawable that includes both thumb and popup with text. That means you would need a drawable/icon for each possible value on your slider, and update it every time the value changes. Looking around I found this, which suggests that others have gone that way when they needed text in their drawables: <a href=""https://stackoverflow.com/questions/3585009/convert-string-to-drawable"">Convert String to Drawable</a> </p>
+","Q: implementing SeekBarPreference
+A: <p>you need to include the preference-v7 library in your dependencies</p>
+
+<pre><code>compile 'com.android.support:preference-v7:26.0.0'
+</code></pre>
+
+<p>and then you will be able to import the class with</p>
+
+<pre><code>import android.support.v7.preference.SeekBarPreference;
+</code></pre>
+
+<p>if your're compiling with sdk version 26, support library version should be 26.0.0, at the moment this is the <a href=""https://developer.android.com/topic/libraries/support-library/revisions.html"" rel=""nofollow noreferrer"">latest version</a>. 26.0.1 doesn't seem to exist</p>
+","Q: ViewPager setOnLongClickListener doesn't fire
+A: <p>You can put ViewPager inside a parent which supports ""Long Click"" event such as a Linearlayout. For Example;</p>
+
+<p><strong>activity_main.xml</strong></p>
+
+<pre><code>&lt;LinearLayout 
+    xmlns:android=""http://schemas.android.com/apk/res/android""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""&gt;
+
+    &lt;LinearLayout 
+        android:id=""@+id/linearLayout""
+        android:longClickable=""true""
+        android:layout_width=""match_parent""
+        android:layout_height=""wrap_content""&gt;
+    &lt;android.support.v4.view.ViewPager
+        android:id=""@+id/pager""
+        android:layout_width=""match_parent""
+        android:layout_height=""200dp""
+        android:background=""@android:color/darker_gray""
+        /&gt;
+ &lt;/LinearLayout&gt;
+&lt;/LinearLayout&gt;
+</code></pre>
+
+<p><strong>MainActivity.java</strong></p>
+
+<pre><code>    public class MainActivity extends Activity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        LinearLayout linearLayout=(LinearLayout)findViewById(R.id.linearLayout);
+        linearLayout.setOnLongClickListener(new OnLongClickListener() {
+
+            @Override
+            public boolean onLongClick(View v) {
+                Toast.makeText(MainActivity.this, ""Long Click..."", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+        });     
+    }
+}
+</code></pre>
+"
+P3-445487,"Question title: Groovy GDSL in IntelliJ shows warning `'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'`
+Tags: intellij-idea, groovy
+Question body: When following the guide at https://github.com/jenkinsci/job-dsl-plugin/blob/master/docs/IDE-Support.md, I added the following GDSL file to my project
+
+def jobPath = /.*\/jobs\/.*\.groovy/
+
+def ctx = context(pathRegexp: jobPath)
+contributor(ctx, {
+ delegatesTo(findClass('javaposse.jobdsl.dsl.DslFactory'))
+})
+
+IntelliJ is underlining the delegatesTo call in yellow, with a warning message
+
+'delegatesTo' cannot be applied to '(com.intellij.psi.PsiClass)'
+
+How do I resolve the yellow underline?","Q: What Groovy plugin makes File | New | Groovy work (inside of IntelliJ Ultimate)?
+A: <p>I received an answer for IntelliJ tech support, see ticket <a href=""https://intellij-support.jetbrains.com/hc/en-us/requests/5849227"" rel=""nofollow noreferrer"">https://intellij-support.jetbrains.com/hc/en-us/requests/5849227</a>.</p>
+<p>In that ticket it was stated that the online documentation is out of date and the way to create a new Groovy Project has changed.</p>
+<p>The following image shows how to create a new Groovy Project.</p>
+<p><a href=""https://i.sstatic.net/LQGDH.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/LQGDH.png"" alt=""enter image description here"" /></a></p>
+<p>I verified that this solution did work.</p>
+","Q: Intellij 12.1.6 (Community), Creating Grails project, Caught: groovy.lang.MissingPropertyException: No such property: grails for class: BuildConfig
+A: <p>Grails is not supported in the Community Edition of IntelliJ.</p>
+
+<p>You need to pay for the Ultimate Edition to use Grails</p>
+
+<p>See the <em>""Frameworks and Technologies""</em> section here:</p>
+
+<p><a href=""http://www.jetbrains.com/idea/features/editions_comparison_matrix.html"" rel=""nofollow"">http://www.jetbrains.com/idea/features/editions_comparison_matrix.html</a></p>
+","Q: Groovy @Delegate class annotations are not supported in the pipeline shared library jenkins
+A: <p>Not sure offhand what the issue here is (other annotations do work). Maybe only applies to source-generating annotations. Anyway for any non-trivial library it will most likely make use of Groovy language features Sorry but exotic features are not generally available in Pipeline script. Lack of support for Groovy class annotations is not explicitly documented (as far as I can see) either in this plugin or in the workflow-cps-plugin <a href=""https://github.com/jenkinsci/workflow-cps-plugin"" rel=""nofollow noreferrer"">https://github.com/jenkinsci/workflow-cps-plugin</a>.</p>
+","Q: Groovy @Delegate class annotations are not supported in the pipeline shared library jenkins
+A: <p>It's a known Jenkins issue: <a href=""https://issues.jenkins-ci.org/browse/JENKINS-45901"" rel=""nofollow noreferrer"">JENKINS-45901</a></p>
+<p>This has been open since August 2017. Looks like it isn't going to be fixed anytime soon:</p>
+<blockquote>
+<p>Not sure if there is any particular place where Groovy language support (or lack thereof) is exhaustively documented, but at any rate I would not expect this issue or anything like it to be addressed. The focus going forward is allowing external process execution, not wasting any more time on the CPS engine except in cases of security vulnerabilities or serious regressions.</p>
+</blockquote>
+<p>I tried the combination of <code>@Delegate</code> with <code>@NonCPS</code> but the latter doesn't seem to have any effect on fields.</p>
+<p>You'll have to implement the delegate methods yourself or try another solution.</p>
+","Q: IntelliJ 12 Grails 2.1 Configuration - Grails SDK not configured
+A: <p>You do not have to create a new project.</p>
+
+<p>Had the same problem, and it took me quite some search to resolve it:</p>
+
+<ul>
+<li>right click your Grails module</li>
+<li>click ""Add framework support"" </li>
+<li>select ""Groovy""</li>
+<li>The dropdown next to ""Use library"" will allow you to choose a grails library.</li>
+<li>If the dropdown is empty press ""create"" and choose your grails library directory.</li>
+<li>Grails SDK is configured then</li>
+</ul>
+
+<p><img src=""https://i.sstatic.net/6559Y.png"" alt=""Add framework support""></p>
+
+<p><img src=""https://i.sstatic.net/av4ey.png"" alt=""select grails library""></p>
+"
+P3-356364,"Question title: Ionic v1 / Angular - Remove Previous ion-view from DOM
+Tags: javascript, jquery, angular, ionic-framework
+Question body: I am modifying an App written in Ionic v1. 
+
+There is a main View called 'Client's Profile' which has links to two other Views: Support Request and Complaints.
+
+Inside the Support Request views there is a TextArea with Id ""description"", there is also a function that it's called when a button is tapped which gets the content of this textarea with jQuery.
+
+var request_description = $(""#description"").val();
+
+After the execution of this function, you come back to the Main View (Client's Profile). 
+
+If then you open the 'Complaints' View, here there is also a textarea with id ""description"" and there is another function that does the same and get's the content of this textarea with the same code above using jQuery.
+
+The problem is that this code fails because the ion-view of the previously opened 'Support Request' is still present in the DOM -i.e. the first occurence of the element with id ""description"" is matched, which belongs to the previous view and not the currently visible-. I understand that probably the problem is using a selector to get a value directly from the DOM and that this is against what you are supposed to do, but since this is old code, and I don't have the time to change it around too much...
+
+1) My question is why is this happening, is this the normal behavior of Angular -to keep previous views in the DOM- or am I missing something? 
+
+2) Appart from giving each text area a different id, what can I do to either delete the previous ion-view from the DOM or prevent this behavior entirely.","Q: Ionic: Clear text field on page load
+A: <p>Use <code>ngModel</code>, that is one of absolute essentials you should learn about Angular. Also together with <code>ionViewWillEnter()</code> as suggested. So something like this:</p>
+<p>ts:</p>
+
+<pre class=""lang-ts prettyprint-override""><code>myInput = &quot;&quot;;
+
+ionViewWillEnter() {
+  this.myInput = &quot;&quot;;
+}
+
+getId(val) {
+  console.log(val)
+}
+</code></pre>
+<p>And the template:</p>
+
+<pre class=""lang-html prettyprint-override""><code>&lt;ion-input [ngModel]=&quot;myInput&quot; (ngModelChange)=&quot;getId($event)&quot;&gt;&lt;/ion-input&gt;
+</code></pre>
+<p>So I also suggest to use <code>ngModelChange</code> instead of <code>(input)</code>, we are coding with angular :)</p>
+","Q: Remove class from all angular elements with specific attributes on $ionicView.enter
+A: <p>Try this:     </p>
+
+<pre><code>$scope.$on('$ionicView.beforeEnter', function() {
+       var elements = document.querySelectorAll('i.icon.ion-android-favorite');
+       for (var i = 0; i &lt; itens.length; i++){
+           elements[i].className = elements[i].className.replace(""icon-love"", """");
+       }
+    });
+</code></pre>
+
+<p>To clarify follow this example: <a href=""https://jsfiddle.net/lucassilvax/9b4pzszm/"" rel=""nofollow"">https://jsfiddle.net/lucassilvax/9b4pzszm/</a></p>
+","Q: Ionic: Avoid redirecting for button in ion-list
+A: <p>Since Ionic 0.9.2 there is the directive <code>ion-stop-event</code> that does exactly what you need I suppose. It solves <a href=""https://github.com/driftyco/ionic/issues/550"" rel=""nofollow"">this</a> issue.</p>
+
+<p>To get what you want you need to alter your code like so:</p>
+
+<pre><code>    &lt;ion-option-button ion-stop-event=""click"" class=""button-small button-balanced"" ng-if=""current_project_list_type != 'favorites'"" ng-click=""project_favorite_add( project.project_id )""&gt;
+        Mark as favorite
+    &lt;/ion-option-button&gt;
+
+    &lt;ion-option-button ion-stop-event=""click"" class=""button-small button-assertive"" ng-if=""current_project_list_type == 'favorites'"" ng-click=""project_favorite_remove( project.project_id )""&gt;
+        Remove from favorites
+    &lt;/ion-option-button&gt;
+</code></pre>
+","Q: Ng-class based on value returned from controller
+A: <p>Do not use expression while evaluation condition, change it as,</p>
+
+<pre><code>&lt;i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class === 'favorite_border' ? 'favorite_border' : 'favorite'""&gt; {{class}}&lt;/i&gt;
+</code></pre>
+
+<p><strong>DEMO</strong>
+<div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.favorite_border{ color:yellow};.favorite{color:red};</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;html&gt;
+
+&lt;head&gt;
+  
+&lt;body&gt;
+  &lt;div ng-app=""app"" ng-controller=""ctrl""&gt;
+
+    &lt;i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class == 'favorite_border' ? 'favorite_border' : 'favorite'""&gt; {{class}}&lt;/i&gt;
+  &lt;/div&gt;
+
+
+  &lt;!-- Angular Material Dependencies --&gt;
+  &lt;script src=""//ajax.googleapis.com/ajax/libs/angularjs/1.3.6/angular.js""&gt;&lt;/script&gt;
+&lt;script&gt;
+    var app = angular.module('app', []);
+
+    app.controller(""ctrl"", function($scope) {
+       $scope.class = ""favorite_border"";
+      $scope.changeClass = function(){
+      if ($scope.class === ""favorite_border"")
+        $scope.class = ""favorite"";
+","Q: How do I save a filled value in a textfield to a SQL lite database in Ionic 6/Capacitor?
+A: <p>You cannot use <code>ngModel</code> with <code>p</code> tag. also I don't see how you initialized the <code>faveroute</code> variable, if you are not initializing it right, it'll be undefined thus giving you that error. if the card inside the result page is showing the distance properly, that means you are probably setting the <code>distance</code> variable when you are entering the result page. so I'd suggest you work with that instead. check if this fix works:</p>
+<p>inside your <code>Result.html</code> file, replace</p>
+<pre><code>&lt;p [(ngModel)]=&quot;faveroute.distance&quot;&gt;Distance: {{distance}}&lt;/p&gt;
+</code></pre>
+<p>with</p>
+<pre><code>&lt;p&gt;Distance: {{distance}}&lt;/p&gt;
+</code></pre>
+<p>and inside your <code>Result.ts</code> file, replace the function with</p>
+<pre><code>addRouteToFavorite() {
+    this.dataBaseService.addFavoriteRoute(this.distance)
+      .then(data =&gt; {
+        this.faveroute = { id: ??, distance: this.distance };//&lt;- I don't understand what you are doing with this line
+      });
+  }
+</code></pre>
+"
+P3-158578,"Question title: How to prevent database model built by DbModelBuilder from connecting to database?
+Tags: c#, sql-server, entity-framework
+Question body: I need to unit test Expression's support using a SQL Server DbContext. I was lucky to find this question with a very informative answer by Arthur Vickers. Unfortunately, I'm having some troubles with the implementation. 
+
+I've created a simple test app with autogenerated DbContext from a database (I have only added a constructor that takes DbCompiledModel as argument):
+
+public partial class TestDbContext : DbContext
+{
+ public TestDbContext() : base(""name=TestDbContext"")
+ {
+ }
+
+ public TestDbContext(DbCompiledModel model) : base(model)
+ {
+ }
+
+ public virtual DbSet<Foo> Foos { get; set; }
+
+ protected override void OnModelCreating(DbModelBuilder modelBuilder)
+ {
+ }
+}
+
+The problem is that my code still connects to database and prints data from it:
+
+var dbModelBuilder = new DbModelBuilder();
+dbModelBuilder.Entity<Foo>().HasEntitySetName(""Foos"");
+var model = dbModelBuilder.Build(new DbProviderInfo(""System.Data.SqlClient"", ""2012""));
+var compiledModel = model.Compile();
+
+Database.SetInitializer<TestDbContext>(null);
+
+using (var context = new TestDbContext(compiledModel))
+{
+ foreach (var foo in context.Foos)
+ {
+ Console.WriteLine(foo.Name);
+ }
+}
+
+I guess, that context takes database name from connection string in my app.config file (but why, if I am not passing it?). I've tried to remove database name (""initial catalog"" param) from this connection string and my code printed no Foo's. I thought, that it was the solution, but then I tried to write and save new Foo entity to context:
+
+context.Foos.Add(new Foo() { Name = ""Bar"" });
+context.SaveChanges()
+
+Next time when I executed the code this entity was printed. SQL Server Management Studio doesn't see any new databases or this entity in the old one and context.Database.Connection.Database was an empty string, so it looks like Entity Framework created a database with empty name (is it even possible?) and wrote data to it.
+
+So, is there any way to prevent context from connecting to database or creating new one? My goal is to at least run context.Foos.Where(expression).ToList() without connecting to the database and see whether there will be an exception because expression can not be converted to a SQL query. 
+
+Thank you very much for your answers.
+
+Here is my app.config file:
+
+<?xml version=""1.0"" encoding=""utf-8""?>
+<configuration>
+ <configSections>
+ <section name=""entityFramework"" 
+ type=""System.Data.Entity.Internal.ConfigFile.EntityFrameworkSection, EntityFramework, Version=6.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"" 
+ requirePermission=""false"" />
+ </configSections>
+ <startup>
+ <supportedRuntime version=""v4.0"" sku="".NETFramework,Version=v4.5.2"" />
+ </startup>
+ <entityFramework>
+ <defaultConnectionFactory type=""System.Data.Entity.Infrastructure.LocalDbConnectionFactory, EntityFramework"">
+ <parameters>
+ <parameter value=""mssqllocaldb"" />
+ </parameters>
+ </defaultConnectionFactory>
+ <providers>
+ <provider invariantName=""System.Data.SqlClient"" 
+ type=""System.Data.Entity.SqlServer.SqlProviderServices, EntityFramework.SqlServer"" />
+ </providers>
+ </entityFramework>
+ <connectionStrings>
+ <add name=""TestDbContext"" 
+ connectionString=""data source=INSPIRON;initial catalog=TestDB;integrated security=True;MultipleActiveResultSets=True;App=EntityFramework"" 
+ providerName=""System.Data.SqlClient"" />
+ </connectionStrings>
+</configuration>","Q: Integration Testing Entity Framework code first with in-memory database
+A: <p>Use SQL Compact 4.0 (download both SqlCE and tools by web platform installer) - EF Code first has direct support for that. The only difference will be that your application will use connection string to big SQL Server:</p>
+
+<pre><code>&lt;add name=""MyDbContext"" 
+     provider=""System.Data.SqlClient"" 
+     connectionString=
+       ""Data Source=...;InitialCatalog=...;Integrated Security=SSPI"" /&gt;
+</code></pre>
+
+<p>and your tests will use connection string to SQL Compact:</p>
+
+<pre><code>&lt;add name=""MyDbContext"" 
+     provider=""System.Data.SqlServerCe.4.0"" 
+     connectionString=""Data Source=Database.sdf"" /&gt;
+</code></pre>
+","Q: Data driven unit tests with MSTest
+A: <p>Unfortunately, unit testing the data layer is notoriously difficult. The best I can suggest is that you build a generic interface for your data layer and mock that for your business layer calls into the data layer. </p>
+
+<p>If you try to unit test your data layer you're going to be in for a world of pain. I suggest you skip it and try to flush out any data layer bugs during integration testing. </p>
+
+<p>That said, if you're using LINQ to SQL, I ran across <a href=""http://aabs.wordpress.com/2007/06/26/using-mock-objects-when-testing-linq-code/"" rel=""nofollow noreferrer"">this article</a> the other day that shows how to mock a LINQ to SQL repository. It requires some extra work to get it to work but it might be useful to you. </p>
+","Q: Creating model on the fly
+A: <p><strong><em>Technically</em></strong> you can create entity framework models at run-time, at least by creating an assembly on the fly and using apis and attributes that code first works or by creating required xml for model. <strong><em>But</em></strong> you don't need to create model classes at run-time. </p>
+
+<p>In fact creating model classes at run-time is useless, because you create models to work typed both at compile-time and run-time. You create models at because you want to pass a <code>Type1</code> to a method or write such typed query like <code>.Where(x=&gt;x.SomeFiled == SomeValue)</code>.</p>
+
+<p><strong>If you have different instances of application for different customers</strong></p>
+
+<p>If you have different instance of application for different clients, you don't need to do anything specific. Your application has been written ready to use and just use different connection strings in <code>webconfig</code> and <code>appconfig</code> for different customers.</p>
+
+<p><strong>If you have a single instance of application for all customers</strong></p>
+
+<p>In such case, which you have a multi-tenant application, you can simply add an overload to your db context constructor that accepts connection string as input. Then when you need to create an instance of your db context, you can use that overload and inject suitable username, password and database name in the connection string based on your tenant detection strategy.</p>
+
+<pre><code>public partial class SampleDbEntities
+{
+    public SampleDbEntities(string connectionString) : base(connectionString)
+    {
+    }
+}
+</code></pre>
+
+<p>It's better to put the new overload in a partial class. Then it will not be touched each time when you update the <code>edmx</code> and <code>.tt</","Q: Integration tests Entity Framework, need for a different database server?
+A: <p>It might be worthwhile to use SQL Server as your database, and SQL Server CE as your test database. This is common, as it might be faster to run your tests on SQL Server CE rather than SQL Server for the things that these tests typically do (create an entire datatabase, do a quick transaction, then completely destroy it). It also means you don't need to have a full SQL Server installation on your development machine.</p>
+
+<p>However, there isn't a NEED to do this. Some might also not want to do this. You might even be using a feature in your program that is only available on SQL Server, which basically means you would not be able to use SQL Server CE.</p>
+
+<p>Finally, there is the possibility that your code works with SQL Server CE, but not with SQL Server, and therefore problems are not brought up during testing. At one point, I ran an app against MySQL, but used sqlite for running some tests. There was a slight difference in how sqlite worked versus MySQL which caused my program to work fine in tests, but fail in live.</p>
+
+<p>So, I would still recommend being able to test against the same type of database that you'll use in live. You can always find middle ground, such as developing against a SQL Server CE test database, and then switch over to testing on SQL Server just before going live with a new version to cover that case as well.</p>
+","Q: How to mock an EF6 context and/or the underlying database when the values to be tested reside in the database?
+A: <p>Your IRepository could be generic and not expose Context directly. By mocking both repositories, you could verify the <code>Add</code> method and only test what <code>Process</code> method is doing. </p>
+
+<pre><code>public interface IRepository&lt;T&gt; : where T : class
+{
+     void Add(T item);
+     IQueryable&lt;T&gt; Query();
+     void SaveChanges(bool unitOfWork);
+}
+
+public class Repository&lt;T&gt; : IRepository&lt;T&gt;
+{
+    ...
+    public void Add(T item)
+    {
+        _dbContext.Entry(item).State = EntityState.Added;
+    }
+    public IQueryable&lt;T&gt; Query()
+    {
+        return _dbContext.Set&lt;T&gt;().AsQueryable();
+    }
+    public void SaveChanges(bool unitofWork = false)
+    {
+        if (!unitofWork)
+        {
+             _dbContext.SaveChanges();
+        }
+    }
+}
+</code></pre>
+
+<p>and finally your Importer might look like this...</p>
+
+<pre><code>public class Importer
+    {
+        private readonly IRepository&lt;FileTable&gt; _fileRepository;
+        private readonly IRepository&lt;ImportLog&gt; _importRepo;
+
+        private bool IsValid(string line)
+        {
+            //Refer to a bunch of database tables and return true or false. Below is just a random code that demonstrates this
+            //if (_fileRepository.Query().Count(t =&gt; t.Prop1 == line[2]) &gt; 0 &amp;&amp;
+            //    _importRepo.Query().First(t =&gt; t.Prop2 == line[3]).Prop3 != null
+
+            return false;
+        }
+
+        public Importer(IRepository&lt;FileTable&gt; fileRepository, IRepository&lt;ImportLog&gt; importRepo, ILog"
+P3-829551,"Question title: cannot build with compatibility above 20
+Tags: cuda, compatibility
+Question body: I am using vs2010, cuda6.5. When I specify 
+
+compute_20,sm_20
+
+in project Properties -> CUDA C/C++ ->Device, the code builds with no problem.
+However, when I designate two more compatibility like following:
+
+compute_20,sm_20
+compute_35,sm_35
+compute_52,sm_52
+
+The build fails, and gives following error message:
+
+1>C:\Program Files (x86)\MSBuild\Microsoft.Cpp\v4.0\BuildCustomizations\CUDA 6.5.targets(593,9): error MSB3721: The command """"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\bin\nvcc.exe"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" --use-local-env --cl-version 2010 -ccbin ""C:\Program Files (x86)\Microsoft Visual Studio 10.0\VC\bin\x86_amd64"" -IC:\FAWKESBASE\Release\INC -IC:\FAWKESBASE\Release\INC -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" --keep-dir x64\Release -maxrregcount=0 --machine 64 --compile -cudart static -D_WINDLL -D_MBCS -Xcompiler ""/EHsc /W3 /nologo /O2 /Zi /MD "" -o x64\Release\FilterSino.cu.obj ""D:\SW_ImageChan_64Slice\RecCWinLibAxial64\FilterSino.cu"""" exited with code 1.
+1>
+
+I tried 35 and 52, both failed. It seems as long as the compatibility is higher than 20, it fails. Anyone has a pointer? Thanks a lot.
+
+UPDATE:
+
+Looks like it says:
+
+nvcc fatal : Unsupported gpu architecture 'compute_52'
+
+So can I support 52 at this time? Is this a vs2010 problem or a cuda6.5 problem? I have a card that is compatible with 52, that is why I added this option in my build.","Q: nvcc fatal : Unsupported gpu architecture 'compute_20' while cuda9.0 is installed
+A: <p>Modification of the file gromacs-5.1.2/cmake/gmxManageNvccConfig.cmake can solve your problem (lines 184 to 227):</p>
+
+<pre><code># First add flags that trigger SASS (binary) code generation for physical arch
+if(CUDA_VERSION VERSION_LESS ""9.00"") # &lt; 9.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_20,code=sm_20"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""4.2"") # &gt;= 4.2
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_30,code=sm_30"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""5.0"") # &gt;= 5.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_35,code=sm_35"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""6.5"") # &gt;= 6.5
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_37,code=sm_37"")
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_50,code=sm_50"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""7.0"") # &gt;= 7.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_52,code=sm_52"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""8.0"") # &gt;= 8.0
+","Q: When trying to build TensorFlow from source: Inconsistent CUDA toolkit path: /usr vs /usr/lib
+A: <p>can you run these commands? <strong>If see versions then build with Bazel see any error?</strong> My environment is not different I running on Windows 10 no simulation but as warning messages they will not allowed in next versions for GPU support ( actually they warning for many time but I still using Windows 10 as many users )</p>
+<p>Matches of requirements and expectations, user and application meet at the level of low-level standards</p>
+<ol>
+<li><code>nvdisasm --version ( to see CUDA versions running )</code></li>
+</ol>
+<pre><code>    C:\WINDOWS\system32&gt;nvdisasm --version
+    nvdisasm: NVIDIA (R) CUDA disassembler
+    Copyright (c) 2005-2021 NVIDIA Corporation
+    Built on Sun_Aug_15_21:12:33_Pacific_Daylight_Time_2021
+    Cuda compilation tools, release 11.4, V11.4.120
+    Build cuda_11.4.r11.4/compiler.30300941_0
+</code></pre>
+<ol start=""2"">
+<li><code>nvcc -V ( to see CUDA drivers versions running )</code></li>
+</ol>
+<pre><code>    C:\WINDOWS\system32&gt;nvcc -V
+    nvcc: NVIDIA (R) Cuda compiler driver
+    Copyright (c) 2005-2021 NVIDIA Corporation
+    Built on Sun_Aug_15_21:18:57_Pacific_Daylight_Time_2021
+    Cuda compilation tools, release 11.4, V11.4.120
+    Build cuda_11.4.r11.4/compiler.30300941_0
+</code></pre>
+<","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>Go to Configuration <em><strong>Properties &gt; CUDA C/C++ &gt; Command Line</strong></em> by right clicking on the solution in vs.
+Find the <em><strong>Additional Options</strong></em> field.
+Copy and paste the following line there:</p>
+<pre><code>-allow-unsupported-compiler -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+</code></pre>
+<p>worked for me!</p>
+","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>There are version requirements on both sides. For background info, see <a href=""https://devblogs.microsoft.com/cppblog/msvc-toolset-minor-version-number-14-40-in-vs-2022-v17-10/"" rel=""noreferrer"">MSVC Toolset Minor Version Number 14.40 in VS 2022 v17.10</a>, aka &quot;we ran out of digits&quot;.</p>
+<ul>
+<li>CUDA 12.4 was the first version to recognize and support MSVC 19.40 (aka VS 2022 17.10).
+<ul>
+<li>Note: It was definitely CUDA 12.4, not CUDA 12.5, that started allowing this.</li>
+<li>CUDA 12.3 and older versions rejected MSVC 19.40. The <code>nvcc</code> compiler option <code>--allow-unsupported-compiler</code> can be used as an escape hatch.</li>
+</ul>
+</li>
+<li>MSVC 19.40 requires CUDA 12.4 or newer. Older versions will be rejected with error STL1002: &quot;Unexpected compiler version, expected CUDA 12.4 or newer.&quot;
+<ul>
+<li>There's an escape hatch: Define <code>_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH</code> project-wide.</li>
+<li>This requirement was increased by <a href=""https://github.com/microsoft/STL/pull/4475"" rel=""noreferrer"">microsoft/STL#4475</a>.</li>
+</ul>
+</li>
+</ul>
+<p>Note that when you activate these escape hatches, you're using a configuration that hasn't been tested by CUDA and MSVC, but things will probably work (as long as your CUDA version isn't <em>","Q: What is the minimum compute capability for CUDA compilation supported by LLVM compiler?
+A: <p>It should be correct. As from CUDA 7.0, both the toolkit and driver support for sm_1x has stopped. If sm_20 works, it has to be the minimum. </p>
+
+<blockquote>
+  <p>CUDA Toolkit and CUDA Driver Support for Tesla Architecture
+  The CUDA Toolkit and CUDA Driver no longer supports the sm_10, sm_11, sm_12, and sm_13 architectures. As a consequence, CU_TARGET_COMPUTE_1x enum values have been removed from the CUDA headers.</p>
+</blockquote>
+
+<p><a href=""http://developer.download.nvidia.com/compute/cuda/7_0/Prod/doc/CUDA_Toolkit_Release_Notes.pdf"" rel=""nofollow"">http://developer.download.nvidia.com/compute/cuda/7_0/Prod/doc/CUDA_Toolkit_Release_Notes.pdf</a></p>
+"
+P3-712990,"Question title: Tensorflow package not found
+Tags: python, tensorflow, conda
+Question body: I am not that well-versed in the packages installation but my Anaconda software has been working perfectly. I tried to install the packages via this link for running Keras and Tensorflow. However, I face the same error whenever I try to install Tensorflow CPU version using the Anaconda Prompt or Command prompt. 
+
+I don't know how to deal with this. I've used
+
+conda create -n tf tensorflow
+pip install tensorflow
+conda install -c conda-forge tensorflow 
+
+The .whl files are throwing errors that it doesn't support the platform. 
+How else should I install Tensorflow?
+
+PS. I also added conda-forge to my channels list. Still the same error:","Q: Installing TensorFlow in python 3.5 Anaconda distro conda env
+A: <p>The version of TensorFlow packaged <a href=""https://conda.anaconda.org/jjhelmus"" rel=""nofollow"">here</a> is version 0.5.</p>
+
+<p>Python 3.x support was introduced in TensorFlow 0.6, so you need to figure out how to install the newest version into Anaconda.</p>
+
+<p>Usually you can install packages into anaconda using <code>pip</code>, but I haven't succeeded with TensorFlow.</p>
+
+<p>EDIT: I just noticed that the documentation hasn't updated the url to the pip-wheel.</p>
+
+<p>To install tensorflow in python 3.5 via pip, use the following command:</p>
+
+<pre><code>$ sudo easy_install --upgrade six
+$ sudo pip install --upgrade https://storage.googleapis.com/tensorflow/mac/tensorflow-0.6.0-py3-none-any.whl
+</code></pre>
+
+<p><a href=""https://storage.googleapis.com/tensorflow/mac/tensorflow-0.5.0-py2-none-any.whl"" rel=""nofollow"">This links</a> to <em>...tensorflow-0.<strong>5</strong>.0-py<strong>2</strong>-none-any.whl</em>, which is an older version of tensorflow for python 2.x.</p>
+
+<p><a href=""https://www.tensorflow.org/versions/0.6.0/get_started/os_setup.html#pip_install"" rel=""nofollow"">Tensorflow get started page link</a>.</p>
+","Q: how to install tensorflow on anaconda python 3.6
+A: <p><strong>UPDATE:</strong> TensorFlow supports Python 3.6 on Windows since version 1.2.0 (see the <a href=""https://github.com/tensorflow/tensorflow/blob/master/RELEASE.md#release-120"" rel=""noreferrer"">release notes</a>)</p>
+
+<hr>
+
+<p>TensorFlow only supports Python 3.5 64-bit as of now. Support for Python 3.6 is a work in progress and you can track it <a href=""http://github.com/tensorflow/tensorflow/issues/6999"" rel=""noreferrer"">here</a> as well as chime in the discussion.</p>
+
+<p>The only alternative to use Python 3.6 with TensorFlow on Windows currently is building TF from source. </p>
+
+<p>If you don't want to uninstall your Anaconda distribution for Python 3.6 and install a previous release you can create a conda environment for Python=3.5 as in:
+<code>
+conda create --name tensorflow python=3.5
+activate tensorflow
+pip install tensorflow-gpu
+</code></p>
+","Q: Installing Tensorflow - not supported wheel
+A: <p>I ran into the same difficulties with the same error. It seems to be that Python 3.6 isn't immediately supported and found a sort of workaround <a href=""https://github.com/tensorflow/tensorflow/issues/6999"" rel=""nofollow noreferrer"">here</a> (note that this involves installing Python 3.5 which I did not already have installed, I don't know if this should be done a different way if its already installed):</p>
+<blockquote>
+<p>If you are using anaconda distribution, you can do the following to use python 3.5 on the new environment &quot;tensorflow&quot;:</p>
+<pre><code>conda create --name tensorflow python=3.5
+activate tensorflow
+conda install jupyter
+conda install scipy
+pip install tensorflow
+\# or
+\# pip install tensorflow-gpu
+</code></pre>
+<p>It is important to add <code>python=3.5</code> at the end of the first line, because it will install Python 3.5.</p>
+</blockquote>
+<p>If you've already created the tensorflow environment (the <code>conda create</code> step), you'll have to delete it and start over. Otherwise, you'll run into an error &quot;<code>CondaValueError: Value error: prefix already exists: C:\[your environment location]</code>&quot; (If you run into the unsupported wheel error, then you probably created the environment already.)</p>
+<p>To delete your previous environment, according to the <a href=""https://docs.conda.io/projects/conda/en/4.6.0/_downloads/52a95608c49671267e40c689e0bc00ca/conda-cheatsheet.pdf"" rel=""nofollow noreferrer"">Conda Cheat Sheet</a>, you first deactivate from <","Q: Can't install tensorflow with pip or anaconda
+A: <p><strong>Tensorflow</strong> or <strong>Tensorflow-gpu</strong> is supported only for 3.5.X versions of Python. Try installing with any Python 3.5.X version. This should fix your problem.</p>
+","Q: Installing tensorflow gpu in anaconda 5.3
+A: <p>You should create a <strong>new conda virtual environment</strong> with python 3.6, then install <code>tensorflow</code> into that.
+At the creation of the new <code>env</code> you can freely choose the python version you want to use.
+This is one of the essence of <code>conda</code> and virtual <code>envs</code> in general.</p>
+
+<p><strong>A bit more details:</strong></p>
+
+<p>Inside of the <a href=""https://anaconda.org/anaconda/anaconda-navigator"" rel=""nofollow noreferrer"">anaconda-navigator</a> you can choose <strong>Environments</strong>, then choose <strong>create</strong>. Here you can give the new environment name and the  <strong>packages basis</strong> i.e. <code>Python</code> or <code>R</code> and the versions you want to use it for the environment. Then you have to install your custom packages beside of the default ones. Here you can install tensorflow-gpu too.
+For installing packages you can choose <code>Anaconda navigator GUI</code> or inside of the Anaconda command shell with <a href=""https://conda.io/docs/user-guide/tasks/manage-pkgs.html"" rel=""nofollow noreferrer"">conda</a> <code>conda install &lt;package&gt;</code> or in the Anaconda command shell <code>pip install &lt;package&gt;</code>. 
+In general you should prefer Anaconda package management i.e. GUI or conda to the package versions be consistent, what conda manages well. In some cases -choose always the package developer's suggestion- however, you may choose pip install.</p>
+"

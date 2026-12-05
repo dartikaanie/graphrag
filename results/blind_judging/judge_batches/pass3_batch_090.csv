@@ -1,0 +1,917 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-125973,"Question title: How to bind HttpClient to a specific (source) ip address in .NET 5
+Tags: c#, dotnet-httpclient, .net-5
+Question body: According to issue #1793 it shouldn't be necessary to use quirks like this to bind a HttpClient in .NET 5 to a specific local ip address.
+
+However, I'm totally overwhelmed by this topic meanwhile where .NET Core developers aren't capable since years to bring the option of chosing the outgoing ip address of a http request to .NET Core. Even the backwards compatible WebClient isn't capable of doing this in earlier .NET Core versions nor any other high level HTTP API is capable of doing this. God (or whoever) praise .NET 5, which should (hopefully?) bring such capabilities back to a modern .NET framework.
+
+How can I configure a HttpClient object to chose a specific local ip address for outgoing connections only using on-bord methods in .NET 5? Or is it still impossible? Bonus question: How can I configure a ClientWebSocket object to chose a specific local ip address for the outgoing connection only using on-bord methods in .NET 5?
+
+In my setup computers have multiple ip addresses and the services I'm accessing have quite strict rate limits based on source ip addresses.
+
+Please refrain from telling me, that the operating system will chose the right adapter or ip address to use. Please don't send me to a 3rd party library. Yes, even if they fixed WebClient in this regard I don't wanna use it.
+
+Other issues of interest:
+
+#23267: HttpClient specify interface to bind to / make requests from
+
+#28721: Add ConnectCallback on SocketsHttpHandler (aka custom Dialers)","Q: HttpClient and WebClient return 503 server unavailable or 403 forbidden
+A: <p>The following code works for me now using the the .UserAgent property described by @mxmissile and @Riwen. They should get credit for this answer.</p>
+<pre><code>// HttpClient instance lifecycle should be the Application's lifecycle per .NET recommendation
+private static readonly HttpClient myHttpClient = new HttpClient();
+
+public async Task&lt;string&gt; GeoLocationText_byIpAddressAsync(string ipAddress)
+{
+    string testURL = &quot;http://api.db-ip.com/v2/free/1.52.235.161&quot;
+    string testResult = &quot;&quot;
+    try
+    {
+        myHttpClient .DefaultRequestHeaders.UserAgent.ParseAdd(&quot;Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:90.0) Gecko/20100101 Firefox/90.0&quot;);
+        string testResult = await myHttpClient .GetStringAsync(testURL );
+    }
+    catch (Exception x)
+    {
+        Console.WriteLine(&quot;Error getting result from &quot; + testURL);
+        Console.WriteLine(&quot;Response Text&gt; &quot; + testResult);
+        Console.WriteLine(x.Message);
+        if (x.InnerException != null)
+        {
+            Console.WriteLine(x.InnerException.Message);
+        }
+    }
+}
+</code></pre>
+<p>The testResult is:</p>
+<pre><code>{
+    &quot;ipAddress&quot;: &quot;1.52.235.161&quot;,
+    &quot;continentCode&quot;: &quot;AS&quot;,
+    &quot;continentName&quot;: &quot;Asia&quot;,
+    &quot;countryCode&quot;: &quot;VN&quot;,
+    &quot;countryName&quot;: &quot;Vietnam&quot;,
+    &quot;stateProv&quot;: &quot;Hanoi&quot","Q: How can I bind an (outbound, of course) HttpUrlConnection to a specific local ip address, when I have multiple NIC on my client machine?
+A: <p>There's a constructor on the Socket class ( <a href=""http://java.sun.com/j2se/1.4.2/docs/api/java/net/Socket.html"" rel=""nofollow noreferrer"">http://java.sun.com/j2se/1.4.2/docs/api/java/net/Socket.html</a> ) that will let you specify a localAddr. This makes it <em>possible</em> to do what you want in Java.</p>
+
+<p>Unfortunately, HttpUrlConnection and its family of classes don't give you much opportunity to get at the underlying socket. I followed the possibility offered by <code>setContentHandlerFactory</code>  but that only lets you manipulate the content long after the socket's been opened.</p>
+
+<p>My suggestion, therefore, would be to twist your admin's arm into changing the routing table of your machine such that the only one possible (or optimal) route from that machine to your target hosts will go through the gateway you want to use. That way, when a socket connection is opened it will default to the card for that gateway.</p>
+","Q: IHttpClientFactory in .NET Core 2.1 Console App references System.Net.Http
+A: <p><em><code>The official documenation suggests that all I need to add to my project is a reference to the Microsoft.Extensions.Http NuGet package. I've done this.</code></em></p>
+
+<p>That's true but in order to make things easier, you have to add  <code>Microsoft.Extensions.DependencyInjection</code> as a NuGet package, in fact, you can delegate all the creation of httpClient instance to the <code>HttpClientBuilderExtensions</code> which add a  lot of extensions methods to create a <code>named or typed</code> HTTPClient 
+here I have written an example for you </p>
+
+<pre><code>using System;
+using System.Net.Http;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+
+
+namespace TypedHttpClientConsoleApplication
+{
+    class Program
+    {
+        public static void Main(string[] args) =&gt; Run().GetAwaiter().GetResult();
+        public static async Task Run()
+        {
+            var serviceCollection = new ServiceCollection();
+
+
+            Configure(serviceCollection);
+
+            var services = serviceCollection.BuildServiceProvider();
+
+            Console.WriteLine(""Creating a client..."");
+            var github = services.GetRequiredService&lt;GitHubClient&gt;();
+
+            Console.WriteLine(""Sending a request..."");
+            var response = await github.GetJson();
+
+            var data = await response.Content.ReadAsStringAsync(); 
+            Console.WriteLine(""Response data:"");
+            Console.WriteLine((object)data);
+
+            Console.WriteLine(""Press the ANY key to exit..."");
+            Console.ReadKey();
+        }
+        public static void Configure(IServiceCollection services)
+        {
+
+
+
+
+
+
+
+            services.AddHttpClient(""github"", c =&gt;
+            {
+                c.BaseAddress = new Uri(""https://api.github.com/"");
+
+                c.DefaultRequestHeaders.Add(""Accept"", ""application/vnd.github.v3+json""); // GitHub API versioning
+                c.DefaultRequestHeaders.Add(""User-Agent"", ""HttpClient","Q: How HttpClient really works (aka What is really wrong with HttpClient)?
+A: <p>After taking all comments into serious consideration here's what I came up with:</p>
+<p><strong>Program.cs</strong></p>
+<pre class=""lang-cs prettyprint-override""><code>services.AddHttpClient&lt;MyService&gt;();
+</code></pre>
+<p><strong>MyService.cs</strong></p>
+<pre class=""lang-cs prettyprint-override""><code>private readonly HttpClient _httpClient;
+
+public MyService(HttpClient httpClient)
+{
+  _httpClient = httpClient;
+  _httpClient.BaseAddress = new Uri(baseAddress);
+  _httpClient.DefaultRequestHeaders.Add(&quot;Accept&quot;, &quot;application/xml&quot;);        
+  _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(&quot;Basic&quot;, credentials);
+}
+</code></pre>
+<p>all requests are made by setting up a <code>HttpRequestMessage</code> and calling <code>SendAsync</code>:</p>
+<pre><code>var request = new HttpRequestMessage
+{
+    Method = method,
+    RequestUri = new Uri(endpoint, UriKind.Relative),
+    Content = !string.IsNullOrEmpty(body) ? new StringContent(body, Encoding.UTF8, &quot;application/xml&quot;) : null,
+};            
+            
+var response = await _httpClient.SendAsync(request);
+</code></pre>
+<p><strong>Goals achieved:</strong></p>
+<ul>
+<li>Successful requests to the API</li>
+<li>Use of Basic authentication</li>
+<li>Single, static, typed <code>HttpClient</code> injected as per the guidelines</li>
+<li>async/await instead of <code>.Results</code></li>
+</ul>
+<p>Thanks to all commentators. @PanagiotisKanavos, most probably you're right. It used to work. The response error suggests that something was wrong with the authentication. Maybe something was changed","Q: .Net 4.0 HttpClient usage?
+A: <p>As per MSDN HttpClient is supported only in .NET Framework 4.5. Nevertheless there is an implementation of HttpClient for .NET 4.0. You can download it here:</p>
+
+<p><a href=""http://nuget.org/packages/HttpClient"">HttpClient for .NET 4.0</a></p>
+
+<p><a href=""http://msdn.microsoft.com/en-us/library/system.net.http.httpclient%28v=vs.110%29.aspx"">MSDN: HttpClient</a></p>
+
+<p>Still there are some differences in implementations. For example in version for .NET 4.0 there is no constructor w/ 2 parameters. Please see the source code for more information:</p>
+
+<p><a href=""http://wcf.codeplex.com/SourceControl/changeset/view/417c9a96fc24#WCFWebApi/Http/Src/Microsoft.Net.Http/HttpClient.cs"">HttpClient for .NET 4.0 source code</a></p>
+
+<p>Regarding your example:</p>
+
+<ul>
+<li>There is no constructor w/ 2 params in impl. for .NET 4.0</li>
+<li>There is no Get method w/ 2 params in impl. for .NET 4.0</li>
+<li>There is no TransportSettings property in impl. for .NET 4.0</li>
+</ul>
+"
+P3-350451,"Question title: notification , Server to Client
+Tags: android, cakephp
+Question body: I was developing an android app and a server that serve this apps. The server was coded in cakePHP. I want the app to have a notification from the server when there is an update on whatever things. Is this notification function a Server to client connection ? For example the facebook , whatapps and other social app in smart phone that could receive notification when someone send you a message, tagged you etc.
+
+What is the proper way of doing this? I just need an idea to start. I see someone suggesting to open a long establish connection from client to check whether there is an update, but this would drain the phone battery.
+
+If it's a Server to client connection, how would the server know where to find the client?","Q: server client android application vs client only
+A: <p>I would recommend Google Cloud Messaging but last time I checked you needed a dedicated server to install it. Or Am i wrong? I only had a shared server so:</p>
+
+<p>method A: the difficult part, considering its a mobile device, would be to keep the connection alive when your phone changes IP (another wifi network for example) and </p>
+
+<p>method B: you could make small simple messages in order to check if there is something new and update in that case. My app sent around 500 bytes every 30 seconds and I didnt have any battery related problems. It also didnt slow the phone down.</p>
+","Q: Syncing with server
+A: <p>You could also take another approach, pushing from your server to the device, your app does not have to ask from time to time for updates, instead its the server that should tell ""hey, i've got something for you"". </p>
+
+<p>Have a look at Google Cloud Messaging. On the other hand, if you prefer the approach that the user should specifically ask for his updates then you don't really need to bother if sync adapters - ofcourse, this depends on your app's requirements.</p>
+
+<p>Still, I'd recommend you have a look at GCM, it's cleaner and more elegant for the server to notify then to keep asking.</p>
+","Q: Real-time server updates for native mobile apps
+A: <p>You are looking for push notifications. You can find additional details for iOS apps <a href=""https://developer.apple.com/library/ios/documentation/NetworkingInternet/Conceptual/RemoteNotificationsPG/Chapters/ApplePushService.html"" rel=""nofollow"">here</a>
+Android SDK too comes with such a service. Check <a href=""https://developer.android.com/guide/topics/ui/notifiers/notifications.html"" rel=""nofollow"">here</a> for additional details.</p>
+
+<p>In case if you are looking for a common service. There are several third party vendors who offer that too. check <a href=""https://parse.com/tutorials/android-push-notifications"" rel=""nofollow"">here</a> that too. (I am not promoting them but just to provide all details )</p>
+
+<p>However, I would recommend you to use TCP sockets if you are sending high amount of data (generally in real time data that is the case). </p>
+
+<p>Also push notifications are not reliable. User may or may not get them. There is not such guarantee. For something like RSS feed I would suggest polling. </p>
+","Q: How to most quickly get small, very frequent updates from a server?
+A: <p>You may want to consider WebSockets. That way you wouldn't have to poll, you would receive data directly from your server. I'm not sure what server implementations are available at this point since it's still a pretty new technology, but I found a blog post about a library for WebSockets on Android:</p>
+
+<p><a href=""http://anismiles.wordpress.com/2011/02/03/websocket-support-in-android%E2%80%99s-phonegap-apps/"" rel=""nofollow"">http://anismiles.wordpress.com/2011/02/03/websocket-support-in-android%E2%80%99s-phonegap-apps/</a></p>
+","Q: Push messages to android using PHP without GCM or FCM
+A: <p>Your use case would be best served with something like Firebase Realtime Database or Cloud Firestore or if you want your own server stack, something like Parse.</p>
+
+<p>Doing this will avoid the use of server side code. Also you can react to real time changes with all of the above. All these intrinsically do run over Sockets so instead of rolling out your own, i suggest you have a look at these and try to fit these for your use case.</p>
+
+<p>Using notifications for this is kind of an overkill and may cause your app to get blacklisted for overly spamming users.</p>
+"
+P3-409962,"Question title: Godaddy with Open XML SDK
+Tags: openxml-sdk, asp.net-development-serv
+Question body: I am trying to load the Open XML SDK library in my webpage on Godaddy.
+
+I am not able to load the dll properly.
+
+I asked the technical support, but all they said is create a folder in their IIS setting and something about ""ASP.NET application DLLs"" which I don't get.
+
+I think this library should be ok since it just manipulates XML files.
+
+The error I'm getting is:
+
+CS0246: The type or namespace name 'DocumentFormat' could not be found (are you missing a using directive or an assembly reference?)","Q: How to load a dll under a bin folder?
+A: <p>It says <a href=""http://support.microsoft.com/kb/224351/en-us"" rel=""nofollow"">here</a>: </p>
+
+<blockquote>
+  <p>The Dsofile.dll sample file is an in-process ActiveX component for
+  programmers that use Microsoft Visual Basic .NET or the Microsoft .NET
+  Framework.</p>
+</blockquote>
+
+<p>These articles will tell you what to do:</p>
+
+<ul>
+<li><a href=""http://msdn.microsoft.com/en-us/library/ms973800.aspx"" rel=""nofollow"">Calling COM Components from .NET Clients</a></li>
+<li><a href=""http://msdn.microsoft.com/en-us/magazine/ff714583.aspx"" rel=""nofollow"">C# 4.0, the Dynamic Keyword and COM</a></li>
+</ul>
+","Q: ASP.NET Deployment Fails - Could not load file or assembly 'Microsoft.mshtml'
+A: <p>If you're trying to parse HTML, instead of MSHTML, try the HTMLAgilityPack, or one of the other suggestions mentioned in this question</p>
+
+<p><a href=""https://stackoverflow.com/questions/56107/what-is-the-best-way-to-parse-html-in-c"">What is the best way to parse html in C#?</a></p>
+","Q: WiX installer: problems with C# project in Sdk format ""The default XML namespace of the project must be the MSBuild XML namespace.""
+A: <p>WiX v3.11 doesn't support SDK-style projects. WiX v4 will support SDK-style projects. Supporting SDK-style projects is actually, one of the biggest if not the biggest feature in WiX v4.</p>
+","Q: .Net class library compilation error on build machine
+A: <blockquote>
+<p>I cannot understand why v4.0 is treated as .NET Standard 4.0 on build
+server. Can anyone let me know what the problem might be?</p>
+</blockquote>
+<p>That is quite strange and I have not seen that issue before. And there is no info about <code>.NET Standard 4.0</code> and I did not know why VS treats <code>v4.0</code>(net framework 4.0) as <code>net standard 4.0</code>. Maybe your there is some problems about your server environment.</p>
+<p>Please follow these:</p>
+<p><strong>1)</strong> First, please use <code>dotnet --list-sdks</code> under CMD to check if you installed <code>net core 2.1</code> sdk or any other versions. And actually, net core 2.1 sdk could support the previous sdks including <code>net standard 1.0</code>. Maybe you would better install <a href=""https://dotnet.microsoft.com/download/dotnet/2.1"" rel=""nofollow noreferrer"">net core 2.1 sdk</a>. Also, you could install the latest <strong>Net Core 3.1 Sdk</strong>.</p>
+<p><strong>2)</strong> check system environment variable, and find whether there is a variable called <code>MSBuildSDKsPath</code>, if so, please delete it. Then, restart.</p>
+<p><strong>3)</strong> delete <code>bin</code> and <code>obj</code> folder under the build server. Also, I suggest you would better use Build Tool for VS to build your projects on the server rather than <code>dotnet build</code>. <code>dotnet cli</","Q: .Net class library compilation error on build machine
+A: <p><strong>Remove</strong> the following line from your <code>.csproj</code> file:</p>
+<pre><code>&lt;TargetFrameworkVersion&gt;v4.0&lt;/TargetFrameworkVersion&gt;
+</code></pre>
+<p>This overrides the version value that the SDK infers from <code>TargetFramework</code> which will interfere with your definition of <code>net3.5</code> and so on - you were actually building .NET Framework 4.0 twice and then override <code>netstandard1.0</code> to .NET Standard (inferred <code>TargetFrameworkIdentifier</code>) to 4.0. Newer versions of the SDK may have different inference logic which may be a difference between 3.1 and 5.0 SDKs but this is an error in the csproj nonetheless.</p>
+<p>If your build logic relies on <code>TargetFrameworkVersion</code> being defined in the project I suggest you try to change your build logic - this is VERY DANGEROUS to have in a modern csproj file where you rely on <code>TargetFramework</code> and <code>TargetFrameworks</code> (plural). You can also try to move it into a separate <code>&lt;PropertyGroup&gt;</code> with an always-fals-condition (e.g. <code>&lt;PropertyGroup Condition=&quot;'$(ThisIsToWorkAroundBuildScripts)' == 'True'&quot;&gt;</code>)</p>
+"
+P3-698955,"Question title: Recommended TextMate Bundles for Ruby on Rails Development
+Tags: ruby-on-rails, ruby, textmate, textmatebundles
+Question body: Can you guys please recommend few textmate bundles that would be helpful while developing ruby on rails applications","Q: Pros and cons to RubyMine and TextMate
+A: <p>I have used both Textmate and Rubymine (and netbeans... and vi...). I choose to stay with Rubymine (after netbeans ruby support was discontinued). However i still use vi on and off.</p>
+
+<p><strong>Advantages of Rubymine over Textmate</strong></p>
+
+<ul>
+<li>It's actually an IDE (might be a disadvantage if you are a 'editor person' and not a 'IDE person').</li>
+<li>Based on the solid, proven intelliJ IDEA base.</li>
+<li>Good support for other frameworks and tech around the ruby eco system (etc: cucumber, bundler, rvm...)</li>
+<li>Autocomplete (this is actually pretty good, given that ruby is a dynamic lang)</li>
+<li>Ability to easily browse the source code for any gem you are using</li>
+<li>Great refactoring tools</li>
+<li>'Find in project' works pretty fast when compared to textmate</li>
+<li>Good VCS (GIT specially) integration.</li>
+<li>Great plugins for the IDE</li>
+<li>Good integration with rails (run rake tasks, generators, bundle install... all from within the IDE).</li>
+</ul>
+
+<p><strong>Disadvantages over Textmate</strong></p>
+
+<ul>
+<li>not as lightweight</li>
+<li>not as hip ;)</li>
+<li>you might miss some of your favorite bundles</li>
+<li>consume more power/memory and  resources in general</li>
+<li>can feel a bit slow at times.</li>
+</ul>
+
+<p>Rubymine is a great IDE IMHO. I would prefer that over textmate. But i can't say its the best for you. And you will still use the console a lot even if you start using Rubymine.</p>
+","Q: Thinking of moving from TextMate to vim for Rails dev. What do I need?
+A: <p>You might want to start with my Ruby/Rails related <a href=""https://github.com/krisleech/vimfiles"" rel=""nofollow"">vimfiles</a> which includes support for rvm and git.</p>
+","Q: What IDE do you recommend for Ruby on Rails on Windows with Cygwin?
+A: <p>E.texteditor is very good one.</p>
+
+<p>On linux I use gEdit (gMate with plugins)
+On windows: E.Texteditor
+On Mac: TextMate.</p>
+
+<p>They have got many similar functionality (such as bundles and themes). I don't think that big IDE's are good solutions for rails development. So I recommend you to look at e.texteditor on windows.</p>
+
+<p>Although you can look on vim or Emacs (I prefer Emacs) - they are hard on the beginning but very when you are experienced user - they give you many cool features. And they are platform independent. So you have got your editor everywhere you work.</p>
+","Q: Editing a bundle in TextMate
+A: <p>Disclaimer: I have never actually done anything regarding bundle creation/editing for textmate.  These are just suggestions based on what I was able to glean looking through them.</p>
+
+<p>The directory (for my bundle) that the source code is in is here:</p>
+
+<pre><code>~/Library/Application Support/TextMate/Bundles/Ruby On Rails.tmbundle/Support/bin
+</code></pre>
+
+<p>If you open textmate, then click ""Bundles"" in the menu bar, then ""Bundle Editor"", then ""Show Bundle Editor"", you'll see a list of all your bundles and can get to all the actions within them.  Under ""Create Partial from Selection"", I have the following:</p>
+
+<pre><code>RUBYLIB=""$TM_BUNDLE_SUPPORT/lib:$RUBYLIB""
+""${TM_RUBY:=ruby}"" -- ""${TM_BUNDLE_SUPPORT}/bin/create_partial_from_selection.rb""
+</code></pre>
+
+<p>I have no idea what best practice dictates for this, but it seems like you have two options:</p>
+
+<ol>
+<li><p>Change the path in Bundle editor from <code>""${TM_BUNDLE_SUPPORT}/bin/create_partial_from_selection.rb""</code> to something else (perhaps <code>""${TM_BUNDLE_SUPPORT}/bin/create_partial_from_selection_double_quotes.rb""</code> ?).  Then drop your new file in the same directory alongside the original. I suppose you could also make your own action in bundle editor with all the same settings for a completely separate command. With this option you'll keep the original source code (good in case you accidentally introduced a hard to track down bug).</p></li>
+<li><p>Overwrite <code>create_partial_from_selection.rb</code> in the bundle directory with your new file.  Probably faster, but you lose the original command in bundle editor. I probably would suggest making a backup of the","Q: Has anyone managed to use older Textmate bundles with Textmate2?
+A: <p>Since this is alpha software, I think that the <a href=""http://lists.macromates.com/listinfo/textmate"" rel=""nofollow"">mailing list</a> is the best venue for your question. Either way, I haven't yet seen anything definitive on the backward compatibility of bundle support.</p>
+"
+P3-205835,"Question title: Is there a query language for JSON?
+Tags: json, nosql, web-standards, querying, dynamic-queries
+Question body: Is there a (roughly) SQL or XQuery-like language for querying JSON?
+
+I'm thinking of very small datasets that map nicely to JSON where it would be nice to easily answer queries such as ""what are all the values of X where Y > 3"" or to do the usual SUM / COUNT type operations.
+
+As completely made-up example, something like this:
+
+[{""x"": 2, ""y"": 0}}, {""x"": 3, ""y"": 1}, {""x"": 4, ""y"": 1}]
+
+SUM(X) WHERE Y > 0 (would equate to 7)
+LIST(X) WHERE Y > 0 (would equate to [3,4])
+
+I'm thinking this would work both client-side and server-side with results being converted to the appropriate language-specific data structure (or perhaps kept as JSON)
+
+A quick Googling suggests that people have thought about it and implemented a few things (JAQL), but it doesn't seem like a standard usage or set of libraries has emerged yet. While each function is fairly trivial to implement on its own, if someone has already done it right I don't want to re-invent the wheel.
+
+Any suggestions?
+
+Edit: This may indeed be a bad idea or JSON may be too generic a format for what I'm thinking.. The reason for wanting a query language instead of just doing the summing/etc functions directly as needed is that I hope to build the queries dynamically based on user-input. Kinda like the argument that ""we don't need SQL, we can just write the functions we need"". Eventually that either gets out of hand or you end up writing your own version of SQL as you push it further and further. (Okay, I know that is a bit of a silly argument, but you get the idea..)","Q: structured query language for JSON (in Python)
+A: <p>I thought about this a little bit, and I lean towards something less specific such as a ""JSON Query Language"" and considered something more generic. I remembered from working with C# a bit that they had a somewhat generic querying system called <a href=""http://msdn.microsoft.com/en-us/library/bb397897.aspx"">LINQ</a> for handling these sort of querying issues.</p>
+
+<p>It looks as though Python has something similar called <a href=""https://github.com/heynemann/pynq/wiki"">Pynq</a> which supports basic querying such as:</p>
+
+<pre><code>filtered_collection = From(some_collection).where(""item.property &gt; 10"").select_many()
+</code></pre>
+
+<p>It even appears to have some basic <a href=""https://github.com/heynemann/pynq/wiki/Pynq-Factory"">aggregation functions</a>. While not being specific to JSON, I think it's a least a good starting point for querying.</p>
+","Q: Querying JSON fields in Redshift
+A: <p>Yes, Amazon Redshift supports parsing JSON string within a column with ""JSON_EXTRACT_PATH_TEXT"" function, and you can call this function even in where clause or group by clause. It's better to see the following example to understand how it works.</p>
+
+<pre class=""lang-sql prettyprint-override""><code>db=&gt; create table json_test (id int primary key, json text);
+db=&gt; insert into json_test values (1, '{""key1"":1, ""key2"":""a""}');
+db=&gt; insert into json_test values (2, '{""key1"":2, ""key2"":""b""}');
+db=&gt; insert into json_test values (3, '{""key1"":3, ""key2"":""a""}');
+db=&gt; insert into json_test values (4, '{""key3"":0}');
+db=&gt; select * from json_test order by id;
+ id |          json
+----+------------------------
+  1 | {""key1"":1, ""key2"":""a""}
+  2 | {""key1"":2, ""key2"":""b""}
+  3 | {""key1"":3, ""key2"":""a""}
+  4 | {""key3"":0}
+(4 rows)
+
+
+-- In select list
+db=&gt; select json_extract_path_text(json, 'key2') as key2 from json_test where id = 1;
+ key2
+------
+ a
+(1 row)
+
+
+-- Where clause
+db=&gt; select * from json_test where json_extract_path_text(json, 'key1') = 1;
+ id |          json
+----+------------------------
+  1 | {""key1"":1, ""key2"":""a""}
+(1 row)
+
+
+-- Group by
+db=&gt; select min(id) as min_id from json_test group by json_extract_path_text(json,","Q: JSON-friendly database?
+A: <p>I assume it's ok to use a server side technology, your description wasn't real clear for me.</p>
+
+<p>The first thing that comes to mind for your needs is MongoDB (<a href=""http://www.mongodb.org/"" rel=""nofollow"">http://www.mongodb.org/</a>). It sports a javascript shell and objects that are natively represented in JSON (BSON technically).</p>
+
+<p>The server supports indexing and other things that give you the warm SQL fuzzies.</p>
+","Q: Converting from JSON to SQL with Python: Suggested libraries/techniques to look into?
+A: <p>have you tried Pypi? There are several libararies/packages and I am sure you can find something.  <a href=""http://pypi.python.org/pypi"" rel=""nofollow"">http://pypi.python.org/pypi</a></p>
+
+<p>as Gerrat suggested if you are using a framework then it might have something as well. If not the Python packages are your best bet to find what you need. If you cant find in either of these places, there are code snippet section for your framework of choice or the python sites.</p>
+
+<p>so you have several choices. All you need to do is jfgi ^^</p>
+","Q: What libraries are available to manipulate JSON data in JavaScript
+A: <p>The important point is that JSON data is simply a JavaScript object so you can use any library that allows you to manipulate objects. </p>
+
+<p>I would recommend <a href=""http://underscorejs.org/"" rel=""nofollow"">underscore.js</a> as a general utility belt for these kind of issues.</p>
+
+<p>This way we can manipulate data easily</p>
+
+<pre><code>var jsonData = $.getJSON(url);
+
+var filtered = _.filter(jsonData, function(val, key) {
+    if (val &gt; 10) return true;
+});
+
+var sorted = _.sortBy(jsonData, function(val, key) {
+    return order(val);
+});
+</code></pre>
+
+<p>Filtering and ordering relies on your data model. I recommend you use some kind of wrapper to represent your data model on the client.</p>
+
+<pre><code>var MyModel = function(json) {
+    var data = json;
+
+    this.filterBySize = function(size) {
+        data = _.filter(data, function(val) {
+            return val &gt; size
+        });
+    };
+
+    ...
+}
+
+var model = new MyModel(json);
+model.filterBySize(10);
+</code></pre>
+
+<p>An alternative is to use a large library like <a href=""http://documentcloud.github.com/backbone/"" rel=""nofollow"">backbone.js</a> and creating a <code>Backbone.Model</code> for your record and a <code>Backbone.Collection</code> for your entire data set. Then you can simply call <code>.sort</code>, <code>.sortBy</code>, <code>.filter</code> on your Collection.</p>
+
+<p>If your going to bring backbone out then your moving towards clientside MVC and you can use the entire toolset to connect your data and your UI together nicely. Just overwrite <code>Backbone.sync</"
+P3-649918,"Question title: ng-click event on html5 datalist not working angularjs
+Tags: javascript, angularjs, json, html-datalist
+Question body: Iam trying an auto search and on selecting a product., I need to redirect to the product URL associated to selected dropdown. Iam able to get all search results.
+
+I have created datalist for all search list and created ng-click event on datalist to send the selected details to controller. But ng-click is not working in datalist. Can you help me out
+
+for.eg. in (key,data) ., I need to show data in front end search box., but on selecting that data from datalist., I need to send its respective key to controller
+
+problematic section for your reference (Full code in plunker):
+
+<h2>Custom search field</h2>
+ <div id=""custom-search-input"">
+ <div class=""input-group col-md-12"">
+ <input type=""text"" class=""form-control input-lg"" list=""suggestions"" placeholder=""search"" ng-model=""obj.searchText"" ng-focus=""searchSuggest()"" />
+ <span class=""input-group-btn"">
+ <button class=""btn btn-info btn-lg"" type=""button"" ng-click=""showProduct(obj)"">
+ <i class=""glyphicon glyphicon-search""></i>
+ </button>
+ </span>
+ </div>
+ </div>
+ <div>
+ <datalist id=""suggestions"">
+ <p ng-repeat=""values in suggestionResults track by $index""><option ng-repeat=""(key,data) in values"" value=""{{data}}"" ng-model=""selectedProduct"" ng-click=""showProduct({key: key, data: data})""></p>
+ </datalist>
+
+ </div>
+
+ Here in above code., u can see key and data. I need to just show Data value but on selecting one option., i need to send the respective URL link to conroller. Created datalist in ng-repeat
+
+ 
+ Please select a value from dropdown in textbox from plunker link below
+
+*
+
+ I have updated plunker so that URL also can be seen in search
+ dropdown., I need to pass that URL to conroller in short. please help
+ me how to achieve it
+
+*
+
+ plnker code here","Q: ng-click : pass data selectedItem between pages angularjs
+A: <p>I think you can use the provider '$rootScope'.</p>
+
+<pre><code>$rootScope.selected = suggestion;
+</code></pre>
+
+<p>You can access this data in an other controller.</p>
+
+<p>Hope it helps.</p>
+","Q: ng-click : pass data selectedItem between pages angularjs
+A: <p>You can use Service or Factory to share your data between controllers, I create a Factory with your codes and call it on a control to use.</p>
+
+<pre><code>    app.controller('optionSuggestionController', function ($scope, $filter, $timeout, $timeout, $http, testFactory) {
+
+            testFactory.get(function (resp) {
+                console.log(resp);
+                $scope.suggestions = resp;
+            });
+    });
+
+
+    app.factory('testFactory', function ($http) {
+        var databaseFactory = {};
+        databaseFactory.get = function (callback) {
+
+            return $http.get('suggestions.json').then(function (response) {
+                databaseFactory.returnedData = response.data;
+                callback(databaseFactory.returnedData);
+            });
+        }
+        return databaseFactory;
+    });
+</code></pre>
+","Q: ng-click event on datalist not working
+A: <p>remove your ng-click=""showProduct(obj)"" and add it to </p>
+
+<pre><code>&lt;p ng-repeat=""values in suggestionResults track by $index""&gt;
+    &lt;option ng-repeat=""(key,data) in values"" value=""{{data}}"" ng-click=""showProduct({key: key, data: data})""&gt;
+    {{key}}
+&lt;/p&gt;
+</code></pre>
+
+<p>in showProduct</p>
+
+<pre><code>$scope.showProduct = function(data){
+    console.log(data.key, data.data);
+}
+</code></pre>
+
+<p>data.key is your redirect url </p>
+","Q: Dropdown binding issue with track by
+A: <p>The problems in your code are:</p>
+
+<p>1) <a href=""https://stackoverflow.com/questions/13916726/angularjs-using-index-in-ng-options""><code>track by $index</code> is not supported by <code>ngOptions</code></a>, it will result the value of the <code>option</code> to be <code>undefined</code>(in your case it will be an <code>$index</code> of <code>ngRepeat</code>);</p>
+
+<p>2) <code>track by</code> doesn't work well with object data-sources (it is supposed to be used with array data-sources), <a href=""https://docs.angularjs.org/api/ng/directive/ngOptions#usage"" rel=""noreferrer"">from the docs</a>:</p>
+
+<blockquote>
+  <p>trackexpr: Used when working with an array of objects. The result of
+  this expression will be used to identify the objects in the array.</p>
+</blockquote>
+
+<p>Of course, you can use <a href=""https://docs.angularjs.org/api/ng/directive/ngRepeat"" rel=""noreferrer""><code>ngRepeat</code></a> to generate <code>option</code> elements, but personally, I would prefer using <a href=""https://docs.angularjs.org/api/ng/directive/ngOptions"" rel=""noreferrer""><code>ngOptions</code></a> without <code>track by</code> due to the benefits it has over <a href=""https://docs.angularjs.org/api/ng/directive/ngRepeat"" rel=""noreferrer""><code>ngRepeat</code></a>.</p>
+
+<p><strong>UPDATE:</strong> Here is the code that illustrates how you can change your initial data-source and use <code>track by</code","Q: ng-click : pass data selectedItem between pages angularjs
+A: <p>I have two suggestions:</p>
+
+<ul>
+<li><p>You can use the provider '$rootScope'.</p>
+
+<blockquote>
+  <p>$rootScope.selected = suggestion;</p>
+</blockquote></li>
+<li><p>Or get param via url by provider '$route'.</p>
+
+<blockquote>
+  <p>var suggestion = $route.current.params.suggestion;</p>
+</blockquote></li>
+</ul>
+"
+P3-818297,"Question title: MyISAM vs InnoDB for BI / batch query performance (ie, _NOT_ OLTP)
+Tags: mysql, performance, innodb, myisam
+Question body: Sure, for a transactional database InnoDB is a slam dunk. MyISAM doesn't support transactions or row-level locking.
+
+But what if I want to do big nasty batch queries that touch hundreds of millions of rows?
+
+Are there areas where MyISAM has relative advantage over InnoDB??
+
+eg, one (minor) one that I know of ... ""select count(*) from my_table;"" MyISAM knows the answer to this instantly whereas InnoDB may take a minute or more to make up its mind.
+
+--- Dave","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM doesn't support transactions (and the other things mentioned) so it can work faster. MyISAM is a way to achieve higher performance in those situations when you do not need these features.</p>
+","Q: When MyISAM is better than InnoDB?
+A: <p>Also: Full-text search in mySQL is only supported in myISAM tables. </p>
+","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM is better than InnoDB when you don't need those advanced features <strong>and storage speed is more important than other concerns.</strong>  MyISAM also allows full-text searches to be performed inside the database engine itself, instead of needing to query results and then search them as an array or whatever in your application.</p>
+
+<p>InnoDB is a reasonable choice if you need to store data with a high degree of fidelity with complicated interactions and relationships.  MyISAM is a reasonable choice if you need to save or load a large number of records in a small amount of time.</p>
+
+<p>I wouldn't recommend using MyISAM for data that matters.  It's great for logging or comments fields or anything where you don't particularly care if a record vanishes into the twisting nether.  InnoDB is good for when you care about your data, don't need fast searches and <em>have</em> to use MySQL.</p>
+
+<p>It's also worth mentioning that InnoDB supports row-level locking, while MyISAM only supports table-level locking - which is to say that for many common situations, InnoDB can be dramatically faster due to more queries executing in parallel.</p>
+
+<p><strong>The bottom line:</strong> Use InnoDB unless you absolutely have to use MyISAM. Alternatively, develop against PostgreSQL and get the best of both.</p>
+","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM supports full text, as mentioned, but also supports the MERGE table type. This is handy when you have a large table and would like to ""swap"" out/archive parts of it periodically. Think about a logging or report data that you want to keep the last quarter and/or year. MyISAM handles large amounts of data like this better, when you are mainly inserting and rarely updating or deleting.</p>
+
+<p>InnoDB performance drops pretty quickly and dramatically once you can't fit the indexes in memory. If your primary key is not going to be a number (i.e. auto increment), then you may want to rethink using InnoDB. The primary key is replicated for every index on an InnoDB table. So if you have a large primary key and a few other indexes, your InnoDB table will get very large very quick.</p>
+","Q: When MyISAM is better than InnoDB?
+A: <p>MyISAM has a very simple structure, when compared with InnoDB. There is no row versioning, there's one file per table and rows are stored sequentially. However, while it supports concurrent inserts (SELECTs and 1 INSERT can run together), it also has table-level locks (if there are 2 INSERTs on the same table, 1 has to wait). Also, UPDATEs and DELETEs are slow because of the structure of the data files.</p>
+
+<p>MyISAM doesn't support transactions or foreign keys.</p>
+
+<p>Generally, MyISAM <strong>should</strong> be better if you work on general trends (so you don't care about the correctness of individual rows) and data is updated by night or never. Also, it allows to move individual tables from one server to another, via the filesystem.</p>
+
+<p>InnoDB supports very well concurrency and transactions. Has a decent support for fulltext and an almost-decent support for foreign keys.</p>
+"
+P3-295501,"Question title: I would like comments on an approch to wrap widgets in jQuery
+Tags: jquery, jquery-ui, widget, wrapper
+Question body: When using jQueryUi widgets (dialog, datepicker etc) I always wonder if there would be better to wrap the widgets in some kind of wrapper class. Here is one way to do this, but I'm not sure if this is good practice. 
+
+Please comment
+
+CODE
+
+Small plugin for $ that wraps 'dialog'.
+
+//Widget Wrapper plugin POC.
+//Should be extended to support all Methods on all Widgets in jQueryUI 
+(function ($) {
+ $.fn.ww = function (uiWidgetName, options) {
+ if (this.length == 1) {
+ return new wrappers[uiWidgetName](this[0], options);
+ }
+}
+
+var wrappers= {};
+
+wrappers.dialog = function (element, options) {
+ var theWidget = $(element);
+ theWidget.dialog(options);
+
+ this.open = function () {
+ theWidget.dialog('open');
+ }
+ this.close = function () {
+ theWidget.dialog('close');
+ }
+ }
+
+} (jQuery))
+
+This could be used like this
+
+var a = $(""#WrapperTest"").ww('dialog',{ autoOpen: false }); 
+a.open();","Q: Should I use JQueryUI in my project?
+A: <p>I've found jQuery UI quiet handy when I need to whack something together quickly, i.e. for prototyping, but like you I've also found support somewhat lacking and as mentioned above the theming leaves something to be desired. </p>
+
+<p>On a recent project, looking for an alternative, I've used a couple of widgets from <a href=""http://developer.yahoo.com/yui/"" rel=""nofollow noreferrer"">YUI</a> and I have to say I'm very impressed with the whole architecture and methodology behind it. For example their autocomplete abstracts away the data source and provides overridable methods to fine tune the results set.</p>
+
+<p>Finally, if I have time, I'm a big fan of rolling my own widgets. Re-inventing the wheel can be a great way to expand your knowledge and you never know, you may happen across a better solution :-)</p>
+","Q: What is an effective way to call jQuery plugins without a wrapper function in global scope from Flash?
+A: <p>I think you can do it like this:</p>
+
+<pre><code>ExternalInterface.call(""function() { $('#controller').pluginName('initialised',""+data+""); }"");
+</code></pre>
+
+<p>Kind of like defining (and running) the wrapper function directly in the ExternalInterface.call() rather than defining it in the global space in the page.</p>
+
+<p>I haven't tried it with jQuery plugins specifically, but defining and executing functions like that works, for example like this:</p>
+
+<pre><code>ExternalInterface.call(""function() { alert('Hello World!') }"");
+</code></pre>
+
+<p>Another <em>trick</em> I have used, after seeing it here at SO I believe, is to use the fact that ActionScript supports inline XML (as part of E4X) when you want to write and execute JavaScript like that via ExternalInterface, by writing the JavaScript code inside an XML CDATA block, with line breaks and indentation and so on, rather than concatenating a string of JavaScript, and then execute it in ExternalInterface.call() (as a string), like this:</p>
+
+<pre><code>var checkBrowser:XML = &lt;![CDATA[
+function() { 
+    return {name:navigator.appName, version:navigator.appVersion};
+}
+]]&gt;;
+
+var browser:Object = ExternalInterface.call(checkBrowser);
+
+trace(""Browser: "" + browser.name + "", version: "" + browser.version);
+</code></pre>
+","Q: javascript / jquery creating a widget and using inheritance
+A: <p>Honestly, I would not try to incorporate widget development w/ jQuery; it was never designed to be a framework solution, it's designed only as a DOM api.  This blog post by a fellow JS developer explains why jQuery is bad for this: <a href=""http://blog.rebeccamurphey.com/on-jquery-large-applications"" rel=""nofollow"">http://blog.rebeccamurphey.com/on-jquery-large-applications</a></p>
+
+<p>I would recommend using a framework that already exists for creating modular widgets.  For jQuery apps, there exists JavascriptMVC (http://javascriptmvc.com/). I personally use the Dojo Toolkit which provides a robust and powerful widget framework known as Dijit. This framework provides everything you are asking for on top of a great DOM api that is as powerful and fast as jQuery w/ the Dojo Core libraries. Many enterprise applications use it to create their web UIs. It also provides support for il8n (internationalization), a11y (accessibility), and more.</p>
+
+<p>Dojo Toolkit: <a href=""http://dojotoolkit.org/"" rel=""nofollow"">http://dojotoolkit.org/</a></p>
+
+<p>Writing Dijit Widgets: <a href=""http://dojotoolkit.org/reference-guide/quickstart/writingWidgets.html#quickstart-writingwidgets"" rel=""nofollow"">http://dojotoolkit.org/reference-guide/quickstart/writingWidgets.html#quickstart-writingwidgets</a></p>
+
+<p>Basically, look beyond jQuery to other frameworks for widget development.</p>
+","Q: Disadvantages of this jQuery plugin pattern to add public methods
+A: <p>Yes it has disadvantages.</p>
+
+<ol>
+<li><p>You're polluting the jQuery internal namespace with <em>all</em> of your <code>publicMethods</code>. This means that <code>one()</code>, <code>two()</code> and <code>three()</code> can also be called on other jQuery objects - after you call <code>.myplugin()</code> -  this might lead to unintended results?</p></li>
+<li><p>It highly un-maintainable to keep your code structured in this weird way - an object internal to a function. Why not just add your <code>publicMethods</code> to <code>$.fn</code>, since it's basically what you're trying to achieve?</p></li>
+</ol>
+
+<p>I advise to make <code>one()</code>, <code>two()</code> and <code>three()</code> accessible only inside the <code>myplugin()</code> scope, so that you can do stuff like <code>$('#foo').myplugin().one()</code> but not <code>$('#foo').one()</code>.</p>
+","Q: css naming convention discussion (jqueryui)
+A: <p>Using <code>.ui-widget-classname</code> instead of <code>.ui .widget .classname</code> is due to support for legacy browsers (namely IE6/7). While being able to selecting multiple classes at once would make your CSS more readable and maintainable, IE6/7 would not behave as expected.</p>
+
+<p>For example, to target that exact element, you would need to chain the styles like so:</p>
+
+<pre><code>.ui.widget.classname {
+  background: red;
+}
+</code></pre>
+
+<p>Would match anything element with <code>.classname</code> in IE6/7. Classes like <code>.ui-widget-classname</code> give you a very specific selector to target, at the cost of verbosity.</p>
+
+<p>The other solution is nesting <code>divs</code>, like so:</p>
+
+<pre><code>&lt;div class=""ui""&gt;
+  &lt;div class=""widget""&gt;
+    &lt;div class=""classname""&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+.ui .widget .classname {
+  background: red;
+}
+</code></pre>
+
+<p>In which case your styles will work across all browsers. </p>
+
+<p>Between these two options, I imagine jQuery UI chose to modify the DOM as little as possible with a single <code>div</code> while still providing easy access for styling.</p>
+"
+P3-176169,"Question title: Does Apache Camel support Fabric?
+Tags: jboss, apache-camel, fuseesb
+Question body: I am a beginner to Camel, and only recently I have become familiar with Camel EIPs.
+
+So far all my test projects use sockets or HTTP endpoints; each client wishing to communicate with another server (or service) needs to know all the available network addresses of each implementation (e.g. a list of protocols, host name & ports).
+
+To fix this, I remembered a suggestion made by a user here, that pointed me to Camel Fabric. According to the Fuse documentation, it 
+
+ (...) provides a way to reuse Fabric's discovery mechanism to expose physical socket & HTTP endpoints into the runtime registry using a logical name (...)
+
+Quote Source
+
+However, I have not found any living examples on how to use this in the Camel in Action book, nor on the Internet. Everything I find requires JBoss tools and Fuse.
+
+Consequently I have a question:
+
+Does Camel support this feature? If yes, where can I find an example in Java DSL to study?","Q: How to build integration platform
+A: <p>If you're going to build an integration layer or system that you should be first familiar with <a href=""https://martinfowler.com/books/eip.html"" rel=""nofollow noreferrer"">Enterprise Integration patterns</a>. I can call two implementations of those.</p>
+<h1>APACHE CAMEL</h1>
+<p>The first one is old enough but is still being supported and updated. It's the <strong><a href=""https://camel.apache.org/"" rel=""nofollow noreferrer"">Apache Camel</a></strong>. So you can also find a <a href=""https://camel.apache.org/components/latest/"" rel=""nofollow noreferrer"">list of components</a> it can help you to integrate. Imposing one, right? I don't tell this is the easiest library for learning but your system would benefit a lot becoming flexible enough for future integration requirements. Apache Camel has a comprehensive documentation and a big supporting community around.</p>
+<hr />
+<h1>SPRING INTEGRATION</h1>
+<p>The second option that comes to my mind is <strong><a href=""https://spring.io/projects/spring-integration#overview"" rel=""nofollow noreferrer"">Spring integration</a></strong> that I also had been dealing with for a while.</p>
+<blockquote>
+<p>Extends the Spring programming model to support the well-known
+<strong>Enterprise Integration Patterns</strong>.</p>
+<p>Spring Integration enables
+lightweight messaging within Spring-based applications and supports
+integration with external systems via declarative adapters. Those
+adapters provide a higher-level of abstraction over Spring’s support
+for remoting, messaging, and scheduling.</p>
+<p>Spring Integration’s <strong>primary goal is to provide a simple model for building enterprise integration</strong>
+solutions while maintaining the separation of concerns that is
+essential for producing maintainable, testable code.</p>
+</blockquote>
+<p>This is","Q: Custom Camel Component - calling FTP within an FTP Consumer
+A: <p>To establish another FTP connection (same machine, different path), you may use <a href=""https://camel.apache.org/content-enricher.html"" rel=""nofollow noreferrer"">pollEnrich</a> in your route.</p>
+
+<hr>
+
+<blockquote>
+  <p>The FTP consumer (with the same endpoint) does not support concurrency (the backing FTP client is not thread safe). You can use multiple FTP consumers to poll from different endpoints. It is only a single endpoint that does not support concurrent consumers.</p>
+</blockquote>
+
+<p>This part is stating if you have multiple FTP consumer point to same endpoint (i.e. same machine, same path). They will potentially compete same file and result in duplicate/incomplete/empty file consumed.</p>
+","Q: Unit testing FTP consumer with Apache Camel
+A: <p>take a look at this unit test and those in the same directory...they'll show you how to standup a local FTP server for testing and how to use CamelTestSupport to validate scenarios against it, etc...</p>
+
+<p>example unit test...</p>
+
+<p><a href=""https://svn.apache.org/repos/asf/camel/trunk/components/camel-ftp/src/test/java/org/apache/camel/component/file/remote/FromFileToFtpTest.java"" rel=""nofollow"">https://svn.apache.org/repos/asf/camel/trunk/components/camel-ftp/src/test/java/org/apache/camel/component/file/remote/FromFileToFtpTest.java</a></p>
+
+<p>which extends this test support class...</p>
+
+<p><a href=""https://svn.apache.org/repos/asf/camel/trunk/components/camel-ftp/src/test/java/org/apache/camel/component/file/remote/FtpsServerTestSupport.java"" rel=""nofollow"">https://svn.apache.org/repos/asf/camel/trunk/components/camel-ftp/src/test/java/org/apache/camel/component/file/remote/FtpsServerTestSupport.java</a></p>
+","Q: Async Nonblocking Multicast with Camel
+A: <p><a href=""https://camel.apache.org/manual/latest/asynchronous-routing-engine.html"" rel=""nofollow noreferrer"">According to this page</a>, all <a href=""https://camel.apache.org/components/latest/eips/enterprise-integration-patterns.html"" rel=""nofollow noreferrer"">EIPs</a> are supported by the async routing engine, but not all <a href=""https://camel.apache.org/components/latest/"" rel=""nofollow noreferrer"">endpoint types (components)</a>. Some components have only limited support, i.e. they can only consume or produce asynchronous. </p>
+
+<p>You can use the <a href=""https://camel.apache.org/manual/latest/async.html"" rel=""nofollow noreferrer"">Threads DSL</a> in your route to tell Camel that from the point forwards, the messages should be routed asynchronous in a new thread.</p>
+","Q: Guidelines to understand when to use Apache Camel
+A: <p>as suggested, there are no hard rules...here is my take</p>
+
+<p>use Camel to simplify technology challenges</p>
+
+<ul>
+<li>complex message routing algorithms (<a href=""http://camel.apache.org/enterprise-integration-patterns.html"" rel=""nofollow"">EIPs</a>)</li>
+<li>technology integrations (<a href=""http://camel.apache.org/components.html"" rel=""nofollow"">components</a>)</li>
+</ul>
+
+<p>use Camel for these types of requirements</p>
+
+<ul>
+<li>highly event based processes (<a href=""http://camel.apache.org/enterprise-integration-patterns.html"" rel=""nofollow"">EIPs</a>)</li>
+<li>exposing multiple interfaces to biz logic (http, file, jms, etc)</li>
+<li>complex runtime management needs (lifecycle, policies)</li>
+</ul>
+
+<p>that said...</p>
+
+<ul>
+<li>don't use for just one simple use case</li>
+<li>don't add unnecessary complexity</li>
+<li>have a quorum of use cases/reasons/justification to use it</li>
+</ul>
+
+<p>along these lines, I presented the following at ApacheCon focused on why/how to use Camel: </p>
+
+<p><a href=""http://www.consulting-notes.com/2014/06/apachecon-2014-presentation-apache.html"" rel=""nofollow"">http://www.consulting-notes.com/2014/06/apachecon-2014-presentation-apache.html</a></p>
+"
+P3-585895,"Question title: Python tool to check broken links on a big urls list
+Tags: python, scrapy
+Question body: I have a search engine in production serving around 700 000 url. The crawling is done using Scrapy, and all spiders are scheduled using DeltaFetch in order to get daily new links.
+
+The difficulty I'm facing is handling broken links.
+
+I have a hard time finding a good way to periodically scan, and remove broken links. I was thinking about a few solutions : 
+
+Developing a python script using requests.get, to check on every single url, and delete anything that returns a 404 status.
+
+Using a third party tool like https://github.com/linkchecker/linkchecker, but not sure if it's the best solution since I only need to check up a list of url, not a website.
+
+Using a scrapy spider to scrap this url list, and return any urls that are erroring out. I'm not really confident on that one since I know scrapy tends to timeout when scaning a lot of urls on different domains, this is why I rely so much on deltafetch
+
+Do you have any recommendations / best practice to solve this problem?
+
+Thanks a lot.
+
+Edit : I forgot to give one precision : I'm looking to ""validate"" those 700k urls, not to crawl them. actually those 700k urls are the crawling result of around 2500k domains.","Q: What are the best prebuilt libraries for doing Web Crawling in Python
+A: <p>Use <a href=""http://scrapy.org/"" rel=""noreferrer"">Scrapy</a>.</p>
+
+<p>It is a twisted-based web crawler framework. Still under heavy development but it works already. Has many goodies:</p>
+
+<ul>
+<li>Built-in support for parsing HTML, XML, CSV, and Javascript</li>
+<li>A media pipeline for scraping items with images (or any other media) and download the image files as well</li>
+<li>Support for extending Scrapy by plugging your own functionality using middlewares, extensions, and pipelines</li>
+<li>Wide range of built-in middlewares and extensions for handling of compression, cache, cookies, authentication, user-agent spoofing, robots.txt handling, statistics, crawl depth restriction, etc</li>
+<li>Interactive scraping shell console, very useful for developing and debugging</li>
+<li>Web management console for monitoring and controlling your bot</li>
+<li>Telnet console for low-level access to the Scrapy process</li>
+</ul>
+
+<p>Example code to extract information about all torrent files added today in the <a href=""http://www.mininova.org/"" rel=""noreferrer"">mininova</a> torrent site, by using a XPath selector on the HTML returned:</p>
+
+<pre><code>class Torrent(ScrapedItem):
+    pass
+
+class MininovaSpider(CrawlSpider):
+    domain_name = 'mininova.org'
+    start_urls = ['http://www.mininova.org/today']
+    rules = [Rule(RegexLinkExtractor(allow=['/tor/\d+']), 'parse_torrent')]
+
+    def parse_torrent(self, response):
+        x = HtmlXPathSelector(response)
+        torrent = Torrent()
+
+        torrent.url = response.url
+        torrent.name = x.x(""//h1/text()"").extract()
+","Q: Stop Scrapy spider when it meets a specified URL
+A: <p>I'd recommend to change your approach. Scrapy crawls many requests concurrently without a linear order, that's why closing the spider when you find what you're looking for won't do, since a request after that could already be processed.</p>
+
+<p>To tackle this you could make Scrapy crawl sequentially, meaning a request at a time in a fixed order. This can be achieved in different ways, here's an example about how I would go about it.</p>
+
+<p>First of all, you should crawl a single page at a time. This could be done like this:</p>
+
+<pre><code>class MyProjectSpider(scrapy.Spider):
+
+    pagination_url = 'http://domain.name.com/news/index.page{}.html'
+
+    def start_requests(self):
+        yield scrapy.Request(
+            self.pagination_url.format(1),
+            meta={'page_number': 1},
+        )
+
+    def parse(self, response):
+        # code handling item links
+        ...
+
+        page_number = response.meta['page_number']
+        next_page_number = page_number + 1
+
+        if next_page_number &lt;= 3000:
+            yield scrapy.Request(
+                self.pagination_url.format(next_page_number),
+                meta={'page_number': next_page_number},
+            )
+</code></pre>
+
+<p>Once that's implemented, you could do something similar with the links in each page. However, since you can filter them without downloading their content, you could do something like this:</p>
+
+<pre><code>class MyProjectSpider(scrapy.Spider):
+
+    most_recent_url_in_db = 'http://domain.name.com/news/1234567.html '
+
+    def parse(self, response):
+        url_found = False
+
+        urls = response.xpath('XPath for the URLs on index page').extract()
+        for url in urls:
+
+            if url == self.most_recent_url_in_db:
+                url_found","Q: Python Scrapy - How can I reset/clear memory of visited urls for scrapy ""dont_filter=False""?
+A: <p>I feel like I’m missing some data to make a proper suggestion (why do you need identical requests while browsing? are they really identical?), but most solutions would go through implementing your own <a href=""https://docs.scrapy.org/en/latest/topics/settings.html#dupefilter-class"" rel=""nofollow noreferrer"">duplicate filtering class</a>.</p>
+<p>For example, you could make the duplicate filter take into account a custom meta key, and assign that meta key a different value depending on the type of request (e.g. <code>browse</code> or <code>search</code>), so that the filtering of one type of request does not affect the filtering of the other type of request.</p>
+","Q: Scrapy: Check MongoDB for duplicates before crawling
+A: <p>I managed to check the database to get all previously crawled URLs to prevent duplicates and improve performance by roughly 50%. I used a <a href=""https://blog.dipasquale.fr/en/2018/12/17/incremental-scraping-with-scrapy-and-mongo/"" rel=""nofollow noreferrer"">guide</a> written by  Adrien Di Pasquale and got some ideas. Here's what my spider looks like after modification. Also, as suggested in the article <code>pipeline.py</code> was slightly modified.</p>
+
+<pre><code>class BBCSpider(CrawlSpider):
+    name = 'bbc'
+    allowed_domains = ['www.bbc.com']
+    start_urls = [
+        'https://www.bbc.com/news/',
+        'https://www.bbc.com/news/world/us_and_canada',
+    ]
+
+    rules = [Rule(LinkExtractor(allow=('https:\/\/www.bbc.com\/news\/world-us-canada-[0-9]+$'),
+                                deny=('https:\/\/www.bbc.com\/news\/av\/.*')),
+                  callback='parse_item',
+                  process_links='filter_links')]
+
+    @classmethod
+    def from_crawler(cls, crawler, *args, **kwargs):
+        kwargs['mongo_uri'] = crawler.settings.get(""MONGO_URI"")
+        kwargs['mongo_database'] = crawler.settings.get('MONGO_DATABASE')
+        return super(BBCSpider, cls).from_crawler(crawler, *args, **kwargs)
+
+    def __init__(self, mongo_uri=None, mongo_database=None, *args, **kwargs):
+        super(BBCSpider, self).__init__(*args, **kwargs)
+        self.mongo_provider = MongoProvider(mongo_uri, mongo_database)
+        self.collection = self.mongo_provider.get_collection(self)
+        # URLs that have already been scraped in previous crawling sessions
+        self.scraped_urls = self","Q: Automated link-checker for system testing
+A: <p>I'm not sure that it supports form authentication but it will handle cookies if you can get it going on the site and otherwise I think <a href=""http://degraaff.org/checkbot/"" rel=""nofollow noreferrer"">Checkbot</a> will do everything on your list. I've used as a step in build process before to check that nothing broken on a site. There's an <a href=""http://degraaff.org/checkbot/checkbot-graaff.xs4all.nl-8000.html"" rel=""nofollow noreferrer"">example output</a> on the website.</p>
+"

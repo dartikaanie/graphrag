@@ -29,3 +29,5 @@ Target fixed before collecting results: 100 base questions (30 existing + 70 new
 
 ## STAGE B COMPLETE (2026-12-03): extension evaluation finished; execution approval file removed
 2,400 of 2,400 predictions (720 reused, 1,680 new); 0 technical failures, 0 ABSTAIN; new-run cost 1.60 USD (cap 8). Final reports: `reports/validation_summary_100q.md` (consolidated), `reports/original_vs_additional_vs_combined_100q.md`, `reports/validation_tables_{orig30,add70,combined100}.md`, `reports/dataset_extension_summary_100q.md`, `reports/ringkasan_tesis_100q_id.md` (Indonesian thesis summary). The approval file was deleted; no further paid execution is planned or authorized.
+
+## RUN 3 COMPLETE (2026-12-03): 3,600 of 3,600 predictions (2,400 reused, 1,200 new), 0 failures, 0 ABSTAIN, cost 1.13 USD (cap 6). Reports: reports/*_100q_3runs*.md, ringkasan_tesis_100q_3runs_id.md; code: controlled_injection/three_run.py, three_run_report.py. Approval file removed; run 3 is final, no further runs or paid calls authorized.

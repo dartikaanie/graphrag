@@ -1,0 +1,1848 @@
+row_id,question,reference_answer,generated_answer
+P1-949153,"Question title: integral2 returns 0 when it shouldn't
+Tags: matlab, integral
+Question body: I am having the following issue. I am trying to integrate a pdf function of bivariate normal over the entire support. However, Matlab returns 0 for d, which shouldn't be the case. What is wrong with my approach? 
+
+The code is below:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+
+d = integral2(pdf,-Inf,Inf,-Inf,Inf)","As @Andras Deak commented, the ""exponentials cut off very fast away from the peak"".
+As a matter of fact, you can visualize it:
+
+mu1=100;
+mu2=500;
+sigma1=1;
+sigma2=2;
+rho=0.5;
+var1=sigma1^2;
+var2=sigma2^2;
+
+pdf = @(x,y) (1/(2*pi*sigma1*sigma2*sqrt(1-rho^2))).*exp((-1/(2*(1-rho^2)))*(((x-mu1).^2/var1)+((y-mu2).^2/var2)-((2*rho*(x-mu1).*(y-mu2))/(sigma1*sigma2))));
+figure
+fsurf(pdf,[90 110 490 510])
+figure
+fsurf(pdf,[0 200 400 600])
+
+In the first figure, the limits are close to the means you provided. You can see the shape of the bivariate normal:
+
+If you extend the limits, you will see what it looks like a discontinuity:
+
+The built-in integral functions try to evaluate the integrals, but if your limits are -inf and inf, your function is zero almost everywhere, with a discontinuity close to the means.
+
+To treat singularities, you should break your domain, as suggested by MATLAB. Since the function is zero almost everywhere, you can integrate only around the means:
+
+d = integral2(pdf,90,110,490,510)
+
+> d =
+> 
+> 1.0000
+
+You can also write it as a function of your variables. The empirical rule states that 99.7% of your data is within 3 standard deviations from the means, so:
+
+d = integral2(pdf,mu1-3*sigma1,mu1+3*sigma1,mu2-3*sigma2,mu2+3*sigma2)
+
+> d =
+> 
+> 0.9948
+
+which will get you a pretty good result.
+We can elaborate more. In the wikipedia page of the empirical rule, the expression
+
+erf(x/sqrt(2))
+
+will give the ""Expected fraction of population inside range mu+-x*sigma"". For the short precision shown as standard in MATLAB, if you choose, say x=5, you will get:
+
+x = 5;
+erf(x/sqrt(2))
+
+> ans =
+> 
+> 1.0000
+
+Pretty much every data is contained within 5 standard deviations. So, you may neglect the domain outside this range in the double integration to avoid the (almost) singularity.
+
+d = integral2(pdf,mu1-x*sigma1,mu1+x*sigma1,mu2-x*sigma2,mu2+x*sigma2)
+
+> d =
+> 
+> 1.0000","[catatan: informasi tidak tersedia] specific steps to troubleshoot the issue of receiving 0 from `integral2` in your bivariate normal PDF integration. However, I can provide some general guidance related to MATLAB's numerical integration.
+
+1. **Handling Infinite Limits**: If your PDF integration over infinite limits is failing, one approach is to transform the integration domain to a finite one by using a suitable change of variables. For instance, you can transform the variables to map them to a rectangle or circle, and multiply the integrand by the Jacobian of this transformation. This might help in obtaining a valid result instead of 0, particularly since the integration is over infinite limits.
+
+2. **Function Verification**: Ensure that your PDF function is correctly formulated. Any issues in its definition can affect the outcomes of the integration. For MATLAB functions, the `integral2` function expects the integrand to accept vector inputs and return vector outputs. If the PDF doesn't accommodate vectorized inputs properly, it may lead to unexpected results. The use of elementwise operations (like `.^` for power) can help ensure the function works correctly with vector inputs.
+
+3. **Integration Check**: You could validate the PDF by integrating over finite bounds first to see if it produces meaningful values. This might help identify if the issue is strictly related to the infinite bounds you are using.
+
+If you can verify these aspects and still have issues, [catatan: informasi tidak tersedia] further troubleshooting steps for your specific MATLAB code or setup."
+P1-699425,"Question title: Login Failed Error Message Django Based Views
+Tags: python, django, django-models, django-views, django-templates
+Question body: I have a project made with function based views. I need to show an error message when the user enters the wrong password, but in every forum I've seen so far there is a suggestion to use a Form. There is no way to show an error message with the project done this way?
+
+view.py:
+
+def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ return redirect('login')
+
+html:
+
+<div class=""col-sm-12 col-md-7 login-dir"">
+ <h2 class=""login-titulo"">Faça seu login!</h2>
+ <form class=""login-form"" action=""{% url 'login'%}"" method=""POST""> 
+ {% csrf_token %}
+
+ <div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ </div>
+
+ <div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ </div>
+
+ <button href=""/Exemplo"" type=""submit"" class=""btn btn-primary login-btn_dir"">
+ <i class=""fa-solid fa-right-to-bracket""></i> Acessar
+ </button>
+ </form>
+</div>
+
+model:
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+class User(AbstractUser):
+ NomeUsuario = models.TextField(blank=True)
+ Endereco = models.TextField(blank=True)
+ Celular = models.TextField(blank=True)
+ Cidade = models.TextField(blank=True)
+ Estado = models.TextField(blank=True)
+ Cep = models.TextField(blank=True)
+ Bairro = models.TextField(blank=True)","While it seems using a django form is more efficient, yes there is a way you could do it from what you have by just adding a few lines of code.
+
+But here's my first recommendation... Rename your defined method called login to loginDjango. By doing that you could use the django login method without having any potential issues.
+
+You can use the code below to solve your problem:
+
+from django.contrib.auth import login, get_user_model
+from django.shortcuts import get_object_or_404
+
+def loginDjango(request):
+ context = {} 
+
+ if request.method == ""GET"":
+ return render(request, 'users/login.html', context)
+ else:
+ found = False
+
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ 
+ # Try retrieving the user object from the get_user_model method
+ user = get_object_or_404(get_user_model(), email=Email) # Assuming the email field is unique.
+
+ # If a user object was returned then you can use the check_password method on the user object.
+ if user:
+ if user.check_password(Senha): # If the passwords matched
+ found = True
+ else:
+ context['password_error'] = 'You have entered an incorrect password!'
+ else:
+ context['email_error'] = ""Sorry, this email address doesn't exist!""
+ 
+ # If the email exists and the password match then found is true...
+ # Can use the authenticate within this if statement
+ if found:
+ # From the user object, using user.username -> username=user.username
+ user = authenticate(username=user.username, password=Senha)
+ 
+ # This if statement is not really necessary again but you can have it as a fail-safe
+ if user:
+ # Use the django login method to log the user in.
+ login(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ 
+ return render(request, 'users/login.html', context)
+
+Then within your template, you can check for the errors you sent via the context dictionary.
+
+<div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ {% if email_error %}<span>{{ email_error }}</span>{% endif %}
+</div>
+
+<div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ {% if password_error %}<span>{{ password_error }}</span>{% endif %}
+</div>
+
+But I do recommend that you give doc a read for the djano forms as well though.","To show an error message when the user enters the wrong password in your Django function-based view, you can update your `login` view to include an error message passed to the template when authentication fails. 
+
+Here’s how to modify your `view.py`:
+
+```python
+From django.shortcuts import render, redirect
+From django.contrib.auth import authenticate, login as loginDjango
+From django.contrib import messages # Import messages framework
+
+Def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ # Add an error message
+ messages.error(request, ""Invalid login credentials. Please try again."")
+ return redirect('login')
+```
+
+In your HTML template, ensure you display the error messages, which can be done by including the following code snippet at the top of your `login.html` template:
+
+```html
+{% if messages %}
+ {% for message in messages %}
+ <div class=""alert alert-danger"">{{ message }}</div>
+ {% endfor %}
+{% endif %}
+```
+
+In this updated version, the `messages` framework from Django is used to handle error messages. This allows you to provide feedback to the user without needing to implement forms explicitly, which addresses your concern about not wanting to use a form-based approach as suggested in other forums.
+
+[catatan: informasi tidak tersedia] any potential issues regarding how to set up the `messages` framework, so you may need to consult further documentation if needed."
+P1-783501,"Question title: Loading Images into Java
+Tags: java, image, swing, loading
+Question body: I've just started programming in java. Recently, however, I haven't been able to load images into my games. 
+
+I've tried loading them into a separate resource package and read/watched countless tutorials, but nothing seems to be working at all! 
+
+Can someone tell me what's wrong with the code or provide any suggestions? Any help would be much appreciated. 
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+
+public class Main extends JFrame{
+
+Image dbImage;
+Graphics dbg;
+
+//Variables for screen size
+int
+GWIDTH = 800,
+GHEIGHT = 500;
+
+//Dimension of gwidth and gheight
+Dimension screenSize = new Dimension (GWIDTH, GHEIGHT);
+
+public Main (){
+//constructor to spawn window
+this.setTitle (""Pond"");
+this.setSize(screenSize);
+this.setResizable(false);
+this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+this.setVisible(true);
+this.setBackground(Color.cyan);
+this.addKeyListener(new AL ());
+ImageIcon img = new ImageIcon (getClass().getResource(""/resources/ninja-png.gif""));
+
+}
+
+ public static void main (String[] args){
+
+ Main m = new Main ();
+ }
+
+ //Double Buffering
+ @Override
+
+ public void paint (Graphics g){
+
+dbImage = createImage (getWidth(), getHeight());
+dbg = dbImage.getGraphics ();
+draw (dbg);
+g.drawImage(dbImage, 0, 0, this); 
+
+ }
+
+ public void draw (Graphics g){
+ }
+ public void paintComponent (Graphics g){
+ }
+ //Event Listener Class
+ public class AL extends KeyAdapter {
+@Override
+public void keyPressed (KeyEvent e){
+}
+@Override
+public void keyReleased (KeyEvent e){
+ }
+ }
+
+ }","""Can someone tell me what's wrong with the code or provide any suggestions?""
+
+Don't paint on top-level containers like JFrame.
+
+Instead use a JPanel and override its paintComponent method and call super.paintComponent
+
+@Override getPreferredSize() on JPanel when painting, so the panel will have a preffered size.
+
+Call frame.pack() instead of setting the size, and the preferred size of the JPanel will be respected.
+
+Add that custom painting panel to the JFrame.
+
+You never initialized the image you were trying to paint. Do this instead.
+
+dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+
+of declaring a new ImageIcon that you never use.
+
+Run Swing apps from the Event Dispatch Thread like this
+
+public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+}
+
+Makes sure you have a resources package directly in the src
+
+Project
+ src
+ resources
+
+Full refactored source code with all above mentioned things.
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+
+public class Main extends JFrame {
+
+ Image dbImage;
+
+ int GWIDTH = 800;
+ int GHEIGHT = 500;
+
+ public Main() {
+ dbImage = new ImageIcon(getClass().getResource(""/resources/stackoverflow5.png"")).getImage();
+ this.setTitle(""Pond"");
+ add(new ImagePanel());
+ this.pack();
+ this.setResizable(false);
+ this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ this.setVisible(true);
+ this.setBackground(Color.cyan);
+ }
+
+ public static void main(String[] args) {
+ SwingUtilities.invokeLater(new Runnable(){
+ @Override
+ public void run() {
+ Main m = new Main();
+ }
+ });
+ }
+
+ public class ImagePanel extends JPanel {
+
+ @Override
+ public void paintComponent(Graphics g) {
+ super.paintComponent(g);
+
+ g.drawImage(dbImage, 0, 0, GWIDTH, GHEIGHT, this);
+ }
+
+ @Override
+ public Dimension getPreferredSize() {
+ return new Dimension(GWIDTH, GHEIGHT);
+ }
+ }
+}","It looks like you're trying to display an image in your Java Swing application but are facing issues. Let’s troubleshoot your code and see how you can properly load and display the image.
+
+### Here’s an overview and steps to fix potential problems:
+
+1. **Resource Path**: Ensure the `/resources/ninja-png.gif` path is correct. The leading slash indicates that it looks in the root of the classpath. If your image is within the resources folder in your project structure, it should be placed correctly, and the package structure should match.
+
+ - **Correct Directory Structure**:
+ ```
+ src
+ └── resources
+ └── ninja-png.gif
+ ```
+
+2. **Loading the Image**: After loading the image with `ImageIcon`, you need to actually use it in your drawing logic. You're currently not utilizing the `ImageIcon` after loading it.
+
+3. **Double Buffering**: Your double buffering approach is set up correctly, but you need to draw the image within the `draw` method.
+
+Here’s a revised version of your code with the necessary changes:
+
+```java
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+
+public class Main extends JFrame {
+
+ Image dbImage;
+ Graphics dbg;
+
+ // Variables for screen size
+ int GWIDTH = 800, GHEIGHT = 500;
+
+ // Dimension of gwidth and gheight
+ Dimension screenSize = new Dimension(GWIDTH, GHEIGHT);
+ 
+ // Load the image
+ ImageIcon imgIcon;
+
+ public Main() {
+ // Constructor to spawn window
+ this.setTitle(""Pond"");
+ this.setSize(screenSize);
+ this.setResizable(false);
+ this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+ this.setBackground(Color.cyan);
+
+ // Load image
+ imgIcon = new ImageIcon(getClass().getResource(""/resources/ninja-png.gif""));
+
+ this.addKeyListener(new AL());
+ this.setVisible(true);
+ }
+
+ public static void main(String[] args) {
+ Main m = new Main();
+ }
+
+ // Double Buffering
+ @Override
+ public void paint(Graphics g) {
+ dbImage = createImage(getWidth(), getHeight());
+ dbg = dbImage.getGraphics();
+ draw(dbg);
+ g.drawImage(dbImage, 0, 0, this);
+ }
+
+ public void draw(Graphics g) {
+ // Draw the image
+ if (imgIcon != null) {
+ g.drawImage(imgIcon.getImage(), 0, 0, this); // Draw image at position (0,0)
+ }
+ }
+
+ // Event Listener Class
+ public class AL extends KeyAdapter {
+ @Override
+ public void keyPressed(KeyEvent e) {
+ }
+
+ @Override
+ public void keyReleased(KeyEvent e) {
+ }
+ }
+}
+```
+
+### Key Changes Made:
+
+1. **Store the ImageIcon**: You created a class member `ImageIcon imgIcon` to store the loaded image.
+
+2. **Draw the Image**: The `draw` method is modified to include the drawing of the image using `g.drawImage(imgIcon.getImage(), 0, 0, this);`.
+
+3. **Resource Path Verification**: Ensure that the image path specified in `getClass().getResource(""/resources/ninja-png.gif"")` is indeed correct, as it should match your project's structure.
+
+### Additional Suggestions:
+- If you continue to encounter issues with the image not loading, consider checking if the image file exists in the expected location at runtime.
+- You can also add some error handling to check if the resource is found:
+
+```java
+if (imgIcon.getImageLoadStatus() != MediaTracker.COMPLETE) {
+ System.out.println(""Image not loaded!"");
+}
+```
+
+**Debugging Tip**: You can also print the URL of the resource beforehand to ensure it's pointing to the right location:
+
+```java
+System.out.println(getClass().getResource(""/resources/ninja-png.gif""));
+```
+
+By following these steps, you should be able to load and display images in your Java Swing application effectively. Happy coding!"
+P1-297383,"Question title: How to Practically Ship GLSL Shaders with your C++ Software
+Tags: c++, opengl, glsl
+Question body: During OpenGL initialization, the program is supposed to do something like:
+
+<Get Shader Source Code>
+<Create Shader>
+<Attach Source Code To Shader>
+<Compile Shader>
+
+Getting source code could be as simple as putting it in a string like:
+(Example taken from SuperBible, 6th Edition)
+
+static const char * vs_source[] =
+{
+ ""#version 420 core \n""
+ "" \n""
+ ""void main(void) \n""
+ ""{ \n""
+ "" gl_Position = vec4(0.0, 0.0, 0.0, 1.0); \n""
+ ""} \n""
+};
+
+The problem is that it is hard to edit, debug and maintain GLSL shaders directly in a string. So getting the source code in a string from a file is easier for development:
+
+std::ifstream vertexShaderFile(""vertex.glsl"");
+std::ostringstream vertexBuffer;
+vertexBuffer << vertexShaderFile.rdbuf();
+std::string vertexBufferStr = vertexBuffer.str();
+// Warning: safe only until vertexBufferStr is destroyed or modified
+const GLchar *vertexSource = vertexBufferStr.c_str();
+
+The problem now is how to ship the shaders with your program? Indeed, shipping source code with your application may be a problem. OpenGL supports ""pre-compiled binary shaders"" but the Open Wiki states that:
+
+ Program binary formats are not intended to be
+ transmitted. It is not reasonable to expect different hardware vendors
+ to accept the same binary formats. It is not reasonable to expect
+ different hardware from the same vendor to accept the same binary
+ formats. [...]
+
+How to practically ship GLSL shaders with your C++ software?","There is just ""store them directly in the executable"" or ""store them in (a) separate file(s)"", with nothing in-between. If you want a self-contained executable, putting them into the binary is a good idea. Note that you can add them as resources or tweak your build system to embed the shader strings from separate development files into source files to make development easier (with the possible addition of being able to directly load the separate files in development builds).
+
+Why do you think shipping the shader sources would be a problem? There is simply no other way in the GL. The precompiled binaries are only useful for caching the compilation results on the target machine. With the fast advances of GPU technology, and changing GPU architectures, and different vendors with totally incompatible ISAs, precompiled shader binaries do not make sense at all.
+
+Note that putting your shader sources in the executeable does not ""protect"" them, even if you encrypt them. A user can still hook into the GL library and intercept the sources you specify to the GL. And the GL debuggers out there do exactly that. 
+
+UPDATE 2016
+
+At SIGGRAPH 2016, the OpenGL Architecture Review Board released the GL_ARB_gl_spirv extension. This will allow a GL inmplementation to use the SPIRV binary intermediate language. This has some potential benefits:
+
+Shaders can be pre-""compiled"" offline (the final compilation for the target GPU still happens by the driver later). You don't have to ship the shader source code, but only the binary intermediate representation.
+
+There is one standard compiler frontend (glslang) which does the parsing, so differences between the parsers of different implementations can be eliminated.
+
+More shader languages can be added, without the need to change the GL implementations.
+
+It somewhat increases portability to vulkan.
+
+With that scheme, GL is becoming more similar to D3D and Vulkan in that regard. However, it doesn't change the greater picture. The SPIRV bytecode can still be intercepted, disassembled and decompiled. It does make reverse-engineering a little bit harder, but not by much actually. In a shader, you usually can't afford extensive obfuscuation measures, since that dramatically reduces performance - which is contrary to what the shaders are for. 
+
+Also keep in mind that this extension is not widely available right now (autumn 2016). And Apple has stopped supporting GL after 4.1, so this extension will probably never come to OSX.
+
+MINOR UPDATE 2017 
+
+GL_ARB_gl_spirv is now official core feature of OpenGL 4.6, so that we can expect growing adoption rate for this feature, but it doesn't change the bigger picture by much.","[catatan: informasi tidak tersedia] specific instructions on how to practically ship GLSL shaders with your C++ software. However, they do provide some related insights that may assist in your overall shader development and debugging process.
+
+1. **Shader Source Code Management**: Storing shader source code directly in a string can be cumbersome. It is better to load the shader source from files using file streams. This method makes it easier to edit, debug, and maintain your shaders. The example provided demonstrates how to read shader code from a file into a string, which is then used to create and compile the shader in OpenGL.
+
+2. **Debugging Shader Code**: Debugging shader code can be challenging. Implementing a system to check for OpenGL errors after shader compilation and linking can help identify issues early. A method for surrounding OpenGL calls with error-checking, which is a best practice for ensuring your shaders are set up correctly before shipping.
+
+3. **Using Shader Libraries**: There's a mention of using the ARB_shading_language_include extension, which allows for including shader libraries in your GLSL code. This can help modularize your shader code and facilitate maintenance, though it may not be supported across all systems.
+
+Regarding the shipping of shaders:
+- The context emphasizes potential issues with shipping pre-compiled binary shaders, noting that binary formats may not be compatible across different hardware vendors or different devices from the same vendor. The compatibility issues are a significant factor to consider when planning how to ship your shader code.
+
+Therefore, while the retrieved sources don't explicitly outline a process for effectively shipping GLSL shaders, they highlight the importance of managing shader source code via files, maintaining a solid debugging process, and being cautious with binary compatibility."
+P1-437145,"Question title: How widely supported is the iframe attribute ""allowfullscreen""?
+Tags: html, iframe, w3c-validation
+Question body: I can't seem to find any websites detailing the support for the iframe attribute ""allowfullscreen"". CanIUse.com doesn't seem to have a listing for it, for example.
+
+Does anyone have the support information for Chrome, Safari, IE and Firefox?","I've started discovering some of my own answers:
+
+FireFox: Added support in v18 (January 8, 2013) - Source
+
+Chrome: Added support in v27 (May 22, 2013) - Source
+
+Safari: Added support in v7 (October 22, 2013) - Source
+
+Internet Explorer: Added support in v11
+
+Microsoft Edge: Supported
+
+It seems to be difficult to find detailed release notes for the other three, unfortunately.","The `allowfullscreen` attribute for the `<iframe>` element is used to allow the iframe to be displayed in fullscreen mode. This attribute is particularly important for applications like video players which may require fullscreen functionality.
+
+### Support Information
+
+As of my last update in October 2023, here is the support information for the `allowfullscreen` attribute across major browsers:
+
+- **Chrome**: Supported from version 37 onwards.
+- **Firefox**: Supported from version 28 onwards.
+- **Safari**: Supported from version 6.1 onwards.
+- **Internet Explorer**: Not supported. Internet Explorer does not support the `allowfullscreen` attribute directly, but it does support a similar functionality via the `msallowfullscreen` attribute, which is specific to Internet Explorer and Edge.
+
+### How to Fix Validation Issues
+
+If you're facing W3C validation issues related to the `allowfullscreen` attribute, here are a few steps you can take to ensure compliance:
+
+1. **Checking HTML Syntax**: Make sure you are using the correct syntax for the `<iframe>` element:
+ ```html
+ <iframe src=""https://example.com"" allowfullscreen></iframe>
+ ```
+
+2. **Verify `doctype` Declaration**: Ensure you're using an HTML5 doctype declaration at the beginning of your HTML document:
+ ```html
+ <!DOCTYPE html>
+ ```
+
+3. **Use Valid Attributes**: In HTML5, attributes like `allow` can be used in conjunction with `fullscreen`. For example:
+ ```html
+ <iframe src=""https://example.com"" allow=""fullscreen""></iframe>
+ ```
+
+4. **Check Browser Compatibility**: Since support varies by browser, ensure that your target audience is using modern browsers that support the `allowfullscreen` attribute. You might need to offer a fallback or alternative behavior for older browsers.
+
+5. **Tools for Validation**: Use the W3C Markup Validation Service to check your HTML code:
+ - Visit [W3C Validator](https://validator.w3.org/)
+ - Paste your HTML into the validator to check for errors.
+
+### Conclusion
+
+The `allowfullscreen` attribute is widely supported in modern browsers, but not in Internet Explorer. As you implement iframes with this functionality, be mindful of your audience's browser capabilities and consider testing across different environments. If you encounter validation errors, ensure your HTML is compliant with current standards and use modern practices."
+P1-734394,"Question title: Tools to build a DSL in .NET
+Tags: .net, parsing, dsl, dsl-tools
+Question body: I'm getting teased more and more into developing DSLs. I've developed a tiny one with F# using fslex and fsyacc but the error messages are inaccurate (I also can't find a way to generate better ones, there seems to be little documentation on how to handle error cases) and the fact that they won't parse UNICODE strings adequately is not acceptable to me.
+Long story short, I'm looking for tools making it pretty simple to develop a DSL (the Visual Studio tools for that are really nothing like what I'm after) and I'm most interested in the parsing/AST generation part. I've looked at ANTLR and mixing up code and grammar definition meta-language looks bad to me, so please don't mention it or solutions suffering from a similar issue in the answers. Also, I've seen there's some stuff for a language named Boo but I'm really not interested in messing with yet another language (especially if it has little support) right now, so that doesn't fit either. Any other suggestion is appreciated, as long as it's decently documented, works fine with .NET and last but not least doesn't involve the use of a dynamically typed language or use of the DLR.","You want to start working with Oslo. It includes the tools to define the DSL and tools for defining grammars over the DSL. The grammars can either emit an AST or anything else.
+
+One kind of output it can generate from the DSL is ia corresponding SQL Server schema. Instances of the DSL can therefore be stored in SQL Server Express (or above). 
+
+Oslo is part of a larger vision that Microsoft has, but you can ignore that and just get started with the ""DSL"" part.
+
+I recommend you get started and get active in letting Microsoft know what you like and dislike about it. You've got their attention right now, whether you know it or not.","Here are some suitable tools for developing a DSL in.NET that may meet your requirements:
+
+1. **Irony Toolkit**: This toolkit allows you to define grammars directly in C# code, which might align well with your preference for avoiding language or grammar meta-language mixing. It simplifies the process of parsing and AST generation. You can find more about it at their project page. 
+
+2. **Oslo**: This is another option you could consider, as it provides features for creating a textual DSL. Although it comes with additional functionality related to repositories and other features, you can focus on producing grammar for parsing into an AST. 
+
+3. **TinyPG**: This parser generator compiles to C# and allows you to include C# code directly within the grammar definitions, which could address your concerns about mixing code with grammar specifications. 
+
+[catatan: informasi tidak tersedia] tools that generate better error messages or handle UNICODE strings adequately. However, considering the available options, you might want to explore these tools further to see if they meet your criteria."
+P1-598733,"Question title: Login Failed Error Message Django Based Views
+Tags: python, django, django-models, django-views, django-templates
+Question body: I have a project made with function based views. I need to show an error message when the user enters the wrong password, but in every forum I've seen so far there is a suggestion to use a Form. There is no way to show an error message with the project done this way?
+
+view.py:
+
+def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ return redirect('login')
+
+html:
+
+<div class=""col-sm-12 col-md-7 login-dir"">
+ <h2 class=""login-titulo"">Faça seu login!</h2>
+ <form class=""login-form"" action=""{% url 'login'%}"" method=""POST""> 
+ {% csrf_token %}
+
+ <div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ </div>
+
+ <div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ </div>
+
+ <button href=""/Exemplo"" type=""submit"" class=""btn btn-primary login-btn_dir"">
+ <i class=""fa-solid fa-right-to-bracket""></i> Acessar
+ </button>
+ </form>
+</div>
+
+model:
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+class User(AbstractUser):
+ NomeUsuario = models.TextField(blank=True)
+ Endereco = models.TextField(blank=True)
+ Celular = models.TextField(blank=True)
+ Cidade = models.TextField(blank=True)
+ Estado = models.TextField(blank=True)
+ Cep = models.TextField(blank=True)
+ Bairro = models.TextField(blank=True)","While it seems using a django form is more efficient, yes there is a way you could do it from what you have by just adding a few lines of code.
+
+But here's my first recommendation... Rename your defined method called login to loginDjango. By doing that you could use the django login method without having any potential issues.
+
+You can use the code below to solve your problem:
+
+from django.contrib.auth import login, get_user_model
+from django.shortcuts import get_object_or_404
+
+def loginDjango(request):
+ context = {} 
+
+ if request.method == ""GET"":
+ return render(request, 'users/login.html', context)
+ else:
+ found = False
+
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ 
+ # Try retrieving the user object from the get_user_model method
+ user = get_object_or_404(get_user_model(), email=Email) # Assuming the email field is unique.
+
+ # If a user object was returned then you can use the check_password method on the user object.
+ if user:
+ if user.check_password(Senha): # If the passwords matched
+ found = True
+ else:
+ context['password_error'] = 'You have entered an incorrect password!'
+ else:
+ context['email_error'] = ""Sorry, this email address doesn't exist!""
+ 
+ # If the email exists and the password match then found is true...
+ # Can use the authenticate within this if statement
+ if found:
+ # From the user object, using user.username -> username=user.username
+ user = authenticate(username=user.username, password=Senha)
+ 
+ # This if statement is not really necessary again but you can have it as a fail-safe
+ if user:
+ # Use the django login method to log the user in.
+ login(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ 
+ return render(request, 'users/login.html', context)
+
+Then within your template, you can check for the errors you sent via the context dictionary.
+
+<div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ {% if email_error %}<span>{{ email_error }}</span>{% endif %}
+</div>
+
+<div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ {% if password_error %}<span>{{ password_error }}</span>{% endif %}
+</div>
+
+But I do recommend that you give doc a read for the djano forms as well though.","To display an error message when the user fails to log in, you can modify your view and template to handle and show the error appropriately. Even though you're using function-based views and not Django forms, you can still present feedback by passing messages to the template directly.
+
+Here's how you can do that:
+
+### Step 1: Modify Your View
+
+You need to pass an error message to the template if the authentication fails. You can use Django's message framework to make this cleaner, or just pass a custom variable to the context. Here's a simple approach without the message framework:
+
+```python
+from django.shortcuts import render, redirect
+from django.contrib.auth import authenticate, login as loginDjango
+
+def login(request):
+ error_message = None # Initialize an error message
+
+ if request.method == ""POST"": # Change to handle POST here
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ error_message = ""Invalid email or password."" # Set the error message
+
+ # Render the login page with the error message if it exists
+ return render(request, 'users/login.html', {'error_message': error_message})
+```
+
+### Step 2: Modify Your Template
+
+Next, update your login template (`users/login.html`) to display the error message if one exists. You can add a conditional block to check for the `error_message` variable.
+
+```html
+<div class=""col-sm-12 col-md-7 login-dir"">
+ <h2 class=""login-titulo"">Faça seu login!</h2>
+
+ {% if error_message %}
+ <div class=""alert alert-danger"">{{ error_message }}</div>
+ {% endif %}
+
+ <form class=""login-form"" action=""{% url 'login' %}"" method=""POST"">
+ {% csrf_token %}
+ <div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" name=""Email"" placeholder=""Email"" required>
+ </div>
+
+ <div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"" required>
+ </div>
+
+ <button type=""submit"" class=""btn btn-primary login-btn_dir"">
+ <i class=""fa-solid fa-right-to-bracket""></i> Acessar
+ </button>
+ </form>
+</div>
+```
+
+### Explanation
+
+1. **View Changes**: In the view, we check if the request method is `POST`. If it is, we attempt to authenticate the user. If authentication fails, we set an `error_message` variable with a message indicating that the login attempt failed. Regardless of authentication success or failure, we always render the login template at the end of the view.
+
+2. **Template Changes**: In the template, we added a conditional statement to check if `error_message` exists. If it does, we display it within an alert div, which you can style as desired.
+
+### Optional: Using Django's Message Framework
+
+If you prefer to use Django's built-in messaging framework for more granular control, you can use:
+
+1. Importing the messages framework:
+ ```python
+ from django.contrib import messages
+ ```
+
+2. Replace the error message logic in your view with:
+ ```python
+ else:
+ messages.error(request, 'Invalid email or password.')
+ ```
+
+3. In your template, add the following code block to display messages:
+ ```html
+ {% for message in messages %}
+ <div class=""alert alert-danger"">{{ message }}</div>
+ {% endfor %}
+ ```
+
+This way, you can manage messages across different views in your application comprehensively."
+P1-625721,"Question title: Liquibase resolves/interpolates environment variables in SQL files
+Tags: liquibase
+Question body: I have an SQL file like this with a variable:
+
+INSERT INTO ATABLE VALUES ('${MY_VAR}');
+
+I set on my shell
+
+export MY_VAR=ABC
+
+Now I run liquibase.sh to apply my SQL to the DB.
+I can see that in my database it contains the value 'ABC'.
+
+I can see from the documentation that this mechanism is supported 1 2, but documentation states it should only do this for variables starting with 'LIQUIBASE_'. Why is it still doing it for my variable?
+
+I am asking because we are seeing this replacmenent of environment variable in an inconsistent manor. It happens for some variables but others not and i would like to understand what is expected from liquibase product side. Should it replace random variables that do not start with the LIQUIBASE_ prefix or not?
+
+Using liquibase: org.liquibase:liquibase-core=4.20.0","I can see from the documentation that this mechanism is supported 1 2, but documentation states it should only do this for variables starting with 'LIQUIBASE_'.
+
+I'm not sure why did you came to this conclusion. These two links you've mentioned are referring to two completely different things:
+
+Substituting Properties in Changelogs tells about how to pass the external parameters to your changelogs and changesets. One of the options is usage of environment variables.
+
+Liquibase Environment Variables tells about the variables used to configure Liquibase itself. They start with LIQUIBASE_ which is a common pattern intended to minimize the possibility of conflicts as it provides some kind of namespace.
+
+Given that, the inconsistentencies you're talking about could be caused by at least two reasons:
+
+an environment variable is overridden by a CLI attribute, or by a changeset parameter (see the first documentation link above for precedence details);
+
+an environment variable name that you use in your changeset conflicts with some existing Liquibase environment variable.","[catatan: informasi tidak tersedia] the specifics of why Liquibase is interpolating environment variables that do not start with the 'LIQUIBASE_' prefix. They also do not provide insights into the internal mechanisms of variable resolution in Liquibase beyond what you mentioned. 
+
+In your situation, it appears that Liquibase may be resolving environment variables beyond the expected prefix rules, causing inconsistencies in what gets replaced. Unfortunately, [catatan: informasi tidak tersedia] that addresses this behavior directly or offers a specific fix for it. 
+
+You may want to further investigate the documentation related to property substitution in changelogs or consider reaching out to the Liquibase support community for clarity on this issue."
+P1-258189,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Tags: scala, apache-spark
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:307)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:306)
+ at scala.collection.immutable.List.foreach(List.scala:392)
+ at org.apache.spark.util.ClosureCleaner$.org$apache$spark$util$ClosureCleaner$$clean(ClosureCleaner.scala:306)
+ at org.apache.spark.util.ClosureCleaner$.clean(ClosureCleaner.scala:162)
+ at org.apache.spark.SparkContext.clean(SparkContext.scala:2326)
+ at org.apache.spark.SparkContext.runJob(SparkContext.scala:2100)
+ at org.apache.spark.rdd.RDD$$anonfun$take$1.apply(RDD.scala:1364)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+ at org.apache.spark.rdd.RDD.withScope(RDD.scala:363)
+ at org.apache.spark.rdd.RDD.take(RDD.scala:1337)
+ ... 49 elided</code>
+
+Since the RDD is created properly and some actions work, I would have expected …[truncated]","Looks like Spark 2.4 doesnt support Java 10/11 at the moment. Check the Jira link for the same
+https://issues.apache.org/jira/browse/SPARK-24417
+To ensure that the job runs fine you may want to use JDK 8","The issue you're encountering with the Java `IllegalArgumentException: Unsupported class file major version 56` seems to stem from the version mismatch between your installed Java and the Spark version being utilized. According to the information available, Spark 2.4.x is compatible with Java 8, and using Java versions above that (such as Java 11 and 12) can lead to compatibility issues, especially with certain RDD actions.
+
+To fix the problem, here are a few steps you can follow:
+
+1. **Downgrade Java to version 8**: Since Spark 2.4.3 officially supports Java 8, you should switch your Java installation down to that version. This aligns with the fact that Java 8 corresponds to the class file major version 52, whereas Java 12 corresponds to major version 56, which is causing the exception you are seeing ().
+
+2. **Check Spark's compatibility with JDK**: Ensure that you're using a compatible version of Scala (2.11.x) with your Spark version (2.4.3), as using mismatched versions could also lead to unexpected issues ().
+
+3. **Verify your environment**: After adjusting your Java version, ensure that your `JAVA_HOME` environment variable points to the Java 8 installation. Use platform-specific methods to export or set this variable appropriately depending on whether you are on Mac/Unix or Windows ().
+
+By following these steps, you should be able to resolve the `IllegalArgumentException` and ensure that all RDD actions work as expected. [catatan: informasi tidak tersedia] any further details regarding specific RDD actions failing, but focus on Java compatibility addresses the primary issue reflected in your error message."
+P1-164879,"Question title: Android - How to make one view's center on another view's top right corner inside list item layout
+Tags: android, android-layout
+Question body: In GridView, I am showing grid of books. Each book has status - new, favorite, done. This is example, what I want to implement:
+
+My layout has 2 ImageViews: 1 for book cover and 1 for book status icon(new, done, favorite)
+
+ <RelativeLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ />
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_alignParentTop=""@id/ivCover""
+ android:layout_alignRight=""@id/ivCover""
+ android:background=""@drawable/shape_round_book_status""
+ android:layout_marginRight=""-13dp""
+ android:layout_marginTop=""-13dp""/>
+ </RelativeLayout>
+
+I found how to position one view's center on another view's top right corner here. In that example, solution was for one item - linear layout. In my case, I am putting status icon on the corner for grid view item. In result, most of status icon not visible:
+
+How to make one view's center on another view's top right corner inside list item layout?","To be more efficient you can do this with a FrameLayout that is better for performance than RelativeLayout.
+
+Say that, the trick to do it is put a margin in the book image to simulate that the badge exit the image. For example like this
+
+<FrameLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ android:layout_marginTop=""30dp""
+ android:layout_marginRight=""30dp""
+ />
+
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_gravity=""top|right""
+ android:background=""@drawable/shape_round_book_status""/>
+
+</FrameLayout>
+
+Adjust the layout margin to fit your design. 
+
+** Other little recommendation is use x8 sizes to be ""more material"" (or x4 if you need middle sizes). Instead of 95dp use 96, instead of 146 use 144 or 152...","To position one view's center on another view's top right corner inside a list item layout, you should use a `RelativeLayout`. Based on your current layout setup, you can adjust the positioning of the status icon (the second `ImageView`) to ensure it overlays correctly on the book cover (the first `ImageView`). 
+
+Here is an improved version of your layout code, adjusting the layout parameters for the status icon:
+
+```xml
+<RelativeLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ android:layout_alignParentTop=""true""
+ android:layout_alignParentLeft=""true""/>
+ 
+ <ImageView
+ android:id=""@+id/ivStatus""
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_alignParentTop=""true""
+ android:layout_alignParentEnd=""true""
+ android:background=""@drawable/shape_round_book_status""
+ android:layout_marginEnd=""-13dp""
+ android:layout_marginTop=""-13dp""/>
+</RelativeLayout>
+```
+
+### Key Adjustments:
+1. **Correct Alignment**:
+ - Replace `android:layout_alignRight=""@id/ivCover""` with `android:layout_alignParentEnd=""true""`. This aligns the status icon to the right of the parent layout (the `RelativeLayout`), ensuring that it sits on the top right corner of the book cover.
+
+2. **Margins**:
+ - Adjust `android:layout_marginEnd` and `android:layout_marginTop` to negative values (as needed) to move the status icon partially outside the cover, achieving the desired overlay effect.
+
+[catatan: informasi tidak tersedia] the specifics of positioning views in a `RelativeLayout`, but following these guidance points will help you achieve the desired layout as illustrated in your examples."
+P1-572407,"Question title: How to redirect to page when there is 404 and 500 error on jquery load function
+Tags: jquery
+Question body: I am using JQuery
+
+I have got below JQuery code
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ if (status == ""error"") 
+ {
+ //var msg = ""Sorry but there was an error: "";
+ //newDiv.append(msg + xhr.status + "" "" + xhr.statusText);
+
+ window.location.href = ""www.myerrorpage.aspx"";
+ }
+
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ $thiz.attr(""href"", ""#""); 
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ return false; 
+ }); 
+
+}); 
+
+If you see above Jquery code I am using .load function and further checking for the errors coming on httprequest. Now as this .load function is written on $("".load-fragment"").each(function() it redirecting to the error page on the first page load only if there is any error coming while sending httprequest for any links having .load-fragment class on it, I want that should be redirect only if user clicks that link only not on the page load.
+
+Please suggest!","I solved the above issue with below code changes.
+//Function added for destination Tabs functionality
+
+$(document).ready(function() 
+{
+ //Looking for each element in the file which has a class ""load-fragment"" in it
+ $("".load-fragment"").each(function() 
+ { 
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent""+ $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"",dynDivID)
+ .load(fname+ "" #tab-container"", {pupdate:""true""},function(response, status, xhr) 
+ {
+ //Checking whether response contains class ""formContainer"" in it or not
+ if( $(response).find('#tab-container').find('.formContainer').length ) 
+ { 
+ ($objThis).unbind(""click""); //Removing the attached click event 
+ } 
+ if (status == ""error"") 
+ { 
+ newDiv.removeClass('dynDiv');
+ newDiv.addClass('errorDiv');
+ }
+ })//Loading page fragment from the given link
+ .hide()//Hiding all the newly created DIVs
+ .addClass('dynDiv')//Adding CSS to newly created Dynamic Divs
+ .append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style:'margin:50px 0px 50px 185px' }));//Adding the loading.gif file
+ $(""#container-4"").append(newDiv);//adding new div in div column2
+ }); 
+ $("".load-fragment"").click(function(event) 
+ {
+ // load page on click 
+ var $thiz = $(this); //making the current object 
+ var link = $thiz.attr(""href"");
+
+ $("".tabs-nav li"").removeClass(""tabs-selected""); //removing the css from the li
+ $thiz.parent().addClass(""tabs-selected""); //adding the selected class to the parent on click
+ $(""#tab-container"").hide(); //playing with hide and show
+ $("".dynDiv"").hide();
+
+ if ( $(""#divContent"" + $thiz.attr(""id"")).hasClass(""errorDiv"") )
+ {
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ setTimeout(function(){location.href=link;},200); 
+ }
+ else
+ { 
+ $(""#divContent"" + $thiz.attr(""id"")).show(); 
+ $thiz.attr(""href"", ""#""); 
+ $("".errorDiv"").hide(); 
+ }
+ return false; 
+ }); 
+
+}); 
+//End of function
+
+Please have a look and suggest if any changes required!","To fix the problem of redirecting to an error page only when a user clicks on a link with the class `.load-fragment`, you can move the loading and error handling logic inside the click event handler instead of running it during the document ready phase. Here’s how you can adjust your jQuery code:
+
+1. **Remove the loading logic from the `$(document).ready()` method.** This ensures that the `.load` function is only called when a user interacts with the link.
+
+2. **Place the `.load` logic inside the click event handler.** You can then handle errors when the load function is executed due to a user click.
+
+Here is the adjusted code:
+
+```javascript
+$(document).ready(function() 
+{
+ $("".load-fragment"").click(function(event) 
+ {
+ event.preventDefault(); // Prevent the default action
+
+ var $objThis = $(this);
+ var fname = $objThis.attr(""href""); //Getting the href of the element
+ var dynDivID = ""divContent"" + $objThis.attr(""id""); //Name of the dynamic div ID
+ var newDiv = $(""<div>"").attr(""id"", dynDivID);
+
+ // Load the page fragment on click
+ newDiv.load(fname + "" #tab-container"", {pupdate: ""true""}, function(response, status, xhr) 
+ {
+ if (status == ""error"") 
+ {
+ window.location.href = ""www.myerrorpage.aspx""; // Redirect on error
+ }
+ })
+.hide() // Hiding the newly created DIV
+.addClass('dynDiv') // Adding CSS to newly created Dynamic Divs
+.append($('<img/>').attr({ src: '/system/Images/ajax-loader-circle-thickbox.gif', alt: '', style: 'margin:50px 0px 50px 185px' })); // Adding the loading.gif file
+
+ $(""#container-4"").append(newDiv); // Adding new div in the container
+
+ $("".tabs-nav li"").removeClass(""tabs-selected""); // Removing the css from the li
+ $objThis.parent().addClass(""tabs-selected""); // Adding the selected class to the parent on click
+ $("".dynDiv"").hide(); // Hiding all.dynDiv
+ $(""#"" + dynDivID).show(); // Show the newly loaded content
+ }); 
+});
+```
+
+### Explanation of Changes:
+- **Deferred loading:** The loading action now only occurs in response to a user clicking on an element with the `.load-fragment` class, which addresses the issue you described. 
+- **Error handling remains inside the click event:** When an error occurs during the load, the code redirects to the error page.
+
+These changes will ensure that the redirect only occurs based on user interaction rather than immediately on page load. [catatan: informasi tidak tersedia] this exact scenario but provide relevant information about `load` functionality and error handling in jQuery."
+P1-208529,"Question title: dyld[2932]: Library not loaded
+Tags: ios, xcode, game-engine, dyld
+Question body: I am currently Programming a Game Engine with C++ and Xcode. It has iOS and Mac support! The Engine compiles into a .dylib file. My Program linked with the Engine works just fine on my Mac. It also works in the iOS Simulator. But when i try to execute it on my Device it crashes. The Output:
+
+dyld[2932]: Library not loaded: /usr/local/lib/libGameGears.dylib Referenced from: <DD6C5269-FC7E-34C0-98E6-4E57F8A3C98E> /private/var/containers/Bundle/Application/2EE68390-F98A-483B-B3DC-99680A1060A0/GameGears-iOS.app/GameGears-iOS Reason: tried: '/usr/lib/system/introspection/libGameGears.dylib' (errno=2, not in dyld cache), '/usr/local/lib/libGameGears.dylib' (errno=2), '/private/preboot/Cryptexes/OS/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/local/lib/libGameGears.dylib' (errno=2), '/usr/lib/libGameGears.dylib' (errno=2, not in dyld cache)
+
+Thank you for your Help.
+
+Things that have already tried:
+
+Setting the Library Search Path
+
+Setting the Runtime Path
+
+I checked Device compatibility",Alright. Turns out iOS and it's Child Platforms don't support standalone Dynamic Libraries. You must wrap them into a Framework. [Solved by eskimo on the Apple Developer Forum],"To address the issue of the error message “dyld: Library not loaded: /usr/local/lib/libGameGears.dylib” when running your application on an iOS device, here are some potential solutions:
+
+1. **Check Runpath Search Paths**: Ensure that the Runpath Search Paths in your Xcode project settings include the correct paths where your dynamic libraries are located. This is essential, as the runtime loader (dyld) needs to find your.dylib file in the specified runtime paths. One user resolved a similar issue by adding `/usr/lib/swift` to their Runpath Search Paths, which made their project run without crashing.
+
+2. **Linking Issues**: If your.dylib file is not being linked properly, make sure that your project is not empty and contains code that requires the library. In one case, adding a simple class to a target resulted in necessary libraries being linked properly. 
+
+3. **Frameworks and Architecture Compatibility**: Verify that your.dylib supports the architectures you are targeting with your iOS device (for instance, the missing architecture issue with `libswiftCore.dylib` described in another case). If the architecture is not properly configured for your build, it might not load on the device.
+
+4. **Install Required Runtime Libraries**: Make sure that any necessary runtime support for Swift libraries or other dependencies is installed, especially if using Swift. In cases where the app fails to locate Swift libraries, installing Swift runtime support might be necessary.
+
+5. **Library Version**: Ensure you are using a compatible version of your library for your target iOS version as incompatibilities can lead to loading failures. In one instance, a deprecated library was handled by migrating to a more current version.
+
+Please check these aspects to help resolve the issue with loading your library on the iOS device. [catatan: informasi tidak tersedia] further specifics on the configuration of your game engine or additional troubleshooting steps beyond these points."
+P1-950360,"Question title: How to write correct C# GraphClient filter to retrieve users with ExternalUserState = null?
+Tags: c#, azure-active-directory, microsoft-graph-api
+Question body: I don't manage to create a filter to get the users that have null in the ExternalUserState property
+
+My attempts:
+
+var users = await graphClient.Users.Request()
+ .Filter(""ExternalUserState eq null"")
+ .Select(u => new {
+ u.Id,
+ u.DisplayName,
+ u.ExternalUserState,
+ u.ExternalUserStateChangeDateTime
+ })
+ .GetAsync();
+
+ // .Filter(""ExternalUserState not in ('PendingAcceptance', 'Accepted')""
+
+Both filters ""ExternalUserState eq null"" and (in another attempt) filter ""ExternalUserState not in ('PendingAcceptance', 'Accepted')"" result in Invalid filter clause
+
+The User.ExternalUserState attribute Help mentions:
+
+Returned only on $select. Supports $filter (eq, ne, not, in)
+
+Any idea how to compose a working filter?","According the documentation, externalUserState does not support filtering on null values","[catatan: informasi tidak tersedia] how to filter for the `ExternalUserState` property specifically. Various insights about filtering users but does not mention how to correctly form a filter to retrieve users with `ExternalUserState = null`. 
+
+It is noted that the `ExternalUserState` property supports `$filter`, but no specifics are given regarding null-value filtering or how to construct such a query correctly. Thus, I cannot provide a concrete solution based on the information available."
+P1-978053,"Question title: Snackbar's swipe to dismiss freezes app
+Tags: android, kotlin, android-fragmentactivity, android-coordinatorlayout, android-snackbar
+Question body: Quick context:
+
+I have a single FragmentActivity which hosts all the view components I display throughout my app, in particular a CoordinatorLayout view which is used for any snackbars I make to achieve the swipe-to-dismiss effect.
+
+Activity xml
+
+ <android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_snackbar""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+
+Activity class
+
+@BindView(R.id.cl_snackbar) View snackBar;
+
+/**
+ * To allow for use of a snackbar throughout the app's fragments
+ */
+public View getSnackBar() {
+ return snackBar;
+}
+
+Fragment class
+
+@Nullable private View snackBar;
+
+//This is done in fragment's onCreateView()
+if (getActivity() instanceof ParentActivity) snackBar = ((ParentActivity) getActivity()).getSnackBar();
+
+//This is done in a method
+if (snackBar != null) Snackbar.make(snackBar, ""Working"", Snackbar.LENGTH_LONG).show();
+
+This functionality has worked perfectly for the past year but I recently updated my Android support library to 27.0.0 from 26.1.0 and the swipe-to-dismiss effect now completely freezes the app. It becomes unresponsive. In the logcat I get the following warning:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+I've checked throughout the diff changes in Android 27.0.0, but I don't see any changes to do with any of the support classes involved. Can anyone provide assistance or any hints as to what's suddenly gone wrong?","I had a similar same issue in a CoordinatorLayout with an inner SwipeRefreshLayout where the swipe-to-dismiss stopped working, and threw an error in the LogCat but did not crash:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+This same error came up for pointerId=-1 as well.
+
+My layout for the activity is:
+
+<!-- cl_main is the SnackBar's host View -->
+<android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_main""
+ xmlns:android=""http://schemas.android.com/apk/res/android""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <android.support.v4.widget.SwipeRefreshLayout
+ android:id=""@+id/swipe_refresh""
+ android:layout_width=""match_parent""
+ android:layout_height=""match_parent"">
+
+ <include layout=""@layout/main_include_all_items""/>
+ </android.support.v4.widget.SwipeRefreshLayout>
+</android.support.design.widget.CoordinatorLayout>
+
+I thought that perhaps the SwipeRefreshLayout was intercepting the swipe from reaching the CoordinatorLayout.
+
+I resolved this/worked around it (mostly) by upgrading both the compileSdkVersion and targetSdkVersion in build.gradle to 28 and the dependencies in build.gradle to 28.0.0; after doing so, the swipe-to-dismiss of the Snackbar now works.
+
+It still does throw the same error as before, but, like before, does not crash the application.","To fix the issue with the Snackbar's swipe-to-dismiss freezing your app after updating the Android support library, you can consider the following solutions:
+
+1. **Disable Swipe-to-Dismiss**: You can prevent the Snackbar from being dismissed by swiping. This is accomplished by creating a custom behavior and setting it to the Snackbar. Here's how to do it:
+
+ ```java
+ Snackbar.make(snackBar, ""Working"", Snackbar.LENGTH_INDEFINITE)
+.setBehavior(new NoSwipeBehavior())
+.show();
+
+ class NoSwipeBehavior extends BaseTransientBottomBar.Behavior {
+ @Override
+ public boolean canSwipeDismissView(View child) {
+ return false;
+ }
+ }
+ ```
+
+ This approach uses the `setBehavior` method to apply a custom behavior that disables the swipe-to-dismiss functionality, which may help prevent the freezing issue you're experiencing with the app.
+
+2. **Change Snackbar Duration**: If your goal was to keep the Snackbar visible until a user manually dismisses it, consider using `Snackbar.LENGTH_INDEFINITE`. This keeps the Snackbar showing indefinitely, which might sidestep the issue if it relates to timing for an automatic dismissal.
+
+3. **Logging and Observations**: Since you mentioned seeing specific errors in logcat regarding `ViewDragHelper`, you may want to further investigate if there are any specific interactions in your UI that could be conflicting with the behavior of the Snackbar or the CoordinatorLayout after the library update. [catatan: informasi tidak tersedia] detailed solutions on this, keeping track of UI interactions could shed light on potential causes.
+
+Please implement one or a combination of these suggestions to see if it resolves the freezing issue with the Snackbar in your application. If the problem persists after these modifications, additional investigation into other areas of your app and dependencies may be needed, [catatan: informasi tidak tersedia] that part."
+P1-460120,"Question title: SQL get the specific results based on date
+Tags: sql, if-statement, case
+Question body: I have a table like this, 
+
+Country | Store | Stock | Display | Designation | Date
+--------------- | --------- | ----- | ------- | -------------| ----------
+USA | USD | 10 | Yes | Merchandiser | 2017-07-16 
+USA | USD | 20 | Yes | Merchandiser | 2017-07-16
+USA | USD | 30 | Yes | Promoter | 2017-07-16
+USA | USD | 40 | Yes | Promoter | 2017-07-16
+
+I want to be result like this
+
+Country | Store | Stock | Display | Designation | Date
+--------------- | --------- | ----- | ------- | -------------| ----------
+USA | USD | 30 | Yes | Promoter | 2017-07-16
+USA | USD | 40 | Yes | Promoter | 2017-07-16
+
+Condition is date are some in both merchandiser and promoter get only promoter records only. if same date get promoter data, Dynamically check the date.
+How can i achieve this?","This should work:
+
+SELECT DISTINCT t1.* 
+FROM table t1 
+JOIN table t2 
+ON t2.Designation = 'Merchandiser' 
+AND t2.Date = t1.Date 
+WHERE t1.Designation = 'Promoter'
+
+Of course, you would need to replace table with the actual table name. The idea is that you do an inner join of the table to itself.","[catatan: informasi tidak tersedia] how to specifically filter results based on dates in your SQL query. However, they provide insights into using `CASE` statements and queries with conditions based on certain designations.
+
+If you want to retrieve only the ""Promoter"" records when there are entries for both ""Merchandiser"" and ""Promoter"" on the same date, you might consider an approach similar to the examples provided but you will need to include an additional condition to filter based on the date appropriately.
+
+For instance, the SQL could involve subqueries or `JOINs` where you check if there are corresponding ""Merchandiser"" records on the same date and filter accordingly. However, specific implementations for the date condition based on your scenario did not appear. Thus, I recommend constructing a query that might resemble the following structure:
+
+```sql
+SELECT Country, Store, Stock, Display, Designation, Date
+FROM YourTable
+WHERE Designation = 'Promoter'
+AND Date IN (SELECT Date FROM YourTable WHERE Designation = 'Merchandiser')
+```
+
+This is just an illustrative example and might require adjustments based on your actual table structure and SQL dialect."
+P1-849014,"Question title: Project boolean value if any of the nested array item satisfies a condition in mongoDB
+Tags: mongodb
+Question body: An example structure of my collection is below
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35ddd""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hello"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : true
+ }, 
+ {
+ ""name"" : ""james"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""steve"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+{
+ ""_id"" : ObjectId(""5f631d6f3792ae9ce5e35dde""),
+ ""from"" : ""kathy"",
+ ""content"" : ""hey"",
+ ""to"" : [ 
+ {
+ ""name"" : ""david"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""john"",
+ ""isfavorite"" : false
+ }, 
+ {
+ ""name"" : ""roy"",
+ ""isfavorite"" : true
+ }
+ ]
+}
+
+I am trying to get messages received by a particular person. In this case if we show steve's messages I need to know if it is set as favorite by him. What I need is to project the favorite flag on the outer document itself if it matches some condition
+
+I tried this but not working
+
+db.getCollection('Messages_Collection').aggregate([
+
+ {
+ $match:
+ {
+ ""to"":
+ {
+ $elemMatch:
+ {
+ ""name"":""steve""
+ }
+ }
+ }
+ 
+ },
+ {
+ $project:
+ {
+ ""_id"":1,
+ ""from"":1,
+ ""to"":1,
+ ""isfavorite"":
+ {
+ $cond:
+ {
+ if:
+ {
+ ""$to"":
+ {
+ $elemMatch:
+ {
+ ""isfavorite"":true,
+ ""name"":""david""
+ }
+ },
+ then:true,
+ else:false
+ }
+ }
+ }
+ }
+ }])
+
+Mongo version :4.0.13","You can simply use $filter to filter the particular person and get.
+
+[
+ {
+ $match: {
+ ""to.name"": ""steve""
+ }
+ },
+ {
+ $addFields: {
+ isfavorite: {
+ ""$arrayElemAt"": [
+ {
+ $filter: {
+ input: ""$to"",
+ cond: {
+ $eq: [
+ ""$$this.name"",
+ ""steve""
+ ]
+ }
+ }
+ },
+ 0
+ ]
+ }
+ }
+ },
+ {
+ $addFields: {
+ isfavorite: ""$isfavorite.isfavorite""
+ }
+ }
+]
+
+Working Mongo playground","To achieve your desired outcome of projecting a `favorite` flag on the outer document based on whether any of the nested array items satisfies a condition, you'll want to modify the aggregation pipeline. Your current `$cond` statement is incorrectly structured, as it attempts to use `$elemMatch` in a way that doesn’t work for conditional statements.
+
+Here's a corrected version of your aggregation query:
+
+```javascript
+db.getCollection('Messages_Collection').aggregate([
+ {
+ $match: {
+ ""to.name"": ""steve"" // Match documents where ""to"" array contains an object with name ""steve""
+ }
+ },
+ {
+ $project: {
+ ""_id"": 1,
+ ""from"": 1,
+ ""to"": 1,
+ ""isfavorite"": {
+ $max: {
+ $map: {
+ input: {
+ $filter: {
+ input: ""$to"",
+ as: ""recipient"",
+ cond: { $eq: [""$$recipient.name"", ""steve""] }
+ }
+ },
+ as: ""recipient"",
+ in: ""$$recipient.isfavorite""
+ }
+ }
+ }
+ }
+ }
+]);
+```
+
+### Explanation:
+1. **$match Stage**: The first stage matches documents where the `to` array has an object where `name` is `steve`.
+
+2. **$project Stage**: In the second stage, we project fields including `_id`, `from`, and `to`, along with an additional field `isfavorite`. 
+ - The `$filter` operator extracts the elements from the `to` array that contain the `name` ""steve"".
+ - The `$map` operator is then used to transform the filtered array, returning only the value of `isfavorite`.
+ - We use `$max` to check if any of the values in the `isfavorite` property are `true`. If at least one of them is true, `$max` will return `true`, otherwise it'll return `false`.
+
+### Result:
+This will output a document structure where you will get the desired `isfavorite` flag based on whether ""steve"" is set as a favorite or not.
+
+Feel free to adapt the filtering condition to fit additional requirements as necessary!"
+P1-188425,"Question title: EBUSY error trying to delete database file
+Tags: node.js, sqlite
+Question body: I'm trying to create then delete an SQLite database using the before/after Mocha hooks. Using the Node.js SQLite library I'm getting 'Error: EBUSY: resource busy or locked...' when calling fs.unlinkSync(DB_PATH).
+
+I'm able to delete the file afterwards, so has to do with the Node.js SQLite library not releasing the file descriptor. How to create then close a database connection and delete the database file in the same program, or does the program have to exit before deleting the file? The code (Windows 10, Node.js v6.10.0):
+
+var sqlite3 = require('sqlite3');
+
+var fs = require('fs');
+var childProc = require('child_process');
+
+before(function() {
+ childProc.execSync(""sqlite3 ./test_db_data/test_db.sqlite3 < ./load_data/sql/init_model.sql"").toString()
+});
+
+after(function() {
+ fs.unlinkSync(DB_PATH);
+});
+
+describe('tests', function() {
+ var db;
+ before(function(done) {
+
+ // set up database
+ new Promise(function(resolve, reject) {
+ console.log(""Running promise"");
+
+ db = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, function(err) {
+ if (err) {
+ throw new Error(""Couldn't create test database."");
+ }
+ resolve();
+ });
+
+ }).then(function() {
+ server = app.start(DB_PATH, done);
+ }, function(err) {
+ console.log(""Error opening database"");
+ done(err);
+ });
+ });
+
+ after(function(done) {
+
+ //stop server
+ server.close();
+
+ // delete database
+ db.close(function(err) {
+ if (!err) {
+ done();
+ } else {
+ console.log(err);
+ throw new Error(""Couldn't close database connection."");
+ }
+ });
+ });","While .close() guarantees the database itself is ""closed"" for read/write purposes on callback, the OS cannot be guaranteed to immediately release the file lock.
+
+The easiest way to deal with this is to just cycle your unlink until it succeeds:
+
+const fs = require(""fs/promises"");
+
+...
+
+/**
+ * Because we're going to have to ""wait for a timeout loop""
+ * we can't mark this function as an async function, but it is.
+ * It instead explicitly returns the promise that ""async"" normally
+ * takes care of for you.
+ */
+function deleteDatabaseFile(db, filepath, maxRetries = 10) {
+ return new Promise((resolve, reject) => {
+ const deleteDB = async (retry = 0) => {
+
+ // Make sure we have a safety net: if ten unlink attempts
+ // fail in a row, something has *actually* going wrong.
+ if (retry > maxRetries)
+ return reject(new Error(`Could not delete ${filepath}`));
+
+ if (db) await db.close();
+ db = false;
+
+ // Try to delete the file. If we can't, schedule a retry ""very soon"".
+ try {
+ await fs.unlink(filepath);
+ resolve();
+ } catch (e) {
+ setTimeout(() => deleteDB(retry + 1), 100);
+ }
+ };
+
+ // and off we go.
+ deleteDB();
+ });
+}","To resolve the `EBUSY` error when trying to delete your SQLite database file, it appears that the issue arises from the database connection not being properly closed before you try to delete the file. Here are the steps you can take:
+
+1. **Ensure the Database Connection is Closed**: Make sure that you are closing the database connection (`db.close()`) before attempting to delete the database file using `fs.unlinkSync(DB_PATH)`. You are already doing this in the `after` hook, where you close the server and then close the database. However, ensure that the closure of the database connection completes before calling the deletion.
+
+2. **Adjust Order of Operations**: After you close the database connection in the `after` hook, you need to wait until that operation is fully complete before trying to delete the database file. You can achieve this by moving the `fs.unlinkSync(DB_PATH)` code into the callback of the `db.close()` function to ensure it only runs after the database is fully closed.
+
+Here is an example modification of the `after` function:
+
+```javascript
+After(function(done) {
+ // Stop server
+ server.close();
+ 
+ // Delete database
+ db.close(function(err) {
+ if (!err) {
+ // Only unlink after db is closed
+ fs.unlinkSync(DB_PATH);
+ done();
+ } else {
+ console.log(err);
+ throw new Error(""Couldn't close database connection."");
+ }
+ });
+});
+```
+
+This modification ensures that `fs.unlinkSync(DB_PATH)` is executed only after confirming that the database has been closed without errors.
+
+The point about opening the database only once and keeping it closed when you are not using it for efficiency is mentioned in these contexts: and. You may consider that practice if performance becomes an issue.
+
+If the problem persists, check if there are any lingering references to the database or if other parts of your application inadvertently keep it open. [catatan: informasi tidak tersedia] that further troubleshooting detail."
+P1-629057,"Question title: Simple explanation of <$> and <*> operators
+Tags: haskell, yesod
+Question body: I have to give a (simple) talk about Yesod. And yes,.. i've never or really really rarely used haskell as well.
+University lecturer.....huh.
+
+So i read a book about yesod and in some chapters the author is using some operators like <$> and <*>.
+Can someone explain in easy words, what this operators do? Its pretty hard to google for that chars and if tried to read the documentation of Control.Applicative but to be honest, its hard to get for an haskell beginner.
+
+so i hope anyone have a simple answer for me :)
+
+an example of the book where these operators are used:
+
+......
+personForm :: Html -> MForm Handler (FormResult Person, Widget)
+personForm = renderDivs $ Person
+ <$> areq textField ""Name"" Nothing
+ <*> areq (jqueryDayField def
+ { jdsChangeYear = True -- give a year dropdown
+ , jdsYearRange = ""1900:-5"" -- 1900 till five years ago
+ }) ""Birthday"" Nothing
+ <*> aopt textField ""Favorite color"" Nothing
+ <*> areq emailField ""Email address"" Nothing
+ <*> aopt urlField ""Website"" Nothing
+data Person = Person
+ { personName :: Text
+ , personBirthday :: Day
+ , personFavoriteColor :: Maybe Text
+ , personEmail :: Text
+ , personWebsite :: Maybe Text
+ }
+ deriving Show
+.....
+
+.....................................
+
+Hey,
+
+Thanks a lot and amazingly most of the answers are useful. Sadly a only can hit ""solved"" on one answer.
+Thanks a lot, the tutorial (that I really didn't find on Google) is pretty good","If you're not ready to learn about functors, applicatives, and monads yet, this may give you an intuition for how to use <$> and <*>. (I myself learned how to use them by looking at examples, before I really understood that other stuff.) Without the <$> and <*>, the first part of that code would look something like this:
+
+......
+personForm :: Html -> MForm Handler (FormResult Person, Widget)
+personForm = do
+ name <- areq textField ""Name"" Nothing
+ bday <- areq (jqueryDayField def
+ { jdsChangeYear = True -- give a year dropdown
+ , jdsYearRange = ""1900:-5"" -- 1900 till five years ago
+ }) ""Birthday"" Nothing
+ colour <- aopt textField ""Favorite color"" Nothing
+ email <- areq emailField ""Email address"" Nothing
+ url <- aopt urlField ""Website"" Nothing
+ renderDivs $ Person name bday colour email url
+
+In other words, <$> and <*> can eliminate the need to create a lot of symbols that we only use once.","The operators `<$>` and `<*>` in Haskell are part of the `Control.Applicative` module and are commonly used to work with functors and applicatives.
+
+1. **`<$>` Operator**: This operator is an infix synonym for the `fmap` function. It applies a function to the value contained within a functor (like `Maybe`, `List`, etc.). For example, if you have a function that takes a value and you want to apply it to a `Maybe` type, you can use `<$>` to achieve that. In your example, `Person <$>` applies the `Person` constructor to the result of the forms provided in `areq` (for fields) and `aopt` (for optional fields) .
+
+2. **`<*>` Operator**: This operator is used to apply a function that is contained within a functor to a value also contained within a functor. In the context of your example, it takes the result of the previously defined form fields to build a `Person` record, applying all the form results together. Each form field produces a result wrapped in a functor, and `<*>` allows the function (that constructs a `Person`) to be applied to these wrapped values .
+
+In summary, your `personForm` example demonstrates how `<$>` is used to transform form input into a `Person` data type, while `<*>` is used to combine several functor-wrapped results into one final result."
+P1-777513,"Question title: JavaScript redirect from Tumblr to WordPress
+Tags: javascript, wordpress, http-redirect, tumblr
+Question body: I've read a lot of topics about redirecting Tumblr to WordPress, but I still can’t find a suitable solution.
+
+Here is the problem: I want to redirect jeby.tumblr.com, a Tumblr blog, to the new jeby.it, a WordPress (WIP) blog with a custom domain and web space etc. I’ve already imported all contents, now all I want is to “automagically” redirect every single post from
+
+jeby.tumblr.com/post/[POST ID]/some-slug
+
+to
+
+jeby.it/2012/05/some-slug
+
+I know that the post year and month are available in the Tumblr HTML code, as they are used to compose the permalink. I can’t use .htaccess redirects because the Tumblr blog is hosted by Tumblr.
+
+I’ve done the same thing with Blogspot, where I found a plugin that created the right JavaScript code to paste into the Blogspot model and get automatic redirection.","As you have realized already, you will need to do the redirection client side. How to achieve that is a matter of Tumblr’s theme templating system’s possibilities and limitations.
+
+The year and month of a post are available as {Year} and {MonthNumberWithZero} tokens respectively; that gets you 2012 and 05.
+
+The post slug, however, is not available as a token (not sure if this is an intentional omission – post slugs are optional on Tumblr; you can manually set one, but if you don’t your post just goes by its numeric ID) – so you will have to parse it out of the link inserted by the {Permalink} token.
+
+Redirection can only take place on single-post pages. Unluckily, there is no template based way to make sure you target only these, as the beauty and limitation of Tumblr’s theme DSL is that it is defined as one page: you get a {block:Posts} block and Tumblr does the figuring out how many posts to display inside that. That means that meta http-equiv=""Refresh"" tags are out of the question, as they would also be included in all non-single-posts pages.
+
+Luckily, Tumblr does let you include arbitrary JavaScript in your template, and that is the way to go:
+
+add the following line inside the {block:Posts} block:
+
+<span class=""redirdata"">{Year},{MonthNumberWithZero},{Permalink}</span>
+
+Style your redirdata spans with display:none in your CSS to hide them (or style them inline – considering their intended use, there is little point in being dogmatic).
+
+now add a script to your <head> to parse these and redirect to the WordPress URL. As you want to do this for every possible visitor, i.e. as cross-browser compatibly as possible, I recommend using jQuery. Include it with:
+
+<script src=""http://ajax.googleapis.com/ajax/libs/jquery/1.7.2/jquery.min.js"" type=""text/javascript""></script>
+
+or any other hosted source (see the jQuery docs for CDN URLs). Then add the following script:
+
+<script type=""text/javascript"">
+ $(function(){ 
+ if ( $('.redirdata').length === 1) {
+ var redirdataTokens = $('.redirdata').text().split(',');
+ if (redirdataTokens.length === 3) { 
+ var redirectTo = 'http://jeby.it/'+redirdataTokens[0]+'/'+redirdataTokens[1]+'/'+redirdataTokens[2].replace(/.*\//, '');
+ window.location = redirectTo;
+ }
+ }
+ });
+</script>
+
+and your single-post page should automatically redirect all visitors to the WordPress post page (if they have JavaScript enabled, of course). I am sure you will figure out to adapt this to tag archives, searches and such, if need be.
+
+Caveat Empteor: this will only work if the slugs of your WP posts match the slugs of your Tumblr posts – crucially also in the case of Tumblr posts with no textual slug (meaning you WP slug needs to match the numeric Tumblr post ID in that case).","[catatan: informasi tidak tersedia] the specifics of how to implement a JavaScript redirect from Tumblr to WordPress, specifically for the scenario described. There is general information about regular expressions and URL handling but no direct guidance or suitable solutions regarding the Tumblr to WordPress redirection. Therefore, I can't provide a solution to your problem."
+P1-280941,"Question title: inverse of EnumConstant as u32
+Tags: rust
+Question body: Say I have
+
+enum Grades { A, B, C, D, E, F }
+
+Then I can easily use the associated value for each grade with
+
+Grades::C as u32
+
+However, there seems to be no opposite way. I understand that, in general, this would be a partial function, as, for example
+
+42 as Grades
+
+makes no sense. However, what is the idiomatic way to do this? Is it
+
+impl From<u32> for Grades { ... }
+
+with a panic! if the argument is invalid? Or even
+
+impl From<u32> for Option<Grades> { ... }
+
+A related question, is there something like an Enum trait? As the need to convert between integer and enumerations often arises because (to my bloody beginner knowledge) there is apparently nothing that provides the functionality of Haskells Enum and Bounded typeclasses. Hence, if I need a range of Grades B..E, or the next Grade (succ B) or the previous Grade (pred E) I feel out of luck.
+
+(The suggested question doesn't answer my question fully, since it occured to me that the deeper reason I need this functionality in the first place is most often ""missing"" enum functionality - that is, ""missing"" from the standpoint of a Haskell programmer. This is what the second part is all about.)","Although the easiest solution is probably the enum_primitive crate (that has already been suggested), the idiomatic way to implement this yourself would be the TryFrom trait from the standard library. This is also very close to what you have already suggested in your question. The only difference is, that this returns a Result so that you don't have to panic! when a wrong input is given.","[catatan: informasi tidak tersedia] the specifics of how to implement the functionality for converting a `u32` back into the `Grades` enum or whether there is an `Enum` trait in Rust similar to Haskell's typeclasses. Therefore, I cannot provide guidance on implementing `impl From<u32> for Grades` or `impl From<u32> for Option<Grades>`, nor can I address anything regarding enum traits or functionality that allows for operations like creating ranges or getting successors/predecessors for enums. 
+
+For more advanced enum functionality, the Rust community often looks to create additional traits or methods to facilitate conversions and manipulations, but [catatan: informasi tidak tersedia] these points."

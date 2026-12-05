@@ -1,0 +1,1125 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-285851,"Question title: Catching an exception from the setTimeout function executed inside an instance of a Promise object
+Tags: javascript, promise, settimeout
+Question body: Dear participants please tell me the solution.
+
+In this block of code, the catсh method perfectly catches the exception:
+
+const myPromise = new Promise(() => {
+ throw new Error(`Oops! Threw an exception`);
+});
+
+// We catch the exception in the method `catch`.
+myPromise
+ .catch((error) => console.log(error.message));
+
+And in this block, the catсh method will not be called:
+
+сonst TIMEOUT = 1000;
+
+const mySecondPromise = new Promise((resolve, reject) => {
+ setTimeout(() => {
+ throw new Error(`Error in asynchronous function`);
+ },
+ TIMEOUT
+ );
+});
+
+mySecondPromise
+ .catch(() => console.log(`This code will not be executed`));
+
+Please explain:
+
+Why is this happening (I suppose this is due to Event Loop)?
+
+How to rewrite the code so that catching an exception in the catch method works with setTimeout?
+
+Thank you all for the answers!
+
+Here is a life example:
+
+import moment from ""moment"";
+
+const Delay = (timeout, timePress) => {
+ return new Promise((res => setTimeout(() => {
+ res(`${moment().format(""LTS"")} ${timeout} ${timePress}`);
+ }, timeout * 1000)
+ ));
+};
+
+export default Delay;
+
+I want, If for some reason an exception is thrown in the setTimeout function, I should be able to catch it. Like this:
+
+Delay.catch(() => console.log(`This code will not be executed`));","Q: why promise can not catch the error throw by setTimeout?
+A: <p><code>setTimeout()</code> has it's own async callback.  Exceptions in that callback only go back into the timer event system, they don't go anywhere else so the promise can't catch them.  You should call <code>reject(...)</code> from inside the <code>setTimeout()</code>.</p>
+
+<pre><code>new Promise(function(resolve,reject){
+    console.log('construct a promise...')
+    setTimeout(() =&gt; {
+        reject(new Error('async operation failure!'));
+    },1000)
+})
+</code></pre>
+","Q: why promise can not catch the error throw by setTimeout?
+A: <p>To understand why you cannot just throw an error from within the callback of <code>setTimeout</code> you need to understand a few concepts. </p>
+
+<h2>The Stack</h2>
+
+<p>As a program is running information is stored in a data structure called the stack. When a method is called information is stored on the stack until the method returns. Since methods generally contain calls to other methods the stack grows and shrinks until all the methods have returned (this is generally the end of the program). When an error is thrown it is passed down the stack of function calls that have yet to return until it is caught and handled, or reaches the ""main"" method, which generally causes the program to crash.</p>
+
+<h2>The Event Loop</h2>
+
+<p>The event loop is what powers the asynchronous functionality in Javascript. When <code>setTimeout</code> or any other asynchronous method is called the callback is placed in a queue called the event loop. As the javascript runtime executes the program and reaches the end of the stack (e.g. all methods have returned) instead of merely exiting the program it first looks to see if there is anything in the event loop, if there is it begins executing it causing the stack to grow and shrink once more. When there is nothing left in the event loop, and the stack is empty then the program is free to exit.</p>
+
+<hr>
+
+<p>This means that when you call <code>setTimeout</code> the callback that is passed into the method ends up being executed in a different stack frame. This means that it is impossible for the error to be thrown down the stack and be caught by the promise, because the stack the promise was created in has already finished executing and is no more.</p>
+
+<p>I would suggest watching this video on the topic, it goes into great detail and helps you visualize what is going on: <","Q: Correct way to catch error when await for function in Javascript
+A: <pre class=""lang-js prettyprint-override""><code>async function errorFunc(){
+    return new Promise((resolve, reject) =&gt; setTimeout(() =&gt; reject(&quot;Any error occured!&quot;), 1000))
+}
+</code></pre>
+<p>this is what you want.</p>
+<hr />
+<pre><code>setTimeout(callback, ms)
+</code></pre>
+<p><code>callback</code> will be exec in global, no one catch it.</p>
+","Q: Correct way to catch error when await for function in Javascript
+A: <p>You must return a Promise from your function</p>
+<pre><code>async function errorFunc(){
+   return new Promise((resolve,reject)=&gt;{
+   setTimeout(() =&gt; {
+      return reject(&quot;Any error occured!&quot;);
+   }, 1000);
+  })
+}
+
+async function main(){
+   await errorFunc().catch((error)=&gt;{
+      console.log(&quot;E in catch:&quot;, error);
+   });
+
+   try{
+      await errorFunc();
+   }catch(e){
+      console.log(&quot;E in try-catch:&quot;, e);
+   }
+}
+</code></pre>
+","Q: How do I catch inner exception?
+A: <p>Edit your code as following :- </p>
+
+<pre><code>throwError = () =&gt; {
+ throw new Error(""myError"");
+};
+
+
+let iWantToCatchTheErrorThatThisOneThrows = () =&gt; {
+    return new Promise( (resolve) =&gt; {
+        resolve()
+    }).then(() =&gt; {
+        //since you are resolving promise , this will be called
+        return Promise.reject('err')
+       // returning rejection so we can catch later
+    }).catch((error) =&gt; {
+          //It will not be called unless some error is thrown
+            console.log('err',error)
+   });
+};
+
+ iWantToCatchTheErrorThatThisOneThrows().then(() =&gt; {
+    console.log(""Quit gracefully"");
+  }).catch((error) =&gt; {
+  // Since a rejection is returned by function , it is called
+   console.log(error);
+});
+</code></pre>
+
+<p>Or if you want to throw error:- </p>
+
+<pre><code>throwError = () =&gt; {
+  throw new Error(""myError"");
+};
+
+let iWantToCatchTheErrorThatThisOneThrows = () =&gt; {
+  return new Promise((resolve) =&gt; {
+    resolve()
+
+  }).then(() =&gt; {
+
+    return throwError();
+
+  }).catch((error) =&gt; {
+    //Reaches 
+    console.log('err',error)
+   //Rejection returned to catch later
+    return Promise.reject('rejection from catch')
+  });
+};
+
+iWantToCatchTheErrorThatThisOneThrows().then(() =&gt; {
+   console.log(""Quit gracefully"");
+}).catch((error) =&gt; {
+  //rejection caught
+   console.log(error);
+});
+</code></pre>
+"
+P3-990481,"Question title: Why does Jest needs Babel to test async code?
+Tags: jestjs, babeljs
+Question body: The Jest ""An Async Example"" guide starts with:
+
+ First, enable Babel support in Jest...
+
+But I miss to see why and where does Jest needs Babel for.","Q: Is it okay to use babel-node in production
+A: <p><strong>For the client side code</strong>, you're doing the correct thing. <code>babelify</code> it and ship it to the client.</p>
+
+<hr>
+
+<p><strong>For the server side code</strong>, I would just do a regular build using <a href=""http://babeljs.io/docs/setup/#babel_cli"">babel-cli</a></p>
+
+<blockquote>
+  <p>According to <a href=""http://babeljs.io/docs/setup/#babel_register"">http://babeljs.io/docs/setup/#babel_register</a>, <code>babel-register</code> is <strong>not meant for production use</strong> &mdash; The require hook is primarily recommended for simple cases.</p>
+</blockquote>
+
+<p>for Babel 6+</p>
+
+<p>As of Babel 6, no transformations are included by default. So let's start by installing <code>babel-cli</code> and <code>babel-preset-es2015</code>.</p>
+
+<pre><code>$ npm install --save-dev babel-cli babel-preset-es2015
+</code></pre>
+
+<p>Add a transformation to your <code>.babelrc</code> file &mdash; this is the prest module we downloaded above. Take a look at the <a href=""http://babeljs.io/docs/plugins/#presets"">full list of presets</a> to see which one(s) are a best fit for you.</p>
+
+<pre><code>{
+  ""presets"": [""es2015""]
+}
+</code></pre>
+
+<p>Add a <code>build</code> script to your <code>package.json</code>. Below <code>src</code> is your input files and <code>build</code> is the transformed output files</p>
+
+<pre><code>""scripts"": {
+  ""build"":","Q: Do I have to use Babel in Node.js?
+A: <p>The latest Node.js version supports almost all ES6 features except modules. However, if you're for example developing a library for Node.js, many people using it may not have the latest version of Node. If you don't know where your package will be used, you should use the <code>es2015</code> preset. If you know that your package will be used only in Node.js 7.x, you can use <a href=""https://www.npmjs.com/package/babel-preset-node7"" rel=""noreferrer""><code>babel-preset-node7</code></a>.</p>
+","Q: What's the difference between the following two ways of testing async functions expected to throw in Jest?
+A: <p>Yes, there is a difference. The second snippet <s>simply does not work</s> is not documented to work.</p>
+<p>Unlike the synchronous <a href=""https://jestjs.io/docs/expect#tothrowerror"" rel=""nofollow noreferrer""><code>.toThrow()</code></a>, testing for expected errors asynchronously is not done by passing a function to <code>expect()</code>. <a href=""https://jestjs.io/docs/expect#rejects"" rel=""nofollow noreferrer""><code>.rejects</code></a> is meant to be used on a promise, not on a function (although it still seems to call it when it gets one).</p>
+","Q: Why ""return"" on a promise-based test with Jest?
+A: <p>From the doc:</p>
+<blockquote>
+<p>Return a promise from your test, and Jest will wait for that promise to resolve. If the promise is rejected, the test will fail.</p>
+</blockquote>
+<p>So when you do something asynchronously and don't return the promise, two things can go wrong:</p>
+<ol>
+<li>When your promise actually does something asynchronously that takes longer than the test timeout ... your <code>.then()</code> will not fire at all. There may even be no timeout, as your test  returns immediately.</li>
+<li>When your promise is rejected, the error is ignored.</li>
+</ol>
+<p>A better way to test promises:</p>
+<pre><code>test(&quot;Asynchronous code&quot;, async () =&gt; {
+    const res = await Promise.resolve(&quot;data&quot;);
+    expect(res).toBe(&quot;data&quot;);
+});
+</code></pre>
+","Q: Jest - assert async function throws test fails
+A: <p>I think what you need is to check the rejected error </p>
+
+<pre class=""lang-js prettyprint-override""><code>const foo = require('./foo');
+describe('foo', () =&gt; {
+  it('should log and rethrow', async () =&gt; {
+    await expect(foo()).rejects.toEqual('error');
+  });
+});
+</code></pre>
+"
+P3-989288,"Question title: How to use immutable objects to replace observer pattern
+Tags: javascript, immutability, observer-pattern
+Question body: I was happy when O.o was announced but turns out it's not in the woodwork anymore. One of the advised replacement libraries explains it on its github page as such:
+
+ Web development evolved in the direction of functional programming and immutable objects, so that's where we all should look at.
+
+Although I've been hearing about immutable data structures recently I still don't know how I'm supposed to use them to replace the functionality of the observer pattern.","Q: Immutable javascript with direct property access
+A: <p>&quot;Is that technically possible&quot;</p>
+<p>Yes, the implementation you described would solve that particular problem, but Immutable does more than just provide data structures you're not allowed to change directly:</p>
+<blockquote>
+<p><code>Immutable</code> provides Persistent Immutable <code>List</code>, <code>Stack</code>, <code>Map</code>, <code>OrderedMap</code>, <code>Set</code>, <code>OrderedSet</code> and <code>Record</code>. They are <strong>highly efficient on modern JavaScript VMs by using structural sharing via hash maps tries and vector tries as popularized by Clojure and Scala, minimizing the need to copy or cache data</strong>.</p>
+<p><code>Immutable</code> also provides a lazy <code>Seq</code>, <strong>allowing efficient chaining of collection methods like <code>map</code> and <code>filter</code> without creating intermediate representations.</strong> Create some <code>Seq</code> with <code>Range</code> and <code>Repeat</code>.</p>
+</blockquote>
+<p>Emphasis mine.</p>
+<p>So, if you have a huge set of nested immutable Maps and Lists, and you change one element (that is: you create a <em>new</em> structure with mostly the same data but one item different), Immutable will be able to share a lot of the data between the two data structures, making the operation faster and consuming less memory.</p>
+<p>However, this means that the <code>someValue</code> value isn't necessarily stored at the top of the data structure, waiting for you to access it; Immutable has to reach into internals to find it for you, thus the need for <code>get</code>.</p>
+<p>I suspect you could create","Q: OOP in JavaScript is so confusing, ES6 is great but not well supported, what to do?
+A: <p>Checkout <code>TypeScript</code>. It's awesome language - a javascript superset and it compiles to pure Javascript which you can run everywhere.</p>
+
+<p>Any JS code is still valid TS code. What TS gives you is a OO approach, type checking, static analysis and new features. When you write code you can immediately start using features from ES6/7 or even ES8 and compile it to ES5 - most supported JS version.</p>
+
+<p>More info: <a href=""https://www.typescriptlang.org/"">https://www.typescriptlang.org/</a></p>
+","Q: OOP in JavaScript is so confusing, ES6 is great but not well supported, what to do?
+A: <p>es6's classical interface is lexiconal meaning that short of the semantics(syntax) its resulting structure is the same as using the prototypical lexicon.</p>
+
+<p>There are libraries such as <a href=""https://babeljs.io/"" rel=""nofollow"">babel.js</a> that will take ES6's lexicon and convert to the more supported prototyped source.</p>
+","Q: OOP in JavaScript is so confusing, ES6 is great but not well supported, what to do?
+A: <p>I agree, it is very confusing. But you are lucky to join the community now. <a href=""http://babeljs.io"" rel=""nofollow"">Babel.js</a> will make your job very easy. If you are not familiar with JavaScript tooling, I recommend you to install <a href=""http://yeoman.io"" rel=""nofollow"">Yeoman</a> and <a href=""http://yeoman.io/generators/"" rel=""nofollow"">find the generator</a> that you like for your project. Most of the famous framework/libraries's generators have Babel prebuilt into them. If you are familiar with docker, run <a href=""https://hub.docker.com/r/aahoo/yeoman/"" rel=""nofollow"">yeoman container</a> to get started with one line of code!</p>
+
+<p>Edit:
+You can try <a href=""https://hub.docker.com/r/aahoo/yeoman-webapp/builds/"" rel=""nofollow"">generator-webapp container</a> to get started.</p>
+","Q: Class vs Struct
+A: <p>Go with a <code>class</code>.</p>
+
+<p>The recommended sizes for <code>struct</code>s isn't because of available memory (yes, memory is cheap these days as pointed out by Arun in the comments).. but the real reason is because <code>struct</code>s are copied by value. This means that every time you pass your structure around.. every field is copied along with it. So, the ""<code>struct</code> byte-limit"" recommendations you're seeing everywhere is to avoid that.</p>
+
+<p>A <code>class</code> on the other hand, only copies the value of a reference.. which is the native word size of the processor it is running on .. making the copy operation barely measurable.</p>
+
+<p>You stated your structure is going to be much bigger than 16 bytes.. that is definitely reason enough to go with a <code>class</code> purely to avoid the overhead of copying around entire blocks of memory when using a <code>struct</code>.</p>
+"
+P3-546161,"Question title: JQuery: Combine multiple pages into one
+Tags: javascript, jquery, ajax, cordova
+Question body: I am developing an application by using phonegap and jQuery Mobile. Phonegap recommends a single document structure. As 5 divs or more in a document are pretty unclear, I'm trying to split up my pages (the div's) into multiple documents. As soon as phonegap loads the app, I want to insert these documents into the index.html.
+
+function loadPage(external_document) {
+ var docname=external_document+"".html"";
+ $.get(docname, function(data) {
+ console.log(docname+"" loading"");
+ $(""body"").append($(data).find(""body""));
+ $(""head"").append($(data).find(""head""));
+ console.log(docname+"" loaded"");
+ });
+
+}
+
+document.addEventListener(""deviceready"", function(){
+ loadPage(""DialogCredentials"");
+}, false);
+
+DialogCredentials.html
+
+<html>
+<head>
+ <script type=""text/javascript"" src=""js/DialogCredentials.js""></script>
+</head>
+<body> 
+ <div data-role=""page"" id=""dlg_credentials"">
+ <div data-role=""header""><h1>Login</h1></div>
+ <div data-role=""content"">
+ ... 
+</div>
+</div><!-- /page -->
+</body>
+</html>
+
+As soon as the loadPage gets executed there should be a <div id=""dlg_credentials""… and the corresponding javascript tag in the dom of my main document. But it isn't. There are no errors shown in the web inspector.
+So what am I doing wrong here?","Q: Jquery-mobile and Phonegap Best Technique
+A: <p>In my honest opinion, jQuery Mobile is not the best tool to use in PhoneGap based apps. jQM is dependent on jQuery which contains a lot of code that is not really required when you are building a mobile app. There is code in there that supports IE and Firefox but since the big three mobile phone OS'es (iOS, Android, BB) are all WebKit based it is just over kill.</p>
+
+<p>However, if I was going to use jQM in my PG app I would use a single page approach if at all possible. This will prevent a couple of common issues that people see when using jQM/PG. For instance when you navigate to a second page the transitions are not always great on the mobile device, they are particularly bad on Android. As well when you app moves to page two it has to reload jQuery, jQuery Mobile and PhoneGap and this takes time. So if you can fit everything into one page by doing show/hide div's it would be better performance wise. If you need to go to a second page look at loading it via AJAX into the current pages DOM.</p>
+
+<p>Also if you are on Android you may want to disable some CSS to get things to run smoother.</p>
+
+<p><a href=""https://stackoverflow.com/a/8212384/41679"">https://stackoverflow.com/a/8212384/41679</a></p>
+","Q: jQuery Mobile - all pages in index.html vs. single external pages - What gives better performance?
+A: <p>I can't say much about browser performance, but you should consider load times.
+Multiple pages in one document are loaded with the document, so if there's more of them, the DOMready will happen after some time, which can give an unpleasant look. Separate pages are fethed when you need them, so if there are no reasons to use multipage, then I'd recommend sticking with multiple HTML files. <strong>For an online app</strong></p>
+
+<p>Also - a multipage can't be used much if you want to stick with <code>progressive enhancement</code> which is JQM's development philosophy.</p>
+
+<blockquote>
+  <p>Any other aspects to consider?</p>
+</blockquote>
+
+<p>Yes... As far as I know, there still might be some problems (eg. with dialogs) in multipage documents. JQMalpha3 didn't want to display dialogs for me if there was more than one in a multipage.</p>
+","Q: How to load external page into ""container"" div using jQuery Mobile?
+A: <p>Here is my solution.  I calll the function <strong>app_getPage(filePath)</strong> to load a text string with the contents of a page.  Then I use JQUERY to update the HTML in that <code>&lt;div&gt;</code> as follows:</p>
+
+<pre><code>// Fetch a page into a var
+var pageText = app_getPage('pages/test.html');
+// Did it work?
+if(pageText) 
+{
+    // Yes it did, stick it out there
+    $('#appTestDiv').html(pageText);
+    $('#appMainDiv').trigger('create');  // Probably not necessary
+}
+else
+{
+    // No good so handle the failure here
+    app_doEndOfWorldPanicRebootAndMeltDown();
+}
+</code></pre>
+
+<p>Note that in my example the below function references <strong>appData.PageTopTag</strong> and <strong>appData.PageBottomTag</strong>, I use those just inside my <code>&lt;body&gt;</code> tags so that I can strip out the enclosing document elements.  In this instance they contain <code>&lt;!--FooTop--&gt;</code> and <code>&lt;!--FooBottom--&gt;</code> respectively.  This way I can use my favorite HTML editor to create the content I want to load and not worry about all the junkage it adds to my pages.  I also use <strong>appData.Debug</strong> to decide if I am in Debug mode for sending junk to the console.</p>
+
+<pre><code>function app_getPage(filePath)
+{
+    // Get the file name to load
+    if(appData.Debug) console.log(arguments.callee.name + "":LoadFile:"" + filePath);        
+    xmlhttp = new XMLHttpRequest();
+    xmlhttp.open(""GET"",","Q: jQueryMobile, PhoneGap and ASP.NET MVC
+A: <p>Anyone reading this thread might want to consider dropping .NET MVC and just using static .htm files. You can call your .NET code through a simple .ashx file that can be accessed through jQuery. Pass XML or JSON and get back a generic Dataset object. I've been doing this for years and it gives me a great workaround when I need quick solutions. I don't even bother with middle tier code anymore, prefering instead to put all of my business rules in SQL Server stored procs, highly-recommended, and works GREAT with mobile platforms like PhoneGap.</p>
+","Q: How should I write a Jquery Mobile app for browsers with and without javascript support?
+A: <p>The current thinking on supporting lesser browsers is to not degrade gracefully, but to enhance.  If you build the website from the ground up to work without javascript then enhance it afterwards, then you pretty much know that the site will work (rather than having to <em>fix</em> it or build a secondary site).</p>
+
+<p>As regards the two options you've specified, number one would be my preference as a mobile user if I had a limited bandwidth and also a lot of people have a restricted download amount per month.  </p>
+
+<p>Lumping all the pages into one large file may seem like a good idea (downloaded already), but you may well run into memory limitations on certain phones.  And what if all they want to do is visit two pages, why should they be forced to download the entire website to do so?</p>
+"
+P3-798847,"Question title: Looking for a .NET Configuration Framework
+Tags: c#, .net, configuration, frameworks
+Question body: Due to my next project (much SOA stuff) I need a component based configuration and stored in a database to enable a central administration. app.config/web.config does not support any of those requirements (I know some hacks with app-domains, though). So does anybody of you know a configuration framework? It does not necessary have to be free of cost.
+
+I know how to google ;-) but I'd appreciate some experiences about a framework you already used.
+
+Thanks in advance!
+Flo","Q: Alternatives to web.config files in ASP.NET
+A: <p>I strongly disagree with your assertion that web.config files are ""widely reviled."" In my experience, they're easy to maintain and manage, and in some cases are the only place you can put configuration data.</p>
+
+<p>It's worth noting that VS2010 supports per-build configuration web.config transforms. I have a web.config, web.debug.config, and web.release.config. The debug and release files override the connection strings specified in web.config and replace them with the correct strings, for my debug and production SQL Servers, specifically. I'm also using this to make some AppSettings values config-specific.</p>
+
+<p>Since you can add a build config for as many different targets or configurations as you require, I don't see why you'd feel the need to reinvent the wheel by devising another repository.</p>
+
+<p>That said, you can use just about any repository for whatever data you want to store. A database, text config file of the format of your choice, encrypted image, or what have you.</p>
+","Q: How do I manage application configuration in ASP.NET?
+A: <p>Whichever way you go, I think it could be valuable to have the notion of a single ""source of truth"" for your configuration.</p>
+
+<p>Duplication is fine, if you need to provide configuration to some components in their own specialized form.</p>
+
+<p>But to retain your sanity I think you should try and aim to have one place where you set all the configuration pertaining to your application, and then a well-defined mechanism for translating that into entries inside Web.config, and any other config mechanism you have to support.</p>
+
+<p>Depending on the level of skill of your support partners (whether or not they will break XML), I imagine you may also want to provide a GUI utility to let them twirl all the knobs in this ""source of truth"" configuration file, with ""Apply"" going and running transform/update code to make the necessary changes to Web.config &amp; friends.</p>
+
+<p>Then to manage your configuration for different sites/customers, you theoretically have around one configuration file to manage.</p>
+
+<p><strong>Note:</strong> In ASP.NET 4.0 a build-time configuration transform mechanism will be available (see <a href=""http://blog.hmobius.com/post/2010/02/17/ASPNET-40-Part-4-Config-Transformation-Files.aspx"" rel=""nofollow noreferrer"">http://blog.hmobius.com/post/2010/02/17/ASPNET-40-Part-4-Config-Transformation-Files.aspx</a>), which may make this task easier. It appears you can use this with some hacks for non web projects (see <a href=""http://philbolduc.blogspot.com/2010/03/using-config-transforms-outside-web.html"" rel=""nofollow noreferrer"">http://philbolduc.blogspot.com/2010/03/using-config-transforms-outside","Q: Best-Practices : how should I store settings in C# (Format/Type)?
+A: <p>I recommend store where you need to App.Config, an Ini file... Then use the library <strong>Config.Net</strong>: <em>A comprehensive easy to use and powerful .NET configuration library, fully covered with unit tests and tested in the wild on thousands of servers and applications</em>.
+Found it in GitHub: <a href=""https://github.com/aloneguid/config"" rel=""nofollow noreferrer"">https://github.com/aloneguid/config</a></p>
+
+<p>So you can have your settings in a place, and later, if you need to, move to another.</p>
+","Q: C# - approach for saving user settings in a WPF application?
+A: <p>You can use SQLite, a small, fast, self-contained, full-featured, SQL database engine. I personally recommend it after trying settings file and XML file approach.</p>
+<p>Install NuGet package System.Data.SQLite
+which is an ADO.NET provider for SQLite.
+The package includes support for LINQ and Entity Framework
+Overall you can do many things with such supporting features to your settings window.</p>
+<p>1.Install SQLite
+2.Create your database file
+3.Create tables to save your settings
+4.Access database file in your application to read and edit settings.</p>
+<p>I felt this approach very much helpful for application settings, since i can do adjustments to database and also take advantage of ADO.Net and LINQ features</p>
+","Q: Where should I put configuration files in .NET?
+A: <p>Except for the App.config, that has to be in the application folder, you <strong><em>can</em></strong> put them anywhere.  I would recommend however that you establish a logical organized folder structure under your application folder for all the required application files, and a ""<strong><em>config</em></strong>"" folder for all config files is certainly a good start at that.  </p>
+
+<p>Just remember that if a config file is <strong><em>not</em></strong> in the application folder, you have to put a redirection line in the app.config to tell the configuration subsystem where to find it...</p>
+
+<pre><code> &lt;appSettings configSource=""Config\AppSettings.config"" /&gt;
+</code></pre>
+"
+P3-585956,"Question title: ERROR: JAVA_HOME is set to an invalid directory: /usr/lib/jvm/java-8-openjdk-amd64
+Tags: java, docker, dockerfile
+Question body: I'm fairly new to Docker and am struggling with JAVA_HOME not being seen in a Dockerfile. I get the titular error; which includes Please set the JAVA_HOME variable in your environment to match the location of your Java installation. & executor failed running [/bin/sh -c /opt/Android/cmdline-tools/latest/bin/sdkmanager --update]: exit code: 1 when it runs RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update.
+
+I feel like I'm at a loss but I think my issue is not knowing where the JDK is being installed to or knowing how to find it from a Dockerfile; I've tried echoing JAVA_HOME thinking I could see it while the image built but, again, no luck. Any help with this would be greatly appreciated. I've been pulling my hair out Googling & trying things. Thank you.
+
+FROM node:12.12.0
+
+ARG CMDLINE_TOOLS_VERSION=7583922
+ARG ANDROID_BUILD_TOOLS=30.0.3
+
+RUN apt-get -qqy update && apt-get -qqy install python-dev --no-install-recommends
+
+RUN apt-get install -y software-properties-common gcc
+RUN apt-get update && apt-get install -y python3-pip
+RUN pip3 install awscli
+RUN apt-get install -y jq
+RUN mkdir -p /usr/share/man/man1 /usr/share/man/man2
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-8-jdk && apt-get clean;
+
+ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ENV PATH=$PATH:$JAVA_HOME/bin
+
+RUN wget -q https://services.gradle.org/distributions/gradle-4.5.1-bin.zip && unzip gradle-4.5.1-bin.zip -d /opt && rm gradle-4.5.1-bin.zip
+
+ENV GRADLE_HOME=/opt/gradle-4.5.1
+ENV PATH=$PATH:/opt/gradle-4.5.1/bin
+
+RUN wget https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip
+RUN mkdir -p /opt/Android/cmdline-tools
+RUN unzip commandlinetools-linux-7583922_latest.zip -d /opt/Android/cmdline-tools
+RUN mv /opt/Android/cmdline-tools/cmdline-tools /opt/Android/cmdline-tools/latest
+
+ENV ANDROID_HOME=/opt/Android
+ENV PATH=""$ANDROID_HOME/emulator:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin :$ANDROID_HOME/cmdline-tools/latest:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH""
+
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --update
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list
+RUN /opt/Android/cmdline-tools/latest/bin/sdkmanager --list | grep build-tools
+RUN echo y | /opt/Android/cmdline-tools/latest/bin/sdkmanager ""build-tools;${ANDROID_BUILD_TOOLS}"" ""platform-tools"" ""platforms;android-30"" ""tools"" >/dev/null
+RUN yes | /opt/Android/cmdline-tools/latest/bin/sdkmanager --licenses
+
+CMD [""yarn"", ""start""]","Q: ERROR: JAVA_HOME is set to an invalid directory: /Library/Java/JavaVirtualMachines/adoptopenjdk-8.jdk/Contents/Home
+A: <ol>
+<li>You find the java PATH: <code>java -XshowSettings:properties -version 2&gt;&amp;1 &gt; /dev/null | grep 'java.home'</code></li>
+<li>The result like this: <code>java.home = /Library/Java/JavaVirtualMachines/adoptopenjdk-11.jdk/Contents/Home</code></li>
+<li>Add the line in you bash file (for me: ~/.zshrc): <code>export JAVA_HOME=/Library/Java/JavaVirtualMachines/adoptopenjdk-11.jdk/Contents/Home</code> (the path result above)</li>
+</ol>
+","Q: Unable to open sdk manager in android studio
+A: <p>I have found a problem with the Android Studio studio.bat file 
+and here it is</p>
+
+<pre><code>    ::------------------------------------------------------
+    :: Locate a JDK installation directory which will be used to run the IDE.
+    :: Try (in order): ANDROID_STUDIO_JDK, ..\jre, JDK_HOME, JAVA_HOME.
+    :: ---------------------------------------------------------------------
+    IF EXIST ""%ANDROID_STUDIO_JDK%"" SET JDK=%ANDROID_STUDIO_JDK%
+    IF NOT ""%JDK%"" == """" GOTO jdk
+    IF EXIST ""%~dp0\..\jre"" SET JDK=%~dp0\..\jre
+    IF NOT ""%JDK%"" == """" GOTO jdk
+    IF EXIST ""%JDK_HOME%"" SET JDK=%JDK_HOME%
+    IF NOT ""%JDK%"" == """" GOTO jdk
+    IF EXIST ""%JAVA_HOME%"" SET JDK=%JAVA_HOME%
+    IF ""%JDK%"" == """" GOTO error
+</code></pre>
+
+<p>Do you get the problem in the last 2 lines of code?<br/>
+It seems that if your environmental variable is %JAVA_HOME% the batch file will GOTO error and an error message will be displayed and that's it NO ANDROID STUDIO FOR YOU, even though %JAVA_HOME% contains a valid path but if the environmental variable is something like %ANDROID_STUDIO_JDK% like mine is because I created it myself then it will work<hr/></p>
+
+<h3>PROPOSED SOLUTIONS</h3>
+
+<p>(1) Edit the batch file
+Where you see this
+<code>IF EXIST ""%JAVA_HOME%"" SET JDK=%JAVA_HOME%
+IF ""%JDK%"" == """" GOTO error</code> <br/>
+Change it to this<br/>
+<code>IF EXIST ""%JAVA_HOME%"" SET JDK=%JAVA_HOME%
+IF NOT","Q: Android studio complains about my JAVA environmental variable
+A: <p>That error is a big clue. Do you see where it says ""Tried location: ""... </p>
+
+<pre><code>Error:The supplied javaHome seems to be invalid. I cannot find the java executable. Tried location: /path to my home/Android/Sdk/bin/java
+</code></pre>
+
+<p>That should tell you that Android Studio has a configuration option for Java's location and is not using the JAVA_HOME path variable. As I don't use android studio regularly, I'd suggest you do a quick search for the configuration location if it is no longer at File->Other Settings->Default Project Structure->SDKs</p>
+","Q: Failed to run sdkmanager --list with Java 9
+A: <p>With the help of <a href=""https://stackoverflow.com/a/43574427/142239"">this answer</a>, I successfully solved the problem.</p>
+
+<p>We are going to apply a fix in <code>sdkmanager</code>. It is a shell script. It is located at <code>$android_sdk/tools/bin</code>, where <code>$android_sdk</code> is where you unzipped the Android SDK. </p>
+
+<ol>
+<li>Open <code>sdkmanager</code> in your favorite editor.</li>
+<li><p>Locate the line which sets the <code>DEFAULT_JVM_OPTS</code>variable. In my copy, it is at line 31:</p>
+
+<pre><code>DEFAULT_JVM_OPTS='""-Dcom.android.sdklib.toolsdir=$APP_HOME""'
+</code></pre></li>
+<li><p>Append the following options to the variable: <code>-XX:+IgnoreUnrecognizedVMOptions --add-modules java.se.ee</code>. <strong>Please pay attention to the quotes.</strong> In my copy, the line becomes:</p>
+
+<pre><code>DEFAULT_JVM_OPTS='""-Dcom.android.sdklib.toolsdir=$APP_HOME"" -XX:+IgnoreUnrecognizedVMOptions --add-modules java.se.ee'
+</code></pre></li>
+<li>Save the file and quit the editor.</li>
+<li>Run the command again.</li>
+</ol>
+
+<p>Here is the result:</p>
+
+<pre><code>$ sdkmanager --list
+Installed packages:
+  Path    | Version | Description              | Location
+  ------- | ------- | -------                  | ------- 
+  tools   | 26.0.1  | Android SDK Tools 26.0.1 | tools/  
+
+Available Packages:
+  Path                              | Version      | Description                      
+  -------                          ","Q: How to fix 'No suitable Java found' error in android.bat (android sdk/tools)
+A: <p>@Saravinfotech's answer didn't work for me but it pointed me at the right place. The double <code>\</code> still called <code>find_java64.exe</code> for me, but running that:</p>
+<pre><code>$ .\find_java64.exe -e
+Failed to find Java 1.6 (or newer) on your system. [2] The system cannot find the file specified.
+</code></pre>
+<p>Even though <code>java.exe</code> was on my path and <code>JAVA_HOME</code> was set to my oraclejdk\current folder. Not worth debugging though.</p>
+<p>I just patched the script with these additions:</p>
+<pre><code>set java_exe=%JAVA_HOME%\bin\java.exe
+
+set javaw_exe=%JAVA_HOME%\bin\javaw.exe
+</code></pre>
+<p>and the script stopped complaining.</p>
+<hr />
+<p>Looking back, there might be bigger problems going on. <code>monkeyrunner.bat</code> is calling java.exe with arg<code>-Djava.ext.dirs</code> instead of <code>-classpath</code> which isn't supported as of JDK9 (?), and even working around that, I'm getting <code>NoClassDefFoundError</code>. A recent release of Java 14 seems very incompatible.</p>
+<p><strong>Installing JDK8 was the fix.</strong></p>
+"
+P3-911695,"Question title: Catching an exception from the setTimeout function executed inside an instance of a Promise object
+Tags: javascript, promise, settimeout
+Question body: Dear participants please tell me the solution.
+
+In this block of code, the catсh method perfectly catches the exception:
+
+const myPromise = new Promise(() => {
+ throw new Error(`Oops! Threw an exception`);
+});
+
+// We catch the exception in the method `catch`.
+myPromise
+ .catch((error) => console.log(error.message));
+
+And in this block, the catсh method will not be called:
+
+сonst TIMEOUT = 1000;
+
+const mySecondPromise = new Promise((resolve, reject) => {
+ setTimeout(() => {
+ throw new Error(`Error in asynchronous function`);
+ },
+ TIMEOUT
+ );
+});
+
+mySecondPromise
+ .catch(() => console.log(`This code will not be executed`));
+
+Please explain:
+
+Why is this happening (I suppose this is due to Event Loop)?
+
+How to rewrite the code so that catching an exception in the catch method works with setTimeout?
+
+Thank you all for the answers!
+
+Here is a life example:
+
+import moment from ""moment"";
+
+const Delay = (timeout, timePress) => {
+ return new Promise((res => setTimeout(() => {
+ res(`${moment().format(""LTS"")} ${timeout} ${timePress}`);
+ }, timeout * 1000)
+ ));
+};
+
+export default Delay;
+
+I want, If for some reason an exception is thrown in the setTimeout function, I should be able to catch it. Like this:
+
+Delay.catch(() => console.log(`This code will not be executed`));","Q: Why can I not throw inside a Promise.catch handler?
+A: <p>I tried the <code>setTimeout()</code> method detailed above...</p>
+
+<pre><code>.catch(function(err) { setTimeout(function() { throw err; }); });
+</code></pre>
+
+<p>Annoyingly, I found this to be completely untestable. Because it's throwing an asynchronous error, you can't wrap it inside a <code>try/catch</code> statement, because the <code>catch</code> will have stopped listening by the time error is thrown.</p>
+
+<p>I reverted to just using a listener which worked perfectly and, because it's how JavaScript is meant to be used, was highly testable.</p>
+
+<pre><code>return new Promise((resolve, reject) =&gt; {
+    reject(""err"");
+}).catch(err =&gt; {
+    this.emit(""uncaughtException"", err);
+
+    /* Throw so the promise is still rejected for testing */
+    throw err;
+});
+</code></pre>
+","Q: why promise can not catch the error throw by setTimeout?
+A: <p><code>setTimeout()</code> has it's own async callback.  Exceptions in that callback only go back into the timer event system, they don't go anywhere else so the promise can't catch them.  You should call <code>reject(...)</code> from inside the <code>setTimeout()</code>.</p>
+
+<pre><code>new Promise(function(resolve,reject){
+    console.log('construct a promise...')
+    setTimeout(() =&gt; {
+        reject(new Error('async operation failure!'));
+    },1000)
+})
+</code></pre>
+","Q: How do I use reject properly in this setTimeout using promises?
+A: <p>You could wrap your <code>callback()</code> call in a <code>try</code>/<code>catch</code> block and call <code>reject(err)</code> in case of an exception:</p>
+<pre><code>function asyncTimeout(time, callback) {
+  return new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; {
+      try {
+        const results = callback();
+        resolve(results);
+      } catch(err) {
+        reject(err);
+      }
+    }, time );
+  });
+}
+</code></pre>
+<p>However the proper solution is to not pass a callback to <code>asyncTimeout</code> at all - just use the returned promise and its <code>then</code> method! The promise will always be fulfilled, you don't need to use <code>reject</code>:</p>
+<pre><code>function asyncTimeout(time, callback) {
+  return new Promise(resolve =&gt; {
+    setTimeout(resolve, time);
+  });
+}
+
+asyncTimeout(1000).then(() =&gt; {
+  console.log('resolved');
+  throw new Error('oops');
+  console.log('now what');
+}).catch(err =&gt; {
+  console.error('handled', err);
+});
+</code></pre>
+","Q: Correct way to catch error when await for function in Javascript
+A: <p>You must return a Promise from your function</p>
+<pre><code>async function errorFunc(){
+   return new Promise((resolve,reject)=&gt;{
+   setTimeout(() =&gt; {
+      return reject(&quot;Any error occured!&quot;);
+   }, 1000);
+  })
+}
+
+async function main(){
+   await errorFunc().catch((error)=&gt;{
+      console.log(&quot;E in catch:&quot;, error);
+   });
+
+   try{
+      await errorFunc();
+   }catch(e){
+      console.log(&quot;E in try-catch:&quot;, e);
+   }
+}
+</code></pre>
+","Q: How to catch error from Asynchronous code
+A: <p>You'll need a <code>try</code>/<code>catch</code> <em>inside</em> the function you're asking <code>setTimeout</code> to call:</p>
+
+<pre><code>new Promise(function(resolve, reject) {
+    setTimeout(() =&gt; {
+        try {
+            throw new Error(""Whoops!""); // Some operation that may throw
+        } catch (e) {
+            reject(e);
+        }
+    }, 1000);
+}).catch(alert);
+</code></pre>
+
+<p>The function <code>setTimeout</code> calls is called completely independently of the promise executor function's execution context.</p>
+
+<p>In the above I've assumed that the <code>throw new Error(""Whoops!"")</code> is a stand-in for an operation that may throw an error, rather than an actual <code>throw</code> statement. But if you were actually doing the <code>throw</code>, you could just call <code>reject</code> directly:</p>
+
+<pre><code>new Promise(function(resolve, reject) {
+    setTimeout(() =&gt; {
+        reject(new Error(""Whoops!""));
+    }, 1000);
+}).catch(alert);
+</code></pre>
+"
+P3-278897,"Question title: no X-Forwarded-For with Traefik 2 on bare metal Kubernetes with ClusterIP Service and kube-keepalive-vip
+Tags: kubernetes, traefik, x-forwarded-for
+Question body: My setup is a bare metal cluster running Kubernetes 1.17. I'm using Traefik 2(.3.2) as a reverse proxy and to get failover for my machines I use kube-keepalive-vip [1].
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+ name: kube-keepalived-vip-config
+ namespace: kube-system
+data:
+ 172.111.222.33: kube-system/traefik2-ingress-controller
+
+Therefore my traefik service is of default type cluster IP and references an external IP provided by the kube-keepalive-vip service:
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+ name: traefik2-ingress-controller
+ namespace: kube-system
+spec:
+ selector:
+ app: traefik2-ingress-controller
+ ports:
+ - protocol: TCP
+ name: web
+ port: 80
+ - protocol: TCP
+ name: webs
+ port: 443
+ externalIPs:
+ - 172.111.222.33
+
+This works as it is. Now I want to restrict some of my applications to be accessible only from a specific subnet inside my network. Since my requests are handled by kube-keepalive-vip and also kube-proxy, the client IP in my requests is not the one of the actual client anymore. But as far as I got the documentation kube-proxy is setting the real ip in the X-Forwarded-For header. So my Middleware looks like this:
+
+internal-ip-whitelist:
+ ipWhiteList:
+ sourceRange:
+ - 10.0.0.0/8 # my subnet
+ - 60.120.180.240 # my public ip
+ ipStrategy:
+ depth: 2 # take second entry from X-Forwarded-For header
+
+Now each request to the ingresses this middleware is attached to is rejected. I checked the Traefik logs and saw, that the requests contain some X-Forwarded-* headers, but there is no X-Forwarded-For :(
+
+Has anyone any experience with this and can point me to my error? Is there probably something wrong with my Kubernetes setup? Or is there something missing in my kube-keepalive-vip config?
+
+Thanks in advance!
+
+[1] https://github.com/aledbf/kube-keepalived-vip","Q: Traefik health checks via kubernetes annotation
+A: <p>Traefik relies on Kubernetes to provide an indication of the health of the underlying pods to ascertain whether they are ready to provide service. Kubernetes exposes two mechanisms in a pod to communicate information to the orchestration layer:</p>
+
+<ul>
+<li><strong>Liveness checks</strong> to provide an indication to Kubernetes when the process(es) running in the pod have transitioned to a broken state. A failing liveness check will cause Kubernetes to destroy the pod and recreate it.</li>
+<li><strong>Readiness checks</strong> to determine when a pod is ready to provide service. A failing readiness check will cause the Endpoint Controller to remove the pod from the list of endpoints of any services it provides. However, it will remain running.</li>
+</ul>
+
+<p>In this instance, you would expose information to Traefik via a readiness check. Configure your pods with a readiness check which fails if they are in a state in which they should not receive any traffic. When the readiness state changes, Kubernetes will update the list of endpoints against any services which route traffic to the pod to add or remove the pod. Traefik will accordingly update its view of the world to add or remove the pod from the list of endpoints backing the Ingress.</p>
+
+<p>There is no reason for this model to be incompatible with your master/follower architecture, provided each pod can ascertain whether it is the master or follower and provide an appropriate indication in its readiness check. However, without taking special care, there <strong>will</strong> be races between the master/follower state changing and Kubernetes updating its endpoints, as readiness probes are only made periodically. I recommend assuming this will be the case and building-in logic to reject requests received by non-master pods.</p>
+
+<hr>
+
+<p>As a future consideration to increase robustness, you might split the ingress layer of your service from the business logic implementing","Q: Exposing grpc server with traefik ingress on kubernetes cluster
+A: <p>To answer my own question, the issue was twofold.</p>
+<ol>
+<li>Calling grpcurl with <code>--plaintext</code> when the only available endpoint uses TLS results in the below response. Meaning, <code>--plaintext</code> should be left out of the command when you have configured your route to use TLS.</li>
+</ol>
+<blockquote>
+<p>Failed to list services: server does not support the reflection API</p>
+</blockquote>
+<ol start=""2"">
+<li>The IngressRoute configuration needed some polishing. <br />
+I stumbled upon an <a href=""https://stackoverflow.com/questions/74880981/how-to-create-traefik-ingressroute-out-of-traefik-configuration"">unrelated stackoverflow question</a> which lead me to the correct way to set up the configuration. I am not sure which part of the changes made it work, but the addition of namespace, scheme and passHostHeader does the trick here I believe.</li>
+</ol>
+<p>What I changed</p>
+<ul>
+<li><p>I do not need the &quot;fake&quot; ingress (thanos-ingress-dummy.yaml) because I already have a wildcard certificate for *.domain.com</p>
+</li>
+<li><p>I changed the domain to thanos-grpc.domain.com to use the already existing tls cert (otherwise the old approach of making a fake ingress would probably still work, but I haven't checked)</p>
+</li>
+</ul>
+<p>The new thanos-ingressroute.yaml</p>
+<pre class=""lang-yaml prettyprint-override""><code>apiVersion: traefik.containo.us/v1alpha1
+kind: IngressRoute
+metadata:
+  name: thanos
+  namespace: monitoring
+spec:
+  entryPoints:
+    - websecure
+ ","Q: HTTP2 support for Traefik ingress in Kubernetes (K3S)
+A: <p>HTTP2 Push <strong>not</strong> supported in Traefik yet. See the github open issue <a href=""https://github.com/containous/traefik/issues/906"" rel=""nofollow noreferrer"">#906</a> for progress on the matter.</p>
+
+<p>Though, you can safely switch to the nginx ingress controller to accomplish HTTP2 push</p>
+
+<p>a) <code>helm install stable/nginx-ingress</code></p>
+
+<p>b) in your ingress yaml set appropriate annotation </p>
+
+<pre><code>metadata:
+  annotations:
+    kubernetes.io/ingress.class: nginx
+</code></pre>
+","Q: K8S with Traefik and HAP not getting real client IP on pods
+A: <p>Well you have two options.</p>
+<ol>
+<li>use proxy protocol</li>
+<li>use X-Forwarded-For header</li>
+</ol>
+<p><strong>Option 1</strong>: proxy protocol</p>
+<p>This option requires that both sites HAProxy and Traefik uses the proxy protocol, that's the reason why the people recommend &quot;send-proxy-v2&quot;.<br />
+This requires also that all other clients which want to connect to Traefik <strong>MUST</strong> also use the proxy protocol, if the clients does not use the proxy protocol then you will get what you get a communication error.<br />
+As you configured HAProxy in TCP mode is this the only option to get the client ip to Traefik.</p>
+<p><strong>Option 2</strong>: X-Forwarded-For</p>
+<p>I personally would use this option because it makes it possible to connect to traefik with any http(s) client.<br />
+This requires that you use the HTTP mode in haproxy and some more parameters like <a href=""http://cbonte.github.io/haproxy-dconv/2.3/configuration.html#4-option%20forwardfor"" rel=""nofollow noreferrer"">option forwardfor</a>.</p>
+<pre><code># Ansible managed
+
+defaults
+  maxconn 1000
+  mode http
+  log global
+  option dontlognull    
+  log stdout local0 debug
+  option httplog
+  timeout http-request 5s
+  timeout connect 5s
+  timeout client 200s
+  timeout server 200s
+  # send client ip in the x-forwarded-for header
+  option forwardfor
+
+frontend k8s
+  bind *:6443 v4v6 alpn","Q: Kubernetes 1.18.6 ServiceTopology and Ingress Support
+A: <p>The answer here is that typically ingress controllers talk to the <a href=""https://kubernetes.io/docs/concepts/services-networking/service/#services-without-selectors"" rel=""nofollow noreferrer"">Endpoint API</a> and not the service API. It's documented on the <a href=""https://kubernetes.github.io/ingress-nginx/user-guide/miscellaneous/#why-endpoints-and-not-services"" rel=""nofollow noreferrer"">nginx ingress controller page</a> and the <a href=""https://docs.traefik.io/routing/providers/kubernetes-ingress/#communication-between-traefik-and-pods"" rel=""nofollow noreferrer"">Traefik ingress controller</a>. (Maybe not on some other ingresses)</p>
+<p>Another alternative would be using <a href=""https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/#endpointslice-resource"" rel=""nofollow noreferrer"">EndpointSlices</a> but as of today, the ingress controllers don't support that yet.</p>
+<p>I believe the path forward here is for the ingress controllers to <a href=""https://github.com/kubernetes/ingress-nginx/issues/6017"" rel=""nofollow noreferrer"">start supporting EndpointSlices</a>.</p>
+<p>Update:</p>
+<p>The nginx ingress controller has a way to bypass the Endpoint behavior with the <a href=""https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/#service-upstream"" rel=""nofollow noreferrer"">nginx.ingress.kubernetes.io/service-upstream</a> annotation. &quot;But then you cannot have custom LB algorithms or sticky sessions&quot;.</p>
+<p>✌️</p>
+"
+P3-403596,"Question title: Illegally placed <form> makes table rows invisible ONLY when served via AJAX
+Tags: jquery, jquery-ui, jquery-layout
+Question body: OK, I'm asking for it, I know. Please bear with me.
+
+I have a <form> that is embedded in between some table row tags, something like this:
+
+<table>
+ <tr>
+ <td>foo</td>
+ </tr>
+ <form>
+ <tr>
+ <td>bar</td>
+ </tr>
+ </form>
+</table>
+
+I know that is illegal placement of the form tag, but all the browsers I've tried will allow it anyhow. I don't have control over the design of this code, so please bear with me.
+
+When I load this page with JQuery and the JQuery UI.Layout plugin (see http://layout.jquery-dev.net/index.cfm ), the table row(s) that are enclosed by the form tag are no longer rendered. I assume because forms don't have any display properties themselves that either JQuery or the UI.Layout plugin are forcing those rows to inherit that lack of display.
+
+Firebug shows those rows grayed out and indented one level below the form tag, which corresponds to their (lack of) display I think. Interestingly, when I don't use any of the JQuery stuff, Firebug shows those rows as NOT indented, but instead at the SAME level as the form tag that encloses them (and of course they are not grayed out) -- OH I also just noticed Firebug doesn't even show a closing form tag at all in this case.
+
+I'm unsure if it's JQuery, the UI.Layout plugin, or something I've done with JavaScript that has caused this, and I'm still digging around, but there's a lot of code in those libraries, so I'd really appreciate pointers if anyone has any.
+
+Is there a way to prevent this, or possibly force those table rows to have some display? Maybe the form tag needs some display property placed on it so those rows inherit it?
+
+I'm a big advocate of standards-compliant code, but sometimes the boss just won't listen. So please spare the ""fix your code"" comments if that's all you've got. I appreciate it, but that's not what I'm asking here.","Q: IE 7 invalid table HTML not positioning properly
+A: <p>So... I took it into IE Developer Toolbar and <a href=""https://i.sstatic.net/Xuvfu.png"" rel=""nofollow"">this is what the DOM looks like</a>.</p>
+
+<p>Apparently, IE7 constructs an unnamed element parent for the hidden <code>input</code>. I was able to target that empty element in CSS via the <code>:first-child</code> selector; however, I was not able to figure anything out by doing so (except that if you set it to <code>position:absolute</code> it crashes IE7 on my VM). I am not sure why it incorrectly places the background up there.</p>
+
+<p>What I did discover is that if you use JavaScript to delete the hidden <code>input</code> or its unnamed parent element inside the malformed <code>table</code>, it suddenly works correctly again.</p>
+
+<p>Using this information, it would be a solution (although so hacky...) to create a JavaScript routine that moves all of the hidden <code>input</code>s that are in wrong locations into valid locations. Of course, documenting how important the routine is would be very important. Also, if their JavaScript fails to load or gets disabled, then there's going to be some fires you need to put out.</p>
+
+<p>Here is an example code showing you things I mentioned above:</p>
+
+<pre><code>&lt;!DOCTYPE html PUBLIC ""-//W3C//DTD XHTML 1.0 Strict//EN"" ""http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"" &gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;style&gt;
+.fixedTable { position: fixed; background-color:red; }
+.malformed &gt; *:first-child { background-color:blue; }
+.fixedTable td { position: relative; }
+&lt;/","Q: Why would someone use invalid html?
+A: <p>This is a way to get the two form elements to align with each other using table-based UI alignment. It used to be quite common before CSS was widely supported in browsers.</p>
+
+<p>Today one would do that in CSS with your preferred markup.</p>
+","Q: issue with Jquery Tables
+A: <p>Please use/load table activate code on the last.</p>
+<pre><code>$(document).ready(function() {
+        $('#table_idh').DataTable();
+});
+ 
+</code></pre>
+<p>You can use it on the bottom of your page body.
+And also load cdn.datatables.net files after load bootstrap files.
+Footer/Bottom of the body will be best.</p>
+<p><strong>#### Solution ####</strong></p>
+<p>Solved the problem of colspan support by adding an &quot;invisible&quot; cell for every cell.</p>
+<pre><code>echo &quot;
+                &lt;tr&gt;
+                    &lt;td class='trigger'&gt;&quot;.$firstName.&quot;&lt;/td&gt;
+                    &lt;td&gt;&quot;.$lastName.&quot;&lt;/td&gt;
+                    &lt;td&gt;&quot;.$phone.&quot;&lt;/td&gt;
+                    &lt;td&gt;&lt;a href='mailto:&quot;.$email.&quot;'&gt;&quot;.$email.&quot;&lt;/a&gt;&lt;/td&gt;
+                    &lt;td&gt;&quot;.$dob.&quot;&lt;/td&gt;
+                    &lt;td&gt;&quot;.$emp_income.&quot;&lt;/td&gt;
+                    &lt;td&gt;&quot;.$dateIn.&quot;&lt;/td&gt;
+                &lt;/tr&gt;
+
+                &lt;tr class='hide' &gt;
+                    &lt;td width='100%'&gt;
+                        Address: &quot;.$address.&quot; 
+                        &lt;br&gt; Province: &quot;.$prov.&quot; 
+                        &lt;br&gt; Postal Code: &quot;.$post.&quot; 
+                        &lt;br&gt;RentOrOwn: &quot;.$rent_or_own.&quot; 
+                       ","Q: DataTables jquery
+A: <p>i added a few JS and CSS CDN for datatables </p>
+
+<pre><code>    &lt;script src=""https://code.jquery.com/jquery-3.3.1.js""&gt;&lt;/script&gt;
+&lt;script src=""https://cdn.datatables.net/1.10.20/js/jquery.dataTables.min.js""&gt;&lt;/script&gt;
+&lt;script src=""https://cdn.datatables.net/1.10.20/js/dataTables.bootstrap4.min.js""&gt;&lt;/script&gt;
+&lt;link
+  rel=""stylesheet""
+  href=""https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.1.3/css/bootstrap.css""
+/&gt;
+&lt;link
+  rel=""stylesheet""
+  href=""https://cdn.datatables.net/1.10.20/css/dataTables.bootstrap4.min.css""
+/&gt;
+</code></pre>
+
+<p>does this solve the issue?</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;!DOCTYPE html&gt;
+&lt;html lang=""en""&gt;
+  &lt;head&gt;
+    &lt;!-- Required meta tags--&gt;
+    &lt;meta charset=""UTF-8"" /&gt;
+    &lt;meta
+      name=""viewport""
+      content=""width=device-width, initial-scale=1, shrink-to-fit=no""
+    /&gt;
+    &lt;meta name=""description"" content=""au theme template"" /&gt;
+    &lt;meta name=""author"" content=""Hau Nguyen"" /&gt;
+    &lt;meta name=""keywords"" content=""au theme template"" /&gt;
+
+    &lt;!-- Title Page--&gt;
+    &lt;","Q: jQuery/Datatables: including many differents search filters types and fields in a basic DataTable
+A: <p>You just need to mix examples you mentioned:
+<a href=""https://datatables.net/examples/api/multi_filter_select.html#"" rel=""nofollow"">Select filter</a> and <a href=""https://datatables.net/examples/api/multi_filter.html"" rel=""nofollow"">Input filter</a></p>
+
+<p>For example like this (Odd columns have 'select' filter and even columns have 'input' filter):</p>
+
+<pre><code>&lt;table id=""example"" class=""display"" width=""100%"" cellspacing=""0""&gt;
+    &lt;thead&gt;
+        &lt;tr&gt;
+            &lt;th&gt;Name&lt;/th&gt;
+            &lt;th&gt;Position&lt;/th&gt;
+            &lt;th&gt;Office&lt;/th&gt;
+            &lt;th&gt;Age&lt;/th&gt;
+            &lt;th&gt;Start date&lt;/th&gt;
+            &lt;th&gt;Salary&lt;/th&gt;
+        &lt;/tr&gt;
+    &lt;/thead&gt;
+
+    &lt;tfoot&gt;
+        &lt;tr&gt;
+            &lt;th&gt;Name&lt;/th&gt;
+            &lt;th&gt;Position&lt;/th&gt;
+            &lt;th&gt;Office&lt;/th&gt;
+            &lt;th&gt;Age&lt;/th&gt;
+            &lt;th&gt;Start date&lt;/th&gt;
+            &lt;th&gt;Salary&lt;/th&gt;
+        &lt;/tr&gt;
+    &lt;/tfoot&gt;
+
+    &lt;tbody&gt;
+        &lt;tr&gt;
+            &lt;td&gt;Tiger Nixon&lt;/td&gt;
+            &lt;td&gt;System Architect&lt;/td&gt;
+            &lt;td"
+P3-537600,"Question title: spell checker reccommendation
+Tags: c#, .net, winforms, spell-checking
+Question body: have been going through here and google looking for a spellcheck solution. I see there are LOTS of items, but most of them are a year or more old...so I'm bringing the subject up for a fresh perspective. The project is a vs2010 c# winforms with currently 18 windows and growing. So definately want something easy to implement. We currently have the program being used by clients, so I would want the upgrade from their perspective to be seemless.
+
+We currently don't require our clients to have MS Word, and we prefer to not require it. So, trying to stay away from this one.
+
+NetSpell was looking like the solution, but once I started looking at the project, it appears to be completely abandoned.
+
+The NHunspell was another possibility, but on their website the latest news was from Oct 2010.
+
+I see that the WPF has the spellchecker class, and while some say it's ok to integrate with the winforms, others (such as Jon Skeet whom I find very knowledgable) say don't do it. Has this changed, because most post I see like this are over a year old...
+
+Is there something else out there, free, that most likely won't be abandoned a week after I start using it?
+
+Thanks,
+Dave K.","Q: Implementing a .Net web forms spell checker
+A: <p>Ok here is what I found out.</p>
+
+<p>TinyMCE has two commands that it uses to perform a spellcheck.
+These commands are sent in json format and have the same syntax.</p>
+
+<p>In my usage I have to use a specific phonetic spellcheck routine. So I parse the json request call my spellcheck and then generate a json response.</p>
+
+<p><strong>POST</strong><br>
+id - string id, generated by tinyMCE<br>
+method - either the string ""checkWords"" or ""getSuggestions""<br>
+params - an object array, for checkWords it is (&lt;string&gt;, &lt;stringarray&gt;) for getSuggestions it is (&lt;string&gt;, &lt;string&gt;)</p>
+
+<p><strong>Expected Response</strong><br>
+result - a string array<br>
+id - the same id from the post<br>
+error - An error message I'm assuming, I always just return null.</p>
+
+<p><strong>Example usage</strong></p>
+
+<pre><code>Post  
+{""id"":""c0"",""method"":""checkWords"",""params"":[""en"",[""This"",""is"",""a"",""sentancce"",""woth"",""speeling"",""missteaks""]]}
+
+Expected Response
+{""result"":[""sentancce"",""woth"",""speeling"",""missteaks""],""id"":""c0"",""error"":null}
+
+Post
+{""id"":""c0"",""method"":""getSuggestions"",""params"":[""en"",""sentancce""]}
+
+Expected Response
+{""result"":[""sentence"",""sentenced"",""sentences"",""sentience""],""id"":""c0"",""error"":null}
+</code></pre>
+","Q: How to Spell Check without using third party library in .Net
+A: <p>There is the win32 <a href=""https://learn.microsoft.com/en-us/windows/win32/api/spellcheck/nf-spellcheck-ispellchecker-check"" rel=""nofollow noreferrer"">Spellcheck API</a>.</p>
+<pre><code>HRESULT Check(
+  [in]          LPCWSTR            text,
+  [out, retval] IEnumSpellingError **value
+);
+</code></pre>
+<p>As far as I know there is no first party wrapper around this in .net, but a quick google suggest there are at least one <a href=""https://github.com/bbowyersmyth/SpellCheck"" rel=""nofollow noreferrer"">third party wrapper</a>.</p>
+<p>So you might need to decide if you want to use a library or write your own wrapper.</p>
+","Q: Recommendations for a multi-language spell checking control for ASP.NET
+A: <p>You should check out the NetSpell as it is free first:</p>
+
+<p><a href=""http://www.loresoft.com/projects/netspell/default.aspx"" rel=""nofollow noreferrer"">http://www.loresoft.com/projects/netspell/default.aspx</a></p>
+
+<p>Here is a quick description:</p>
+
+<blockquote>
+  <p>The NetSpell project is a spell
+  checking engine written entirely in
+  managed C# .net code.  NetSpell's
+  suggestions for a misspelled word are
+  generated using phonetic (sounds like)
+  matching and ranked by a typographical
+  (looks like) score.  NetSpell supports
+  multiple languages and the
+  dictionaries are based on the
+  OpenOffice Affix compression format.
+  The library can be used in Windows or
+  Web Form projects. The download
+  includes an English dictionary with
+  dictionaries for other languages
+  available for download on the project
+  web site. NetSpell also supports user
+  added words and automatic creation of
+  user dictionaries. It also includes a
+  dictionary build tool to build custom
+  dictionaries.</p>
+</blockquote>
+
+<p>If you want a good one that is not free I would recomment KarmaSoft UltimateSpell:</p>
+
+<p><a href=""http://www.aspnetspellchecker.com/UltimateSpell/Features.aspx"" rel=""nofollow noreferrer"">http://www.aspnetspellchecker.com/UltimateSpell/Features.aspx</a></p>
+
+<blockquote>
+  <p>Top 10 Features of Karamasoft
+  UltimateSpell for ASP.NET</p>
+  
+  <ol>
+  <li>Spell check as you type </li>
+  <li>Grammar check and synonyms </li>
+  <li>Spell check TEXT and HTML </li>
+  <","Q: WPF .NET 4.0 as-you-type spell check control?
+A: <p>I combined <a href=""http://avalonedit.net"" rel=""nofollow"">AvalonEdit</a> with <a href=""http://www.crawler-lib.net/nhunspell"" rel=""nofollow"">NHunspell</a> by adding my own SpellCheckerBehavior. An example project of this can be found at <a href=""https://github.com/martinkirsche/AsYouTypeSpellChecker"" rel=""nofollow"">github</a>. It is implemented like this:</p>
+
+<pre><code>&lt;avalonEdit:TextEditor
+    xmlns:avalonEdit=""http://icsharpcode.net/sharpdevelop/avalonedit""
+    Name=""editor""&gt;
+    &lt;avalonEdit:TextEditor.ContextMenu&gt;
+        &lt;ContextMenu&gt;
+            &lt;MenuItem Command=""Undo"" /&gt;
+            &lt;MenuItem Command=""Redo"" /&gt;
+            &lt;Separator/&gt;
+            &lt;MenuItem Command=""Cut"" /&gt;
+            &lt;MenuItem Command=""Copy"" /&gt;
+            &lt;MenuItem Command=""Paste"" /&gt;
+        &lt;/ContextMenu&gt;
+    &lt;/avalonEdit:TextEditor.ContextMenu&gt;
+    &lt;i:Interaction.Behaviors&gt;
+        &lt;local:SpellCheckerBehavior /&gt;
+    &lt;/i:Interaction.Behaviors&gt;
+&lt;/avalonEdit:TextEditor&gt;
+</code></pre>
+
+<p>...modifying my MainWindow's constructor like this:</p>
+
+<pre><code>public MainWindow()
+{
+    SpellChecker.Default.HunspellInstance = new Hunspell(""German.aff"", ""German.dic"");
+    editor.TextArea.TextView.LineTransformers.Add(new SpellCheckerColorizer());
+}
+</code></pre>
+
+<p>","Q: Implementing a .Net web forms spell checker
+A: <p>I did implement NetSpell to spell check city names. Nothing existed, so I developed a web service in C# that was called from the client which took the string, passed it through NetSpell (with custom dictionaries) and then returned if the city/state combination was good and if not, what suggestions NetSpell gave. </p>
+
+<p>Some AJAX magic displayed a dropdown with the suggestions the web service returned. The whole thing had to be custom though. If you need to spell check things without calling an external web service, I think this is your best bet.</p>
+"

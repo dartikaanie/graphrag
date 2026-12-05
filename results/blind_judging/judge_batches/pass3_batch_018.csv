@@ -1,0 +1,1295 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-311460,"Question title: how to assign a value to the 'Tensor' object in Keras?
+Tags: python, tensorflow, keras
+Question body: I want to assign value to a tensor variable in the following manner. However, I get an error saying: ""'Tensor' object does not support item assignment"". 
+
+I am trying to convert these python codes to tensorflow in Keras. However, the second line gives the error
+
+s1 = tf.zeros([5:256:256:3], tf.float64) 
+s1[:,:,:,2] = -1
+
+#depth is in shape [5:256,256,1]
+lamda = -(depth/s2[:,:,:,2])
+
+x_c = np.around(lamda * s1[:,:,:,0]/step,decimals=2) 
+y_c = np.around(lamda * s1[:,:,:,1]/step,decimals=2) 
+
+Please let me know how to fix this issue? Thank you in advance.","Q: how to assign the element of tensor from other tensor in tensorflow
+A: <p>Only Variables support sliced assignment, while <code>tf.zeros</code> creates a constant Value tensor; You need to declare <code>test</code> as a variable:</p>
+
+<pre><code>sess = tf.Session()
+test = tf.Variable(tf.zeros(shape=(3,),dtype = tf.float32))
+
+init_op = tf.global_variables_initializer()
+sess.run(init_op)
+sess.run(test)
+# array([ 0.,  0.,  0.], dtype=float32)
+
+assign_op = tf.assign(test[0], input[0])
+sess.run(assign_op)
+# array([ 1.,  0.,  0.], dtype=float32)
+sess.run(test)
+# array([ 1.,  0.,  0.], dtype=float32)
+</code></pre>
+","Q: TypeError: 'Tensor' object does not support item assignment in TensorFlow
+A: <p>In general, a TensorFlow tensor object is not assignable, so you cannot use it on the left-hand side of an assignment.</p>
+<p>The easiest way to do what you're trying to do is to build a Python list of tensors, and <a href=""https://www.tensorflow.org/api_docs/python/tf/stack"" rel=""noreferrer""><code>tf.stack()</code></a> them together at the end of the loop:</p>
+<pre><code>outputs, states = rnn.rnn(lstm_cell, x, initial_state=initial_state,
+                          sequence_length=real_length)
+
+output_list = []
+
+tensor_shape = outputs.get_shape()
+for step_index in range(tensor_shape[0]):
+    word_index = self.x[:, step_index]
+    word_index = tf.reshape(word_index, [-1,1])
+    index_weight = tf.gather(word_weight, word_index)
+    output_list.append(tf.mul(outputs[step_index, :, :] , index_weight))
+
+outputs = tf.stack(output_list)
+</code></pre>
+<hr />
+<p> * With the exception of <a href=""https://www.tensorflow.org/api_docs/python/tf/Variable"" rel=""noreferrer""><code>tf.Variable</code></a> objects, using the <code>Variable.assign()</code> etc. methods. However, <code>rnn.rnn()</code> likely returns a <a href=""https://www.tensorflow.org/api_docs/python/tf/Tensor"" rel=""noreferrer""><code>tf.Tensor</code></a> object that does not support this method.</p>
+","Q: PyTorch - Element-wise multiplication between a variable and a tensor?
+A: <p>Yes, you are correct. Elementwise multiplication (like most other operations) is only supported for <code>Tensor * Tensor</code> or <code>Variable * Variable</code>, but <strong>not</strong> for <code>Tensor * Variable</code>.</p>
+
+<p>To perform your multiplication above, wrap your <code>Tensor</code> as a <code>Variable</code> which doesn't require gradients. The additional overhead is insignificant. </p>
+
+<pre><code>y_variable = torch.autograd.Variable(y_tensor, requires_grad=False)
+x_variable * y_variable # returns Variable
+</code></pre>
+
+<p>But obviously, only use <code>Variables</code> though, if you actually require automatic differentiation through a graph. Else you can just perform the operation on the <code>Tensors</code> directly as you did in your question.</p>
+","Q: 'Tensor' object does not support item assignment while need to slice and then do assignmnet in tensor array
+A: <p>As the error message says, "" 'Tensor' object does not support item assignment"". But there are at least one workaround. One method is to element-wise multiply each element you want to change by zero (in the original matrix) and then create a new matrix (same shape) with all element zeros without the one you want to change. And then you can just add them together to get the desired matrix. </p>
+
+<p>If i understand you're numpy solution correctly for this specific case, you always want to ignore the first column? If that is so, I think this tensorflow solution should work for you (tested and verified for tensorflow version 1.13.1).</p>
+
+<pre><code>import tensorflow as tf
+tf.enable_eager_execution()
+
+tf_a2 = tf.Variable(([[2, 5, 1, 4, 3],
+                      [1, 6, 4, 2, 3],
+                      [0, 0, 0, 6, 6],
+                      [2, 1, 1, 3, 3],
+                      [4, 4, 1, 2, 3]]))
+
+N=9
+
+first_col_change = tf.zeros([tf_a2.shape[0],1], dtype=tf.int32)
+last_cols_change = tf.cast(tf.equal(tf_a2[:,1:], tf_a2[:, :-1]),tf.int32)
+change_bool = tf.concat([first_col_change, last_cols_change],axis=-1)
+not_change_bool = 1-change_bool
+tf_a2_changed = tf_a2*not_change_bool + change_bool*N
+
+print(tf_a2_changed)
+</code></pre>
+
+<p>which gives the output:</p>
+
+<pre><code>tf.Tensor(
+[[2 5 1 4 ","Q: NotImplementedError: Cannot convert a symbolic Tensor (lstm_2/strided_slice:0) to a numpy array. T
+A: <p>I had the same issue with <code>tensorflow 2.5.0</code> and <code>numpy 1.21.2</code>. There were suggestions <a href=""https://github.com/tensorflow/models/issues/9706#issuecomment-877788105"" rel=""nofollow noreferrer"">here</a> to make changes in <code>array_ops.py</code> file but this didn't work for me. Another answer in the same page with following steps worked.</p>
+<pre class=""lang-py prettyprint-override""><code>pip uninstall tensorflow
+pip install tensorflow
+pip uninstall numpy
+pip install numpy
+</code></pre>
+<p>Basically these steps don't downgrade numpy but either upgrades or keeps it at the same level. Above steps upgraded <code>tensorflow 2.7.0</code> and <code>numpy 1.21.4</code> and my code ran without any issues.</p>
+"
+P3-729518,"Question title: multi-region deployment in Azure using ARM
+Tags: azure, azure-resource-manager
+Question body: I am performing multi-region deployment in Azure using ARM. The only approach I could find so far is by using copy operation as explained here
+However, in the beginning of the post author wrote that some of you might think that it’s not such great idea, and I can appreciate that.
+
+Why is that? What could be alternative to copy function? What is ‘official’ recommendation from MSFT to implement multi-region deployment in ARM?","Q: ARM template vs Azure SDK feature compatibility
+A: <p>Firstly, Template only supports ARM mode. Azure SDK supports ARM mode and asm mode.</p>
+
+<p>Second, with template you could define a resource but you could not operation the resource, like start, stop a VM or a web app. </p>
+
+<p>If you just want to deploy resources to Azure, I suggest you could select template, it is more easy for you to do it. SDK is more suitable for developer, Azure provides powerful <a href=""http://azure.github.io/azure-sdk-for-java/"" rel=""nofollow noreferrer"">API</a>. You could manage your Azure resources and integrate them to your service.</p>
+
+<p>Update:</p>
+
+<p>If you only want to create or modify resources in Azure. Template is a more suitable option. Template supports more resources. Java SDK supports API is <a href=""http://azure.github.io/azure-sdk-for-java/"" rel=""nofollow noreferrer"">here</a>. Template supports resource is <a href=""https://learn.microsoft.com/en-us/azure/templates/"" rel=""nofollow noreferrer"">here</a>. Click <code>Reference</code>.</p>
+
+<p>Note: You could not use template to delete a resource.</p>
+","Q: Azure Bicep comparison with ARM template
+A: <p>I think the <a href=""https://github.com/Azure/bicep"" rel=""nofollow noreferrer"">official GitHub repository</a> for Bicep has pretty much all the answers you mention in your question.</p>
+<p>Some extracts:</p>
+<blockquote>
+<p>Bicep is a Domain Specific Language (DSL) for deploying Azure resources declaratively. It aims to drastically simplify the authoring experience with a cleaner syntax, improved type safety, and better support for modularity and code re-use. Bicep is a transparent abstraction over ARM and ARM templates</p>
+<h3>How is life better with Bicep?</h3>
+<ul>
+<li>Simpler syntax when compared to equivalent JSON</li>
+<li>[...]</li>
+</ul>
+<h3>Known limitations</h3>
+<ul>
+<li>No support for single-line object and arrays (i.e. ['a', 'b', 'c'])</li>
+<li>[...]</li>
+</ul>
+<h3>FAQ</h3>
+<p><strong>Is this ready for production use?</strong> Yes. As of v0.3, Bicep is now supported by Microsoft Support Plans and Bicep has 100% parity with what can be accomplished with ARM Templates. As of this writing, there are no breaking changes currently planned, but it is still possible they will need to be made in the future.</p>
+</blockquote>
+<p>Update: Updated extracts because it is now production ready.</p>
+","Q: What is the best recommended way to deploy the ARM Templates into Azure
+A: <p>There is no real 'recommended' way of deploying ARM templates. As far as I'm aware all of the programming languages, (as well as the REST interface) have a method for deploying a template. </p>
+
+<p>The idea is that you can choose what you already have, authenticate to Azure via the tools you already use, and deploy a template. </p>
+
+<p>For instance, my current solution has a few methods for deploying templates. While I am developing templates, I am typically developing them on either Linux or Windows, so will use either the Azure Cli, or Azure Powershell to deploy them directly. </p>
+
+<p>Once a template is developed and tested, it is pushed into blob storage, where it can be picked up via our deployment mechanism. This mechanism either sits in our CI environment (currently Saltstack) or it runs on Azure Automation. For either of those methods a script will go and collect variables for whichever environment they are being pushed to, pass them in and deploy. </p>
+","Q: Azure Storage: Deploy Queue via ARM template
+A: <blockquote>
+  <p>Is there a way to deploy Queues within a Storage Account via ARM templates?</p>
+</blockquote>
+
+<p><strong>No, it's not support now</strong>.</p>
+
+<p>ARM templates could deploy Azure Storage accounts, blob container, <strong>but not support to deploy queues, or tables within storage account</strong>. 
+Here is a link to a sample template to create a container: <a href=""https://azure.microsoft.com/en-us/resources/templates/101-storage-blob-container/"" rel=""nofollow noreferrer"">https://azure.microsoft.com/en-us/resources/templates/101-storage-blob-container/</a></p>
+
+<p>You can vote up your voice to this <a href=""https://feedback.azure.com/forums/281804-azure-resource-manager/suggestions/9306108-let-me-define-preconfigured-blob-containers-table"" rel=""nofollow noreferrer"">feedback</a> to promote the further achieved.</p>
+","Q: Multi regional Azure Container Service DC/OS clusters
+A: <p>You are correct ACS does not currently support Multi-Region deployments.</p>
+
+<p>Your first issue is specific to Marathon in DC/OS, I'll ping some of the engineering folks over there to see if they have any input on best practice.</p>
+
+<p>Your second point is something we (I'm the ACS PM) are looking at. There are some solutions you can use in certain scenarios (e.g. ArangoDB is in the DC/OS universe and will provide replication). The DC/OS team may have something to say here too. In ACS we are evaluating the best approaches to providing solutions for this use case but I'm afraid I can't give any indication of timeline.</p>
+
+<p>An alternative solution is to have your database in a SaaS offering. This takes away all the complexity of managing redundancy and replication. </p>
+"
+P3-306564,"Question title: Pushing to Github from RStudio
+Tags: git, r, github, rstudio
+Question body: What's your git workflow look like when you're working with RStudio?
+
+I want to start using github for source control of my scripts. I know you can use the command line/terminal to push a repository, but have been unable to find a package for git. Any suggestion for one?
+
+Alternatively, I could use the system command: system(""git push"")
+
+Can anyone suggest a better/more elegant way to do this?","Q: Is there a standard/slick way to create arbitrary new remote git repos (not branches)?
+A: <pre><code>git remote add &lt;name&gt; &lt;location&gt;
+git push &lt;name&gt;
+</code></pre>
+
+<p>Your update shows a problem with gitosis, which is unrelated to your original question. But I will recommend not using gitosis and use <a href=""https://github.com/sitaramc/gitolite"" rel=""nofollow"">gitolite</a> instead.</p>
+","Q: Show Git version in R Code
+A: <p>The suggestion to use the git2r package is a really good one. With a few more functions, you can isolate the actual SHA. You can also repurpose, e.g., the Author field to get the SHA in the document header, if that is of interest.</p>
+
+<p>Here's the R Markdown document:</p>
+
+<pre><code>---
+title: ""Show Git version in R Code""
+output: html_document
+date: ""`r format(Sys.time(), '%d %B, %Y')`""
+author: ""SHA: `r git2r::branch_target(git2r::head(git2r::repository(getwd())))`""
+---
+
+You could also put the SHA elsewhere, like in a concluding chunk along with session info.
+
+```{r collapse = TRUE}
+git2r::branch_target(git2r::head(git2r::repository(getwd())))
+## ADD devtools::session_info() or sessionInfo() ??
+```
+</code></pre>
+
+<p>Which gives</p>
+
+<p><a href=""https://i.sstatic.net/y0ISH.png"" rel=""noreferrer""><img src=""https://i.sstatic.net/y0ISH.png"" alt=""enter image description here""></a></p>
+","Q: How to git push using git-emacs?
+A: <p>This is an unfortunate side effect of the fact the built-in Emacs VCS support(<code>vc-mode</code>) is mostly built for tools like cvs, subversion, etc that have a totally different workflow. DVCS support was added fairly soon (in Emacs 23). I hope <code>vc-mode</code> will be improved in the near future. Until then...</p>
+
+<p>As @khagler said Magit supports <code>git push</code>. Another solid option for you to explore is <a href=""https://github.com/bogolisk/egg"" rel=""nofollow"">Egg</a>.</p>
+","Q: How to git push using git-emacs?
+A: <p>Newer versions of Emacs provide the command:</p>
+
+<pre><code>C-x v P
+</code></pre>
+
+<p>longer version:</p>
+
+<pre><code>M-x vc-push
+</code></pre>
+
+<p>(as noted by @CAT0). If your version of Emacs doesn't support that command, try:</p>
+
+<pre><code>M-&amp; git push [Enter]
+</code></pre>
+
+<p>longer version:</p>
+
+<pre><code>M-x async-shell-command [Enter] git push [Enter]
+</code></pre>
+
+<p>As pointed out by @mariotomo this is better than the synchronous version below because it opens a buffer for the output.</p>
+
+<pre><code>M-! git push [Enter]
+</code></pre>
+
+<p>longer version:</p>
+
+<pre><code>M-x shell-command [Enter] git push [Enter]
+</code></pre>
+
+<p>(<code>M-</code> is short for ""Meta key"" which can be <code>Esc</code> or <code>Alt</code> or <code>Ctrl+[</code>).</p>
+
+<p>(and if you're on Windows and hesitate to use the shell which goes to a nasty DOS shell by default, try running Emacs as <code>emacs-w32</code> from Cygwin, things will be saner).</p>
+","Q: How to push git snapshots from a private git repository to public git repository?
+A: <p><strong>TL;DR</strong></p>
+
+<p>Use <code>git merge --squash --no-commit</code></p>
+
+<p><strong>Details</strong></p>
+
+<p>For the first commit, your procedure sounds find.</p>
+
+<p>For subsequent commits, I would use</p>
+
+<pre><code>git merge --squash --no-commit
+</code></pre>
+
+<p>For this to work, you need a sandbox with both your dev repo and your public repo, as you did, though I expect it would be easiest if the sandbox was a clone of the public repo.</p>
+
+<p>Here's a procedure that should work:</p>
+
+<pre><code>git clone public_repo
+cd public_repo
+git remote add dev dev_repo_url
+git fetch dev
+git merge --squash --no-commit dev/master
+git commit -m'updated to version X'
+git push
+</code></pre>
+
+<p>The results you get from <code>git merge --squash --no-commit</code> will have no connections to your dev repo, it only gets the state of the files into your sandbox, which you can then commit as a subsequent step.</p>
+
+<p>You might need to add a <code>-Xtheirs</code> if the merge results in conflicts, since I'm assuming you want exactly the state of <code>dev/master</code>, not some merge of the public and dev branches.</p>
+
+<p><strong>Why</strong></p>
+
+<p>The point of this approach is that the new commit has the previous public version as its parent, which is what you want in your public repo. The error you got was due to the new version not being a child of the previous one, but a fresh root, which is not generally recommended.</p>
+"
+P3-941464,"Question title: Snackbar's swipe to dismiss freezes app
+Tags: android, kotlin, android-fragmentactivity, android-coordinatorlayout, android-snackbar
+Question body: Quick context:
+
+I have a single FragmentActivity which hosts all the view components I display throughout my app, in particular a CoordinatorLayout view which is used for any snackbars I make to achieve the swipe-to-dismiss effect.
+
+Activity xml
+
+ <android.support.design.widget.CoordinatorLayout
+ android:id=""@+id/cl_snackbar""
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"" />
+
+Activity class
+
+@BindView(R.id.cl_snackbar) View snackBar;
+
+/**
+ * To allow for use of a snackbar throughout the app's fragments
+ */
+public View getSnackBar() {
+ return snackBar;
+}
+
+Fragment class
+
+@Nullable private View snackBar;
+
+//This is done in fragment's onCreateView()
+if (getActivity() instanceof ParentActivity) snackBar = ((ParentActivity) getActivity()).getSnackBar();
+
+//This is done in a method
+if (snackBar != null) Snackbar.make(snackBar, ""Working"", Snackbar.LENGTH_LONG).show();
+
+This functionality has worked perfectly for the past year but I recently updated my Android support library to 27.0.0 from 26.1.0 and the swipe-to-dismiss effect now completely freezes the app. It becomes unresponsive. In the logcat I get the following warning:
+
+E/ViewDragHelper: Ignoring pointerId=0 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+E/ViewDragHelper: Ignoring pointerId=-1 because ACTION_DOWN was not received for this pointer before ACTION_MOVE. It likely happened because ViewDragHelper did not receive all the events in the event stream.
+
+I've checked throughout the diff changes in Android 27.0.0, but I don't see any changes to do with any of the support classes involved. Can anyone provide assistance or any hints as to what's suddenly gone wrong?","Q: Snackbar with CoordinatorLayout disable dismiss
+A: <p>Snackbar now has actual support disabling swipe to dismiss using the setBehavior method. The great thing here is that before you would always lose some behaviors which are now preserved. You'll also want to use <code>Snackbar.LENGTH_INDEFINITE</code></p>
+
+<p>Note that the package moved so you have to import the ""new"" <a href=""https://developer.android.com/reference/com/google/android/material/snackbar/Snackbar"" rel=""noreferrer"">Snackbar in the snackbar package</a>.</p>
+
+<pre><code>Snackbar.make(view, stringId, Snackbar.LENGTH_INDEFINITE)
+    .setBehavior(new NoSwipeBehavior())
+    .show();
+
+class NoSwipeBehavior extends BaseTransientBottomBar.Behavior {
+
+    @Override
+    public boolean canSwipeDismissView(View child) {
+      return false;
+    }
+}
+</code></pre>
+","Q: Snackbar with CoordinatorLayout disable dismiss
+A: <p>I was successful in disabling the swipe-sideways-to-dismiss snackbars with the following hack (after calling snackbar.show())</p>
+
+<pre><code>((android.support.design.widget.CoordinatorLayout.LayoutParams) snackbar.getView().getLayoutParams()).setBehavior(null);
+</code></pre>
+","Q: How to disable snackbar's swipe-to-dismiss behavior
+A: <p>Snackbar now has actual support for this by using the setBehavior method. The great thing here is that before you would always lose some behaviors which are now preserved.</p>
+
+<p>Note that the package moved so you have to import the ""new"" <a href=""https://developer.android.com/reference/com/google/android/material/snackbar/Snackbar"" rel=""noreferrer"">Snackbar in the snackbar package</a>.</p>
+
+<pre><code>Snackbar.make(view, stringId, Snackbar.LENGTH_LONG)
+    .setBehavior(new NoSwipeBehavior())
+    .show();
+
+class NoSwipeBehavior extends BaseTransientBottomBar.Behavior {
+
+    @Override
+    public boolean canSwipeDismissView(View child) {
+      return false;
+    }
+}
+</code></pre>
+","Q: Snackbar with CoordinatorLayout disable dismiss
+A: <p>You can alter the duration of Snackbar to be shown. It will be similar to disable dismiss.</p>
+
+<pre><code>int     LENGTH_INDEFINITE   Show the Snackbar indefinitely. 
+</code></pre>
+
+<p>Check <a href=""https://developer.android.com/intl/ru/reference/android/support/design/widget/Snackbar.html"">docs</a>.</p>
+
+<p>if it does not work
+For this then there is only one way, Implement Your custom Snackbar and override <code>dismiss()</code> method and in that do nothing. :) As <code>dismiss()</code> is a public API.</p>
+","Q: Snackbar Not showing up with fragment and swiperefresh layout
+A: <p>try this</p>
+
+<pre><code>CoordinatorLayout parent = (CoordinatorLayout)getActivity().findViewById(R.id.snackbar_holder)
+Snackbar snackbar = Snackbar.make(parent , ""Seems you are logged out"", Snackbar.LENGTH_SHORT);
+  View sbView = snackbar.getView();
+  TextView textView = (TextView) sbView.findViewById(android.support.design.R.id.snackbar_text);
+  textView.setTextColor(Color.YELLOW);
+  snackbar.show(); 
+</code></pre>
+"
+P3-217674,"Question title: Why would LINE login recommend OAuth 2.0 implicit flow through their SDK for native apps over Authorization Code flow?
+Tags: ios, swift, oauth-2.0, oauth, openid-connect
+Question body: Recently, I'm trying to use OAuth 2.0 to support handy sign in/up feature using LINE login and Sign In With Apple in my native app(iOS).
+
+You might be unfamiliar with LINE, it is a company running LINE messenger with 200M+ MAUs.
+
+As you know, there are Authorization Code grant flow and implicit flow in OAuth 2.0 to get access token from Auth server.
+
+Apple(and many other OAuth 2.0 providers) mostly supports Authorization Code grant flow because it is safer than implicit flow and better in that you can also get refresh token, not only access token. So, as far as I know, Authorization Code flow is more recommended way to get access token in OAuth 2.0(RFC also says that here).
+
+However, as the implicit flow cannot be protected by PKCE [RFC7636]
+(which is required in Section 8.1), the use of the Implicit Flow with
+native apps is NOT RECOMMENDED.
+
+However, according to LINE's developer documentation, they don't recommend authorization procedure in Web Apps, where Authorization Code flow comes in, for Native Apps.
+
+We strongly recommend building your LINE Login integration with a LINE SDK if it's available for your development environment. We don't recommend using the procedure described in this page for native apps. For more information on using a LINE SDK, see Integrating with native apps.
+
+(from Notes in https://developers.line.biz/en/docs/line-login/integrate-line-login/#page-title)
+
+Using their SDK, if user clicks their login button, LINE app's auth screen launches and they redirect us to our apps page using universal link after authorization process.
+And they give us access token directly, not Authorization Code, as a callback parameter.
+
+Here is sample code from LINE docs,
+
+// LoginViewController.swift
+
+import LineSDK
+
+class LoginViewController: UIViewController { 
+ func login() {
+ LoginManager.shared.login(permissions: [.profile], in: self) {
+ result in
+ switch result {
+ case .success(let loginResult):
+ print(loginResult.accessToken.value) // We can get accessToken from loginResult
+ case .failure(let error):
+ print(error)
+ }
+ }
+ }
+}
+
+Below is a diagram of OAuth 2.0 and OIDC flow for native apps in LINE login.
+
+(from https://developers.line.biz/en/docs/line-login/secure-login-process/)
+
+Why would they use implicit flow for OAuth 2.0 login?
+
+Maybe they thought it is safe because they are instructing us to always call access token/id token verification API before we use it?
+
+Am I missing something? I don't think they would recommend bad solutions because they are quite big tech company with many skillful engineers.
+
+I just guessed that they intentionally designed their login procedure for native apps like this because they already recognizes the presence of Authorization Code flow which is what they are using for web apps).
+
+I'm just guessing they might have thought it would be ok if our servers always call id token verification API to get user's information(or access token verification API before using it), not using data parsed from id token itself.","Q: OAuth 2.0 for APIs
+A: <p>From my experience OAuth 2 is much easier to implement than OAuth 1. If you want to see a quick overview check out these two flow charts for comparison. <a href=""http://si0.twimg.com/images/dev/oauth_diagram.png"" rel=""nofollow"">OAuth 1</a> and <a href=""http://static.springsource.org/spring-social/docs/1.0.0.M2/reference/html/images/oauth2_flow.png"" rel=""nofollow"">OAuth 2</a>.</p>
+
+<p>If you're going to implement OAuthentication I'd recommend checking out existing libraries first.</p>
+","Q: Replacing OAuth2 Implicit Grant with Authorization Code without Client Secret
+A: <p>The answer lies in this spec <a href=""https://www.rfc-editor.org/rfc/rfc8252"" rel=""nofollow noreferrer"">https://www.rfc-editor.org/rfc/rfc8252</a>
+It talks exclusively about OAuth 2.0 for Native Apps. Section 8.2 <a href=""https://www.rfc-editor.org/rfc/rfc8252#section-8.2"" rel=""nofollow noreferrer"">https://www.rfc-editor.org/rfc/rfc8252#section-8.2</a> explains why Implicit flow is not preferred even for public clients. Microsoft Azure AD also has taken this route.</p>
+<blockquote>
+<p>&quot;The OAuth 2.0 implicit grant authorization flow (defined in
+Section 4.2 of OAuth 2.0 [RFC6749]) generally works with the practice
+of performing the authorization request in the browser and receiving
+the authorization response via URI-based inter-app communication.
+However, as the implicit flow cannot be protected by PKCE [RFC7636]
+(which is required in Section 8.1), the use of the Implicit Flow with
+native apps is NOT RECOMMENDED.</p>
+</blockquote>
+<blockquote>
+<p>Access tokens granted via the implicit flow also cannot be refreshed
+without user interaction, making the authorization code grant flow --
+which can issue refresh tokens -- the more practical option for
+native app authorizations that require refreshing of access tokens.&quot;</p>
+</blockquote>
+","Q: Replacing OAuth2 Implicit Grant with Authorization Code without Client Secret
+A: <p>There was a big change in paradigm regarding public clients (SPA applications) in late 2018. Previously recommended implicit flow was criticized by a number of parties as quoted in the original question. In December 2018 two IETF drafts were published describing the possible attack vectors and best practices. Both recommend using authorization code flow instead of implicit flow.</p>
+<p><a href=""https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-11"" rel=""nofollow noreferrer"">https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-11</a><br />
+<a href=""https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-00"" rel=""nofollow noreferrer"">https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-00</a></p>
+","Q: Implict grant for native apps
+A: <blockquote>
+<p>As I understand, PKCE is required for Authorization code grant because it needs 2 separate calls to get an access token and we need to make sure both these requested are done by the same app.</p>
+</blockquote>
+<p>The first part of the sentence is not correct, second one (&quot;we need to make sure...&quot;) is. PKCE is not required because of the 2 requests - the two requests make PKCE possible to implement. The problem is about who can steal the code/token before it reaches the application that requested it. The implicit flow has the same security problems as the auth code flow - described in <a href=""https://www.rfc-editor.org/rfc/rfc8252#section-8.1"" rel=""nofollow noreferrer"">section 8.1</a> of the RFC. Without PKCE, if an attacker gets a code or an access token, he can use the token right away or exchange the code for tokens first. With PKCE, the code is useless without knowing the <code>code_verifier</code>.</p>
+<p>Since the implicit flow didn't get any security extension that would solve its security problems, it cannot be recommended.</p>
+<p>And depending on what redirect URI option you choose, there may be problem with delivering the fragment part of the redirect URL (used by the implicit flow to transfer tokens) to the application. But I'm not sure about this part.</p>
+","Q: Authentication in OAuth2.0 and how it works with OpenId
+A: <p>OAuth is used for authorization.
+OpenIDConnect is used for authentication.</p>
+
+<p>OpenIDConnect (not OpenID) is built on top of OAuth2.</p>
+
+<p>In OAuth, the client receives a access token, which can be used to access server side resource (e.g. server API). Having an access token does not mean we authenticate the user identity. It only grants you access to the resource belong to the user.</p>
+
+<p>In OpenIDConnect, the client receives a similar token called ""ID Token"", which is in JWT form. The client can validate this token by its digital signature and get user ID information from this ID token.</p>
+
+<p>OAuth supports several <a href=""https://oauth.net/2/grant-types/"" rel=""nofollow noreferrer"">grant types</a>. The one you mention is ""password grant type"", where the authorization server trusts the client application and let it handle the user credential (e.g. password).</p>
+
+<p>A more common grant type is the authorization code flow, where the user submits his/her credential at the authorization server login page (authorization endpoint). If you have the experience of ""Sign in with your Google/Facebook account"", you should understand better how it works.</p>
+"
+P3-583948,"Question title: Cannot deploy an AIR application to an iPod Touch
+Tags: air, flash-builder, ipod-touch
+Question body: I'm using Flash Builder 4.5 with Flex SDK 4.5.1, and when trying to deploy an app to a 2nd gen iPod Touch with latest available iOS I get an error saying the app is not valid, and according to some Adobe sites, only 1st generation iPods aren't supported. The application works fine in an iPhone.
+
+Should I change some setting, update to AIR SDK 3.1, or am I wrong thinking my app should work on this device despite Adobe's pages?","Q: Do Flex & Flash supported on iPhone?
+A: <p>Adobe air is supported on iOS devices now with Flex 4.5.1 - as a flex developer, you CAN develop applications to be installed on iOS as well as Android and Blackberry playbook (at this time)</p>
+
+<p>See here: </p>
+
+<p><a href=""http://www.adobe.com/devnet/air/articles/packaging-air-apps-ios.html"" rel=""noreferrer"">http://www.adobe.com/devnet/air/articles/packaging-air-apps-ios.html</a></p>
+
+<p><a href=""http://www.adobe.com/devnet/air/articles/ios_features_in_air26.html"" rel=""noreferrer"">http://www.adobe.com/devnet/air/articles/ios_features_in_air26.html</a></p>
+","Q: Air 2.6 iOS - cannot install on Device
+A: <p>just found:</p>
+
+<p>Supported iOS devices
+As part of supporting the latest and most powerful Flash runtime features on iOS, we have chosen to drop support for the original iPhone and the iPhone 3G, along with iPhone OS 3. AIR 2.6 supports building apps for the following iOS 4 devices:</p>
+
+<ul>
+<li>iPhone 3GS and iPhone 4</li>
+<li>iPod Touch (3rd Generation and 4th Generation)</li>
+<li>iPad</li>
+</ul>
+
+<p>source: <a href=""http://www.adobe.com/devnet/air/articles/whats-new-in-air-26.html"" rel=""nofollow"">http://www.adobe.com/devnet/air/articles/whats-new-in-air-26.html</a></p>
+
+<p>Im developing for 2nd Gen Ipod Touch +</p>
+","Q: Error delivering iOS App update. ""This bundle is invalid. Apple is not currently accepting applications built with this version of the SDK.""
+A: <p>I was hoping your suggestion works but I got the error despite using Air 4.0 SDK. I didn't get this error when I uploaded it to the App Store a few days ago (I was already using Air 4.0 then). Does it really mean that Apple has limited development to using Xcode?</p>
+
+<p><strong>EDIT:</strong> </p>
+
+<p>Updating to Air 4.0 SDK does work! But make sure what you have is <strong>Air 4.0 SDK for Flex Developers</strong></p>
+","Q: Flash CS5 and the App Store TOS
+A: <blockquote>
+  <p>Adobe® Flash® Professional CS5 software ships with Adobe AIR® Packager for iPhone and offers the technical capability to have ActionScript 3 projects run as native applications for the iPhone 3.0 OS. As a result of Apple’s updated legal terms (section 3.3.1 of the Apple iPhone SDK License Agreement), Apple is no longer permitting these applications to be delivered to iPhone, iPad and iPod touch users through the Apple App Store. This a legal restriction imposed by Apple and is not a technical limitation of Adobe AIR or Adobe Flash Professional CS5.</p>
+</blockquote>
+
+<p><a href=""http://labs.adobe.com/technologies/packagerforiphone/"" rel=""nofollow noreferrer"">http://labs.adobe.com/technologies/packagerforiphone/</a></p>
+
+<p>That means although you are able to install it on your iPhone with OS3 by using a cable they will reject any app beeing sent to the appstore.</p>
+","Q: Which devices support adobe air?
+A: <p>AIR itself is not really ""known"" among mobile devices that I've encountered practically. Instead, AIR will compile to a <strong>native</strong> app which means an .IPA for iOS or an .APK for Android. In that context it is not technically ""AIR"" on those devices but the native binary.</p>
+
+<p>If you download the free FlashDevelop here <a href=""http://www.flashdevelop.org/"" rel=""nofollow"">http://www.flashdevelop.org/</a> you can use their pre-made AIR for Mobile template to see how these are compiled.</p>
+
+<p><strong>Windows 8 / Metro / Surface</strong>
+The Adobe roadmap focus on Flash Player for Metro / Windows 8 but Adobe has said elsewhere that AIR will be the vehicle for this (http://blogs.adobe.com/digitalmedia/2011/09/flash-support-on-windows-8-and-metro/) but do not yet have firm releases / support <a href=""http://www.adobe.com/devnet/flashplatform/whitepapers/roadmap.html"" rel=""nofollow"">http://www.adobe.com/devnet/flashplatform/whitepapers/roadmap.html</a>.</p>
+
+<p><strong>Blackberry</strong>
+There is a Blackberry SDK for Blackberry 10 and Playbook. I have not played with these, but you can find out more at <a href=""https://developer.blackberry.com/air/"" rel=""nofollow"">https://developer.blackberry.com/air/</a></p>
+"
+P3-709061,"Question title: Error:(54, 13) Failed to resolve: com.afollestad:material-dialogs:0.6.0
+Tags: java, android, gradle, android-gradle-plugin
+Question body: I bought a source code and I'm getting this error: 
+
+ Error:(54, 13) Failed to resolve: 
+ com.afollestad:material-dialogs:0.6.0 
+ href=""openFile:C:/Users/abdelmohcen/Desktop/spatullr-recipes-app-for-android/app/build.gradle"">Show
+ in File
+Show in 
+ Project Structure dialog
+
+Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+ repositories {
+ jcenter()
+ }
+ dependencies {
+ classpath 'com.android.tools.build:gradle:1.0.0'
+
+ // NOTE: Do not place your application dependencies here; they belong
+ // in the individual module build.gradle files
+ }
+}
+
+allprojects {
+ repositories {
+ jcenter()
+ }
+}
+
+Here the build.gradle
+
+apply plugin: 'com.android.application'
+
+android {
+compileSdkVersion 21
+buildToolsVersion ""21.1.2""
+
+defaultConfig {
+ applicationId ""com.pongodev.recipesapp""
+ minSdkVersion 11
+ targetSdkVersion 21
+ versionCode 5
+ versionName ""3.0.3""
+}
+buildTypes {
+ release {
+ minifyEnabled false
+ proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+ }
+}
+}
+
+dependencies {
+compile fileTree(dir: 'libs', include: ['*.jar'])
+
+// Main libraries, you always need this libraries in your project. do not remove them.
+
+// Important library to create material design. do not remove this.
+compile project(':materialDesign')
+
+// Library to create tabbar
+
+// Library to create ripple effect. work together with materialDesign library.
+
+// Library to create rounded, circle, and any shape image.
+
+// Library load lazy images.
+
+// Library to create simple list.
+
+// Library to create complex clickable list.
+
+// Library to create material dialog.
+
+// Library to create animation imageview.
+
+compile 'com.android.support:appcompat-v7:24.2.0'
+compile 'com.android.support:support-v4:24.2.0'
+compile 'com.google.android.gms:play-services:9.4.0'
+compile 'com.jpardogo.materialtabstrip:library:1.0.6'
+compile 'com.github.traex.rippleeffect:library:1.2.2'
+compile 'com.makeramen:roundedimageview:1.4.0'
+compile 'com.squareup.picasso:picasso:2.4.0'
+compile 'com.android.support:recyclerview-v7:24.2.0'
+compile 'com.android.support:cardview-v7:24.2.0'
+compile 'com.afollestad:material-dialogs:0.6.0'
+compile 'com.flaviofaria:kenburnsview:1.0.5'
+compile 'com.google.android.gms:play-services-ads:9.4.0'
+compile 'com.google.android.gms:play-services-auth:9.4.0'
+compile 'com.google.android.gms:play-services-gcm:9.4.0'
+}","Q: Gradle Fails to resolve material-dialogs dependency in Android Studio
+A: <p>The problem is that you use <code>targetSdkVersion 22</code>. If you update <code>targetSdkVersion</code>  to 23 and use this latest library version in denendency the problem'll go away:</p>
+
+<pre><code>repositories {
+    jcenter()
+}
+
+dependencies {
+    compile('com.github.afollestad.material-dialogs:core:0.8.5.1@aar') {
+        transitive = true
+    }   
+}
+</code></pre>
+
+<p>But if you want to use 22 SDK you should use such dependencies:</p>
+
+<pre><code>repositories {
+    maven { url ""https://jitpack.io"" }  
+    }     
+
+compile ('com.github.afollestad:material-dialogs:53103863a6') {
+    transitive = true
+}
+</code></pre>
+
+<p>This is the last version which supports 22 SDK - <strong>v. 0.6.4.4</strong>. But there is some problem with using old version number in dependency name (maybe because library author migrated to jCenter) and you can use first 10 digits of commit's hash related to <a href=""https://github.com/afollestad/material-dialogs/releases/tag/v0.6.4.4"" rel=""nofollow"">this version</a> instead.</p>
+","Q: Error:(32, 13) Failed to resolve: com.afollestad.material-dialogs:core:0.8.1.0
+A: <p>If you're using Android Plugin for Gradle 3.0 or latter version</p>
+
+<pre><code>  dependencies { 
+       implementation 'com.afollestad.material-dialogs:core:0.9.6.0'
+    }
+
+     buildscript {
+        repositories {
+            google()
+            jcenter()
+        }
+
+     allprojects {
+
+        repositories {
+/* removed maven repo from here */
+               google()
+            jcenter()
+        }
+
+    }
+</code></pre>
+
+<p>My Reference Link here [<a href=""https://stackoverflow.com/questions/47164768/failed-to-resolve-com-android-supportappcompat-v727-dependency-error][1]"">Failed to resolve: com.android.support:appcompat-v7:27.+ (Dependency Error)</a></p>
+","Q: Failed to resolve: com.afollestad.material-dialogs: core:0.8.5.2
+A: <p>You should use the latest version instead of aar.</p>
+
+<pre><code>compile 'com.afollestad.material-dialogs:core:0.9.6.0'
+</code></pre>
+
+<p><strong>NOTE</strong></p>
+
+<p>You should upgrade your versions</p>
+
+<pre><code>classpath 'com.google.gms:google-services:3.2.0'
+classpath 'com.android.tools.build:gradle:3.1.2'
+</code></pre>
+
+<p>Then</p>
+
+<pre><code>compileSdkVersion 27
+buildToolsVersion ""27.0.3""
+</code></pre>
+
+<p>Then</p>
+
+<pre><code>compile 'com.android.support:appcompat-v7:27.1.1'
+</code></pre>
+
+<p><strong>Finally</strong></p>
+
+<pre><code>repositories {
+        jcenter()
+       // google()
+        maven {
+            url ""https://maven.google.com""
+        }
+    }
+</code></pre>
+","Q: AndroidManifest.xml' specified for property 'manifest' does not exist (AndroidStudio)
+A: <p>I solved it by myself.</p>
+
+<p>build.gradle (generated, edited nothing)</p>
+
+<pre><code>// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+    repositories {
+        jcenter()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:0.13.0'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+allprojects {
+    repositories {
+        jcenter()
+    }
+}
+</code></pre>
+
+<p>app</p>
+
+<pre><code>buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.neenbedankt.gradle.plugins:android-apt:1.2+'
+    }
+}
+apply plugin: 'android'
+apply plugin: 'android-apt'
+
+
+android {
+    compileSdkVersion 19
+    buildToolsVersion ""19.1.0""
+
+    defaultConfig {
+        applicationId ""x.y""
+        minSdkVersion 14
+        targetSdkVersion 19
+        versionCode 1
+        versionName ""1.0""
+    }
+    buildTypes {
+        release {
+            runProguard false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+apt {
+    arguments {
+        androidManifestFile variant.processResources.manifestFile
+        resourcePackageName ""x.y""
+    }
+}
+
+dependencies {
+    compile 'com.android.support:support-v4:19.1.+'
+    apt ""org.androidannotations:androidannotations:3.0+""
+    compile files('libs/androidannotations-3.0.1.jar')
+    compile files('libs/androidannotations-api-3.0.1.jar')
+}
+","Q: Gradle Error in Android Studio: Plugin with id 'com.android.library' not found
+A: <p>Your issue is that you are using the <strong>top-level file</strong> where you can't use this kind of plugin.</p>
+
+<p>In AS you have a structure like this:</p>
+
+<pre><code>Root/
+ + lib
+    | build.gradle
+ | build.gradle
+ | settings.gradle 
+</code></pre>
+
+<p>In <strong>your top-level</strong> file you can use:</p>
+
+<pre><code>// Top-level build file where you can add configuration options common to all sub-projects/modules.
+buildscript {
+    repositories {
+        jcenter()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:1.3.1'
+    }
+}
+
+allprojects {
+    repositories {
+        jcenter()
+    }
+}
+</code></pre>
+
+<p>In your <code>lib/build.gradle</code> you can use the code posted in the question:</p>
+
+<pre><code>apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion 23
+    buildToolsVersion ""23.0.2""
+
+    defaultConfig {
+        minSdkVersion 8
+        targetSdkVersion 23
+        versionCode 1
+        versionName ""1.0""
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    compile fileTree(dir: 'libs', include: ['*.jar'])
+    testCompile 'junit:junit:4.12'
+    compile 'com.android.support:appcompat-v7:23.1.0'
+}
+</code></pre>
+
+<p>Finally in your <code>settings.gradle</code></p>
+
+<pre><code>include ':lib'
+</code></pre>
+
+<p>Also"
+P3-852777,"Question title: Efficient paging in MongoDB using mgo
+Tags: mongodb, go, pagination, mongodb-query, mgo
+Question body: I've searched and found no Go solution to the problem, not with or without using mgo.v2, not on StackOverflow and not on any other site. This Q&A is in the spirit of knowledge sharing / documenting.
+
+Let's say we have a users collection in MongoDB modeled with this Go struct:
+
+type User struct {
+ ID bson.ObjectId `bson:""_id""`
+ Name string `bson:""name""`
+ Country string `bson:""country""`
+}
+
+We want to sort and list users based on some criteria, but have paging implemented due to the expected long result list.
+
+To achieve paging of the results of some query, MongoDB and the mgo.v2 driver package has built-in support in the form of Query.Skip() and Query.Limit(), e.g.:
+
+session, err := mgo.Dial(url) // Acquire Mongo session, handle error!
+
+c := session.DB("""").C(""users"")
+q := c.Find(bson.M{""country"" : ""USA""}).Sort(""name"", ""_id"").Limit(10)
+
+// To get the nth page:
+q = q.Skip((n-1)*10)
+
+var users []*User
+err = q.All(&users)
+
+This however becomes slow if the page number increases, as MongoDB can't just ""magically"" jump to the xth document in the result, it has to iterate over all the result documents and omit (not return) the first x that need to be skipped.
+
+MongoDB provides the right solution: If the query operates on an index (it has to work on an index), cursor.min() can be used to specify the first index entry to start listing results from.
+
+This Stack Overflow answer shows how it can be done using a mongo client: How to do pagination using range queries in MongoDB?
+
+Note: the required index for the above query would be:
+
+db.users.createIndex(
+ {
+ country: 1,
+ name: 1,
+ _id: 1
+ }
+)
+
+There is one problem though: the mgo.v2 package has no support specifying this min().
+
+How can we achieve efficient paging that uses MongoDB's cursor.min() feature using the mgo.v2 driver?","Q: Relation or document-oriented database will fit more
+A: <ol>
+<li><a href=""http://highlyscalable.wordpress.com/2012/03/01/nosql-data-modeling-techniques/."" rel=""nofollow"">Here's a great post on NoSQL DB-design.</a></li>
+<li>One of the implications of NoSQL is that de-normalization is okay.  You're optimizing for retrieval speed at the expense of storage space.  So, you could make duplicates of all your items and insert them as a sub-array of your sets instances.  OR, you could just insert references in a sub-array on your Set instances.  This would then require 2 queries (1 to fetch the list of ids, and another to fetch all the items matching those ides.</li>
+</ol>
+
+<p>When we move out of relational database into the NoSQL world, this idea of data duplication feels really uncomfortable.  It's perfectly acceptable in NoSQL though, because you're just optimizing for something different.  And yes, if you ever deleted an instance from Items, you'd need to delete the copies from any instance of Sets that has them.</p>
+
+<p>The question boils down to how your application will access the data.  If you're frequently accessing the container and all the details about its contents, then NoSQL might just be a good fit here.</p>
+
+<p>Honestly though, your end users likely won't care, and at the loads that most applications have, you probably wouldn't notice the difference in execution speed.  My recommendation is use what you're familiar with until load and usage dictates that you start optimizing.  That's one of the proverbial Good Problems To Have.</p>
+","Q: MongoDB / NoSQL Relationships without AutoIncrement?
+A: <p>If you already have a suitable key, please use that as _id field for correlation between collections. You can also rely on the 12 byte field, as it's not really that much. Please also check whether it is not easier to use embedded documents instead to avoid having to make links all together—that is often the preferred solution in a document database like MongoDB.</p>
+","Q: Efficient paging in MongoDB using mgo.v2 and MongoDB > 4.2
+A: <p><code>gopkg.in/mgo.v2</code> has long gone unmaintained. The easiest solution for you would be to switch to the <code>github.com/globalsign/mgo</code> mgo driver. It has identical API, so most likely you only have to change the import paths. It is sill somewhat supported, but I believe it will fade away in favor of the <a href=""https://github.com/mongodb/mongo-go-driver"" rel=""nofollow noreferrer"">official mongo-go</a> driver. If you would choose to switch to mongo-go, that has ""built-in"" support for specifying the index <code>min</code> parameter for queries. But know that the mongo-go driver has different API.</p>
+
+<p>Another option would be to fork <code>minquery</code>, and apply the commits I made to the <code>v2.0.0</code> version, including support for the index hints.</p>
+","Q: mgo - query performance seems consistently slow (500-650ms)
+A: <blockquote>
+  <p>.. is there anything obvious that would suggest why my queriers are averaging 500-650ms?</p>
+</blockquote>
+
+<p>Yes, there is. You are calling <a href=""https://godoc.org/gopkg.in/mgo.v2#Dial"" rel=""noreferrer""><code>mgo.Dial()</code></a> before executing each query. <code>mgo.Dial()</code> has to connect to the MongoDB server every time, which you close right after the query. The connection may very likely take hundreds of milliseconds to estabilish, including authentication, allocating resources (both at server and client side), etc. This is very wasteful.</p>
+
+<blockquote>
+  <p><strong>This method is generally called just once for a given cluster.</strong> Further sessions to the same cluster are then established using the New or Copy methods on the obtained session. This will make them share the underlying cluster, and manage the pool of connections appropriately.</p>
+</blockquote>
+
+<p>Create a global session variable, connect on startup <em>once</em> (using e.g. a package <code>init()</code> function), and use that session (or a copy / clone of it, obtained by <a href=""https://godoc.org/gopkg.in/mgo.v2#Session.Copy"" rel=""noreferrer""><code>Session.Copy()</code></a> or <a href=""https://godoc.org/gopkg.in/mgo.v2#Session.Clone"" rel=""noreferrer""><code>Session.Clone()</code></a>).
+For example:</p>
+
+<pre><code>var session *mgo.Session
+var info *db.Inf // Use your type here
+
+func init() {
+    var err error
+    if info, err = db.Info(); err != nil {
+        log.Fatal(err","Q: How to store many-to-many relationships in MongoDB
+A: <p>So first, I think you need to look at <a href=""https://stackoverflow.com/questions/4662530/"">this question over here</a>, which talks about many-to-many relationships.</p>
+
+<p>The other thing to understand is the nature of ""DBRefs"". <strong>The MongoDB database does not provide any join functionality</strong>.</p>
+
+<p>The DBRef is just a standard that several library / driver implementers agreed upon a couple of years ago. The DBRef is just a JSON object in a specific notation that provides a pointer to some other document in some collection. So the implementation of ""lazy vs. eager"" loading is completely specific to the driver / wrapper library that you are using.</p>
+
+<p>That stated, the concept of ""eager loading"" is rather pointless with MongoDB. In SQL you can potentially save on total queries by using some form of eager loading and doing a join ""in advance"". Again, the DB does not support joins, so ""eager loading"" takes the same number of queries as ""lazy loading"".</p>
+"
+P3-385457,"Question title: Applying new css to elements with jQuery, how to add transition?
+Tags: javascript, jquery, html, css
+Question body: I've got this jQuery rule to set .preloader to display none
+
+$("".preloader"").css(""display"", ""none"");
+
+I How ever I want it to disappear with fade out effect and also while it's fading zoom out, I don't know how to do zoom out effect, but I tried applying this to make it fade out
+
+$("".preloader"").css(""display"", ""none"").fadeOut(""200"");
+
+How ever that didn't work. Can you please suggest how to achieve those two effects? Also, will solution work vice versa? (fade it in, and zoom it in until it's original sizes)","Q: Fade in/out transition between pages
+A: <p>You can try to use the <a href=""https://developer.mozilla.org/en-US/docs/Web/API/History_API"" rel=""nofollow noreferrer""><strong>History API</strong></a> with pushState and popState - in order to move from page to page seamlessly. What you're doing is bad and the mistake you're making will be more visible as more elements you put in your page.<br />
+At the time JS kicks in (and DOM is ready etc) <strong>it's already too late</strong> to do <code>hide()</code> or <code>.css({display: &quot;none&quot;})</code> because the page was building and visible. You'll end up having an ugly flashy unstable-looking website/application :(<br />
+The &quot;other&quot; solution is to <strong>hide initially using CSS</strong>... but search engines will penalize you for that.</p>
+<h3>Use an overlay</h3>
+<p>A <em><strong>better</strong></em> way is to have a <strong>fixed full-size CSS visible overlay element</strong> -</p>
+<pre><code>&lt;div id=&quot;loaderOverlay&quot;&gt;&lt;/div&gt;
+</code></pre>
+<p>that overlays your entire page content - and JS-(+CSS3) <strong>fadeOut</strong> that element instead (by adding a CSS class like)</p>
+<pre><code>#loaderOverlay{
+    position: fixed;
+    z-index: 99999;
+    top:0; left:0; right:0; bottom:0;
+    background: #fff;
+    transition: 2s;       /* transition timing */
+}
+#loaderOverlay.hide{      /* JS-add this class on DOM ready or window load */
+   visibility: hidden;
+   opacity: 0;
+}
+</code></","Q: Fade out background - Simple Jquery
+A: <p>you have to call the jQuery function fadeTo. Right now you are calling a fadeTo function that probably does not exist.</p>
+
+<p>In addition, the fadeTo function is just used for the opacity of an element.</p>
+
+<p>For example, if you would like to fade out the whole site you would do something like this:</p>
+
+<pre><code>$('body').fadeTo(1000,0);
+</code></pre>
+
+<p>First you choose which object to do this on <code>$('body')</code>. Read more about this here: <a href=""https://api.jquery.com/category/selectors/"" rel=""nofollow"">jQuery Selectors</a>
+Secondly, you perform the function <code>fadeTo</code> on the object you have selected. In this case the first parameter is how many milliseconds the fading should last, and the second parameter is to what opacity should it fade to. 0 is invisible, and 1 is fully visible. 0.5 would be half way visible/hidden.</p>
+
+<p>From the code you displayed, it does not seem like you have quite gotten a grasp of what jQuery is all about, so I recommend that you do a little more reading on the subject.
+Here are a couple of good places to start:</p>
+
+<ul>
+<li><a href=""https://learn.jquery.com/"" rel=""nofollow"">Learn jQuery</a></li>
+<li><a href=""http://www.w3schools.com/jquery/"" rel=""nofollow"">w3schools jQuery</a></li>
+<li><a href=""https://www.codecademy.com/learn/jquery"" rel=""nofollow"">Codeacademy jQuery</a></li>
+</ul>
+","Q: proper way jquery animate opacity, fade, & slide up page load effect
+A: <p>What you did isn't wrong, but there is a delay function you could use here.</p>
+
+<pre><code>$(function() {
+setTimeout(function() {
+    $("".somediv"").animate({
+        opacity: 1
+    }, 600)
+}, 600)
+})
+</code></pre>
+
+<p>would become</p>
+
+<pre><code>$(function() {
+    $("".somediv"").delay(600).animate({
+        opacity: 1
+    }, 600)
+})
+</code></pre>
+
+<p>Both will work and are equally relevant code, delay is just a shortcut to what you did. What I would recommend however is using CSS3 animation rather than JQuery. It's smoother, and degrades more gracefully if for some reason JQuery can't load or JS is off or errors out. Granted these are rare issues but I would still use CSS because it's built into the browser and you can access hardware acceleration if you initiate it with tanslateZ(0). Then use JQuery to possibly add a class on window load or even use it for your delay.</p>
+","Q: Is it possible to animate Jquery .CSS background change?
+A: <p>Believe it or not, jQuery doesn't support fading background colors! But don't worry... there's a plugin for that!</p>
+
+<p>The ""original"" background-fading plugin is this one:</p>
+
+<blockquote>
+  <p><a href=""https://github.com/jquery/jquery-color"" rel=""nofollow"">https://github.com/jquery/jquery-color</a></p>
+</blockquote>
+
+<p>I just found this one too:</p>
+
+<blockquote>
+  <p><a href=""http://www.bitstorm.org/jquery/color-animation/"" rel=""nofollow"">http://www.bitstorm.org/jquery/color-animation/</a></p>
+</blockquote>
+","Q: Is it possible to animate Jquery .CSS background change?
+A: <p>Ok, I figured it out, but this was a duplicate as @am not i am suggested (<a href=""https://stackoverflow.com/questions/2983957/animate-background-image-change-with-jquery/11052542"">duplicate question</a>).</p>
+
+<p>Working fiddle with my solution: <a href=""http://jsfiddle.net/kRjrn/8/"" rel=""nofollow noreferrer"">http://jsfiddle.net/kRjrn/8/</a></p>
+
+<p>HTML</p>
+
+<pre><code>&lt;body&gt;
+    &lt;div id=""background""&gt;.
+    &lt;/div&gt;
+    &lt;p&gt;hello world&lt;/p&gt;
+    &lt;p&gt;hello world&lt;/p&gt;
+    &lt;p&gt;hello world&lt;/p&gt;
+    &lt;p&gt;hello world&lt;/p&gt;    
+&lt;/body&gt;​
+</code></pre>
+
+<p>javascript</p>
+
+<pre><code>$(document).ready(function(){
+    $('#background').animate({ opacity: 1 }, 3000);
+});​
+</code></pre>
+
+<p>CSS</p>
+
+<pre><code>#background {
+    background-image: url(""http://media.noupe.com//uploads/2009/10/wallpaper-pattern.jpg"");
+    opacity: 0;
+    margin: 0;
+    padding: 0;
+    z-index: -1;
+    position: absolute;
+    width: 100%;
+    height: 100%;
+}​
+</code></pre>
+"
+P3-657008,"Question title: Best way to structure a mysql+nodejs+express app
+Tags: javascript, mysql, node.js, module
+Question body: I use mysql (without sequelize) and generally create the connection in a module.export function which I then require from other files like so:
+
+var db;
+module.exports={
+getConnection = function (){return new Promise(function(resolve, reject){
+// db = mysql connection stuff
+resolve(db)
+});}, 
+//other database related operations similarly
+}
+
+Now, I want to separate everything for example, I want to have a userModel that will have a few database operations related to users which will just import the db connection and so on;
+But what is the optimal way of achieving this? Thanks.","Q: Where to put MySQL connection to avoid code repetition in Node.js
+A: <p>Create the connection once and pass it to module exports.</p>
+
+<pre><code>const mysql = require(""mysql"");
+
+const conn = mysql.createConnection({
+  host: ""localhost"",
+  user: ""root"",
+  password: """",
+  database: ""db""
+});
+
+module.exports = conn;
+</code></pre>
+
+<p>Then you can import it in other files and use it.</p>
+
+<pre><code>var dbConnection = require('./dbConnection');
+
+dbConnection.query();
+</code></pre>
+
+<p>However, instead of using <code>createConnection</code>, I recommend using <code>createPool</code> instead. </p>
+
+<blockquote>
+  <p>Connections can be pooled to ease sharing a single connection, or
+  managing multiple connections.</p>
+</blockquote>
+
+<pre><code>const mysql = require(""mysql"");
+
+const conn = mysql.createPool({
+  host: ""localhost"",
+  user: ""root"",
+  password: """",
+  database: ""db""
+});
+
+module.exports = conn;
+</code></pre>
+
+<p>You can use it like this. Make sure to <code>release</code> the connection after fetching data from the table:</p>
+
+<pre><code>var connectionPool = require('./dbConnection');
+
+connectionPool.getConnection((err, connection) =&gt; {
+  connection.query('SELECT * FROM table', (error, result) {
+    connection.release();
+    if(error) throw error;
+  });
+});
+</code></pre>
+
+<p>To close all connections in the pool:</p>
+
+<pre><code>connectionPool.end(function (err) {
+  // all connections in the pool have ended
+});
+</code></pre>
+","Q: Node.js database initalization from multiple modules
+A: <p>You can use promise, and pass the connection around. Something like this</p>
+
+<pre><code>r.connect(config.rethinkdb)
+.then(function(connection) {
+  //do some stuff here if you want
+  initWholeApp(connection)
+})
+</code></pre>
+
+<p>and inside <code>initWholeApp</code> connection, you can put your application code.</p>
+
+<p>You can even simplify it to</p>
+
+<pre><code>r.connect(config.rethinkdb)
+.then(initWholeApp)
+</code></pre>
+
+<p>With <code>initWholeApp</code> is a function that accept an argument as the establish connection.</p>
+
+<p>More than that, you can even run each of query on a connection(just ensure to close the connection) once you are done with that query, or using a RethinkDB connection pool with a driver that support it such as <a href=""https://github.com/neumino/rethinkdbdash"" rel=""nofollow"">https://github.com/neumino/rethinkdbdash</a> or roll your own.</p>
+","Q: NodeJS (Javascript) Design Patterns to avoid async mess
+A: <p><code>db.js</code></p>
+
+<pre><code>const options = require('../options')
+var mysql = require('mysql');
+
+class DataBase {
+  constructor(options){
+    this.options = options
+    this.db = mysql.createConnection(this.options)
+  }
+
+  connect(){
+    if(this.db.connected){
+      return Promise.resolve(this.db)
+    }
+    return new Promise(function(resolve, reject){
+      this.db.connect(function(err) {
+        if (err) {
+          reject(err);
+        } else {
+          console.log(""Connected to MySQL!"");
+          resolve(this.db);
+        }
+      });  
+    })
+  }
+}
+
+module.exports = new Database(options)
+</code></pre>
+
+<p><code>index.js</code></p>
+
+<pre><code>const db = require('./db')
+
+db.connect()
+</code></pre>
+
+<p><code>anywhere.js</code></p>
+
+<pre><code> const db = require('../db')
+
+ async function(){
+   await db.connect()
+   db.db.doWhatever()
+ }
+</code></pre>
+
+<p>Obviously you only need the redundants await db.connect() in operations you wish to do at start up so, in routes, for example, you already know it is connected from the launch:</p>
+
+<p><code>routes.js</code></p>
+
+<pre><code>const db = require('../db').db
+
+app.get('/posts', async(req, res) =&gt; {
+  const posts = await db.query('select * from posts')
+  res.send(posts)
+}
+</code></pre>
+","Q: Where should I define my MySQL client in a Node.js (Express) app?
+A: <p>There are 3 solutions the way I see it:</p>
+
+<p>a) As @Raynos suggested in the comments, use <code>app.set(key, value);</code> to set a db value and then app.set(key) to get that value. <br />
+b) Wrap your routes into a function that accepts the database as a parameter. 
+Example:</p>
+
+<p><strong>sample_route.js</strong></p>
+
+<pre><code>module.exports = function (db) {
+  return function(req, res, next) {
+    // db is accessible here
+  }
+}
+</code></pre>
+
+<p><strong>app.js</strong></p>
+
+<pre><code>var = sample_route = require('./sample_route')(db);
+app.get('/sample', sample_route);
+</code></pre>
+
+<p><br />
+c) Make a global variable that will be accessible everywhere (not recommended though): <code>global.MY_DB = ...;</code></p>
+","Q: How to organize communication with database in Node.Js?
+A: <p>You can use npm modules for achieving the async task with MySQL.
+I recommended to choose <strong>sequilize</strong> or <strong>jm-ez-mysql</strong>. If you go with <strong>jm-ez-mysql</strong> then your code structure like</p>
+
+<p><strong>server.js</strong></p>
+
+<pre><code>require('./config/database.js');
+</code></pre>
+
+<p><strong>./config/database.js</strong></p>
+
+<pre><code>const sql = require('jm-ez-mysql');
+
+// Init DB Connection
+const connection = My.init({
+  host: process.env.DBHOST,
+  user: process.env.DBUSER,
+  password: process.env.DBPASSWORD,
+  database: process.env.DATABASE,
+  dateStrings: true,
+  charset: 'utf8mb4',
+  timezone: 'utc',
+  multipleStatements: true,
+});
+
+module.exports = {
+  connection,
+};
+</code></pre>
+
+<p>After that, you can use MySQL asynchronously. </p>
+
+<p><strong>./exercise.js</strong></p>
+
+<pre><code>const sql = require('jm-ez-mysql');
+
+const exerciseUtil = {};
+
+exerciseUtil.searchUserById = async (id) =&gt; {
+  try {
+    // table name, db fields, condition, values
+    const result = await sql.first('users', ['id, name, email'], 'id = ?', [id]);
+    return result; // Which return your result in object {}
+  } catch (err) {
+    console.log(err);
+    throw err;
+  }
+};
+
+module.exports = exerciseUtil;
+
+</code></pre>
+
+<p>I hope it helps.
+Happy Coding :)</p>
+"

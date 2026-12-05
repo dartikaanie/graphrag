@@ -1,0 +1,1403 @@
+row_id,question,generated_answer
+P2-674526,"Question title: Move a local commit to un-master local branch
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","To fix the issue you described and split your work from the `fix-bug-online-offline-support` branch into the two branches `fix-bug-online-support` and `fix-bug-offline-support`, you can follow the steps outlined below. This will involve some commands in Git.
+
+### Step 1: Checkout to the Original Branch
+First, make sure you are on your `fix-bug-online-offline-support` branch:
+
+```bash
+git checkout fix-bug-online-offline-support
+```
+
+### Step 2: Create a New Branch for Offline Changes
+Next, create a new branch for the offline changes based on your current branch, which contains all the commits you made:
+
+```bash
+git checkout -b fix-bug-offline-support
+```
+
+### Step 3: Identify and Reset to the Commit
+If you have the hash of the commit that you want to split away (let's call it `COMMIT_HASH`), you will need to reset the `fix-bug-offline-support` branch to the commit before the additional changes specific to online support. 
+
+```bash
+git reset --soft COMMIT_HASH^
+```
+
+The `^` signs that you want to reset to the parent commit of `COMMIT_HASH`. By doing this, your latest commits up to `COMMIT_HASH` will be uncommitted, and all changes will be in your working directory.
+
+### Step 4: Commit the Offline Changes
+Now, you can add the changes that are specific to offline support:
+
+```bash
+git add .
+git commit -m ""Changes specific to offline support""
+```
+
+### Step 5: Checkout Back to the Original Branch
+Now checkout back to the `fix-bug-online-offline-support` branch:
+
+```bash
+git checkout fix-bug-online-offline-support
+```
+
+### Step 6: Identify and Reset Again for Online Changes
+Follow the same process to reset back to the point where changes specific to the online support begin. If you have the hash of the last commit meant to stay in `fix-bug-online-offline-support`, do:
+
+```bash
+git reset --soft COMMIT_HASH_OF_ONLINE^
+```
+
+### Step 7: Commit Online Changes
+Now add changes meant for online support:
+
+```bash
+git add .
+git commit -m ""Changes specific to online support""
+```
+
+### Step 8: Clean Up
+Now, you should have two branches with your changes split:
+
+1. `fix-bug-online-support` containing only online changes.
+2. `fix-bug-offline-support` containing only offline changes.
+
+### Step 9: Verify
+Verify your commit history in both branches by running:
+
+```bash
+git log
+```
+
+### Bonus: Push Your Changes (If Needed)
+If you need to push these branches to the remote repository:
+
+```bash
+git push origin fix-bug-online-support
+git push origin fix-bug-offline-support
+```
+
+After these steps, you will have successfully split your commits into two separate branches based on their respective functionalities. If you have any questions or need clarification on any of the steps, feel free to ask!"
+P2-155858,"Question title: Download image blob from Google Photos using JavaScript and REST API
+Question body: I cannot download an image blob in my JavaScript client using the Google Photos REST API. My XMLHttpRequest is getting a 404. I have a valid OAuth token and can list the mediaItems. The token was generated using an offline access code. The same XMLHttpRequest download method works with both GDrive and Dropbox, allowing me to show download progress.
+
+I've tried using the ""=d"" and ""=w123h345-c"" baseUrl suffixes (where 123 and 345 are the respective width and height of the image). I've tried using both fetch and XMLHttpRequest with various combinations of credentialed access (e.g. using access_token as a URL param or in the Authorization header.
+
+Note that the same URL works fine in the Chrome URL bar, either downloading the file or showing the full-res version. I can also download the file from the command line using curl with the URL passing the access_token as a parameter. If I send the curl command using the OPTIONS setup, I do NOT get Access-Control-Allow-Origin in the response:
+
+curl --verbose --output foo -H ""Origin: http://localhost:3000"" -H ""Access-Control-Request-Method: GET"" -H ""Access-Control-Request-Headers: X-Requested-With"" -X OPTIONS ""https://lh3.googleusercontent.com/lr/<baseUrl>=d?access_token=<access_token>""
+
+Returns the following response headers:
+
+< HTTP/2 200 
+< access-control-expose-headers: Content-Length
+< etag: ""v3d""
+< expires: Fri, 01 Jan 1990 00:00:00 GMT
+< cache-control: private, max-age=86400, no-transform
+< content-disposition: attachment;filename=""MA-Distancing.png""
+< content-type: image/png
+< vary: Origin
+< x-content-type-options: nosniff
+< date: Thu, 06 Aug 2020 20:06:22 GMT
+< server: fife
+< content-length: 772787
+< x-xss-protection: 0
+< alt-svc: h3-29="":443""; ma=2592000,h3-27="":443""; ma=2592000,h3-T050="":443""; ma=2592000,h3-Q050="":443""; ma=2592000,h3-Q046="":443""; ma=2592000,h3-Q043="":443""; ma=2592000,quic="":443""; ma=2592000; v=""46,43""
+< 
+
+I've found a similar SO question with no answers.
+
+All of my testing has been on localhost:3000 since I do not yet have OAuth validation for the photoslibrary.readonly scope. I get the ""Advanced"" auth popup during testing, as expected, and the access_token is valid and can be used to list and get mediaItems, just not with the media downloads.
+
+export const xhrDownloadURL = (url, accessToken, body, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest()
+ xhr.open('GET', url)
+ if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
+ xhr.setRequestHeader('Access-Control-Allow-Credentials', true)
+ xhr.responseType = 'blob'
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e
+ const cancel = onProgress({ loaded, size: total })
+ if (cancel.type === CACHE_CANCELED) {
+ reject(new Error(`onProgress canceled download at range ${loaded} of ${total} in ${url}`))
+ }
+ }
+ }
+ xhr.onloadstart = updateProgress
+ xhr.onprogress = updateProgress
+ xhr.onabort = event => {
+ console.warn(`xhr ${url}: download aborted at ${event …[truncated]","Downloading an image blob from Google Photos using the REST API can be tricky, especially dealing with CORS and proper authentication. Here are steps you can take to troubleshoot and fix the 404 error you are encountering:
+
+### 1. Check HTTP URL Format
+Ensure that the URL you are trying to access is correctly formatted. Google Photos may require a specific format for URLs. For instance:
+- Using direct links like `https://lh3.googleusercontent.com/lr/...` along with the suffixes like `=d` or `=w123h345-c` should work if formatted correctly.
+- Ensure the `access_token` is being passed correctly without any encoding issues.
+
+### 2. Use the Authorization Header
+You mentioned you've tried both methods (URL parameters and headers) for passing the access token. The header method is typically more secure:
+```javascript
+xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+```
+
+### 3. CORS Issues
+The lack of `Access-Control-Allow-Origin` in your curl response indicates that the browser may block the request due to CORS policy. Here are some points to check:
+
+- Ensure that you are testing from the correct domain (localhost in this case).
+- Use a web server to serve your files instead of just opening an HTML file directly. You can use simple servers like `http-server` for Node.js.
+- If you're working in a development environment, you can also consider using CORS proxy temporarily for testing. (Not recommended for production)
+
+### 4. Check Media Item Permissions
+Ensure that the media item you are trying to access is shared correctly. If it's private or not shared to your OAuth token, it may return a 404 error even if the URL is correct. Double-check that your OAuth token has the necessary scopes for accessing the media library.
+
+### 5. Modify XMLHttpRequest for CORS
+Make sure your XMLHttpRequest includes the correct settings for CORS. You may need to specify `xhr.withCredentials = true` if your token is not working.
+
+### 6. Debugging Information
+Add more consoles or debugging to see what URL and token are being generated. Make sure there are no spaces or unwanted characters. 
+
+### Example Code Adjustments
+Here's a refined version of your code:
+```javascript
+export const xhrDownloadURL = (url, accessToken, onProgress) => new Promise((resolve, reject) => {
+ const xhr = new XMLHttpRequest();
+ xhr.open('GET', url, true); // Making sure to have async set to true.
+ 
+ if (accessToken) {
+ xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+ }
+ 
+ xhr.responseType = 'blob';
+ 
+ const updateProgress = e => {
+ if (onProgress) {
+ const { loaded, total } = e;
+ onProgress({ loaded, size: total });
+ }
+ };
+ 
+ xhr.onprogress = updateProgress
+ 
+ xhr.onload = () => {
+ if (xhr.status === 200) {
+ resolve(xhr.response);
+ } else {
+ reject(new Error(`Download failed with status: ${xhr.status}`));
+ }
+ };
+ 
+ xhr.onerror = () => {
+ reject(new Error('Error downloading file'));
+ };
+
+ xhr.send();
+});
+```
+
+### Test with CURL
+You can also continue using CURL to ensure the URL and the access token work as expected outside of your JavaScript client. This helps isolate whether the problem is with the request itself or the client code.
+
+### Summary
+1. Verify the URL and access token.
+2. Ensure proper CORS settings.
+3. Check media permissions.
+4. Debug with CURL and watch for error messages.
+
+With this approach, you should be able to identify and fix the issues related to downloading image blobs from Google Photos."
+P2-479585,"Question title: Loading Images into Java
+Question body: I've just started programming in java. Recently, however, I haven't been able to load images into my games. 
+
+I've tried loading them into a separate resource package and read/watched countless tutorials, but nothing seems to be working at all! 
+
+Can someone tell me what's wrong with the code or provide any suggestions? Any help would be much appreciated. 
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+
+public class Main extends JFrame{
+
+Image dbImage;
+Graphics dbg;
+
+//Variables for screen size
+int
+GWIDTH = 800,
+GHEIGHT = 500;
+
+//Dimension of gwidth and gheight
+Dimension screenSize = new Dimension (GWIDTH, GHEIGHT);
+
+public Main (){
+//constructor to spawn window
+this.setTitle (""Pond"");
+this.setSize(screenSize);
+this.setResizable(false);
+this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+this.setVisible(true);
+this.setBackground(Color.cyan);
+this.addKeyListener(new AL ());
+ImageIcon img = new ImageIcon (getClass().getResource(""/resources/ninja-png.gif""));
+
+}
+
+ public static void main (String[] args){
+
+ Main m = new Main ();
+ }
+
+ //Double Buffering
+ @Override
+
+ public void paint (Graphics g){
+
+dbImage = createImage (getWidth(), getHeight());
+dbg = dbImage.getGraphics ();
+draw (dbg);
+g.drawImage(dbImage, 0, 0, this); 
+
+ }
+
+ public void draw (Graphics g){
+ }
+ public void paintComponent (Graphics g){
+ }
+ //Event Listener Class
+ public class AL extends KeyAdapter {
+@Override
+public void keyPressed (KeyEvent e){
+}
+@Override
+public void keyReleased (KeyEvent e){
+ }
+ }
+
+ }","To fix the problem you are experiencing with loading images in Java, consider the following points:
+
+1. **Resource Path**: Ensure that you are using the correct relative path for your image resource. You are using `getClass().getResource(""/resources/ninja-png.gif"")`. This means that your resources should be located under a directory structure that is accessible from the root of your classpath (e.g., inside a folder named `resources` in your source directory). If these resources are packaged into a JAR file, they should be included properly in that structure. Referencing images using `Class.getResource()` is recommended since it allows for better dependency management and keeps everything together in the JAR file.
+
+2. **Loading Images**: It is generally better to use `ImageIO` for loading images, as it supports a wider range of formats and provides more informative error messages. If you continue to have issues with `ImageIcon`, consider switching to using `ImageIO.read()`, which might give you better insights if the image cannot be loaded.
+
+3. **Drawing the Image**: In your `paint` method, you should ensure the image is drawn correctly. If `dbImage` is `null`, then the image may not have loaded properly. Make sure to check that the image loading line does not return null and handle any potential `IOException` appropriately. This will help you catch issues with the image loading upfront.
+
+An updated portion of your code could look like this for better practices:
+
+```java
+Import javax.imageio.ImageIO;
+
+// Inside your constructor
+Try {
+ dbImage = ImageIO.read(getClass().getResource(""/resources/ninja-png.gif""));
+} catch (IOException e) {
+ e.printStackTrace();
+}
+```
+
+4. **Avoid Redundant Methods**: You have both `paint` and `paintComponent` methods. The `paintComponent` method should be overridden if you are using a JPanel, while you should not have both of them unless you are specifically managing double-buffering. Consider focusing on only one method for drawing operations.
+
+By following these recommendations, you should be able to resolve the issues related to loading images into your Java application. If problems persist, double-check the resource paths and project structure to ensure everything is set up correctly."
+P2-944857,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.","To address the issue of using AngularJS with Spring Security while sending a JSON request and encountering problems with the `UserandPasswordAuthenticationFilter`, you can follow these recommendations based on the information provided:
+
+1. **Change the Content-Type Header**: When making a POST request with AngularJS, ensure that the request's content type is correctly set so that Spring can handle it. Instead of transmitting the data as JSON, you can send the `username` and `password` as URL-encoded form data. This would involve structuring the `$http.post` call as follows:
+
+ ```javascript
+ var data = 'j_username=' + userInfo.username + '&j_password=' + userInfo.password;
+
+ $http({
+ method: 'POST',
+ url: 'login',
+ data: data,
+ headers: {
+ 'Content-Type': 'application/x-www-form-urlencoded'
+ }
+ }).success(function(data) {
+ // Some response handling
+ });
+ ```
+
+ This method allows you to avoid issues related to how Spring Security handles authentication parameters (which it expects as form data) rather than JSON, thereby resolving the problem where `request.getParameter('username')` and `request.getParameter('password')` return NULL. This approach is supported by.
+
+2. **Verify Request Mapping Method**: Ensure that the request mapping for the login endpoint is correctly set to handle POST requests. You need to have something like the following in your Spring Controller:
+
+ ```java
+ @RequestMapping(value = ""/login"", method = RequestMethod.POST)
+ public String loginPage(Model model) {
+ // handle login logic
+ return ""redirect:/home"";
+ }
+ ```
+
+ This setup guarantees that your `/login` path accepts POST requests, which is a necessary condition for the client-side request to be processed correctly (as seen in and ).
+
+3. **Avoiding Additional Filters**: Since your goal is to enable Spring Security to interpret the incoming data correctly as authentication parameters, adding custom filters might not be necessary if the above adjustments are made. Spring Security inherently expects the data in a specific format (application/x-www-form-urlencoded), and modifying your AngularJS code in this manner should suffice.
+
+[catatan: informasi tidak tersedia] further insights into the need for custom filters for parsing JSON strings. Following these recommendations should resolve the issue effectively."
+P2-367549,"Question title: Creating a promise without the new keyword
+Question body: After watching fun fun function, I decided not to use the new keyword.
+
+But here is a foundational example of how to use promises:
+
+var promise = new Promise(function(resolve, reject) {
+ // do a thing, possibly async, then…
+
+ if (/* everything turned out fine */) {
+ resolve(""Stuff worked!"");
+ }
+ else {
+ reject(Error(""It broke""));
+ }
+});
+
+Q: How do I create a promise without the use of the new keyword?","[catatan: informasi tidak tersedia] how to create a promise without using the `new` keyword. They primarily discuss how promises function, the importance of catching errors, and avoiding common pitfalls in promise construction. For creating a promise without `new`, you may want to look into using factory functions or existing Promise methods, but this specific guidance is not included."
+P2-827078,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$Cl …[truncated]","The `IllegalArgumentException: Unsupported class file major version x` is typically related to a mismatch between Java versions when using Apache Spark. The major version numbers correspond to Java versions as follows:
+
+- Java 8: Major Version 52
+- Java 9: Major Version 53
+- Java 10: Major Version 54
+- Java 11: Major Version 55
+- Java 12: Major Version 56
+
+From your logs, it seems that you upgraded from JDK 11 to JDK 12. The Spark version you are using (2.4.3) is not fully compatible with Java 12. Apache Spark 2.4.x, in general, is designed to work with Java 8 and supported with some limited functionality on Java 11, but it is not guaranteed to work on Java 12.
+
+Here’s how to resolve this issue:
+
+### Solution Steps:
+
+1. **Downgrade to JDK 8**: The most stable and recommended approach is to switch back to JDK 8, as Spark 2.4.3 is most compatible with it. You can uninstall JDK 11 and 12 and install JDK 8 instead.
+
+2. **Check Spark Compatibility**:
+ - If you absolutely need to use a later version of Java, you can consider upgrading to Apache Spark 3.x, which has improved support for later versions of Java. However, make sure to test your existing code as there may be breaking changes between versions.
+
+3. **Set JAVA_HOME**: Ensure that your `JAVA_HOME` environment variable is pointing to the correct Java version (if you’ve downgraded or switched to a different version). You can check this by running:
+ ```bash
+ echo $JAVA_HOME
+ ```
+ Make sure it's set to the path of your JDK 8 installation.
+
+4. **Rebuild and Restart Your Spark Application**: After downgrading or switching, ensure you rebuild your application and restart your Spark context.
+
+5. **Verify Your Spark Setup**: To confirm that your Spark instance is using the expected version of Java, run the following Spark command in the shell:
+ ```scala
+ println(System.getProperty(""java.version""))
+ ```
+ This should show Java version 1.8.x after switching to JDK 8.
+
+6. **Test RDD Actions**: After you have made these changes, test your RDD actions again to ensure that they operate without the IllegalArgumentException.
+
+By following these steps, you should be able to resolve the `IllegalArgumentException` and achieve compatibility in your Apache Spark development environment."
+P2-699494,"Question title: Second Do While statement not firing up
+Question body: The second Do While Statement not getting executing. The first step is to find the character ""<<"" and then extend the selection to "">>"" and then highlight in yellow. The code blocks works when executed separately. 
+
+Sub AcceptChanges()
+
+Dim WordContentt As Word.Range
+Dim sFindText As String
+Dim LastDigits As String
+
+Set WordContentt = ActiveDocument.Content
+
+sFindText = ""<<""
+
+With WordContentt.Find
+
+ Do While .Execute(Findtext:=sFindText)
+
+ LastDigits = Right(WordContentt.Sentences(1), 2)
+ If InStr(LastDigits, ""."") > 0 Then
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.MoveRight Unit:=wdCharacter, Count:=-2, Extend:=wdExtend
+ Word.Selection.Range.Revisions.RejectAll
+
+ Else
+
+ WordContentt.Sentences(1).Select
+ Word.Selection.Range.Revisions.RejectAll
+
+ End If
+
+ Loop
+ End With
+
+Word.Selection.HomeKey
+
+With WordContentt.Find
+
+Do While .Execute(Findtext:=sFindText)
+ Word.Selection.Select
+ Word.Selection.MoveEndUntil Cset:="">>""
+ Word.Selection.MoveRight Unit:=wdCharacter, Count:=2, Extend:=wdExtend
+ Word.Selection.Range.HighlightColorIndex = 7
+
+ Loop
+
+End With
+
+End Sub","[catatan: informasi tidak tersedia] information regarding the issues with the second Do While statement not executing in your code. 
+
+However, looking at your code, one possible reason for the second Do While loop not executing could be related to how the Find execution is being handled. The second loop also uses `.Execute(Findtext:=sFindText)`, which may not find any more occurrences after the first loop completes its execution and modifies the document. 
+
+You can consider adding some debug statements (e.g., `Debug.Print`) to check whether any further matches are being found after the first loop, or inspect if the selection or range is being reset correctly before entering the second loop.
+
+If you need more insights or specific steps to resolve the issue, [catatan: informasi tidak tersedia] this aspect."
+P2-729270,"Question title: Running simple Hadoop map/reduce tutorial
+Question body: Any ideas why the simple Hadoop map/reduce tutorial is flagging up an error for me. This is the code, copied directly from Apache's tutorial:
+
+public class Mining {
+
+public static class MapClass extends MapReduceBase implements Mapper<LongWritable, Text, Text, IntWritable> {
+ private final static IntWritable one = new IntWritable(1);
+ private Text word = new Text();
+
+ public void map(LongWritable key, Text value, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ String line = value.toString();
+ StringTokenizer tokenizer = new StringTokenizer(line);
+ while (tokenizer.hasMoreTokens()) {
+ word.set(tokenizer.nextToken());
+ output.collect(word, one);
+ }
+ }
+}
+
+public static class Reduce extends MapReduceBase implements Reducer<Text, IntWritable, Text, IntWritable> {
+ public void reduce(Text key, Iterator<IntWritable> values, OutputCollector<Text, IntWritable> output, Reporter reporter) throws IOException {
+ int sum = 0;
+ while (values.hasNext()) {
+ sum += values.next().get();
+ }
+ output.collect(key, new IntWritable(sum));
+ }
+}
+
+public static void main(String[] args) throws Exception {
+ JobConf conf = new JobConf(Mining.class);
+ conf.setJobName(""wordcount"");
+
+ conf.setOutputKeyClass(Text.class);
+ conf.setOutputValueClass(IntWritable.class);
+
+ conf.setMapperClass(MapClass.class);
+ conf.setCombinerClass(Reduce.class);
+ conf.setReducerClass(Reduce.class);
+
+ conf.setInputFormat(TextInputFormat.class);
+ conf.setOutputFormat(TextOutputFormat.class);
+
+ FileInputFormat.setInputPaths(conf, new Path(args[0]));
+ FileOutputFormat.setOutputPath(conf, new Path(args[1]));
+
+ JobClient.runJob(conf);
+}
+} 
+
+The error is at compile-time and is:
+
+The type Mapper is not generic; it cannot be parameterized with arguments <LongWritable, Text, Text, IntWritable>
+
+I've read elsewhere this can be caused by using outdating Hadoop jar files in your project. I'm using the newest stable jar, hadoop-core-1.2, and I've tried with 0.20 as well. Any suggestions as to what the problem is?
+
+Edit - List of imports:
+
+import java.io.IOException;
+import java.util.*;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.conf.*;
+import org.apache.hadoop.io.*; 
+import org.apache.hadoop.mapred.*;
+import org.apache.hadoop.util.*;","The error you are encountering, ""The type Mapper is not generic; it cannot be parameterized with arguments <LongWritable, Text, Text, IntWritable>"", suggests that there is a mismatch between the version of the Hadoop library you are using and the code you are trying to compile.
+
+The code you provided is designed for a more modern version of the Hadoop API that supports generics for Mapper and Reducer classes. However, you mentioned that you are using `hadoop-core-1.2`, which is quite outdated and does not support this generic style. Instead, the older Hadoop API version uses a non-generic type for Mapper, which means the signature should not include type parameters.
+
+To resolve this issue, you have two main options:
+
+1. **Update your Hadoop version**: If possible, switch to a more recent version of Hadoop that supports the generic Mapper and Reducer signatures, such as Hadoop 0.20 or later, which allows you to use the parameterized types as you have in your code.
+
+2. **Modify your code to fit the older API**: If you need to stick with `hadoop-core-1.2`, you would rewrite your Mapper and Reducer as follows:
+
+```java
+Public static class MapClass extends MapReduceBase implements Mapper {
+ private final static IntWritable one = new IntWritable(1);
+ private Text word = new Text();
+
+ public void map(Object key, Text value, OutputCollector output, Reporter reporter) throws IOException {
+ String line = value.toString();
+ StringTokenizer tokenizer = new StringTokenizer(line);
+ while (tokenizer.hasMoreTokens()) {
+ word.set(tokenizer.nextToken());
+ output.collect(word, one);
+ }
+ }
+}
+
+Public static class Reduce extends MapReduceBase implements Reducer {
+ public void reduce(Text key, Iterator values, OutputCollector output, Reporter reporter) throws IOException {
+ int sum = 0;
+ while (values.hasNext()) {
+ sum += ((IntWritable) values.next()).get();
+ }
+ output.collect(key, new IntWritable(sum));
+ }
+}
+```
+
+This modification removes the generic type parameters, making your code compatible with `hadoop-core-1.2`.
+
+[catatan: informasi tidak tersedia] further installation or library management steps to assist with updating your Hadoop setup or dependencies in your project environment."
+P2-416353,"Question title: Git pull fatal: Out of memory, malloc failed
+Question body: I've a repo on https://bitbucket.org/
+
+A few days ago by a mistake big number of image files were pushed in the repo. then files were deleted via another push. After that repo worked OK, but today when I try to pull from the repo:
+
+$ git pull
+Password for 'https://repo@bitbucket.org': 
+warning: no common commits
+remote: Counting objects: 4635, done.
+remote: Compressing objects: 100% (1710/1710), done.
+fatal: Out of memory, malloc failed (tried to allocate 4266852665 bytes)
+fatal: index-pack failed 
+
+I've tried:
+
+git config --global pack.windowMemory 1024m
+
+$ git count-objects -v
+count: 9
+size: 48
+in-pack: 4504
+packs: 1
+size-pack: 106822
+prune-packable: 0
+garbage: 0
+
+No luck there, not sure what actions should i take next...
+
+The size of the repo should be around 10-20m of code. what actions should i take next?
+
+UPDATE 1
+
+i executed these commands:
+
+$ git filter-branch --index-filter 'git rm --cached --ignore-unmatch public/images/*' HEAD
+Rewrite a1c9fb8324a2d261aa745fc176ce2846d7a2bfd7 (288/288)
+WARNING: Ref 'refs/heads/master' is unchanged
+
+and
+
+$ git push --force --all
+Counting objects: 4513, done.
+Compressing objects: 100% (1614/1614), done.
+Writing objects: 100% (4513/4513), 104.20 MiB | 451 KiB/s, done.
+Total 4513 (delta 2678), reused 4500 (delta 2671)
+remote: bb/acl: ayermolenko is allowed. accepted payload.
+To https://repo@bitbucket.org/repo.git
+ + 203e824...ed003ce demo -> demo (forced update)
+ + d59fd1b...a1c9fb8 master -> master (forced update)
+
+Pull then works ok:
+
+$ git pull
+Already up-to-date.
+
+But when I try to clone repo I get
+
+~/www/clone$ git clone git@bitbucket.org:repo.git
+Cloning into 'clone'...
+remote: Counting objects: 5319, done.
+remote: Compressing objects: 100% (1971/1971), done.
+fatal: Out of memory, malloc failed (tried to allocate 4266852665 bytes)
+fatal: index-pack failed
+
+UPDATE 2
+
+Sadly enough I didn't find all of the large files. Some are still left. So I asked support to kill all the logs of the repo
+
+UPDATE 3
+
+In the end I had to kill old & create a new repo.","Faced with the `Out of memory, malloc failed` error during Git operations can be quite challenging, especially when dealing with large files that have been pushed to your repository. In your situation, it seems that there were large image files committed to the repository, which later caused issues during operations like `pull` and `clone`. Here’s a breakdown of steps to consider for resolving such issues, as well as an explanation of the actions you've taken:
+
+### Steps to Resolve Memory Issues in Git
+
+1. **Check Git Large File Storage (LFS)**:
+ If you regularly deal with large files, consider using [Git LFS](https://git-lfs.github.com/). Git LFS is an extension that helps manage large files, by storing them outside your normal repository, which can prevent future memory issues.
+
+2. **Clean Up History**:
+ If you cleared some files using `git filter-branch`, ensure that:
+ - You target all large files correctly.
+ - No leftover large files remain in the history. You can confirm this by checking the size of objects in the repository using:
+ ```bash
+ git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectname) %(rest)' | grep '^blob'
+ ```
+
+3. **Using BFG Repo-Cleaner**:
+ For cleaning repositories, especially if you are looking to remove large files, the [BFG Repo-Cleaner](https://rtyley.github.io/bfg-repo-cleaner/) might be a more efficient tool compared to `git filter-branch`. It handles large files and can simplify the process.
+ ```bash
+ bfg --delete-files ""*.png""
+ ```
+
+4. **Prune Old Objects**:
+ After cleaning up the history, it’s a good idea to prune old, unreachable Git objects:
+ ```bash
+ git reflog expire --expire=now --all
+ git gc --prune=now --aggressive
+ ```
+
+5. **Repository Settings on Bitbucket**:
+ If other methods haven't worked, reach out to Bitbucket support. They have tools to help on their server-side if objects are still persisting after you've removed them locally.
+
+6. **Creating a New Repository**:
+ As you updated in your third update, creating a new repository is sometimes the cleanest solution, especially if remnants of large files persist. By starting fresh, you can set up the project without old baggage, especially when the size isn't intended to grow.
+
+### Summary
+Your problem stemmed from untracked large files that were not fully removed even after some actions. The actions you've taken (like working with `git filter-branch` and pushing changes) are right, but clearly, the residual presence of large files in history kept causing memory allocation problems during operations.
+
+Creating a new repository, though perhaps not ideal, is sometimes the most effective path forward if history cleanup becomes too complex. Ensure to set up Git LFS or similar measures in place in your new project to prevent these types of issues in the future."
+P2-140906,"Question title: ng-click event on html5 datalist not working angularjs
+Question body: Iam trying an auto search and on selecting a product., I need to redirect to the product URL associated to selected dropdown. Iam able to get all search results.
+
+I have created datalist for all search list and created ng-click event on datalist to send the selected details to controller. But ng-click is not working in datalist. Can you help me out
+
+for.eg. in (key,data) ., I need to show data in front end search box., but on selecting that data from datalist., I need to send its respective key to controller
+
+problematic section for your reference (Full code in plunker):
+
+<h2>Custom search field</h2>
+ <div id=""custom-search-input"">
+ <div class=""input-group col-md-12"">
+ <input type=""text"" class=""form-control input-lg"" list=""suggestions"" placeholder=""search"" ng-model=""obj.searchText"" ng-focus=""searchSuggest()"" />
+ <span class=""input-group-btn"">
+ <button class=""btn btn-info btn-lg"" type=""button"" ng-click=""showProduct(obj)"">
+ <i class=""glyphicon glyphicon-search""></i>
+ </button>
+ </span>
+ </div>
+ </div>
+ <div>
+ <datalist id=""suggestions"">
+ <p ng-repeat=""values in suggestionResults track by $index""><option ng-repeat=""(key,data) in values"" value=""{{data}}"" ng-model=""selectedProduct"" ng-click=""showProduct({key: key, data: data})""></p>
+ </datalist>
+
+ </div>
+
+ Here in above code., u can see key and data. I need to just show Data value but on selecting one option., i need to send the respective URL link to conroller. Created datalist in ng-repeat
+
+ 
+ Please select a value from dropdown in textbox from plunker link below
+
+*
+
+ I have updated plunker so that URL also can be seen in search
+ dropdown., I need to pass that URL to conroller in short. please help
+ me how to achieve it
+
+*
+
+ plnker code here","To resolve the issue where the `ng-click` event is not functioning correctly within an HTML5 `<datalist>` in AngularJS, you can modify your approach to handling the selection of items.
+
+1. **Use a different approach for interactions**: The `<option>` elements within a `<datalist>` do not trigger AngularJS directives like `ng-click`. Instead of placing `ng-click` on the `<option>`, you can attach the functionality to the associated input field. You need to handle a change event when a user selects an item from the `<datalist>`. You can do this using `ng-change` on the `<input>` element which is associated with the `<datalist>`.
+
+2. **Example Modification**:
+ - Remove the `ng-click` from your `<option>` elements.
+ - Use `ng-change` on your input and call a function that gets the selected value and its corresponding key.
+
+Here's how you could modify the code:
+
+```html
+<input type=""text"" class=""form-control input-lg"" list=""suggestions"" placeholder=""search"" ng-model=""obj.searchText"" ng-change=""updateSelection()"" />
+<datalist id=""suggestions"">
+ <option ng-repeat=""values in suggestionResults track by $index"" ng-repeat=""(key,data) in values"" value=""{{data}}"">{{data}}</option>
+</datalist>
+```
+
+3. **Create the `updateSelection` Function**: In your controller, you need to define a function that updates the selection based on the input value:
+
+```javascript
+$scope.updateSelection = function() {
+ const selectedData = $scope.obj.searchText;
+ const selectedItem = $scope.suggestionResults.find(value => value.data === selectedData);
+ 
+ if (selectedItem) {
+ $scope.showProduct({ key: selectedItem.key, data: selectedData });
+ }
+};
+```
+
+This way, when a user selects an item from the suggestions in the `<datalist>`, it will update your model accordingly and trigger the necessary function without needing to rely on `ng-click` being on the `<option>`, which is ineffective in a `<datalist>` context ().
+
+Please let me know if you need further assistance!"
+P2-436942,"Question title: Async $cacheFactory with $http and $resource
+Question body: I am attempting to implement an async cache on top of $resource using $cacheFactory. 
+
+Poking around in the $http source it appears to support returning promises from the cache. I would assume that after that I could simply resolve the promise with cache data or reject it and let $http do its thing, which then would put data back in the cache. Problem is.. I just doesn't work. Does $http ACTUALLY support promises?
+
+https://github.com/angular/angular.js/blob/master/src/ng/http.js#L895
+
+ if (cache) {
+ cachedResp = cache.get(url);
+ if (isDefined(cachedResp)) {
+ if (isPromiseLike(cachedResp)) {
+ // cached request has already been sent, but there is no response yet
+ cachedResp.then(removePendingReq, removePendingReq);
+ return cachedResp;
+ } else {
+ // serving from cache
+ if (isArray(cachedResp)) {
+ resolvePromise(cachedResp[1], cachedResp[0], shallowCopy(cachedResp[2]), cachedResp[3]);
+ } else {
+ resolvePromise(cachedResp, 200, {}, 'OK');
+ }
+ }
+ } else {
+ // put the promise for the non-transformed response into cache as a placeholder
+ cache.put(url, promise);
+ }
+ }
+
+This is were $http handles the caching, as you can see it does actually check if a promise is returning (Line #898). But it appears that both resolving or reject simply clears the request from the pending queue. How do I actually send the data or single $http to continue the request?
+
+Here is a Plunker of about what I'm trying to accomplish.
+
+http://plnkr.co/edit/TwXumrAunG9b5JKo5OlB?p=preview","[catatan: informasi tidak tersedia] specifics about implementing an async cache on top of `$resource` using `$cacheFactory`. However, they do provide insights into how `$http` works with cache and promises.
+
+We learn that `$http` supports caching responses where it checks for cached responses, and if a cached response is a promise, it waits for the promise to resolve before serving the data. This is shown in the code snippet where `$http` handles cached promises (). Additionally, when a request is cached, and if there is no response yet, `$http` places the promise in the cache as a placeholder ().
+
+Moreover, it's emphasized that when you fetch cached data and receive a promise, you need to ensure that the original request chain can handle resolving the data correctly. This involves either resolving the cached data appropriately or rejecting the promise to trigger a fresh request (). 
+
+If you're experiencing issues with `$cacheFactory` and `$http` where the cache doesn't seem to behave as expected, consider checking the URL being used with the cache, ensuring it includes any query parameters, as cached data is stored with the full URL (). 
+
+For more precise guidance on making an async cache for `$resource`, [catatan: informasi tidak tersedia] that."
+P2-576916,"Question title: CORBA/Webstart application doesn't work with Java7u55 anymore
+Question body: My CORBA/Webstart application using an alternative ORB implementation (OpenORB) doesn't work with Java7u55 anymore.
+
+The following exception occurs:
+
+Error org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+org.omg.CORBA.INITIALIZE: can't instantiate default ORB implementation org.openorb.CORBA.ORBSingleton vmcid: 0x0 minor code: 0 completed: No
+ at org.omg.CORBA.ORB.create_impl_with_systemclassloader(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ at org.openorb.CORBA.kernel.OpenORBLoader.init(Unknown Source)
+ at org.openorb.CORBA.ORB.set_parameters(Unknown Source)
+ at org.omg.CORBA.ORB.init(Unknown Source)
+ ...
+Caused by: java.lang.ClassNotFoundException: org.openorb.CORBA.ORBSingleton
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.net.URLClassLoader$1.run(Unknown Source)
+ at java.security.AccessController.doPrivileged(Native Method)
+ at java.net.URLClassLoader.findClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at sun.misc.Launcher$AppClassLoader.loadClass(Unknown Source)
+ at java.lang.ClassLoader.loadClass(Unknown Source)
+ at java.lang.Class.forName0(Native Method)
+ at java.lang.Class.forName(Unknown Source)
+ ... 17 more
+
+I think a a change in orb.omg.CORBA.ORB.init() is the reason the class for the ORB implementation wasn't found anymore as SystemClassLoader is used here now to create the ORB instance instead of current Thread's ContextClassLoader as before.
+
+As a workaround I've copied the Jar containing org.omg.CORBA API of the ORB implementation I'm using to <jre-home>/lib/endorsed/ expecting that it will be used instead but still the implementation in rt.jar is used.
+
+Any ideas how to work around this problem?","The issue you're experiencing with the CORBA/WebStart application not working with Java 7u55 is related to changes made in that update, specifically with how the Java Runtime Environment (JRE) handles class loading for ORB implementations. Here are steps to diagnose and potentially work around the problem:
+
+### Issue Overview
+
+The core problem arises because the `ORB.init()` method begins using the System ClassLoader instead of using the current thread's ContextClassLoader. As a result, your application cannot find the `org.openorb.CORBA.ORBSingleton` class, as it's not in the expected classpath.
+
+### Workarounds
+
+Here are several strategies to resolve the `ClassNotFoundException`:
+
+1. **Update Application Code**:
+ - If you have the ability to modify the application code, you can set the thread context class loader explicitly before calling `ORB.init()`:
+ ```java
+ Thread.currentThread().setContextClassLoader(yourClassLoader);
+ ORB orb = ORB.init(args, properties);
+ ```
+ - Ensure `yourClassLoader` is set to the ClassLoader which can find `org.openorb.CORBA.ORBSingleton`.
+
+2. **JAR Placement**:
+ - When you copied the JAR to `<jre-home>/lib/endorsed/`, it might not have the desired effect. Make sure:
+ - The correct JAR file containing your ORB implementation is placed there and it is compiled in a compatible way for the JRE.
+ - Additionally, verify that there are no conflicting versions of the CORBA API already present in the `rt.jar`.
+
+3. **Class Loader Configuration in WebStart**:
+ - If you're using JNLP (Java Network Launch Protocol) to launch your application, you can specify the JAR file in the JNLP file. Make sure to include the necessary libraries as part of the JNLP:
+ ```xml
+ <resources>
+ <j2se version=""1.7+"" />
+ <jar href=""your-corbajars/openorb.jar"" />
+ <!-- Other required jars -->
+ </resources>
+ ```
+
+4. **Use Different ORB Implementation**:
+ - If OpenORB is proving too problematic and if time is a critical factor, consider switching to a different ORB implementation that's still actively maintained and compatible with Java 7u55 or higher. Implementations like Apache ORB or JacORB might be alternatives to consider.
+
+5. **Fallback to Previous Java Version**:
+ - Though not ideal, if the application functionality is critical and other approaches do not work, consider rolling back to an earlier version of Java (prior to 7u55) where your application was functioning properly. However, be cautious about security vulnerabilities that may be patched in later versions.
+
+### Debugging
+
+1. **Verbose Class Loading**:
+ - Enable verbose class loading by running your application with the `-verbose:class` option. This will help trace where and how classes are being loaded, thus identifying whether your classpath is correctly established.
+
+2. **Check Permissions**:
+ - If you are running the application in a restricted environment (sandbox), check if your application has the necessary permissions to access the classes and resources it needs.
+
+### Conclusion
+
+The change in behavior in Java 7u55 regarding the context class loader is indeed a significant shift when using CORBA, especially with a non-standard ORB implementation. The above solutions aim to workaround the immediate issue while considering longer-term strategies for compatibility and maintainability."
+P2-725045,"Question title: how to validate not null elements using with schemaValidation in JAX-WS/JAXB
+Question body: I am implementing java-first web services using JAX-WS and trying to use the @SchemaValidation to validate required elements that are in my webMethod parameters.
+here is how I declare my required attribute;
+
+@XmlElement(required=true) maps my wsdl schema perfectly(minOccur is not 0 anymore) but the schemaValidation in not validating the passed null elements. 
+
+@XmlElement(required=true, nillable=false)
+public String getClubName() {
+ return clubName;
+}
+
+Any client that uses my API can pass null elements. I don't have a way to prevent this using JAXB.
+
+On the other hand bean validation is working as follows. However not for String fields
+
+@Column(name = ""FOUNDATION_YEAR"", nullable = false) 
+private Integer foundationYear; //schemaValidation validates
+
+@Column(name = ""CLUB_NAME"", length=100, nullable = false)
+private String clubName; //schemaValidation does not validate
+
+How can I use schemaValidation to validate string values? One way is to put restrictions but you can not do that when using java-first web services
+
+<xsd:simpleType name=""NotEmptyString"">
+ <xsd:restriction base=""xsd:string"">
+ <xsd:minLength value=""1""/>
+ </xsd:restriction>
+</xsd:simpleType>
+
+related posts;
+
+Validation for generated JAXB Classes (JSR 303 / Spring)
+
+How to enable schema validation so that JAXB rejects empty element?","To validate non-null elements in JAX-WS/JAXB and enforce string values to be not only non-null but also non-empty, you need to combine both schema validation and bean validation effectively. Here's how you can achieve this:
+
+### 1. Update Your Schema
+
+Since you mentioned that you can’t modify the schema directly in a Java-first web service, you can create a custom simple type for non-empty strings. However, if your setup allows you to manipulate the WSDL and schema files, you could define a custom type like you've shown:
+
+```xml
+<xsd:simpleType name=""NotEmptyString"">
+ <xsd:restriction base=""xsd:string"">
+ <xsd:minLength value=""1""/>
+ </xsd:restriction>
+</xsd:simpleType>
+```
+
+Using this `NotEmptyString` type instead of `xsd:string` will ensure that JAXB will not accept empty strings when schema validation is taking place.
+
+### 2. Modify Your Java Class
+
+You can then reference this `NotEmptyString` type in your JAXB class:
+
+```java
+@XmlElement(required = true, nillable = false)
+protected NotEmptyString clubName;
+
+public NotEmptyString getClubName() {
+ return clubName;
+}
+
+public void setClubName(NotEmptyString clubName) {
+ this.clubName = clubName; // Ensure this is not null and not empty
+}
+```
+
+### 3. Bean Validation with Annotations
+
+If you want to use Bean Validation (JSR 303/JSR 380) for your string fields, they can also be leveraged to enforce non-empty validations. This can be accomplished by using the `@NotNull` and `@NotEmpty` or `@Size` annotations from the appropriate validation library, such as Hibernate Validator.
+
+For the `clubName`, your Java class can look like this:
+
+```java
+import javax.validation.constraints.NotNull;
+import javax.validation.constraints.Size;
+
+public class YourRequestClass {
+
+ @XmlElement(required = true, nillable = false)
+ @NotNull(message = ""Club Name must not be null"")
+ @Size(min = 1, message = ""Club Name must not be empty"")
+ private String clubName;
+
+ public String getClubName() {
+ return clubName;
+ }
+
+ public void setClubName(String clubName) {
+ this.clubName = clubName;
+ }
+}
+```
+
+### 4. Validator Configuration
+
+Make sure to configure your JAX-WS service to enable Bean Validation:
+
+```java
+import javax.jws.WebService;
+import javax.validation.Validation;
+import javax.validation.Validator;
+
+@WebService
+public class YourWebService {
+
+ private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+ public void yourWebMethod(YourRequestClass request) {
+ // Validate the request using the validator
+ Set<ConstraintViolation<YourRequestClass>> violations = validator.validate(request);
+ if (!violations.isEmpty()) {
+ StringBuilder sb = new StringBuilder();
+ for (ConstraintViolation<YourRequestClass> violation : violations) {
+ sb.append(violation.getMessage()).append(""\n"");
+ }
+ throw new IllegalArgumentException(sb.toString());
+ }
+
+ // Continue processing...
+ }
+}
+```
+
+### 5. Enforce Schema Validation
+
+Finally, to enforce schema validation, ensure that you enable schema validation on your JAX-WS endpoint. This can be performed by setting the property in the configuration of the service or while creating the endpoint.
+
+### Summary
+
+By defining custom types in your schema and using annotations that support validation, you can effectively ensure that strings are neither null nor empty in your JAX-WS web service. Additionally, combining schema validation with bean validation provides a robust solution to ensure the integrity of the data being processed."
+P2-476046,"Question title: How to choose SQL DDL type parameters?
+Question body: All the SQL dialects I've seen use to either allow or to require to specify an integer argument for some of the data types they support when defining a table. But I haven't managed to find any comprehensive information (at least for MySQL and SQLite) about what exactly do these numbers mean and how to chose them adequately...","[catatan: informasi tidak tersedia] specific information about how to choose integer argument values for SQL DDL type parameters in MySQL and SQLite. Thus, I cannot provide an answer."
+P2-477115,"Question title: Why precision_recall_fscore_support returns 2 values?
+Question body: I am using precision_recall_fscore_support for the first time
+
+precision, recall, fscore, support = score(y_test, y_pred)
+
+print('precision: {}'.format(precision))
+print('recall: {}'.format(recall))
+print('fscore: {}'.format(fscore))
+print('support: {}'.format(support))
+
+But I get 2 values for each
+
+precision: [0.67420814 0.67032967]
+recall: [0.62343096 0.71764706]
+fscore: [0.64782609 0.69318182]
+support: [239 255]
+
+Why do I have 2 values for each evaluation?
+
+and how I would get the standard precision/recall/f1score?","The reason you are receiving two values for precision, recall, and F1-score when using `precision_recall_fscore_support` is that you are likely working with a multi-class classification problem. In this scenario, the function calculates these metrics for each class separately. The two values represent the metrics for each of the classes in your dataset.
+
+To clarify, if your labels contain two classes, like `[0, 1]`, the output of `precision_recall_fscore_support` will give you metrics for both classes, thus resulting in two separate values for each metric (precision, recall, F1-score). This behavior is consistent with how the functions are designed to operate with multiple classes. For instance, using `precision_recall_fscore_support(y_train, y_train_pred, labels=[0, 1, 2])` would yield results corresponding to each label specified ().
+
+If you want to obtain a single average score for precision, recall, and F1-score, you can specify the `average` parameter when calling the function. For example, using `average='weighted'` would calculate the metrics while taking the support (the number of true instances for each label) into account, providing you a weighted average across the classes. Here's how you can modify your code:
+
+```python
+precision, recall, fscore, support = precision_recall_fscore_support(y_test, y_pred, average='weighted')
+```
+
+This would give you a single value for each metric, summarizing the performance across all classes as mentioned in the documentation (, )."
+P2-193140,"Question title: spell checker reccommendation
+Question body: have been going through here and google looking for a spellcheck solution. I see there are LOTS of items, but most of them are a year or more old...so I'm bringing the subject up for a fresh perspective. The project is a vs2010 c# winforms with currently 18 windows and growing. So definately want something easy to implement. We currently have the program being used by clients, so I would want the upgrade from their perspective to be seemless.
+
+We currently don't require our clients to have MS Word, and we prefer to not require it. So, trying to stay away from this one.
+
+NetSpell was looking like the solution, but once I started looking at the project, it appears to be completely abandoned.
+
+The NHunspell was another possibility, but on their website the latest news was from Oct 2010.
+
+I see that the WPF has the spellchecker class, and while some say it's ok to integrate with the winforms, others (such as Jon Skeet whom I find very knowledgable) say don't do it. Has this changed, because most post I see like this are over a year old...
+
+Is there something else out there, free, that most likely won't be abandoned a week after I start using it?
+
+Thanks,
+Dave K.","Hi Dave,
+
+It sounds like you're in need of a reliable and easy-to-integrate spell-checking solution for your C# WinForms application. Given your requirements—no dependencies on MS Word and a preference for a solution that won’t be abandoned—I recommend considering a few alternatives and strategies.
+
+### 1. NHunspell
+Even though you mentioned concerns about NHunspell being from 2010, it is one of the most common libraries for spell checking in .NET applications. NHunspell is based on Hunspell, which is widely used in many applications because of its capability to handle various languages and custom dictionaries. 
+- **Integration**: NHunspell can be easily integrated into your WinForms application. You can load dictionaries and use its API for spell-checking without too much overhead.
+- **Updating Dictionaries**: Ensure you download the latest dictionary files (.dic and .aff) from an open-source repository to keep your application up to date.
+
+### 2. Using NuGet Packages
+Check NuGet for active spell-check libraries. Some packages have been actively maintained and might suit your needs:
+- **SpellCheck**: A .NET spell checker can be found on NuGet, which can often be integrated directly into your project. Search for packages like `SpellChecker` or `SpellCheck.NET` and check their documentation on integration.
+ 
+### 3. Custom Implementation
+If external libraries seem unreliable, you might consider implementing a basic spell checker yourself. Here’s how:
+- **Word Lists**: Collect a list of correctly spelled words (a dictionary) for the languages you want to support. This can be as simple as using a text file with one word per line.
+- **Algorithm**: Use a straightforward algorithm for spell-checking that checks words against this list, possibly with simple suggestions based on string similarity (like Jaccard distance).
+
+### 4. WPF SpellChecker
+While Jon Skeet mentioned the challenges of integrating WPF with WinForms, it can be done using the `ElementHost` control to embed WPF elements. However, this approach may be more complex than needed. Consider this option only if you’re looking to implement other WPF features in your application.
+
+### 5. User Feedback and Reporting
+For any approach you choose, ensure:
+- **User Feedback**: Provide a simple mechanism for users to report unrecognized words. This will assist in improving your dictionary over time.
+- **Seamless Update Process**: Create a process to create updates for the dictionary files without requiring users to perform complex updates.
+
+### Steps for Implementation:
+1. Choose the library or method you want to use.
+2. Create a simple user interface, like a button for spell-checking and a text box for displaying corrections or suggestions.
+3. Enable the user to add custom words to the dictionary.
+4. Test thoroughly in your current environment to ensure that the upgrade is seamless for your clients.
+
+### Conclusion
+While finding a free and actively maintained spell-checking library might take some research, using a solution like NHunspell or a community-supported library from NuGet can satisfy your needs without requiring MS Word. Additionally, consider creating a custom solution if you want more control.
+
+Feel free to reach out if you need more specific examples or help with implementation!
+
+Best regards,
+[Your Name]"
+P2-452690,"Question title: Return extended object in .map function from service to controller as promise
+Question body: What I am trying to get done is extend JSON object in service and then pass it to controller.
+
+JSON came to service from another service which makes backend call.
+
+The code is pretty complicated so I add comments and console.logs:
+
+ //get games config object from another service
+ gamesConfig: gamesConfigService.gamesConfig(),
+
+ // prepare name of games icons. This is support function executed in next method
+ transformSpace: function(subject) {
+ var ensuredSubject = subject.toString().toLowerCase();
+ var transformedSubject = ensuredSubject.replace(/ /g, '_');
+ return transformedSubject;
+ },
+
+ //add iconname property to game config object
+ extendGameConfig: function() {
+
+ var that = this;
+
+ this.gamesConfig
+ .then(function (response) {
+
+ console.log(response.data); // this works and console.log my JSON
+
+ response.data.map(function(obj) {
+
+ return new Promise(function(res){
+ angular.extend(obj, {
+ iconname: that.transformSpace(obj.attributes.name) + ""_icon.png""
+ });
+ });
+
+ });
+
+ }, function () {
+ console.log('errror');
+ });
+
+This contains one support method transformSpace and main method which is not passing data correctly. ( I think )
+
+I'm trying to receive this promise in controller by:
+
+theService.getGamesObj.extendGameConfig()
+ .then(function (response) {
+ $scope.allGames = response;
+ console.log($scope.allGames);
+ }, function () {
+ console.log('err')
+ });
+
+And then I'll use it in view. For now code above doesn't work and give me following error:
+
+ TypeError: Cannot read property 'then' of undefined","To fix the problem of returning an extended JSON object in the `.map` function as a promise from your service, you'll need to ensure that the promises you create within the `.map` function are properly coordinated so that the function itself can return a promise. Here is how you can modify your code:
+
+1. Use `Promise.all` to return a single promise that resolves when all of the promises in the `.map` array are resolved.
+2. Ensure that the `.map` function is correctly returning the modified objects.
+
+Here is an updated version of your `extendGameConfig` method:
+
+```javascript
+ExtendGameConfig: function() {
+ var that = this;
+
+ return this.gamesConfig // Make sure to return the promise
+.then(function (response) {
+ console.log(response.data); // Log the received JSON
+
+ // Use Promise.all to resolve all promises returned in the map
+ return Promise.all(response.data.map(function(obj) {
+ // Return the promise for each object
+ return new Promise(function(res) {
+ angular.extend(obj, {
+ iconname: that.transformSpace(obj.attributes.name) + ""_icon.png""
+ });
+ res(obj); // Resolve the promise with the modified object
+ });
+ }));
+
+ }, function () {
+ console.log('error');
+ });
+}
+```
+
+In this corrected code:
+
+- The `extendGameConfig` method now returns the result of `Promise.all`.
+- Each `Promise` inside the `.map` callback resolves after modifying the object.
+
+In your controller, the way you call `extendGameConfig` remains the same, and it should correctly receive the extended objects:
+
+```javascript
+TheService.getGamesObj.extendGameConfig()
+.then(function (response) {
+ $scope.allGames = response;
+ console.log($scope.allGames);
+ }, function () {
+ console.log('err');
+ });
+```
+
+This change will ensure that when you call your service function, it will return a resolved promise containing the modified game config objects, and thus remove the ""TypeError: Cannot read property 'then' of undefined"" error from occurring.
+
+[catatan: informasi tidak tersedia] the need for `Promise.all`, but it implies the necessity of properly resolving promises from within a mapping structure, as seen in the example of using `Promise` with `ajaxRequestLoadPlayer`."
+P2-839446,"Question title: how to rephrase this code to get past clippy::manual_let_else
+Question body: after some upgrade of msrv I get this (In a project I dont own, just doing the msrv upgrade, so removing the 'pedantic' is not OK)
+
+error: this could be rewritten as `let...else`
+ --> asyncgit/src/sync/config.rs:99:2
+ |
+99 | / let entry = match entry_res {
+100 | | Ok(ent) => ent,
+101 | | Err(_) => return Ok(None),
+102 | | };
+ | |______^ help: consider writing: `let Ok(ent) = entry_res else { return Ok(None) };`
+
+on this code
+
+let entry_res = cfg.get_entry(key);
+
+let entry = match entry_res {
+ Ok(ent) => ent,
+ Err(_) => return Ok(None),
+ };
+
+get_entry returns a Result<T,...>
+
+The suggested fix is not valid code - unless I missed something obvious
+
+Edit. When I say not valid code, I mean it won't compile, I am sure the syntax is correct and that it's my fault for not being able to follow what it's trying to do. But it's for sure a clippy bug
+
+EDIT2 : apparently a known bug https://github.com/rust-lang/rust-clippy/issues/10171","[catatan: informasi tidak tersedia] a solution to fix the issue related to `clippy::manual_let_else` specifically for the code you've provided. They do discuss general Clippy behaviors and linting issues, but not the specific case of the `let...else` construct or how to rephrase the given code to comply with that lint. For further assistance, you may want to refer to Clippy's documentation or community forums for specific examples regarding `let...else`."
+P2-255419,"Question title: Where to store flat files in CakePHP?
+Question body: I am building an application that allows a user to browse html templates. The html template will be displayed in a preview area (source code will be obfuscated), and although the template will contain inline CSS/JS, there will also be the odd linked image asset. 
+
+For this reason, I thought it might be best for me to just store them as a library of folders, and retrieve the flat file from my server for display, as opposed to storing the HTML in the database and having to organise the external assets too.
+
+My question is: Where in the CakePHP directory structure, is the best home for these files? I'd rather keep them above the webroot, and I'm thinking View. 
+
+Any ideas? Thanks.","[catatan: informasi tidak tersedia] the specific question about where to store flat files in CakePHP for your use case. They do discuss general directory structures and asset organization in frameworks like CodeIgniter and CakePHP, but they do not provide guidance on storing HTML templates or files above the webroot specifically for CakePHP applications.
+
+For organizing assets, it was suggested to put resources outside the application folder in a structured way, such as having a separate `/resources` directory, but the sources do not define a specific location within the CakePHP directory structure for your HTML templates. Additionally, there was a mention of the CakePHP MVC directory structure being robust, but no specific recommendation for storing flat files above the webroot. 
+
+Unfortunately, the question about the ideal location in the CakePHP directory structure for HTML template flat files is not addressed directly."
+P2-996084,"Question title: How to add multi colored percentage bar that changes colors according to its progress?
+Question body: Jquery that i use to get the progress and add the percentage!
+
+/* getting the percentage of the multi step verification */
+
+$('.track').change(function(e) {
+ update_percentage();
+});
+// supports any number of inputs and calculates done as %
+function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+
+ $('.meter').width(done + ""%"");
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+
+This is where the progress meter is shown in a bar as well as in percentage
+
+<div class=""progress-meter"">
+ <h5>Profile Strength <span class='perc'>0</span>%</h5>
+ <span class=""meter""></span>
+ <br>
+ </div>
+
+CSS
+
+.meter {
+ display: inline-block;
+ width: 0;
+ height: 20px;
+ margin-bottom: 10px;
+ background-color:green;
+}
+
+I am getting the percentage of the number of input that are filled in a form! i have put the value i take into a progress bar .. but now what need the to change the colors of the progress bar once they reach certain values.
+
+And sorry if i am unclear!","To create a multi-colored progress bar that changes colors according to its progress, you can adjust the `update_percentage` function you provided. Here’s how you could implement the color changes based on the percentage:
+
+1. Modify the width of the `.meter` as you're already doing.
+2. Add conditional statements to change the background color of the `.meter` based on the `done` percentage.
+
+Here’s an updated version of your `update_percentage` function:
+
+```javascript
+Function update_percentage() {
+ var count = $('.track').length;
+ var length = $('.track').filter(function() {
+ return this.value;
+ }).length;
+ var done = Math.floor(length * (100 / count));
+ $('.perc').text(done);
+ $('.meter').width(done + ""%"");
+
+ // Change color based on the percentage
+ if (done < 30) {
+ $('.meter').css('background-color', 'red'); // Low progress
+ } else if (done < 70) {
+ $('.meter').css('background-color', 'yellow'); // Medium progress
+ } else {
+ $('.meter').css('background-color', 'green'); // High progress
+ }
+
+ $(document).ready(function(){
+ $a = done;
+ $(""#applicant_percentages"").val($a);
+ });
+}
+```
+
+### Explanation:
+- The `if` statements check the value of `done` and assign different colors to the `.meter` based on progress ranges. [catatan: informasi tidak tersedia] specific ranges for colors, but using logical ranges like `< 30`, `< 70`, and `>= 70` is a common approach when implementing percentage-based progress bars.
+ 
+To implement a more complex multi-colored progress bar with multiple sections, you could also explore using CSS layering or HTML canvas for drawing the segments, and. However, these might require more advanced techniques and adaptations of your current code. 
+
+In summary, for simple color changes based on percentage, the above method should work effectively based on your use case."

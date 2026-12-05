@@ -1,0 +1,1223 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-333187,"Question title: is it possible to do some custom logic when the rust diesel insert conflict(not update)
+Tags: rust, rust-diesel
+Question body: Now I am using this rust cargo 1.69.0 (6e9a83356 2023-04-12) diesel diesel = { version = ""2.0.4"", features = [""postgres"",""64-column-tables"",""chrono"",""serde_json""] } code to insert some record like this:
+
+use crate::common::database::get_connection;
+use crate::diesel::RunQueryDsl;
+use crate::model::article::add_article::AddArticle;
+use crate::model::diesel::dolphin::custom_dolphin_models::Article;
+use crate::diesel::OptionalExtension;
+
+pub fn insert_article(input_article: &AddArticle) -> Result<Option<Article>, diesel::result::Error> {
+ use crate::model::diesel::dolphin::dolphin_schema::article::dsl::*;
+ let result = diesel::insert_into(article)
+ .values(input_article)
+ .on_conflict_do_nothing()
+ .get_result(&mut get_connection())
+ .optional();
+ return result;
+}
+
+this code works fine, but now I want to store the article to redis when the record conflict. is it possible to do like that? I have read the master branch document from here https://docs.diesel.rs/master/diesel/upsert/struct.IncompleteOnConflict.html seems impossible to do some custom logic when conflict happen(only support do update).","Q: trait AppearsOnTable<schema::cost_items::table> is not implement for ‘f64’
+A: <p>Use the Float8 type for price</p>
+<pre class=""lang-rust prettyprint-override""><code>diesel::table! {
+    cost_items (id) {
+        id -&gt; Int8,
+        name -&gt; Varchar,
+        price -&gt; Float8,
+    }
+}
+</code></pre>
+<p>Now the create table query would change to</p>
+<pre class=""lang-sql prettyprint-override""><code>price DOUBLE PRECISION
+</code></pre>
+<p>Diesel has a mapping of which rust types to use for Postgres and other supported databases, which can be found here
+Postgres sql -&gt;  <a href=""https://github.com/diesel-rs/diesel/blob/master/diesel_cli/tests/generate_migrations/diff_add_table_all_the_types/postgres/up.sql/expected.snap"" rel=""nofollow noreferrer"">https://github.com/diesel-rs/diesel/blob/master/diesel_cli/tests/generate_migrations/diff_add_table_all_the_types/postgres/up.sql/expected.snap</a></p>
+<p>Generated schema -&gt; <a href=""https://github.com/diesel-rs/diesel/blob/master/diesel_cli/tests/generate_migrations/diff_add_table_all_the_types/postgres/schema.rs"" rel=""nofollow noreferrer"">https://github.com/diesel-rs/diesel/blob/master/diesel_cli/tests/generate_migrations/diff_add_table_all_the_types/postgres/schema.rs</a></p>
+","Q: Rust Diesel: SQLite INSERT RETURNING multiple ids
+A: <p>This is an unfortunate edge case in how diesel handles insert statements. Notably diesel supports inserting a default value if a <code>None</code> value is present in your struct. On postgresql diesel uses the <code>DEFAULT</code> value keyword for that. Sqlite does not support this keyword, therefore diesel needs to emulate it. That's done by just skipping the relevant row if the value is <code>None</code>, but that only works for a single row. That's the reason why your single insert query works, while the batch insert query fails to compile.
+Now there is even another thing here: <code>.execute(&amp;conn)</code> (i.e. not returning the id) works for the batch insert as well. That's because diesel emulates batch inserts there by just using inserting all elements one by one internally. That is unfortunately not possible for returning variant as that runs into conflicting trait implementations in diesels internal trait setup.</p>
+<p>Arguably that's all not documented well in the diesel documentation, so it would be certainly great to submit a PR that improves the relevant docs.</p>
+","Q: How to prepare a crate for cargo publish when it needs to be built with the nightly rust toolchain?
+A: <p>One way is to use <strong><a href=""https://doc.rust-lang.org/cargo/reference/features.html"" rel=""nofollow noreferrer"">Feature Gates</a></strong>.<br />
+(This only makes sense if there is some basic functionality that works in stable).</p>
+<pre class=""lang-ini prettyprint-override""><code>[features]
+# Defines a feature named `nightly` that does not
+# enable any other features.
+nightly = []
+</code></pre>
+<p>Then we can annotate code with <code>#[cfg(feature = &quot;nightly&quot;)]</code> like this:</p>
+<pre class=""lang-rust prettyprint-override""><code>#[cfg(feature = &quot;nightly&quot;)]
+impl std::iter::Step for TileIndex {
+...
+}
+</code></pre>
+<p>This code will only be included if the feature flag is set by the consumer. That is, they need to either use <code>cargo build --features nightly</code> or specify the dependency in their own <code>Cargo.toml</code> with the feature flag:</p>
+<pre class=""lang-ini prettyprint-override""><code>derive_more = { version = &quot;1&quot;, features = [&quot;nightly&quot;] }
+</code></pre>
+<p>This makes it possible to ship the crate with <em>some</em> functionality that works in stable rust, and optionally make the rest of the functions available.</p>
+<p>The <code>#[cfg(feature = &quot;nightly&quot;)]</code>  annotation can also be used before functions, or before code blocks within a function. However, I ran into one such case where the skipped code would cause syntax errors (because I used <code>yield</code>","Q: Is it possible to use a table without primary key in diesel? Rust
+A: <p>Tables without primary key are not supported by diesel, because they are bad practice from a database point of view. In almost all cases there is some combination of columns that form a natural primary key, otherwise adding a artificial one is preferred. If you have a table that consists only of foreign key columns the natural foreign key would be constructed out of all those columns. </p>
+
+<p>That said: It is possible to use diesel with tables without primary key column by just telling diesel that a specific (combination) of columns should be treated as primary key. In this case you need to write your <code>table!</code> definition for those tables manually.</p>
+","Q: Trait ManageConnection not implemented for DieselConnectionManager<PgConnection> in Rust
+A: <p>The provided minimal example is not complete, especially your <code>Cargo.toml</code> file and also your code. It seems like you are mixing types from <code>bb8-diesel</code>, <code>diesel</code> and <code>diesel-async</code> based on the types names. <code>bb8-diesel</code> seems to only support diesel 1.4.x, while your example uses diesel &gt; 2.0.
+It's impossible to write more based on the provided information because you did not really provide the necessary information.</p>
+"
+P3-690500,"Question title: Should I be using IEquatable to ease testing of factories?
+Tags: c#, unit-testing, factory-pattern, iequatable
+Question body: I often work with classes that represent entities produced from a factory. 
+To enable easy testing of my factories easily I usually implement IEquatable<T>, whilst also overriding GetHashCode and Equals (as suggested by the MSDN).
+
+For example; take the following entity class which is simplified for example purposes. Typically my classes have a bunch more properties. Occasionally there is a also collection, which in the Equals method I check using SequenceEqual.
+
+public class Product : IEquatable<Product>
+{
+ public string Name
+ {
+ get;
+ private set;
+ }
+
+ public Product(string name)
+ {
+ Name = name;
+ }
+
+ public override bool Equals(object obj)
+ {
+ if (obj == null)
+ {
+ return false;
+ }
+
+ Product product = obj as Product;
+
+ if (product == null)
+ {
+ return false;
+ }
+ else
+ {
+ return Equals(product);
+ }
+ }
+
+ public bool Equals(Product other)
+ {
+ return Name == other.Name;
+ }
+
+ public override int GetHashCode()
+ {
+ return Name.GetHashCode();
+ }
+}
+
+This means I can then do simple unit tests like so (assuming the constructor is tested elsewhere).
+
+[TestMethod]
+public void TestFactory()
+{
+ Product expected = new Product(""James"");
+
+ Product actual = ProductFactory.BuildJames();
+
+ Assert.AreEqual(expected, actual);
+}
+
+However this raises a number of questions.
+
+GetHashCode isn't actually used but I've spent time implementing it.
+
+I rarely actually want to use Equals in my actual application beyond testing. 
+
+I spend more time writing more tests to ensure the Equals actually works correctly.
+
+I now have another three methods to maintain, e.g. add a property to the class, update methods.
+
+But, this does give me a very neat TestMethod.
+
+Is this an appropriate use of IEquatable, or should I take another approach?","Q: Linq To Sql Where does not call overridden Equals
+A: <blockquote>
+  <p>Am I trying to do something ill-advised?</p>
+</blockquote>
+
+<p>Absolutely. Consider what LINQ to SQL does: it creates a SQL representation of your query. It <em>doesn't</em> know what your overridden <code>Equals</code> method does, so can't translate that logic into SQL.</p>
+
+<blockquote>
+  <p>Corollary to first question: alternate suggestions to deal with linq to sql equality checking while keeping comparison details inside the objects rather than the repository</p>
+</blockquote>
+
+<p>You'd need to do something with expression trees to represent the equality that way - and then build those expression trees up into a full query. It won't be fun, but it should be possible. It will affect how you build all your queries though.</p>
+
+<p>I would have <em>expected</em> most database representations to be ID-based though, so you should be able to just compare IDs for equality. Usually when I've seen attempts to really model data in an OO fashion but store it in a database, the leakiness of the abstraction has caused a lot of pain.</p>
+
+<blockquote>
+  <p>Why might I have observed the Equals method being resolved in SubmitChanges but not in the Where clause?</p>
+</blockquote>
+
+<p>Presumably <code>SubmitChanges</code> is working against a set of in-memory objects to work out what's changed - it doesn't have to do any conversion to SQL to do that part.</p>
+","Q: What is ""Best Practice"" For Comparing Two Instances of a Reference Type?
+A: <p>Below I have summed up what you need to do when implementing IEquatable and provided the justification from the various MSDN documentation pages.</p>
+
+<hr>
+
+<h2>Summary</h2>
+
+<ul>
+<li>When testing for value equality is desired (such as when using objects in collections) you should implement the IEquatable interface, override Object.Equals, and GetHashCode for your class.</li>
+<li>When testing for reference equality is desired you should use operator==,operator!= and <a href=""http://msdn.microsoft.com/en-us/library/system.object.referenceequals.aspx"" rel=""nofollow noreferrer"">Object.ReferenceEquals</a>.</li>
+<li>You should only override operator== and operator!= for <a href=""http://msdn.microsoft.com/en-us/library/system.valuetype.aspx"" rel=""nofollow noreferrer"">ValueTypes</a> and immutable reference types.</li>
+</ul>
+
+<hr>
+
+<h2>Justification</h2>
+
+<p><strong><a href=""http://msdn.microsoft.com/en-us/library/ms131187.aspx"" rel=""nofollow noreferrer"">IEquatable</a></strong></p>
+
+<blockquote>
+  <p>The System.IEquatable interface is used to compare two instances of an object for equality. The objects are compared based on the logic implemented in the class. The comparison results in a boolean value indicating if the objects are different. This is in contrast to the System.IComparable interface, which return an integer indicating how the object values are different.</p>
+  
+  <p>The IEquatable interface declares two methods that must be overridden. The Equals method contains the implementation to perform the actual comparison and return true if the object values are equal, or false if they are not.  The GetHashCode method should return a unique hash value that may be used to uniquely identify identical objects that contain different values. The type of hashing algorithm used","Q: Correct way to override Equals() and GetHashCode()
+A: <p>You can override Equals() and GetHashCode() on your class like this:</p>
+
+<pre><code>public override bool Equals(object obj)
+{
+    var item = obj as RecommendationDTO;
+
+    if (item == null)
+    {
+        return false;
+    }
+
+    return this.RecommendationId.Equals(item.RecommendationId);
+}
+
+public override int GetHashCode()
+{
+    return this.RecommendationId.GetHashCode();
+}
+</code></pre>
+","Q: IEquatable, how to implement this properly
+A: <blockquote>
+  <p>Is this bad programming practice?</p>
+</blockquote>
+
+<p>Implementing <code>IEquatable&lt;T&gt;</code> is great, even more so for structs, but merely doing that much is not enough. </p>
+
+<blockquote>
+  <p>I've read that I also need to implement Object.Equals </p>
+</blockquote>
+
+<p><a href=""https://stackoverflow.com/questions/13741737/is-it-important-to-override-equals-if-im-implementing-iequatablet"">Read it here why..</a></p>
+
+<blockquote>
+  <p>and Object.GetHashCode as well, but I am not sure why.</p>
+</blockquote>
+
+<p><a href=""https://stackoverflow.com/questions/371328/why-is-it-important-to-override-gethashcode-when-equals-method-is-overridden"">Read it here</a> and <a href=""https://stackoverflow.com/questions/2265503/why-do-i-need-to-override-the-equals-and-hashcode-methods-in-java"">here</a>. Seriously, these have been discussed so many times, and it is pretty simple.. In short, you need it for collection types that deals with hashes like <code>Dictionary&lt;,&gt;</code> or <code>HashSet&lt;&gt;</code></p>
+
+<blockquote>
+  <p>I want to be able to check that an instance of MyClass is not already contained in a generic list of type MyClass. Why does the framework only suggests that you implement Equals only?</p>
+</blockquote>
+
+<p>Depends on the collection type. For a <code>List&lt;T&gt;</code>, it will check equality merely based on how you have defined <code>Equals</code> method, say for <code>Contains</code> method. For most scenario you will need <code>Equals","Q: IEqualityComparer Exception with Linq (NotSupportedException)
+A: <p>That version of <code>Contains</code> method is not supported.You can see the full list here:</p>
+
+<ul>
+<li><a href=""http://msdn.microsoft.com/en-us/library/vstudio/bb738550(v=vs.100).aspx"" rel=""nofollow"">Supported and Unsupported LINQ Methods (LINQ to Entities)</a></li>
+</ul>
+
+<p>So you need to perform this operation in memory, you can use <code>AsEnumerable</code> for that.</p>
+
+<p>But in this case it seems you don't need that equality comparer. You can just use the below query to get the same result:</p>
+
+<pre><code>table.FirstOrDefault(x =&gt; x.Content == info.Content) != null;
+</code></pre>
+"
+P3-733405,"Question title: In a weather forecast API, should the city be a parameter or a URI
+Tags: rest
+Question body: I have observed multiple weather APIs(Yahoo, Open weather etc.) are using the ""city"" or the location as a parameter:
+
+GET http://apibaseurl?city=sunnyvale
+
+as opposed to GET http://apibaseurl/city/sunnyvale. 
+
+What are the design advantages of using the first approach?","Q: What is the practice in REST to name getting a resource by another resource ID
+A: <p>A One to Many mapping of City with Weathers is preferred.
+Your weather table will have city_id as a foreign key for mapping.</p>
+
+<p>The URL you suggested is a good way to go and will be easier to maintain if you're going for GET Mapping.</p>
+
+<pre><code>api/v1/weather/{cityid}
+</code></pre>
+
+<p>It will be more flexible to use so.</p>
+","Q: Web API's - How are they implemented?
+A: <p>I would highly recommend that you start by learning to use them, creating them isn't hard but creating a good one is and by gaining experience by using them is the first step.</p>
+
+<p>Might I suggest you get stuck in with a simple application and post your questions as you go, a simple API call for retrieving the weather from a website would be a good ""Hello World"" application.</p>
+","Q: REST api, GET and timezone as param or header?
+A: <p>It's entirely up to you, whether you wish to accept an input parameter in the path, querystring, header, or content body.</p>
+
+<p>However, one could argue that a header makes sense when it is not the primary concern of the api you're calling.  For example, if your api was specifically to retrieve the properties of a time zone, then I would recommend passing it on the url, either on the querystring as you suggested in your question, or on the path (www.api.example.com/timezone/europe/amsterdam).</p>
+
+<p>Also note that the example you gave that uses the parameter in a header is a POST call.  Though it's not prohibited, it usually doesn't make a lot of sense to pass querystring parameters in a POST.  By passing the time zone as a header, the body of the message can focus on what is being posted.</p>
+","Q: Cityname to geographical coordinates PHP script?
+A: <p>I use Google Maps to get any information about a location: <a href=""http://code.google.com/apis/maps/index.html"" rel=""nofollow noreferrer"">http://code.google.com/apis/maps/index.html</a></p>
+
+<p>It can return the data in XML or JSON so you can easily parse and save the data.</p>
+
+<p>Here is an example link for Washington DC: <a href=""http://maps.google.com/maps/geo?output=xml&amp;oe=utf8&amp;sensor=false&amp;hl=en&amp;q=washington%20dc"" rel=""nofollow noreferrer"">http://maps.google.com/maps/geo?output=xml&amp;oe=utf8&amp;sensor=false&amp;hl=en&amp;q=washington%20dc</a></p>
+
+<p>It will return this XML data:</p>
+
+<pre><code>    &lt;?xml version=""1.0"" encoding=""UTF-8"" ?&gt;
+&lt;kml xmlns=""http://earth.google.com/kml/2.0""&gt;
+    &lt;Response&gt;
+        &lt;name&gt;washington dc&lt;/name&gt;
+        &lt;Status&gt;
+            &lt;code&gt;200&lt;/code&gt;
+            &lt;request&gt;geocode&lt;/request&gt;
+        &lt;/Status&gt;
+        &lt;Placemark id=""p1""&gt;
+            &lt;address&gt;Washington, DC, USA&lt;/address&gt;
+            &lt;AddressDetails Accuracy=""4"" xmlns=""urn:oasis:names:tc:ciq:xsdschema:xAL:2.0""&gt;
+                &lt;Country&gt;
+                    &lt;CountryNameCode&gt;US&lt;/CountryNameCode&gt;
+                    &lt;CountryName&gt;USA&lt;/CountryName&gt;
+                    &lt;Administr","Q: How should RESTful api handle tuple query string parameters?
+A: <blockquote>
+<p>Does it okay to do such things?</p>
+</blockquote>
+<p>Yes.  It's just an identifier, you can use any spelling you like.</p>
+<p>A reason to care which spelling convention you use: will it be easy for the client to discover the URI pattern and construct the URI they need?  <code>application/x-www-form-urlencoded</code> key value pairs are an excellent choice when you care about HTML clients, because HTML Forms have built into them semantics for passing precisely this information to the clients.</p>
+<p>The generalization of the HTML form approach is a <a href=""https://www.rfc-editor.org/rfc/rfc6570"" rel=""nofollow noreferrer"">URI Template</a>.  The specification describes a number of different encodings for key/value pairs that should be supported at Level 4.</p>
+"
+P3-221374,"Question title: Pathfinding in a lattice - help to understand example
+Tags: c++, stl, path-finding, lattice
+Question body: I am working on a problem where I calculate the number of possible paths to a lattice of N * N possible options. There have been some mathematical answers that suggest a simple ""combinatorics"" answer, but I have no experience with combinatorics. Searching around I found this relatively short answer, but it does not make much sense to me, even when I try to step through the sequential logic to follow the code.
+
+#include <iostream>
+#include <vector>
+
+uint64_t lattice_path(size_t grid_size)
+{
+ std::vector<uint64_t> grid((grid_size + 1) * (grid_size + 1), 1);
+
+ for (int rows = grid_size - 1; rows >= 0 ; --rows) {
+ for (int cols = grid_size - 1; cols >= 0; --cols) {
+ int pos = (cols * (grid_size + 1)) + rows;
+ grid.at(pos) = grid.at(pos + 1) + grid.at(pos + (grid_size + 1));
+ }
+ }
+ return grid.at(0);
+}
+
+int main()
+{
+ std::cout << ""Paths: "" << lattice_path(20) << std::endl;
+ return 0;
+}
+
+This code was taken from http://tvarley.github.io/blog/euler/cpp/problem_015 this website - (bad author for submitting answers xD) - some edits to make cleaner.
+
+I chose this code because of my goals to use STL containers and method/member functions to solve the problem, but the sequential logic makes little sense to me in this example.
+
+Usually the problems on projecteuler have simpler precursor examples (like the 2x2 grid) which are easy to model out in code by examining sequential logic. Then it is as simple as putting in the larger test. In this case, though, I can't really model out the simple lattice in code.","Q: Implementing an iterator over combinations of many vectors
+A: <p>Why would you like to use custom iterators?
+One could instead implement a very simple class that will iterate through all combinations:</p>
+
+<pre><code>class Combinator
+{
+public:
+    Combinator(std::vector&lt;std::vector&lt;int&gt; &gt;&amp; vectors)
+        : m_vectors(vectors)
+    {
+        m_combination.reserve(m_vectors.size());
+        for(auto&amp; v : m_vectors)
+            m_combination.push_back(v.begin());
+    }
+
+    bool next()
+    {
+        // iterate through vectors in reverse order
+        for(long long i = m_vectors.size() - 1; i &gt;= 0; --i)
+        {
+            std::vector&lt;int&gt;&amp; v = m_vectors[i];
+            std::vector&lt;int&gt;::iterator&amp; it = m_combination[i];
+
+            if(++it != v.end())
+                return true;
+            it = v.begin();
+        }
+        return false;
+    }
+
+    std::vector&lt;std::vector&lt;int&gt;::iterator&gt; combination() const
+    {
+        return m_combination;
+    }
+
+private:
+    std::vector&lt;std::vector&lt;int&gt; &gt;&amp; m_vectors; // reference to data
+    std::vector&lt;std::vector&lt;int&gt;::iterator&gt; m_combination;
+};
+</code></pre>
+
+<p><kbd><a href=""https://wandbox.org/permlink/81BZQKyBl5Vd2yT5"" rel=""nofollow noreferrer""><strong>Live Demo</strong></a></kbd></p>
+
+<p><strong>UPDATE:</strong>
+If you would still like to use iterators, I suggest iterating over combinations. One can put all the combinations from <code>Combinator</code> into a","Q: Varying number of nested loops in Matlab
+A: <p>I am in favor of converting <code>m</code> dynamic nested loop, each one of length <code>n</code>: </p>
+
+<pre><code>for i1=v{1}
+   ...
+      for im=v{m}
+         f(i1,...,im)=F(i1,...,im);
+      end
+   ...
+end
+</code></pre>
+
+<p>Into a <code>m*n</code> list of combinations:</p>
+
+<pre><code>I=combvec(v{1},...,v{m}); 
+for i=I
+   f(i)=F(I(i));
+end
+f=reshape(F,m,n);
+</code></pre>
+
+<p><code>v</code> is a variable size cell with <code>m</code> elements, defining the elements of the loop. <code>v{i}</code> is the index row vector for the ith loop.</p>
+
+<p>The loop index could not neccesarily be of a fixed length <code>n</code>. The code is the same for that case, as it can be seen.</p>
+
+<p>Both results return a matrix <code>f</code> of <code>m</code> by <code>n</code>. </p>
+
+<p>The central cost is always to evaluate the function <code>F</code>, which must take a dynamic number of arguments.</p>
+
+<p>Both loops are <em>O(n^m)</em> in complexity, but the dynamic loop cannot be programmed in any known way up to date without recursion. </p>
+
+<p>Both the cost of processing and storing the index <code>I</code> and the dynamic loop are insignificant compared with evaluating the function <code>F</code>.</p>
+","Q: What's the best pathfinding algorithm in complexity?
+A: <p>There are a number of different approaches that you can take here. Assuming that the grids you're working with are of roughly the size that you're showing above, and assuming you aren't, say, processing millions of grids at once, chances are that both breadth-first search and depth-first search would work equally well. The advantage of breadth-first search is that it will find the shortest path from anywhere in the top to anywhere in the bottom; the disadvantage is that it typically requires more memory than depth-first search. But again, if you're working with grids on the order of, say, hundreds or thousands of cells each, chances are that this memory overhead isn't going to be too much of a problem. I'd say to pick whichever algorithm you feel most comfortable working with and go with it.</p>
+
+<p>As for how to implement a search from ""anywhere in the top"" to ""anywhere in the bottom,"" you can achieve this in a few different ways.</p>
+
+<ol>
+<li><p>If you're using a depth-first search, you can run one depth-first search from each of the cells in the top row and search for a path down to the bottom row. DFS requires you to maintain some information about which cells have and have not been visited. If you recycle this same information across all the calls to DFS, you'll ensure that no two calls do any duplicated work, and so the resulting solution should be very efficient, running in time O(mn) for an m &times; n grid.</p></li>
+<li><p>If you're using a breadth-first search, the modification is pretty straightforward: instead of just enqueuing a single start point in the queue at the beginning of the search, enqueue every cell in the top row at the beginning of the search. The BFS will then naturally explore all possible paths starting anywhere in the top row.</p></","Q: Custom data structures with various access methods
+A: <p>So after asking this question on my university and getting bit deeper explanation, I've come to this solution.<br>
+If you need a data structure that needs various access methods(like in my case direct access by x/y, linear access through sorted z etc.) best solution is to make you own class for handling it. Also using <strong>shared_ptr</strong> is much slower than uniqu_ptr and <strong>shouldn't be used unless necessary</strong>. So in my case the implementation would look something like this:</p>
+
+<pre><code>#ifndef TILE_GRID_H
+#define TILE_GRID_H
+
+#include ""Tile.h""
+#include &lt;memory&gt;
+#include &lt;vector&gt;
+
+using Matrix = std::vector&lt;std::vector&lt;std::unique_ptr&lt;Tile&gt;&gt;&gt;;
+using Sorted = std::vector&lt;Tile*&gt;;
+
+class TileGrid {
+public:
+    TileGrid(unsigned w, unsigned h) : width(w), height(h) {
+        // Resize _dA to desired size
+        _directAccess.resize(height);
+        for (unsigned j = 0; j &lt; height; ++j)
+            for (unsigned i = 0; i &lt; width; ++i)
+                _directAccess[j].push_back(std::make_unique&lt;Tile&gt;(i, j));
+
+        // Link _sZ to _dA
+        for (auto&amp; i : _directAccess)
+            for (auto&amp; j : i)
+                _sortedZ.push_back(j.get());
+    }
+
+    // Sorts the data by it's z value
+    void sortZ() {
+        std::sort(_sortedZ.begin(), _sortedZ.end(), [](Tile* a, Tile* b) { return b-&gt;z &lt; a-&gt;z; });
+    }
+
+    // Operator to read directly from","Q: Common Lisp - get length of nested vector
+A: <p>That is because you you have no inner vectors. Although you start with with a vector of with with 7 vectors, after (test-move) you have a vector with 7 improper lists whose last element is a #(). Can you add the code to test-move so we can help you see what went wrong there?</p>
+
+<p>Btw, I'm guessing you are using a list of lists representation when you want to represent a grid? If so may I suggest using a multidimensional array or just a vector and some helper functions to move from a pair to an index and back.</p>
+"
+P3-869887,"Question title: I am New To Flutter And I am In Bind with SetState Operation, I am Trying to Organize Code in a Block By Block way but setState is not working,
+Tags: flutter, dart
+Question body: This is The code I am using, I have Created a New Folder name HomePage in the lib folder and placed my Home.dart file there, Every thing was great until I got to setState. setState is Simply not Working.
+
+Main.Dart Code
+
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+main() => runApp(new DarkX());
+
+class DarkX extends StatefulWidget {
+
+ @override
+ State<StatefulWidget> createState() {
+ return new DarkXState();
+ }
+
+}
+
+class DarkXState extends State<DarkX>{
+
+@override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage();
+ return home;
+ }
+
+} 
+
+Home.Dart Code `
+
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage {
+
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ }
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+now when I use setState in refreshHomePage function, its not working and an warning ""The declaration 'setState' isn't referenced.
+Try removing the declaration of 'setState'.dart(unused_element)"" is showing. Any suggestions Please.
+Any help is Appreciated.","Q: Why i am getting Exception while running this code?
+A: <p>This code has multiple mistakes:</p>
+
+<ol>
+<li>You return <code>Scaffold</code> in <code>App</code> and <code>Randomwords</code>. You probably must use it only once.</li>
+<li><code>onPressed: _pushsaved(),</code> - in this line you call this function, instead you should just pass it, like this: <code>onPressed: _pushsaved,</code></li>
+</ol>
+
+<p>Full working example:</p>
+
+<pre><code>import 'package:flutter/material.dart';
+import 'package:english_words/english_words.dart';
+
+main() =&gt; runApp(App());
+
+class App extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(home: new Randomwords());
+  }
+}
+
+class Randomwords extends StatefulWidget {
+  @override
+  Randomwordstate createState() =&gt; new Randomwordstate();
+}
+
+class Randomwordstate extends State&lt;Randomwords&gt; {
+  final List&lt;WordPair&gt; _suggestions = &lt;WordPair&gt;[];
+  final Set&lt;WordPair&gt; _saved = new Set&lt;WordPair&gt;();
+  @override
+  Widget build(BuildContext context) {
+    return new Scaffold(
+      appBar: AppBar(
+        actions: &lt;Widget&gt;[
+          new IconButton(
+            icon: Icon(Icons.list),
+            onPressed: _pushsaved,
+          ),
+        ],
+      ),
+      body: _buildsuggestions(),
+    );
+  }
+
+  Widget _buildsuggestions() {
+    return new ListView.builder(
+        padding: EdgeInsets.all(16),
+        itemBuilder: (BuildContext _context, int i) {
+          if (i.isOdd) {
+            return Divider();
+          }
+          final int index = i ~/ 2;
+          if (index &gt;= _suggestions.length) {
+            _","Q: how to use setState inside another class?
+A: <p>The method <code>setState</code> is only part of <code>StatefulWidgets</code> and that information shouldn't be passed around. It's not recommended and is not a good development practice. Can you do it? Yes, like this:</p>
+
+<pre><code>class OtherClass {
+  final State state;
+
+  OtherClass(this.state);
+}
+
+class Home extends StatefulWidget {
+  @override
+  _HomeState createState() =&gt; _HomeState();
+}
+
+class _HomeState extends State&lt;Home&gt; {
+
+  @override
+  void initState() {
+    super.initState();
+
+    OtherClass(this);
+  }
+}
+</code></pre>
+
+<p>But, again, I do not recommend this at all. You should be using some kind of <code>Future</code> or <code>Stream</code> to send your data to your <code>StatefulWidget</code> and then use your <code>setState</code> there, where it should be.</p>
+","Q: why setState does not change my variable Flutter?
+A: <p>This is because you're not really updating your <code>product</code> object. You must change its value when icon is pressed</p>
+<pre><code>onPressed: () {
+    setState(() {
+       productItem.is_favorite = !isFavorite;
+    });
+    print('t: ${productItem.is_favorite}'); // the value of the variable does not change
+  }
+</code></pre>
+","Q: Method not found: 'setState' even though I'm in a Stateful Widget
+A: <p>Christopher's answer tells you how to fix the problem, but what the problem actually was is that you are calling <code>setState</code> within the initializer for the <code>_widgetOptions</code> class field. You cannot use any of the class's members within an initializer in that class that is not marked <code>static</code> or otherwise accessible from a static context (i.e. without calling <code>this</code> either explicitly or implicitly). Since <code>setState</code> is an instance method and must be accessed by (implicitly) calling <code>this</code>, it doesn't yet exist when <code>_widgetOptions</code> is getting initialized.</p>
+<p>Take the following, for example:</p>
+<pre class=""lang-dart prettyprint-override""><code>class Foo {
+  // An instance method that does not exist until the constructor is called
+  // and all instance initializers have run
+  int a() { return 2; }
+
+  // A static method that is created at the same time as the class type itself 
+  // and exists before any constructors and instance initializers have run
+  static int b() { return 3; }
+  
+  // This is fine
+ int x = b();
+
+  // This is also fine
+  int y;
+  void doSomething() {
+    y = a();
+  }
+
+  // This will throw an error because `this` does not yet exist when `z` 
+  // gets initialized and calling `a()` implicitly becomes `this.a()`
+  int z = a();
+}
+</code></pre>
+<p>Moving the initializer to within the <code>build</code> method or converting it to a method itself as Christopher suggests will solve the issue.</p>
+","Q: How to pass argument function setState without MaterialPageRoute?
+A: <p>Your issue is you are trying to populate <code>screens</code> when the widget is first created by assigning it a <code>List</code> of objects directly at the field declaration:</p>
+
+<pre class=""lang-dart prettyprint-override""><code>class _NavigationBarState extends State&lt;NavigationBar&gt; {
+  final List&lt;Widget&gt; screens = [
+    Home(),
+    Search(),
+    AddPost(),
+    Notifications(),
+    Profile(showMusicTabAndPlay)
+  ];
+
+  ...
+}
+</code></pre>
+
+<p>When you fill the object like this, you can only use static fields and methods to populate it. This is a problem for <code>showMusicTabAndPlay</code>, since it calls <code>setState</code> which is an instance method and cannot be called from a static method.</p>
+
+<p>Instead, you should be populating <code>screens</code> within either the constructor or the <code>initState</code> method (with the latter being recommended):</p>
+
+<pre class=""lang-dart prettyprint-override""><code>class _NavigationBarState extends State&lt;NavigationBar&gt; {
+  List&lt;Widget&gt; screens;
+
+  @override
+  void initState() {
+    super.initState();
+    screens = [
+      Home(),
+      Search(),
+      AddPost(),
+      Notifications(),
+      Profile(showMusicTabAndPlay)
+    ];
+  }
+
+  ...
+}
+</code></pre>
+
+<p>With this, you can now have <code>showMusicTabAndPlay</code> be an instance method rather than a static method and the error will go away.</p>
+"
+P3-717612,"Question title: n={0,1,...,n-1} in C++
+Tags: c++, c++14, set-theory
+Question body: The formal definition (in set theory) of a natural number n is as follows:
+
+0 is the empty set
+
+1 = {0}
+
+n = {0,1,...,n-1}
+
+I think this would make some C++ code much simpler, if I was allowed to do this:
+
+for (int n : 10)
+ cout << n << endl;
+
+and it printed numbers from 0 to 9.
+
+So I tried doing the following, which doesn't compile:
+
+#include <iostream>
+#include <boost/iterator/counting_iterator.hpp>
+
+ boost::counting_iterator<int> begin(int t)
+ {
+ return boost::counting_iterator<int>(0);
+ }
+
+ boost::counting_iterator<int> end(int t)
+ {
+ return boost::counting_iterator<int>(t);
+ }
+
+int main() 
+{
+ for (int t : 10)
+ std::cout << t << std::endl;
+
+ return 0;
+}
+
+Any suggestions on how to achieve this? I get the following error with clang++:
+
+main.cpp:22:20: error: invalid range expression of type 'int'; no viable 'begin' function available
+ for (int t : 10)
+ ^ ~~
+
+but I think I should be allowed to do this! :)
+
+Edit: I know I can ""fake"" it if I add the word ""range"" (or some other word) in the for loop, but I'm wondering if it's possible to do it without.","Q: List initializer
+A: <p>You can avoid directly specifying the iterator type, which should lead to cleaner code:</p>
+
+<pre><code>void f(std::initializer_list&lt;int&gt; nums)
+{
+  for (auto x : nums) {
+    std::cout &lt;&lt; x &lt;&lt; '\n';
+  }
+  // or:
+  std::copy(begin(nums), end(nums), std::ostream_iterator(std::cout, ""\n""));
+}
+</code></pre>
+
+<p>Range-based for loops are <a href=""http://gcc.gnu.org/projects/cxx0x.html"" rel=""nofollow"">supported in GCC 4.6</a>.  (Any problem calling them foreach loops, informally?)</p>
+
+<p>Including &lt;iterator> may be required for std::begin and std::end, though several headers guarantee they are declared (24.6.5, N3092).</p>
+","Q: What happens if you increment an iterator that is equal to the end iterator of an STL container
+A: <p>I suggest you to take a look at <a href=""http://www.boost.org/doc/libs/1_38_0/libs/range/index.html"" rel=""nofollow noreferrer"">Boost.Range</a>.<br>
+It might be safer to use.<br>
+It will also be in C++0x.</p>
+","Q: Foreach-statement in c++ and language extension?
+A: <p>I find boost's macro a bit cumbersome.</p>
+
+<p>Here's my attempt:</p>
+
+<pre><code>#include &lt;boost/typeof/typeof.hpp&gt;
+#define FOR_EACH(cont, iter)    \   
+  for (BOOST_TYPEOF(cont)::const_iterator iter = cont.begin(), e = cont.end(); \
+    iter != e; \
+    ++iter)
+</code></pre>
+
+<p>Works for standard containers.</p>
+
+<p>Used like so:</p>
+
+<pre><code>vector&lt;int&gt; vi;
+// ...
+FOR_EACH(vi, i)
+  cout &lt;&lt; *i;
+</code></pre>
+
+<p>Supports nesting:</p>
+
+<pre><code>map&lt;string, list&lt;int&gt; &gt; msli;
+msli[""key1""].push_back(1);
+msli[""key1""].push_back(2);
+msli[""key2""].push_back(3);
+msli[""key2""].push_back(4);
+
+FOR_EACH(msli, i) {
+  cout &lt;&lt; i-&gt;first &lt;&lt; endl;
+  FOR_EACH(i-&gt;second, j)
+    cout &lt;&lt; ""\t"" &lt;&lt; *j &lt;&lt; endl;
+}
+
+/*
+Prints:
+  key1
+    1
+    2
+  key2
+    3
+    4
+*/
+</code></pre>
+
+<p>Source: http:/wtw.tw/papers/foreach.html</p>
+","Q: Ranged for loop with literal list?
+A: <p>It is possible to use this construction with an initializer list. Simply it seems the MS VC++ you are using does not support it.</p>
+
+<p>Here is an example</p>
+
+<pre><code>#include &lt;iostream&gt;
+#include &lt;initializer_list&gt;
+
+int main() 
+{
+    for (int n : { 1, 5, 6, 2, 9 }) std::cout &lt;&lt; n &lt;&lt; ' ';
+    std::cout &lt;&lt; std::endl;
+
+    return 0;
+}
+</code></pre>
+
+<p>You have to include header <code>&lt;initializer_list&gt;</code> because the initializer list in the for statement is converted to <code>std::initializer_list&lt;int&gt;</code></p>
+","Q: Order of function definition during template instantiation
+A: <p>The compiler does not know of the existence of <code>generate</code> by the time it sees the definition of <code>convert</code> and <code>to</code>, as you have already guessed yourself. Contrary to what you thought, it doest not though sort of put the definitions of <code>convert</code> and <code>to</code> ""on hold"" until it sees what <code>generate</code> is. To workaround this problem you need to <em>forward declare</em> <code>generate</code>, what can be done using the following construction:</p>
+
+<pre><code>template &lt;typename Iterator, typename T&gt;
+auto generate(Iterator&amp; out, T i)
+  -&gt; typename std::enable_if&lt;std::is_arithmetic&lt;T&gt;::value, bool&gt;::type;
+</code></pre>
+
+<p>This should appear right before the definition of <code>convert</code>, so that the compiler knows <code>generate</code> actually exists and also is a function by the time it compiles <code>convert</code> and <code>to</code>. This way the compiler can check the syntax and guarantee it is a valid call to <code>generate</code>, even before it knows what generate actually does, since all it needs to do at this point is check if the types of the arguments as well as of the return value match, according to the rules defined by the language standard.</p>
+
+<p>By doing this, you naturally enforce a specific type signature for <code>generate</code> (remember the compiler is required to check the types when it compiles <code>convert</code> and <code>to</code>!). If you don't want to do that, and you probably don't, then the best"
+P3-319594,"Question title: Does ie support first-child and last-child?
+Tags: internet-explorer, internet-explorer-8, internet-explorer-7, internet-explorer-9, internet-explorer-6
+Question body: Does any body know first-child and last-child support old IE like IE6 and IE7.
+
+I think when using jQuery it works, is that right ?
+
+is it problem with CSS only ?","Q: How to make Internet Explorer 8 to support nth child() CSS element?
+A: <p>You can use <a href=""http://selectivizr.com/"" rel=""noreferrer"">http://selectivizr.com/</a> JS which support css3 selector for IE.</p>
+","Q: How to make Internet Explorer 8 to support nth child() CSS element?
+A: <p>With polyfill : <a href=""http://selectivizr.com/"">Selectivizr</a> is good enough.</p>
+
+<p>Without polyfill: As IE8 supports first-child you can trick this to support nth-child in iE8 i.e</p>
+
+<pre><code>/*li:nth-child(2)*/
+li:first-child + li {}/*Works for IE8*/
+</code></pre>
+
+<p>Although we cannot emulate complex selectors i.e nth-child(2n+1) or nth-child(odd) for IE8.</p>
+","Q: What is the best way to give support `nth-child` in one shot to all IE version?
+A: <p><a href=""http://code.google.com/p/ie7-js/"" rel=""nofollow noreferrer"">That project</a> gives you ""native"" support for these and many others CSS3 selectors for at least IE7/8.</p>
+
+<p>But here you'll have a problem with IE7 which doesn't support <code>background-color</code> for <code>tr</code>.</p>
+","Q: IE 8 doesn't support nth-child how can I solve this?
+A: <p>IE8 however supports <a href=""http://caniuse.com/#search=first-child"">:first-child</a> which is equivalent to <code>:nth-child(1)</code>:</p>
+
+<pre><code>#hm-top div:first-child h3 {
+    color: #63c2ff;
+    width: 300px;
+    padding: 115px 0 0 0;
+    background: url(images/trade.png) no-repeat center top;
+}
+</code></pre>
+","Q: How to workaround: IE6 does not support CSS ""attribute"" selectors
+A: <p>Since IE6 is essentially limited to:</p>
+
+<ul>
+<li>class selectors</li>
+<li>ID selectors</li>
+<li>(space) descendant selectors</li>
+<li>a:-only pseudo-selectors</li>
+</ul>
+
+<p>your only options are:</p>
+
+<ul>
+<li>Use more classes to identify your elements</li>
+<li>Use JavaScript (<strong>strongly</strong> not recommended except in highly specialized cases)</li>
+</ul>
+
+<p>I find it very helpful to take advantage of the ability to assign multiple classes to an element by separating them with a space: <code>class=""foo bar""</code></p>
+"
+P3-605870,"Question title: Login Failed Error Message Django Based Views
+Tags: python, django, django-models, django-views, django-templates
+Question body: I have a project made with function based views. I need to show an error message when the user enters the wrong password, but in every forum I've seen so far there is a suggestion to use a Form. There is no way to show an error message with the project done this way?
+
+view.py:
+
+def login(request):
+ if request.method == ""GET"":
+ return render(request, 'users/login.html')
+ else:
+ Email = request.POST.get('Email')
+ Senha = request.POST.get('Senha')
+ user = authenticate(username=Email, password=Senha)
+
+ if user:
+ loginDjango(request, user)
+ return render(request, 'convite/cadastro_convite.html')
+ else:
+ return redirect('login')
+
+html:
+
+<div class=""col-sm-12 col-md-7 login-dir"">
+ <h2 class=""login-titulo"">Faça seu login!</h2>
+ <form class=""login-form"" action=""{% url 'login'%}"" method=""POST""> 
+ {% csrf_token %}
+
+ <div class=""form-group"">
+ <input type=""text"" class=""form-control"" id=""log-email"" aria-describedby=""emailHelp"" name=""Email"" placeholder=""Email"">
+ </div>
+
+ <div class=""form-group"">
+ <input type=""password"" class=""form-control"" id=""log-senha"" name=""Senha"" placeholder=""Senha"">
+ </div>
+
+ <button href=""/Exemplo"" type=""submit"" class=""btn btn-primary login-btn_dir"">
+ <i class=""fa-solid fa-right-to-bracket""></i> Acessar
+ </button>
+ </form>
+</div>
+
+model:
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+class User(AbstractUser):
+ NomeUsuario = models.TextField(blank=True)
+ Endereco = models.TextField(blank=True)
+ Celular = models.TextField(blank=True)
+ Cidade = models.TextField(blank=True)
+ Estado = models.TextField(blank=True)
+ Cep = models.TextField(blank=True)
+ Bairro = models.TextField(blank=True)","Q: django login_required decorator, always redirect to login page, even after logging in
+A: <p>I had made a silly mistake, I had these settings enabled in my setting. </p>
+
+<p><code>SESSION_COOKIE_SECURE = True</code></p>
+
+<p><code>CSRF_COOKIE_SECURE = True</code></p>
+
+<p>Which was rejecting the normal http request. Disabling it works in http. But it works using SSL</p>
+","Q: Custom Authentication in django is not working
+A: <p>You need to <code>extend</code> the <code>ModelBackend</code> from <code>django.contrib.auth.backends</code> </p>
+
+<pre><code>from django.contrib.auth import get_user_model
+from django.contrib.auth.backends import ModelBackend
+
+User = get_user_model()
+
+class AuthBackend(ModelBackend):
+    supports_object_permissions = True
+    supports_anonymous_user = False
+    supports_inactive_user = False
+
+    def get_user(self, user_id):
+        try:
+            return User.objects.get(pk=user_id)
+        except User.DoesNotExist:
+            return None
+
+    def authenticate(self, request, username=None, password=None):
+        print('inside custom auth')
+        try:
+            user = User.objects.get(
+                Q(username=username) | Q(email=username) )
+            print(user)
+        except User.DoesNotExist:
+            return None
+        print(user)
+        if user.check_password(password):
+             return user
+        else:
+            return None
+</code></pre>
+
+<p>And also in <code>settings.py</code> don't forget to add your custom backend authentication</p>
+
+<pre><code>AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'accounts.backend.AuthBackend'
+]
+</code></pre>
+
+<h3>Another Possible Solution</h3>
+
+<p>From you code what I am seeing is that you want your <code>email</code> should treat as user_name of <code>User</code> model. You can easily modify <code>Django's</code> <code>AbstructUser</code> model like following</p>
+
+<pre><code>from django.contrib.auth.models import AbstractUser
+
+class User(AbstractUser):
+      # your necessary additional fields 
+       USERNAME_FIELD = 'email'  # add this line 
+</code></pre>
+
+<p>Now <code>email</code> field will treat as","Q: Django login() doesn't persist after HttpResponseRedirect
+A: <p>Thanks to @Sayse's suggestion about middleware/backends causing the issue. Removing <code>'users.backends.EmailOrUsernameModelBackend'</code> fixed the issue in the question above, but consequently broke my login after a new user registers. In order to get both login and registration working, I switched the other of <code>EmailOrUsernameModelBackend</code> and <code>ModelBackend</code>:</p>
+
+<pre><code>AUTHENTICATION_BACKENDS = (
+  'django.contrib.auth.backends.ModelBackend',
+  'users.backends.EmailOrUsernameModelBackend',
+)
+</code></pre>
+
+<p>Per Django <a href=""https://docs.djangoproject.com/en/dev/topics/auth/customizing/#specifying-authentication-backends"" rel=""nofollow noreferrer"">docs</a>:</p>
+
+<blockquote>
+  <p>The order of AUTHENTICATION_BACKENDS matters, so if the same username
+  and password is valid in multiple backends, Django will stop
+  processing at the first positive match.</p>
+</blockquote>
+
+<p>I am still not sure what is wrong with the <code>EmailOrUsernameModelBackend</code> causing it to break my login, but this did fix the issue. If anybody has a better fix for the root cause (ie what is wrong with this backend), I will accept as the best answer.</p>
+","Q: Django user authentication not working/not logging in
+A: <p><code>print</code> the value of <code>username</code> and <code>password</code>, maybe they are <code>None</code> it's why he didn't work.</p>
+
+<p><strong>Info:</strong> when you use <code>request.POST['username']</code> if you don't have value it's will raise a KeyError exception. I advise to use :</p>
+
+<pre><code>username = request.POST.get('username')
+password = request.POST.get('password')
+</code></pre>
+
+<p>With this you can't have error, more info <a href=""https://stackoverflow.com/questions/12518517/request-post-getsth-vs-request-poststh-difference"">here</a>.</p>
+
+<p>To get info by custom field and don't forget to add <code>name</code> AND <code>id</code> to you div/input.</p>
+
+<pre><code>Username: &lt;input type=""text"" name=""username"" value="""" size=""50"" id=""username"" /&gt;
+Password: &lt;input type=""password"" name=""password"" value="""" size=""50"" id=""password"" /&gt;
+</code></pre>
+",
+P3-460371,"Question title: Import a video file and play it (HTML)
+Tags: javascript, html
+Question body: How can I import a file in and play it with the video element?
+
+I want to import a video file (on the page) and a video element would pop up.
+
+
+
+<input type=""file"">
+
+<h3>What would be imported video:</h3>
+<video width=""320"" height=""176"" controls>
+ <source src=""http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"" type=""video/mp4"">
+ <source src=""http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"" type=""video/ogg"">
+ Your browser does not support HTML5 video.
+</video>
+
+
+
+
+
+
+If you have any questions, let me know.
+
+Thanks in advance!","Q: How do I force an html5 embedded video to finish playing?
+A: <blockquote>
+  <p>the goal there is to force the video to finish before the learner can advance to the next slide.</p>
+</blockquote>
+
+<p>Not using JavaScript in a case like this is like expecting a pizza delivered without ordering one (and JavaScript is really not a cross-platform issue).</p>
+
+<p>The only way the video element can tell the browser environment that it has finished (excluding the visuals/UI) is to broadcast the event for <code>ended</code>. To pick up this event you need JavaScript.</p>
+
+<p>On an ended event you can enable a next button or something of that sort:</p>
+
+<h1>Example</h1>
+
+<p>The video below will skip to 8:04 minutes (in browsers that support media fragments - so you don't need to skip to the end, not a requirement) and when the video ends the button above it named NEXT will be enabled -</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>document.querySelector(""video"").addEventListener(""ended"", function() {
+  // enable NEXT button when video finished:
+  document.querySelector(""button"").disabled = false;
+})</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>body {background:#999}
+button:disabled {color:#ccc}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;button disabled=true&gt;NEXT&lt;/button&gt;&lt;br&gt;
+&lt;video autoplay width=""720"" height=""406"" controls src=""http://download.atsmedia.com/LMS/PGE/COUB-Sale.mp4#t=484"" type=""video/mp4""&gt;
+&lt;/video&gt;</code","Q: How to embed .h264 video file in html webpage using video tags
+A: <p>The <strong>.h264</strong> file contains the raw H.264 stream which is not directly supported in browsers. You can use a tool like <code>FFmpeg</code> to put it in a container like the other answers recommended:</p>
+
+<p><code>ffmpeg -f h264 -i test.h264 -c:v copy test.mp4</code></p>
+
+<p><strong>Edit:</strong></p>
+
+<p>If you <em>must</em> play a raw H.264 byte-stream then you need a browser plugin. Example for VLC web plugin:</p>
+
+<p><code>&lt;embed type=""application/x-vlc-plugin"" pluginspage=""http://www.videolan.org"" target=""test.h264"" /&gt;</code></p>
+","Q: Your browser does not support the video tag
+A: <p>You can verify compatibility with canIuse.com<br/>
+But's it's very strange because Chrome supports
+ <a href=""http://caniuse.com/#feat=video"" rel=""nofollow"">&lt; video ></a> ...</p>
+
+<p>Else, you have some great video plugins ...</p>
+","Q: HTML5 Video run when completely visible
+A: <p>You can add an event listener to the window ""scroll"" event. There you can check whether the _video element is ""in view"" by  passing it to the isScrolledIntoView function. If it is, play() the _video, else pause(). <a href=""http://jsbin.com/tizuve/edit?js,output"" rel=""nofollow"">Example here.</a></p>
+
+<p><strong>JS</strong></p>
+
+<pre><code>var _video = document.querySelector('video');
+
+function isScrolledIntoView( element ) {
+    var elementTop    = element.getBoundingClientRect().top,
+        elementBottom = element.getBoundingClientRect().bottom;
+
+    return elementTop &gt;= 0 &amp;&amp; elementBottom &lt;= window.innerHeight;
+}
+
+window.addEventListener(""scroll"", function(){
+  if (isScrolledIntoView(_video)) {
+    _video.play();
+  }
+  else {
+    _video.pause()
+  }
+})
+</code></pre>
+
+<p><strong>HTML</strong></p>
+
+<pre><code>&lt;div&gt;&lt;/div&gt;
+&lt;video&gt;
+  &lt;source src=""http://www.w3schools.com/html/mov_bbb.mp4"" type=""video/mp4""&gt;
+  Your browser does not support HTML5 video.
+&lt;/video&gt;
+&lt;div&gt;&lt;/div&gt;
+</code></pre>
+","Q: Html5 Video Not Working Chrome
+A: <p>If your <code>img</code> folder is inside the same folder where your HTML is. You should remove the first slash. Try this out: </p>
+
+<pre><code>&lt;video width=""1920"" height=""1080"" controls autoplay id=""video-background""&gt; 
+    &lt;source src=""img/reel.mp4"" type=""video/mp4""&gt;
+    &lt;source src=""img/reel.webm"" type=""video/webm""&gt;
+    Sorry, your browser doesn't support HTML5 video.
+&lt;/video&gt;
+</code></pre>
+
+<p>Hope it helps!</p>
+"
+P3-742523,"Question title: Searchable Combobox in Office Ribbon Control (Addin Express)
+Tags: c#, .net, outlook, office-addins, addin-express
+Question body: I'm developing an outlook addin using Addin Express Library. I'm currently using the adxribboncontrol.I need to implement ability to search the control based on user input.For a normal winforms control this can be easily implemented as suggested in this SO question Selecting an item in comboBox by typing
+
+But i dont know how to implment this is office ribbon control.The control does not have the relavent properties.How can i get over this issue.","Q: combobox auto complete any string occurrence
+A: <p>Unfortunately it isn't possible to perform a <em>contains</em>-like string matching using the built in functionality. From the <a href=""https://msdn.microsoft.com/en-us/library/system.windows.forms.combobox.autocompletesource(v=vs.110).aspx"" rel=""nofollow"">MSDN site</a> (emphasis mine):</p>
+
+<blockquote>
+  <p>Use the AutoCompleteCustomSource, AutoCompleteMode, and
+  AutoCompleteSource properties to create a ComboBox that automatically
+  completes input strings <strong>by comparing the prefix being entered to the
+  prefixes of all strings in a maintained source</strong>.</p>
+</blockquote>
+
+<p><a href=""https://social.msdn.microsoft.com/Forums/en-US/4ebaaed0-cd29-4663-9a43-973729d66cea/autocomplete-combobox-match-any-part-of-string-not-only-beginning-string?forum=winforms"" rel=""nofollow"">This post</a> suggests handling this functionality manually by reacting to key press events.</p>
+","Q: Textbox search with dropdown results
+A: <p>This functionality is supported out of the box in Windows Forms 2.0 and beyond.  Check out the <a href=""http://msdn.microsoft.com/en-us/library/system.windows.forms.textbox.autocompletesource.aspx"" rel=""nofollow noreferrer"">AutoCompleteSource</a> and <a href=""http://msdn.microsoft.com/en-us/library/system.windows.forms.textbox.autocompletemode.aspx"" rel=""nofollow noreferrer"">AutoCompleteMode</a> properties of both the TextBox and ComboBox windows forms objects.</p>
+","Q: VBA combobox with autocomplete and search as you type
+A: <p>For anyone trying this with a ComboBox on a VBA form John_w's answer from the below link is a better solution:</p>
+<p><a href=""https://www.mrexcel.com/board/threads/how-to-use-a-combobox-with-autocomplete-and-search-as-you-type.1098277/"" rel=""nofollow noreferrer"">https://www.mrexcel.com/board/threads/how-to-use-a-combobox-with-autocomplete-and-search-as-you-type.1098277/</a></p>
+<p>EDIT - Info from the page in case it is ever removed as per SO bot suggestion:</p>
+<p>Try this code. The combo box is an ActiveX Combo Box with the following properties:</p>
+<pre><code>Name = ComboBox1
+ListFillRange = blank
+MatchEntry = 2 - fmMatchEntryNone
+MatchRequired = False
+</code></pre>
+<p>The combo box values are in Sheet1 starting at A2 to the last populated cell in column A.</p>
+<p>Put this code in the module of the sheet containing the combo box.</p>
+<pre><code>Option Explicit
+
+Private IsArrow As Boolean
+
+Private Sub ComboBox1_Change()
+
+    Dim i As Long
+    
+    If Not IsArrow Then
+        With Me.ComboBox1
+            .List = Worksheets(&quot;Sheet1&quot;).Range(&quot;A2&quot;, Worksheets(&quot;Sheet1&quot;).Cells(Rows.Count, &quot;A&quot;).End(xlUp)).Value
+            .ListRows = Application.WorksheetFunction.Min(6, .ListCount)
+            .DropDown
+            If Len(.Text) Then
+                For i = .ListCount - 1 To 0 Step -1
+                    If InStr(1, .List(i), .Text, vbTextCompare) = 0 Then .Remove","Q: How to make ComboBox auto complete within Items
+A: <p>Here's a CodeProject link that does exactly what you described: <a href=""http://www.codeproject.com/Tips/631196/ComboBox-with-Suggest-Ability-based-on-Substring-S"" rel=""nofollow"">http://www.codeproject.com/Tips/631196/ComboBox-with-Suggest-Ability-based-on-Substring-S</a></p>
+
+<p>As the author of the project puts it:</p>
+
+<blockquote>
+  <p>The problem is: you cannot define the way the suggested items are
+  filtered/determined. It's always a 'StartsWith'-search...That's why i
+  decided to write my own class...the input...matches one more item
+  because it's a <em>Contains</em>-search.</p>
+</blockquote>
+","Q: Having a AutoComplete combobox that does NOT allow custom text
+A: <p>You'd have to populate the <strong>Items</strong> list with your values (either manually or via databinding), and then set <strong>DropDownStyle</strong> to <code>DropDownList</code>.</p>
+
+<p>The Combobox won't look like a Textbox, but when it has focus, typing into it will auto-select the best match from the Items list.</p>
+
+<p>(That's the recommended way to set a Combobox to not allow custom text.)</p>
+
+<p>Alternately, if you'd like the style to be DropDown, capture the <code>KeyPress</code> event of the control, and do a quick check of the control's text plus <code>e.KeyChar</code>, and if it's not found in the list, set <code>e.Handled = True</code>.  This will block all keypresses that would result in a word that's not in the list.</p>
+"

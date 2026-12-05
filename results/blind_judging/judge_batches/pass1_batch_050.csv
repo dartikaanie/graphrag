@@ -1,0 +1,1368 @@
+row_id,question,reference_answer,generated_answer
+P1-147504,"Question title: Query a specific value with Pivot Table mySQL
+Tags: php, mysql, wordpress, pivot-table, gravity-forms-plugin
+Question body: I have searched all over the internet and I have had no luck in finding the answer to my question. I hope this has not specifically been posted yet, but if you can point to where i can find the answer I would appreciate it. 
+
+I was able to take the following table data below:
+
+id lead_id form_id field_number value
+1 1 1 1 Hosker
+2 1 1 7 b**********@yahoo.com
+3 1 1 6 Hyundai Tournament of Champions
+4 1 1 3 Adam Scott
+5 1 1 4 Harris English
+6 1 1 5 2014-01-02 23:59:47
+7 1 1 8 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+And get the result below using this query string:
+
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` GROUP BY lead_id
+
+id lead_id form_id field_number value value value value value value value
+ 1 1 1 1 Hosker b**********@yahoo.com Hyundai Tournament of Champions Adam Scott Harris English 2014-01-02 23:59:47 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+I just want that query string to only pull the related data when the value of the tournament_id column equals a specific value. How would I do that?","try this query. I think you can use the HAVING clause.
+
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` GROUP BY lead_id
+HAVING tournament_id = '5b409692-e9ed-486e-8d77-7d734f1e023d'
+
+sqlFiddle In the sqlFiddle I have sample data for 2 different tournament_id and the HAVING clause is applied so that only values for that tournament_id would be returned, you can try removing the HAVING and see that it returns 2 rows.
+
+Your Group By is not standard since you're selecting id and form_id as well. I suggest you drop the the id or use MIN(id) or MAX(id) and GROUP BY lead_id,form_id","To adjust your SQL query so it only pulls data when the `tournament_id` column equals a specific value, you can add a `HAVING` clause to filter the results after the aggregation or a `WHERE` clause before. Given that the column `tournament_id` is created in your `SELECT` statement using `MAX`, you would use a `HAVING` clause.
+
+Here’s how you can modify your original query:
+
+```sql
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` 
+GROUP BY lead_id 
+HAVING tournament_id = 'your_specific_value';
+```
+
+Replace `'your_specific_value'` with the actual value you want to filter by. This will ensure that only records where the `tournament_id` matches your specific condition are included in the results. 
+
+[catatan: informasi tidak tersedia] information specifically on how to modify SQL queries for filter conditions related to pivot tables or Gravity Forms. However, the general structure of SQL querying and aggregating data is consistent with standard SQL practices."
+P1-140804,"Question title: how is boost::property_map implemented in boost and how to change it
+Tags: c++, algorithm, boost, graph, boost-graph
+Question body: I was wondering how the property maps are implemented in a boost Graph. For example, 
+
+I have vertex and edge properties defined like this:
+
+ //vertex property:-->
+ struct NodeInfo { int a , b , c; }; //actual bundled property
+
+ struct NodeInfoPropertyTag { // tag and kind (as in boost documentation)
+ typedef boost::vertex_property_tag kind;
+ static std::size_t const num;
+ };
+
+ std::size_t const NodeInfoPropertyTag::num = (std::size_t) &NodeInfoPropertyTag::num;
+
+ //typedef the Vertex Property
+ typedef boost::property <NodeInfoPropertyTag, NodeInfo> NodeProperty;
+
+ //Similar fashion for Edge Property --> some property for each edge of graph.
+ typedef boost::property <EdgeInfoPropertyTag, EdgeInfo> EdgeProperty;
+
+My graph is typedef'd as below:
+
+ typedef boost::adjacency_list <vecS, vecS, undirectedS, NodeProperty, EdgeProperty, no_property, listS> Graph_t;
+
+Now, while initializing the graph G using above typedef, I can assign properties to vertices and edges with the properties 
+
+for eg:
+
+ Graph_t G;
+ typedef graph_traits<Graph_t>::vertex_descriptor vd_t;
+ // edge_descriptor ed_t;
+
+ NodeInfo ninfo1, ninfo2; //put some values in ninfo 
+ vd_t v = add_vertex (ninfo1, G) //add a vertex in G with property ninfo1 
+ vd_t u = add_vertex (ninfo2, G) //add a vertex in G with property ninfo2
+
+ EdgeInfo einfo; //initialize edgeinfo for edge property
+ add_edge (u, v, einfo, G ) edge (u, v) with property einfo is added in G
+
+To access node property of any vertex I can use the any of the 2 methods as follows:
+
+ //method 1: direct method: using Tags
+
+ // for a vertex ""v"" --> get()
+ NodInfo info = boost::get (NodeInfoPropertyTag(), G, v) //get v's property
+
+ //modify info 
+
+ //put the modified property
+ put (NodeInfoPropertyTag(), G, v, info) // (put in G, key = v, value = info )
+
+ //method 2 : using property maps.
+
+ //Edge Map and Node Map 
+ typedef typename boost::property_map <Graph_t, EdgeInfoPropertyTag>::type EdgeMap;
+ typedef typename boost::property_map <Graph_t, NodeInfoPropertyTag>::type NodeMap;
+
+ //edge e --> get
+ EdgeInfo einfo = boost::get (EdgeMap, e)
+
+ //modify einfo
+
+ //put 
+ put (EdgeMap, e, einfo) //put in the EdgeMap key = e, value = einfo
+
+Now, both the operations are essentially same: i.e. using
+
+ //former is translated to the latter --> 
+ get(NodeInfoPropertyTag(), G, ""key"") is equivalent to get (NodeMap, ""key"")
+
+My question is:
+
+how are these properties are stored in the Graph object. 
+
+Is it stored in a map such as std::map<> ? or some list ? or some efficient map-like data structure. 
+
+If so, how can I modify the underlying data structure to std::unordered_map or even 
+concurrent_hashmap or boost::vector_property_map ? 
+
+Note: 
+I am not sure I could use vector_prop_map (here) but I would really like to use it so that
+the vertex id becomes the vector index and more efficient --> it could cause problem in edges though
+
+My graph would contain a million vertices and many many edges, in this way searching in 
+the std::map<> would still be log(n) as such but I want the portability to change the 
+underlying data structure so that I can use unordered_map / concurrent_hashmap 
+
+I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm 
+and so would desire concurrent access the to the property map which is going to be 
+modified by threads. 
+
+Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.","how are these properties are stored in the Graph object.
+
+The properties are not stored individually or anything like that.
+
+The vertex and edge properties are stored within the vertices and the edges of the graph. There is no use of std::map or some other associative container. Whatever you provide to the adjacency_list as the VertexProperties and EdgeProperties template parameter will be stored in the vertices and edges, i.e., it is the same as when you use std::list<T> where T will be stored in the nodes of the linked-list (along with the necessary next-prev pointers). In other words, adjacency_list will store vertices that contain an object of type VertexProperties, plus whatever edge-lists (in and out) that is needed.
+
+When you use property_map (via get/put functions), it is only doing a bit of template meta-programming magic to create a thin wrapper that will just read/write the correct individual property for a vertex or edge. Conceptually, this is the equivalence:
+
+NodeInfo info = boost::get (NodeInfoPropertyTag(), G, v);
+
+// is conceptual equivalent to:
+
+NodeInfo info = G[v].NodeInfoProperty;
+
+This is all the property-map really does, it looks up the vertex property (by the vertex-descriptor in the given graph object), and it fetches the data member (or sub-object) of the vertex property that corresponds to the given tag type. Figuring out how to obtain the correct data member (or sub-object) for the correct property tag is a piece of template meta-programming magic that figures it out at compile-time (no run-time overhead). And, in general, looking up the vertex property from the vertex-descriptor is a constant-time operation (e.g., dereference a pointer, lookup by index, etc.).
+
+Overall, fetching (for read or write) a specific property for a specific vertex is a constant-time operation. This is true for any of the choices you make with the template arguments of adjacency_list, as far as I know.
+
+ If so, how can I modify the underlying data structure to std::unordered_map or even concurrent_hashmap or boost::vector_property_map ?
+
+You can specify how you want vertices and edges to be stored, via the OutEdgeList, VertexList, and EdgeList. There is no additional storage method for the properties themselves. And using maps or hashmaps doesn't really make much sense in these contexts.
+
+ I would really like to use it so that the vertex id becomes the vector index
+
+This is already the case with adjacency_list when you specify vecS for the VertexList parameter.
+
+ I need concurrent_hashmap (from Intel TBB) because I would be parallelizing my algorithm and so would desire concurrent access the to the property map which is going to be modified by threads.
+
+You should look into using Parallel Graph library instead.
+
+ Please suggest whether is it possible to control and modify such underlying data structures in boost graph for storing edge and vertex properties.
+
+You can specify the data structures used to store vertex and edge lists. And you can (theoretically) add new types of containers for those as well. However, this is really difficult, in my experience, because the implementation of adjacency_list is very hard to wrap your mind around, and swapping its underlying containers is not nearly as easy as advertised on the Boost website.","Some insights into your questions regarding the Boost Graph Library (BGL) and how to implement and manage property maps. Here's what I can gather:
+
+1. **Storage of Properties in Graph Object**:
+ The properties for vertices and edges are stored inline with the respective nodes in the graph. They are not stored in a standard map like `std::map`, but rather in a manner that allows for efficient random access, akin to being part of a tuple structure. This means that accessing properties like the name of a vertex or weight of an edge can be done efficiently under random access conditions. For example, accessing a property could end up translating to an inline operation that retrieves the property directly from the node's storage (using a construct similar to `get<N>(*static_cast<storage_node*>(vi))`).
+
+2. **Data Structures for Property Maps**:
+ The specific implementation of property maps in BGL is not necessarily based on `std::map`. Instead, property maps can have different underlying implementations, which can include being consecutive, node-based, ordered, unordered, or even calculated. There is also the possibility of utilizing specific property map types like `boost::vector_property_map`, which allows indexing based on vertex identifiers.
+
+3. **Modifying Underlying Data Structure**:
+ It is generally possible to modify the underlying data structure that BGL uses for storing properties, but [catatan: informasi tidak tersedia] explicit instructions or examples for changing to `std::unordered_map` or `concurrent_hashmap` directly. However, the concept of property maps being flexible allows for different types of storage adaptors and strategies, including potentially using concurrent data structures for parallel algorithms.
+
+4. **Using `boost::vector_property_map`**:
+ while it is possible to use `boost::vector_property_map`, caution should be exercised because it might introduce issues when dealing with edges, particularly when the edge indexing needs to align with the properties stored in a vector form. [catatan: informasi tidak tersedia] detailed guidance on how to implement this or the consequences of doing so in a specific setup like yours with many vertices and edges.
+
+In conclusion, while you can implement and control the underlying data structures for vertex and edge properties in the Boost Graph Library, care should be taken in ensuring that the specific properties align with the expected functionality and efficiency. Unfortunately, for precise steps on modifying the graph's property map engine or the use of specific concurrent or unordered data structures, [catatan: informasi tidak tersedia] that level of detail."
+P1-243693,"Question title: microchip exception handling
+Tags: exception, microchip, pic32
+Question body: While running my program on a microchip ICD3 device, the exception handling looks weird. The program will stop response while exception occurs. While checking the code, I noticed that the default-general-exception-handler.c will create an infinite loop. It is really confusing because I cannot know where the error occurs and what is the reason. Does that mean Microchip doesn't support exception handling? Or is there a way to read the error message?
+
+infinite loop:
+
+--- \home\c11067\work\C32\builds\pic32-microchip-release-1.12-20101221-rc2-20101221\pic32-libs\libc\stubs\default-general-exception-handler.c
+9D00DD28 1000FFFF beq zero,zero,0x9d00dd28
+9D00DD2C 00000000 nop 
+
+By defining a _general_exception_handler, it works!
+
+// declared static in case exception condition would prevent
+// auto variable being created
+static enum {
+ EXCEP_IRQ = 0, // interrupt
+ EXCEP_AdEL = 4, // address error exception (load or ifetch)
+ EXCEP_AdES, // address error exception (store)
+ EXCEP_IBE, // bus error (ifetch)
+ EXCEP_DBE, // bus error (load/store)
+ EXCEP_Sys, // syscall
+ EXCEP_Bp, // breakpoint
+ EXCEP_RI, // reserved instruction
+ EXCEP_CpU, // coprocessor unusable
+ EXCEP_Overflow, // arithmetic overflow
+ EXCEP_Trap, // trap (possible divide by zero)
+ EXCEP_IS1 = 16, // implementation specfic 1
+ EXCEP_CEU, // CorExtend Unuseable
+ EXCEP_C2E // coprocessor 2
+} _excep_code;
+
+static unsigned int _epc_code;
+static unsigned int _excep_addr;
+
+// this function overrides the normal _weak_ generic handler
+void _general_exception_handler(void)
+{
+ asm volatile(""mfc0 %0,$13"" : ""=r"" (_excep_code));
+ asm volatile(""mfc0 %0,$14"" : ""=r"" (_excep_addr));
+
+ _excep_code = (_excep_code & 0x0000007C) >> 2;
+
+ while (1) {
+ // Examine _excep_code to identify the type of exception
+ // Examine _excep_addr to find the address that caused the exception
+ }
+}","On most microcontrollers, there isn't any code beyond what you put there. In most cases, if an exception occurs and you haven't defined a handler for it, the processor would have no idea how to put up a ""Sorry, a system error occurred"" dialog box. Using two bytes for a ""branch-to-self"" instruction is enough to yield a predictable response to an exception; without particular knowledge of any better course of action, a branch-to-self or forced reset is probably as good a response as anything.
+
+PS--Some compilers for various platforms will omit vectors for unused interrupts or exceptions; if such exceptions occur unexpectedly, weird and bizarre things can happen. Some compilers will produce code that will force an immediate reset (note that if watchdog timer is enabled, a jump-to-self will cause a reset, eventually). Some compilers generate an immediate return-from-interrupt (which on some CPU's may be useless, and on others can cause bad behavior). My favorite pattern would be to have all unused interrupts make a call (not a branch) to an UnexpectedInterrupt label, which in the absence of any explicit definition will point to a branch-to-self instruction. If one does that, an UnexpectedInterrupt handler can pop the stack and record what type of unexpected interrupt occurred. I've not seen such a pattern, though, outside my own manually-generated interrupt vector tables.","The behavior you're encountering with the infinite loop in the Microchip PIC32 exception handler is typical for handling exceptions in embedded systems, especially if a generic exception handler is not properly configured. Here are some steps to address the problem:
+
+1. **Provide a Custom Exception Handler**: It seems you have already discovered that by defining your own `_general_exception_handler`, the system behaves as expected. This customization allows you to effectively handle different types of exceptions by examining the `_excep_code` and `_excep_addr`. Handling exceptions directly in this manner can prevent falling into an infinite loop and help identify errors by examining the exception code and address where the exception occurred. The importance of customizing exception handlers to handle errors more gracefully is confirmed. 
+
+2. **Examine `_excep_code` and `_excep_addr`**: Within your custom exception handler, you should analyze these variables:
+ - `_excep_code` will help you determine the type of exception (like those listed in your enum).
+ - `_excep_addr` will provide the address that caused the exception, which can be vital for debugging. This allows you to collect information on the specific error rather than being stuck in an infinite loop.
+
+3. **Complete the Infinite Loop Logic**: Inside the infinite loop of your custom `_general_exception_handler`, you could implement logic that either logs the exception details to a console or a debugging interface or triggers a safe state for the software. This will help disclose what caused the exception rather than hanging indefinitely, as discussed in the advice about letting exceptions bubble up for handling.
+
+4. **Validate Memory Access**: Since invalid memory access often leads to exceptions in embedded systems, ensure that all memory accesses are valid before executing critical sections of the code. This precaution helps avoid exceptions due to memory faults.
+
+5. **Consider Abnormal vs. Normal Exceptions**: You're likely dealing with an abnormal condition if you frequently hit the infinite loop, which normally indicates a fatal problem. In such cases, rather than silently continuing, logging the exception or halting execution until intervention occurs may be necessary.
+
+6. **Documentation**: Refer to relevant Microchip documentation for specific details on exception handling tailored for PIC32 devices, as more embedded systems specifics could be necessary for effective debugging that are not covered.
+
+These steps should help improve exception handling in your PIC32 application and prevent infinite loops on exceptions. If you have any more specific questions about features or integrations, feel free to ask!"
+P1-848255,"Question title: Autoplay media until time's up in google dialogflow
+Tags: node.js, dialogflow-es, actions-on-google
+Question body: I have working on google actions lately. I need to play an url of mp3 for x minute(this receive from user such as play abc for 30 minutes.). My problem is my mp3 url is only 1.30 minutes long. How can I play it until x minutes. I use dialogflow index.js file for code. Here is what I try
+
+app.intent('soundplay', (conv, {soundreq, duration}) => {
+ conv.ask(new Suggestions('Exit'));
+
+ conv.ask(new SimpleResponse({
+ speech: 'xxx',
+ text: 'xxx',
+ }));
+
+ conv.ask(sound);
+ var d = duration.milliseconds;
+ setTimeout(sound, d);
+
+}); 
+
+I try to use setTimeout but it also doesn't work.","There are a few issues you need to deal with.
+
+The first is that sound is pretty vague from your code sample. You're using it in setTimeout(), which suggests that it is a function, but you're also passing it to conv.ask() which suggests it is a MediaResponse or some other object.
+
+The second is that this code will run on your server, not on the user's device, and Actions work in a conversational back-and-forth model. So once you send something to the user, you need to wait until the user (or the user's device) sends you another message that you can reply with.
+
+The solution is to include a MediaObject as part of the response you build. This will include the URL of the audio you want to play, along with a title and some other information.
+
+When the audio finishes playing, your Dialogflow agent will get a message with an actions_intent_MEDIA_STATUS Event. You can create an Intent that handles this event and, in the Intent Handler for it in your webhook, check to see if the time has expired. If it has, you can prompt for what to do now or end the conversation or whatever is appropriate. If it has not expired, you can play the audio again using another MediaObject.","[catatan: informasi tidak tersedia] the specific issue of playing an mp3 file in Google Dialogflow for a specified length of time when the audio file itself is shorter than the requested duration. However, here are some general insights that might help inform your approach:
+
+1. **Media Response in Dialogflow**: You can leverage Google Assistant's Media Response feature, which allows you to play audio and get a notification when it finishes. This could allow you to loop back to the audio or manage playback more effectively after the audio ends. More details on this can be found particularly around handling events once the audio has finished playing.
+
+2. **SSML for Short Audio**: If the audio file is short (like the 1.30 minutes you have), you can also play audio using SSML, though it is limited to 120 seconds of audio played before the user can respond.
+
+3. **Alternative Methods**: If you were to use an Interactive Canvas (which is only available on certain devices), you could control playback via HTML's `<audio>` tag, giving you more flexibility with handling the audio beyond the limitations of Dialogflow's native features.
+
+For any further specific coding implementation or detailed issues with your Dialogflow setup, [catatan: informasi tidak tersedia] sufficient information to provide a direct answer."
+P1-449218,"Question title: bringing up a InputWindow on OSX for text input while typing text with asian language
+Tags: qt, cocoa, macos-carbon, input-method-kit
+Question body: I am working on a text editor written with C++ engine and Qt for UI. I want to allow the user to write with any of the input source ( keyboard of any language ). It was all good till the time I was supporting languages which has 1-1 keyboard mapping ( e.g. French/Russian keyboard ). I had an eventFilter installed on my Qwidget on which I was rendering the text and was capturing the keyboard inputs in QEvent::InputMethod
+
+But when I started up with Asian languages ( like Japanese/Chinese ) I am not able to support all the features required for text editing with such language, a typical example of such case is the split underline when user writes some text with Japanese( Hiragana IME ) and presses space key which helps user in determining what all characters are to be replaced with the content on prediction dialog.See Image below: :
+
+after struggling a while I figured out that Qt does not provide enough information about the splits or length of the string which is being replaced and I give up the idea to create all these visual appearance myself.
+
+But then I discovered that some of the applications uses some OS specific input method to handle such complex text. An example is the OSX Finder, if we change the input method to Japanese ( Hiragana ) and start typing when a finder window is in focus, it pops up a floating window which accepts all my inputs and passes it to finder. See the image below
+
+I dig more and I figured out that there was such a framework which was available earlier as Text Services Manager with a lot of documentation ( ""http://mirror.informatimago.com/next/developer.apple.com/technotes/te/te_27.html#Downloads"" ) which could have done this trick very easily for me BUT this API has been deprecated and no more available.
+
+What I am looking for now is an alternative for this deprecated API.
+Do we have a cocoa API which can help me with bringing this operating system input method component for the easy text input?","Ok, I found the solution.
+I was ignorant to say that Qt does not provide enough information about these splits. Qt has a way to provide this support by using the caret position.
+So to conclude, the information of the text to be displayed can be easily retrieved by:
+
+for( auto value : inEvent->attributes() )
+ {
+ if( value.type == QInputMethodEvent::Cursor )
+ {
+ std::cout<<"" length ""<< value.length;
+ std::cout<<"" start ""<< value.start;
+ }
+ }
+
+Here, start is the position of the cursor. Once this position is clear, it is easy to determine how much length of text should be underlined so as to give clear indication to the user.","[catatan: informasi tidak tersedia] the specific Cocoa API alternatives for the deprecated Text Services Manager to facilitate complex text input with Asian languages on macOS. Therefore, I cannot provide a direct solution for that aspect of your inquiry. 
+
+However, it is essential to note that when working with input methods in general, Qt may not handle the complexities of international text input, particularly with regard to IME (Input Method Editors) behaviors that are specific to certain languages. For instance, when dealing with text input in X11 (a different context), the function `XFilterEvent` is used to properly process input method events, allowing you to receive both raw events and synthesized characters (as shown in the discussion regarding X11 and UTF-8 input). 
+
+You might want to explore Qt's `QEvent::InputMethod` to manage this behavior in your application, but Qt by itself may not provide the advanced features necessary for correctly displaying input method UI components such as the split underline in Japanese input. 
+
+For macOS specific input handling, it's worthwhile to look into Apple's current frameworks for text input handling, though that information is not provided."
+P1-943019,"Question title: ASP.NET PageMethods and JQuery AJAX Post – How secure really is it?
+Tags: jquery, ajax, security, asp.net-3.5, pagemethods
+Question body: I have a following scenario – and what I am really looking is real help from real people. Suggestions / Solutions ? Please.
+
+I have an extranet web site for ex. www.foo.com (asp.net 3.5)
+I am using JQuery 1.3.2 to call ValidateLogin PageMethods in default.aspx page ( www.foo.com/default.aspx)
+
+The code will look like this
+
+$.ajax({
+ type: ""POST"",
+ contentType: ""application/json; charset=utf-8"",
+ dataType: ""json"",
+ url: ""Default.aspx/ValidateLogin"",
+ data: '{' + arg + '}',
+ success: function (data) {
+ if (data.d != 0) {
+ window.location = ""http://www.google.com"";
+ } else {
+ alert(""Invalid UserName/Password."");
+ ResetLoginForm();
+ }
+ },
+ error: function (xhr, status, error) {
+ var strerror = xhr.status + error;
+ alert(""Error Communicating with Server:"" + strerror);
+ ResetLoginForm();
+ }
+});
+
+The code is stored in external js file. For ex default.js.
+
+Since this website is public, anyone can download the default.js and thus can take a look at code given above. 
+
+My question is once the person gets this url: ""Default.aspx/ValidateLogin"", he can make a request to server and server will proudly respond to the request.
+
+What are my options here ? how do I validate request ? How do I prevent these kind of unauthorized requests ?","Web requests are by their very nature, public. They don't even need to look at the source file. They could simply monitor the HTTP requests and replay those requests (It's very easy with a tool like fiddler for example).
+
+Problem with Throttling
+
+The throttling solutions are really not viable though they will reduce the rate of attacks. The problem is that an adversary can write a script that runs over a course of days. Then again, he can use proxies to send parallel requests. And if you throttle per user name they the adversary can achieve DoS by attempting false logins on legitimate user names and when the actual user tries to log in, he won't know why he's locked out.
+
+Solution
+
+The typical approach is to use nonce keys. It will require some extra work but it will mitigate the problem and it's only recommended if you really anticipate an onslaught of attacks or something. A simplified version of this would the client passes the nonce key as a URI query parameter. The key is issued by the server to the client in the first place. Once the request has been made, the server validates the nonce key exists in the database and allows the requests. It immediately deletes the nonce key so the user cannot make another request with the same nonce key but then the server would need to issue more nonce keys to the user.
+
+The simplified solution is to only allow authenticated users to make web service requests but since you are designing a login system this obviously doesn't stick.
+
+I wouldn't worry about it unless you've got some nasty adversaries.","To enhance the security of your ASP.NET PageMethods accessed via jQuery AJAX, here are a few suggestions:
+
+1. **Use HTTPS**: Ensure that your AJAX requests are made over HTTPS rather than HTTP. This will encrypt the data sent between the client and server, protecting sensitive information such as usernames and passwords. Since the sources emphasize the importance of using POST for AJAX requests to prevent sensitive information from appearing in server logs, leveraging HTTPS is critical for secure data transmission.
+
+2. **Server-Side Validation**: Implement server-side validation in your `ValidateLogin` method to deny access to unauthorized users. Check that the incoming request has valid credentials. This will help to ensure that no unauthorized requests are processed even if someone knows the endpoint.
+
+3. **Parameter Sanitization**: Sanitize and escape all user inputs before processing them on the server. This practice will help prevent SQL Injection and other types of attacks. For instance, use parameterized queries or appropriate ORM practices to interact with your database.
+
+4. **Rate Limiting and Protection Against Brute Force Attacks**: Consider implementing mechanisms to prevent brute force attacks against the login method. This could include logging failed login attempts and temporarily blocking IP addresses that exceed a certain number of failures.
+
+5. **Avoid Exposing Method URLs**: Try to obscure or protect your PageMethods. One way to do this is by checking for specific tokens in the request headers or body to validate its authenticity, thus ensuring that not just any request can access your method.
+
+6. **Use JSON Responses**: When responding to AJAX requests, prefer JSON over unescaped strings which can be malicious if not handled properly. Your AJAX response should return a properly structured JSON object.
+
+These strategies can significantly bolster the security of your AJAX calls in ASP.NET applications. [catatan: informasi tidak tersedia] specific sample implementations or detailed configurations for these practices, so you may need to research further into each topic to implement them effectively."
+P1-596756,"Question title: does Wifi direct require 802.11n supported device?
+Tags: wireless, drivers, wifi-direct, wifi
+Question body: My laptop has a wireless pci (Atheros AR242x / AR252x) that doesn't seem to support 802.11n. By default it uses the ath5k kernel drivers.From 'iw list' command I can see that it doesn't support P2P-GO/CLIENT interfaces.I know that ath9k drivers support P2P-GO/CLIENT interfaces, but ath9k is compatible with 802.11n devices only.
+
+My question is: Do I require a 802.11n supported wireless card in order to use Wifi-Direct? If it is no,then how do I get my wireless card(Atheros AR242x / AR252x) to support wifi-direct? or Is there a way where I can make it use ath9k(which support wifi-direct) instead of ath5k?",As far as I know 802.11n support is mandated for wifi direct.I have also faced the same situation and I shifted to a hardware that supports 802.11n,"[catatan: informasi tidak tersedia] whether a 802.11n supported device is required to use Wi-Fi Direct specifically in the context of your Atheros AR242x / AR252x wireless card. Additionally, they do not provide information on how to make your wireless card support Wi-Fi Direct or how to switch from using the ath5k driver to the ath9k driver.
+
+We know that some Wi-Fi chipsets may have the capability for Wi-Fi Direct, but specific requirements such as 802.11n support or driver compatibility are not detailed:. However, it is noted that to fully enable Wi-Fi Direct, the specific feature must be supported and enabled in the driver, suggesting that driver configuration is essential:. 
+
+Thus, further information on your specific hardware capabilities and driver support would be necessary to determine the requirements and steps for enabling Wi-Fi Direct on your device."
+P1-644559,"Question title: Best way to structure a mysql+nodejs+express app
+Tags: javascript, mysql, node.js, module
+Question body: I use mysql (without sequelize) and generally create the connection in a module.export function which I then require from other files like so:
+
+var db;
+module.exports={
+getConnection = function (){return new Promise(function(resolve, reject){
+// db = mysql connection stuff
+resolve(db)
+});}, 
+//other database related operations similarly
+}
+
+Now, I want to separate everything for example, I want to have a userModel that will have a few database operations related to users which will just import the db connection and so on;
+But what is the optimal way of achieving this? Thanks.","Since it's used so broadly and doesn't present a high risk of variable naming conflict, I prefer to add it to the global object. Then you never have to make sure it's being included, passed, or imported from a module.
+
+Consider the following example:
+
+// in your application initialization file such as app.js
+
+// require items …
+const mysql = require('mysql');
+
+const connection = mysql.createPool({
+ connectionLimit: 10,
+ host: process.env.DB_HOST || '127.0.0.1',
+ user: process.env.DB_USER || 'local_user',
+ password: process.env.DB_PASSWORD || 'local_password',
+ database: process.env.DB_NAME || 'local_database',
+ multipleStatements: true, 
+ charset: 'utf8mb4' // necessary if you might need support for emoji characters
+});
+
+connection.on('connection', function (connection) {
+ // handy for testing
+ console.log('Pool id %d connected', connection.threadId);
+});
+
+connection.on('enqueue', function () {
+ // handy for testing
+ console.log('Waiting for available connection slot');
+});
+
+// make the connection global via the the variable db
+global.db = connection;
+
+// everywhere else in your app, use the now global db variable when running queries
+
+ db.query(
+ 'INSERT INTO users SET ?', [{name: ""John Smith""}], function(error, results, fields) {
+ if (error) throw error;
+ console.log(results);
+ });
+ }","To structure a Node.js application using MySQL and Express efficiently and maintainably, it's best to adopt a modular architecture. This approach will help you separate concerns and make your code more organized and testable. Here’s how to achieve this:
+
+### 1. Directory Structure
+First, set up a directory structure that separates concerns. Here’s an example:
+
+```
+/my-app
+ ├── /config
+ │ └── db.js
+ ├── /models
+ │ └── userModel.js
+ ├── /routes
+ │ └── userRoutes.js
+ ├── /controllers
+ │ └── userController.js
+ ├── /utils
+ │ └── errorHandler.js
+ ├── index.js
+ └── package.json
+```
+
+### 2. Configuring MySQL Connection
+You can create a connection pool in the `db.js` file under the `config` directory:
+
+```javascript
+// config/db.js
+const mysql = require('mysql');
+
+const pool = mysql.createPool({
+ connectionLimit: 10,
+ host: 'your-host',
+ user: 'your-username',
+ password: 'your-password',
+ database: 'your-database'
+});
+
+module.exports = {
+ getConnection: () => {
+ return new Promise((resolve, reject) => {
+ pool.getConnection((err, connection) => {
+ if (err) reject(err);
+ resolve(connection);
+ });
+ });
+ },
+};
+```
+
+### 3. Creating a User Model
+Next, implement the user-related database operations in the `userModel.js` file:
+
+```javascript
+// models/userModel.js
+const db = require('../config/db');
+
+class UserModel {
+ static async createUser(userData) {
+ const connection = await db.getConnection();
+
+ return new Promise((resolve, reject) => {
+ const sql = 'INSERT INTO users SET ?';
+ connection.query(sql, userData, (error, results) => {
+ connection.release(); // Release the connection back to pool
+ if (error) return reject(error);
+ resolve(results);
+ });
+ });
+ }
+
+ static async getUserById(userId) {
+ const connection = await db.getConnection();
+
+ return new Promise((resolve, reject) => {
+ const sql = 'SELECT * FROM users WHERE id = ?';
+ connection.query(sql, [userId], (error, results) => {
+ connection.release(); // Release the connection back to pool
+ if (error) return reject(error);
+ resolve(results);
+ });
+ });
+ }
+
+ // Other user-related methods can be added similarly
+}
+
+module.exports = UserModel;
+```
+
+### 4. Creating a Controller
+Now, create a controller to handle the logic of user requests in `userController.js`:
+
+```javascript
+// controllers/userController.js
+const UserModel = require('../models/userModel');
+
+class UserController {
+ static async createUser(req, res) {
+ try {
+ const user = await UserModel.createUser(req.body);
+ res.status(201).json(user);
+ } catch (error) {
+ res.status(500).json({ message: 'Error creating user', error });
+ }
+ }
+
+ static async getUser(req, res) {
+ try {
+ const user = await UserModel.getUserById(req.params.id);
+ res.status(200).json(user);
+ } catch (error) {
+ res.status(500).json({ message: 'Error fetching user', error });
+ }
+ }
+
+ // Other user-related endpoints can be handled similarly
+}
+
+module.exports = UserController;
+```
+
+### 5. Setting Up Routes
+Now, set up your routes in `userRoutes.js`:
+
+```javascript
+// routes/userRoutes.js
+const express = require('express');
+const UserController = require('../controllers/userController');
+
+const router = express.Router();
+
+router.post('/users', UserController.createUser);
+router.get('/users/:id', UserController.getUser);
+
+module.exports = router;
+```
+
+### 6. Integrating Everything in `index.js`
+Finally, your main server file could look like this:
+
+```javascript
+// index.js
+const express = require('express');
+const userRoutes = require('./routes/userRoutes');
+
+const app = express();
+app.use(express.json()); // For parsing application/json
+
+app.use('/api', userRoutes); // Use the user routes under this path
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+ console.log(`Server running on port ${PORT}`);
+});
+```
+
+### Additional Considerations
+
+- **Error Handling**: You can improve error handling using a centralized middleware to catch errors.
+- **Validation**: Use libraries like `express-validator` to validate incoming data in requests.
+- **Environment Variables**: Store DB credentials and other configurations in environment variables using a package like `dotenv`.
+
+### Conclusion
+By following this modular structure, you separate your code into distinct components: configuration, models, controllers, and routes. This enhances maintainability, readability, and scalability. You can incorporate additional features with ease, such as authentication or logging, while keeping your architecture clean."
+P1-579187,"Question title: MS Teams Bot -- Is it possible to invoke a botMessagePreview from a task/submit activity as opposed to from a composeExtension/submitAction activity?
+Tags: javascript, node.js, botframework, microsoft-teams
+Question body: I am building a messaging extension in Teams that uses task modules and sends adaptive cards.
+
+I want to invoke the same task module from both a messaging extension command and from a button on an adaptive card that is sent to the user.
+
+The intended flow through the application is the following:
+
+End user launches a task module containing a react page by clicking a messaging extension command under the compose box -> user finds an object in the task module -> user clicks an 'export to chat' button on the react page -> microsoftTeams.tasks.submitTask() is triggered on the react page -> task module closes -> in the bot activity handler handleTeamsMessagingExtensionSubmitAction returns a botMessagePreview like shown here -> user is able to preview the adaptive card and can send it as a message from the bot to the chat.
+
+The adaptive card contains a button ""View Object"":
+
+ {
+ type: ""Action.Submit"",
+ title: ""View Object"",
+ data: {
+ msteams: {
+ type: ""task/fetch"",
+ },
+ goToUrl: url,
+ },
+ }
+
+From the adaptive card, I am able to invoke a task module, but this time I have to use handleTeamsTaskModuleFetch instead of handleTeamsMessagingExtensionFetchTask. This means that once the end user submits the task module they will not see the botMessagePreview because that functionality seems to be exclusive to the messaging extension. Is there any way I can work around this?
+
+So far I have tried duplicating my logic from the messaging extension handlers in handleTeamsTaskModuleFetch and handleTeamsTaskModuleSubmit but I haven't found a way to avoid side effects that crash my app or a way to display the botMessagePreview.","This seems to be not possible to invoke a botMessagePreview from a task/submit activity.
+
+botMessagePreview functionality is not supported for task/submit activity.
+
+This functionality supported in Messaging extension.
+
+Ref Doc: https://learn.microsoft.com/en-us/microsoftteams/platform/resources/messaging-extension-v3/create-extensions?tabs=typescript","[catatan: informasi tidak tersedia] how to invoke a botMessagePreview from a task/submit activity as opposed to from a composeExtension/submitAction activity in Microsoft Teams. Specifically, they do not provide information on whether it's possible to invoke botMessagePreview in the described scenario or any workaround for such an implementation."
+P1-256175,"Question title: Sitecore Lucene index
+Tags: sitecore
+Question body: We've recently deployed to a clients environment and we're not seeing news items - these are found using a Lucene search based on a template id
+
+I can only think that Lucene isn’t finding them.. I’ve rebuilt the search indexes and we're definitely search for the right templates. 
+
+Im thinking the news isn’t being included in found items by Lucene. I cant see anything in Sitecore.SharedSource.Search.config that is preventing results from being returned. The search index is working for other items (we use it for menus for instance).
+
+Any ideas? I should add that we have added our sitecore site to an existing project, developed externally, and there may be library code/configuration that we're not currently aware of exactly what it's doing!
+
+Here's the configuaratioon for the index from Sitecore.SharedSource.Search.config 
+
+<index id=""advancedmaster"" type=""Sitecore.Search.Index, Sitecore.Kernel"">
+ <param desc=""name"">$(id)</param>
+ <param desc=""folder"">advanced_master</param>
+ <Analyzer ref=""search/analyzer"" />
+ <locations hint=""list:AddCrawler"">
+ <master type=""Sitecore.SharedSource.Search.Crawlers.AdvancedDatabaseCrawler,Sitecore.SharedSource.Search"">
+ <Database>master</Database>
+ <Root>/sitecore/content</Root>
+ <IndexAllFields>true</IndexAllFields>
+
+ <include hint=""list:ExcludeField"">
+ <!-- __revision field -->
+ <fieldId>{8CDC337E-A112-42FB-BBB4-4143751E123F}</fieldId>
+ <!-- __context menu field -->
+ <fieldId>{D3AE7222-425D-4B77-95D8-EE33AC2B6730}</fieldId>
+ <!-- __security field -->
+ <fieldId>{DEC8D2D5-E3CF-48B6-A653-8E69E2716641}</fieldId>
+ <!-- __renderings field -->
+ <fieldId>{F1A1FE9E-A60C-4DDB-A3A0-BB5B29FE732E}</fieldId>
+ </include>
+
+ <fieldCrawlers hint=""raw:AddFieldCrawlers"">
+ <fieldCrawler type=""Sitecore.SharedSource.Search.FieldCrawlers.LookupFieldCrawler,Sitecore.SharedSource.Search"" fieldType=""Droplink"" />
+ <fieldCrawler type=""Sitecore.SharedSource.Search.FieldCrawlers.DateFieldCrawler,Sitecore.SharedSource.Search"" fieldType=""Datetime"" />
+ <fieldCrawler type=""Sitecore.SharedSource.Search.FieldCrawlers.DateFieldCrawler,Sitecore.SharedSource.Search"" fieldType=""Date"" />
+ <fieldCrawler type=""Sitecore.SharedSource.Search.FieldCrawlers.NumberFieldCrawler,Sitecore.SharedSource.Search"" fieldType=""Number"" />
+ </fieldCrawlers>
+
+ <!-- If a field type is not defined, defaults of storageType=""NO"", indexType=""UN_TOKENIZED"" vectorType=""NO"" boost=""1f"" are applied-->
+ <fieldTypes hint=""raw:AddFieldTypes"">
+ <!-- Text fields need to be tokenized -->
+ <fieldType name=""single-line text"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""multi-line text"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""word document"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""html"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""rich text"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""memo"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""text"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <!-- Multilist based fields need to be tokenized to support search of multiple values -->
+ <fieldType name=""multilist"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""treelist"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""treelistex"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <fieldType name=""checklist"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ <!-- Legacy tree list field from ver. 5.3 -->
+ <fieldType name=""tree list"" storageType=""NO"" indexType=""TOKENIZED"" vectorType=""NO"" boost=""1f"" />
+ </fieldTypes>
+ </master>
+ </locations>
+ </index>","The problem was we still had workflow enabled on these news items (we want it off for testing) .. and the parent item was in a state that needed reviewing so it didn't appear in the search results. 
+
+Thanks for your suggestions - all adding to the sea of knowledge !","To address the issue of not seeing news items in your Sitecore Lucene index, consider the following steps based on the provided configuration and additional insights:
+
+1. **Check the Include Configuration**: Make sure that the fields specific to your news items are not excluded by the `<include hint=""list:ExcludeField"">` configuration in your `Sitecore.SharedSource.Search.config`. Your configuration indicates some fields that are excluded, but it's unclear if the fields used within your news template are among these. Ensure that any relevant fields for the news items are included.
+
+2. **Review Field Types**: Confirm that the field types used in your news items are defined correctly in the `<fieldTypes>` section of your configuration. The fields must have appropriate configurations for indexing (e.g., they must be set to `indexType=""TOKENIZED""` if they should be searchable) . 
+
+3. **Crawler Settings**: Check the settings for your `AdvancedDatabaseCrawler`. Ensure it is correctly targeting the `master` database and the root of your content tree where news items reside (e.g., `/sitecore/content`). Since you've set `IndexAllFields` to true, all fields should be indexed, but double-check that there are no additional filters in your crawler setup that might inadvertently exclude the news items .
+
+4. **Rebuild Index**: Since you've mentioned that you've rebuilt the search indexes, ensure that this operation is completed successfully. Sometimes, reindexing can miss items if the site configuration or the content structure is not correctly set up. After making changes to your configurations, re-index again to see if the news items appear .
+
+5. **Consult with Sitecore Support**: If you've checked the above configurations and still face issues, consider reaching out to Sitecore Support or checking the [config patching documentation](http://sdn.sitecore.net/Reference/Sitecore%207/Include%20File%20Patching%20Facilities.aspx) for more details that could highlight potential misconfigurations or overlooked settings affecting your index .
+
+These steps should help clarify the situation regarding your missing news items and assist in ensuring they're indexed correctly in your Sitecore environment."
+P1-735710,"Question title: is it possible to do some custom logic when the rust diesel insert conflict(not update)
+Tags: rust, rust-diesel
+Question body: Now I am using this rust cargo 1.69.0 (6e9a83356 2023-04-12) diesel diesel = { version = ""2.0.4"", features = [""postgres"",""64-column-tables"",""chrono"",""serde_json""] } code to insert some record like this:
+
+use crate::common::database::get_connection;
+use crate::diesel::RunQueryDsl;
+use crate::model::article::add_article::AddArticle;
+use crate::model::diesel::dolphin::custom_dolphin_models::Article;
+use crate::diesel::OptionalExtension;
+
+pub fn insert_article(input_article: &AddArticle) -> Result<Option<Article>, diesel::result::Error> {
+ use crate::model::diesel::dolphin::dolphin_schema::article::dsl::*;
+ let result = diesel::insert_into(article)
+ .values(input_article)
+ .on_conflict_do_nothing()
+ .get_result(&mut get_connection())
+ .optional();
+ return result;
+}
+
+this code works fine, but now I want to store the article to redis when the record conflict. is it possible to do like that? I have read the master branch document from here https://docs.diesel.rs/master/diesel/upsert/struct.IncompleteOnConflict.html seems impossible to do some custom logic when conflict happen(only support do update).","Your conflict logic doesn't do anything in the database so there's no reason for Diesel to support it. Instead of telling your database to silently ignore conflicts, just do the insert and let it return an error. You would get back a Error::DatabaseError with DatabaseErrorKind::UniqueViolation if there was a conflict and you can detect that and do your own logic afterwards.","[catatan: informasi tidak tersedia] the specific ability to execute custom logic in response to an insert conflict when using Diesel. 
+
+However, it is mentioned in the first source that you can use `on_conflict` to specify handling of conflicts with operations such as `.do_update()` but does not provide functionality for custom logic like storing data in Redis during a conflict scenario. Given that, it appears Diesel primarily supports updating existing records on conflict, not executing arbitrary custom logic such as inserting into Redis.
+
+If you want to implement custom conflict handling, you would likely need to check for conflicts first (perhaps using a separate query) and then decide what action to take based on that result before attempting the insert, as Diesel does not inherently provide a mechanism for this type of custom logic during the conflict resolution process."
+P1-640546,"Question title: Issue when using angularJS with Spring security and sending JSON request
+Tags: java, angularjs, spring, spring-mvc, spring-security
+Question body: I am using spring security for authentication and authorization. For sending a request I am using Angular JS http.post request. The sample 'home.jsp' code is:
+
+<form role=""form"">
+<div class=""form-group"">
+ <label for=""username"">Username:</label> <input type=""text""
+ class=""form-control"" id=""username"" name=""username"" ng-model=""userinfo.username""/>
+</div>
+<div class=""form-group"">
+ <label for=""password"">Password:</label> <input type=""password""
+ class=""form-control"" id=""password"" name=""password"" ng-model=""userinfo.password""/>
+</div>
+<button type=""submit"" class=""btn btn-primary"" ng-click='login()'>Submit</button>
+
+My UserInfo class is bind with model:
+
+UserInfo.java
+private String username;
+private String password;
+// Generated getters & setters
+
+The sample 'home.js' is:
+I am doing something below i.e. I am converting the userInfo in JSON string.
+
+$scope.login = function() {
+$http.post('login', angular.toJson(userInfo)
+ .success(function(data) {
+ // Some response handling
+ })};
+
+The login reach the server and all built in spring security filters executed but when I debug 'UserandPasswordAuthenticationFilter' it shows me request.getParameter('username') and password is NULL. I am sending the JSON string which is of type UserInfo class.
+Can any one please guide me that would I add a new filter which 'parse' the JSON string and convert into UserInfo object before executing the 'UserandPasswordAuthenticationFilter' and set the username and password in servlet request parameter and similarly another filter which convert the object into JSON while sending the response back?
+
+Please help and propose the best solution.
+
+Thanks.",You're faced with two options. Either just post what Spring is expecting from you (i.e. simple j_username and j_password parameters) or configure a different set of filters and auth providers that will construct and expect a different token (not UsernamePasswordToken that is being created by UsernamePasswordAuthenticationFilter now). Your auth provider should expect the new token type and check for it in its supports(Class<?> clazz) method.,"The issue you're facing occurs because Spring Security's `UsernamePasswordAuthenticationFilter` expects parameters in a standard form (i.e., form-urlencoded data), but your AngularJS application is sending data as JSON. As a result, `request.getParameter(""username"")` and `request.getParameter(""password"")` return `null` because the filter is not able to parse JSON directly.
+
+To resolve this issue, you can take one of the following approaches:
+
+### Approach 1: Modify AngularJS to Send Form Data
+
+You can modify your AngularJS code to send the data in the form-urlencoded format, which Spring Security can handle natively. Here's how you can do it:
+
+1. **Change AngularJS POST request**:
+Instead of sending JSON, format the data as `application/x-www-form-urlencoded`. Here’s how to do that:
+
+```javascript
+$scope.login = function() {
+ var data = $.param({
+ username: $scope.userinfo.username,
+ password: $scope.userinfo.password
+ });
+
+ $http.post('login', data, {
+ headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+ }).then(function(response) {
+ // Handle successful response
+ }, function(error) {
+ // Handle error response
+ });
+};
+```
+
+With this change, when you call `login()`, it sends the data in a format that `UsernamePasswordAuthenticationFilter` can understand.
+
+### Approach 2: Custom Filter for JSON Requests
+
+If you want to stick with sending JSON and not change the client-side code, you need to create a custom filter that can convert JSON requests into a format that `UsernamePasswordAuthenticationFilter` can work with.
+
+1. **Create a Custom Filter**:
+You can create a custom filter that intercepts JSON requests and populates the `HttpServletRequest` parameters.
+
+```java
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+public class JsonAuthenticationFilter extends UsernamePasswordAuthenticationFilter {
+
+ private ObjectMapper objectMapper = new ObjectMapper();
+
+ @Override
+ protected void successfulAuthentication(HttpServletRequest request,
+ HttpServletResponse response,
+ FilterChain chain,
+ Authentication auth) throws IOException, ServletException {
+ // Call the super method to handle successful authentication
+ super.successfulAuthentication(request, response, chain, auth);
+ }
+
+ @Override
+ public Authentication attemptAuthentication(HttpServletRequest request, HttpServletResponse response) {
+ if (""POST"".equalsIgnoreCase(request.getMethod()) && MediaType.APPLICATION_JSON_VALUE.equals(request.getContentType())) {
+ try {
+ UserInfo userInfo = objectMapper.readValue(request.getInputStream(), UserInfo.class);
+ request.setAttribute(""username"", userInfo.getUsername());
+ request.setAttribute(""password"", userInfo.getPassword());
+ } catch (IOException e) {
+ // Handle exception
+ }
+ }
+ return super.attemptAuthentication(request, response);
+ }
+}
+```
+
+2. **Register the Custom Filter**:
+In your Spring Security configuration, replace the default `UsernamePasswordAuthenticationFilter` with your custom filter:
+
+```java
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig extends WebSecurityConfigurerAdapter {
+ @Override
+ protected void configure(HttpSecurity http) throws Exception {
+ http
+ .addFilterBefore(new JsonAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class)
+ .authorizeRequests()
+ .anyRequest().authenticated()
+ .and()
+ .formLogin().permitAll();
+ }
+}
+```
+
+### Conclusion
+
+If you can modify the AngularJS application, the first approach is the least complex and most effective. If you need to maintain JSON for compatibility reasons, then implementing the custom filter is the way to go. Either of these approaches will allow your authentication flow to work correctly with Spring Security."
+P1-246570,"Question title: Does TaskStackBuilder addParentStack work in Android 2.3
+Tags: android, navigation
+Question body: I am using the TaskStackBuilder and I followed the steps in Notifications to open an a Regular Activity. I also implemented both android:parentActivityName and the <meta-data android:name=""android.support.PARENT_ACTIVITY..."" in the Manifest.
+
+However, when I press back (after opening the Activity) everything works fine in my Galaxy Nexus (4.2) but it doesn't in my HTC Nexus One (2.3.6). The HTC phone closes the Activity and goes back to the home screen meanwhile the Galaxy Nexus constructs all the way back to the app main screen.
+
+I can't find a lot of information about this.. is this supported in Android 2.3?
+
+Thanks.","No, this isn't supported in 2.3. There is a compatibility library that you can use on devices which aren't at API level 16 (JellyBean), but the compatibility library works only on Android 3.0 and up.
+
+See http://developer.android.com/reference/android/support/v4/app/TaskStackBuilder.html","[catatan: informasi tidak tersedia] whether `TaskStackBuilder`'s `addParentStack` works specifically in Android 2.3. However, it is suggested that for those working on API levels less than 16 (which includes Android 2.3), it is important to add the `<meta-data>` tag to your activity in the manifest to ensure proper back stack functionality. This tag should include the parent activity name to guide the `TaskStackBuilder` in managing its parent activity navigation ().
+
+If you encounter issues where pressing back leads to unexpected behavior, it might also be worth checking the version of the support library you're using, as there have been mentions of certain bugs in specific versions that could affect functionality (). However, for precise behavior on Android 2.3, [catatan: informasi tidak tersedia] this specific issue."
+P1-443897,"Question title: A mysterious exception here: XamlParseException
+Tags: c#, wpf, xaml, xamlparseexception
+Question body: Here is my code:
+
+ public partial class MainWindow : Window
+{
+ List<Cliente> CContent;
+ string mainPath = @""D:\70-536\Clientes.dat"";
+
+ public MainWindow()
+ {
+ InitializeComponent();
+ Do();
+ }
+
+ private void Do()
+ {
+
+ FileInfo fi = new FileInfo(mainPath);
+ if (fi.Exists)
+ {
+ CContent = ReturnListOfPersistentFile<Cliente>(mainPath);
+ }
+ else
+ {
+ CContent = new List<Cliente>();
+ }
+ }
+
+ public List<T> ReturnListOfPersistentFile<T> (string Filename)
+ {
+ SoapFormatter sf = new SoapFormatter();
+
+ using (Stream fStream = new FileStream(Filename,FileMode.Open, FileAccess.Read,FileShare.None))
+ {
+ List<T> list = new List<T>();
+ list = (List<T>)sf.Deserialize(fStream);
+
+ return list;
+ }
+
+ }
+
+This is the stacktrace of my innerexception:
+
+ en System.Xml.XmlTextReaderImpl.Throw(Exception e) en
+ System.Xml.XmlTextReaderImpl.Throw(String res, String arg) en
+ System.Xml.XmlTextReaderImpl.ThrowUnclosedElements() en
+ System.Xml.XmlTextReaderImpl.ParseAttributes() en
+ System.Xml.XmlTextReaderImpl.ParseElement() en
+ System.Xml.XmlTextReaderImpl.ParseDocumentContent() en
+ System.Xml.XmlTextReaderImpl.Read() en
+ System.Xml.XmlTextReader.Read() en
+ System.Runtime.Serialization.Formatters.Soap.SoapParser.ParseXml()
+
+ en System.Runtime.Serialization.Formatters.Soap.SoapParser.Run() en
+ System.Runtime.Serialization.Formatters.Soap.ObjectReader.Deserialize(HeaderHandler
+ handler, ISerParser serParser) en
+ System.Runtime.Serialization.Formatters.Soap.SoapFormatter.Deserialize(Stream
+ serializationStream, HeaderHandler handler) en
+ System.Runtime.Serialization.Formatters.Soap.SoapFormatter.Deserialize(Stream
+ serializationStream) en
+ Solution1.MainWindow.ReturnListOfPersistentFile[T](String Filename) en
+ c:\users\u201114160\documents\visual studio
+ 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 99 en
+ Solution1.MainWindow.Do() en c:\users\u201114160\documents\visual
+ studio 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 45
+
+ en Solution1.MainWindow..ctor() en
+ c:\users\u201114160\documents\visual studio
+ 2010\Projects\Solution1\Solution1\MainWindow.xaml.cs:línea 36
+
+It drives me crazy, some ideas? This exception was throwed because ""ReturnListOfPersistentFile"" generic method, but WHY? 
+
+Thanks in advance.
+
+ANSWER:
+I was trying to serialize a generic list with SOAP formatter, but SOAP formatter doesn't support generic lists. 
+
+I ran into this thread on forums.microsoft.com. Let me quote what microsoft employee said:
+
+ We have decided not to invest in any significant new feature work for the SoapFormatter in Whidbey
+
+Thanks everyone.","Looking at your stacktrace, I notice the method ThrowUnclosedElements. This makes me think that you got a corrupted or ill-formated file.
+
+As yourself have pointed out, SOAP serialization doesn't support generic lists. As I understand, this means that you tried to serialize a List and as result you got a file that cannot be deserialized. This have been discussed before here, and also here (your own cite) among other places.
+
+A solution may be to use a non-generic, old fashion, forgotten ArrayList. Of course you got to access the items and cast them to the appropriate type, this can be done with a wrapper class.
+
+An alternative is to serialize object per object, instead of serializing the list.","The issue you're experiencing with a `XamlParseException` is likely due to trying to serialize a generic list using the `SoapFormatter`, which does not support generic lists. This limitation can cause parsing errors that result in exceptions like `XamlParseException` when attempting to deserialize. The original poster identified this issue and noted a statement from a Microsoft employee indicating that significant new feature work for the `SoapFormatter` was not planned, reinforcing that it's not well-suited for the task at hand.
+
+To resolve the issue, consider using a serialization method that supports generic types, such as `BinaryFormatter` or a different serialization format that can handle generic collections effectively. The current situation doesn't provide exact resolutions for how to change your code but highlights the limitation of `SoapFormatter` that needs to be addressed. 
+
+If further diagnostics or steps are needed, [catatan: informasi tidak tersedia] those specifics."
+P1-742848,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Tags: .net, windows-7, wmi, serial-port
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","I've discovered an answer suitable for our case, though not a generic one. Our USB converters are all FTDI, and FTDI provide a DLL that handles this. My code using the DLL is below:
+
+UInt32 count = 0;
+FTDI.FT_STATUS status = ftdi.GetNumberOfDevices(ref count);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+FTDI.FT_DEVICE_INFO_NODE[] list = new FTDI.FT_DEVICE_INFO_NODE[count];
+status = ftdi.GetDeviceList(list);
+if (status != FTDI.FT_STATUS.FT_OK)
+{
+ log.Warn(""Unable to access FTDI"");
+ return ports;
+}
+foreach (FTDI.FT_DEVICE_INFO_NODE node in list)
+{
+ if ((status = ftdi.OpenByLocation(node.LocId)) == FTDI.FT_STATUS.FT_OK)
+ {
+ try
+ {
+ string comport;
+ ftdi.GetCOMPort(out comport);
+ ports.Add(new Port(comport, node.Description, node.SerialNumber));
+ }
+ finally
+ {
+ ftdi.Close();
+ }
+ }
+}","To find USB serial ports from a.NET application under Windows 7 while running as a standard user, you may consider using the `root\CIMV2\WIN32_PnPEntity` class to access information about USB devices more reliably, as accessing `root\WMI` returns an ""Access Denied"" error for standard users. This class provides information on all Plug and Play devices, including USB serial devices, and it does not seem to have the same access restrictions as `root\WMI` does when logged in as a standard user.
+
+Another approach would be to use `SetupAPI`, which allows enumeration of devices with greater control over permissions. However, the existing context does not provide specific PInvoke templates for SetupAPI, so you may need to look for further guidance or resources to implement that.
+
+For listing available serial devices from a.NET application, you can use `SerialDevice.GetDeviceSelector()` which can help identify serial devices connected to the system. This method may be beneficial but is primarily mentioned for different contexts; you would need to adapt it for your specific case.
+
+[catatan: informasi tidak tersedia] direct solutions or code specifics for cross-referencing DOS device names with USB information under Windows 7, given the restrictions faced, so you might need to explore additional resources or forums for detailed implementations related to that aspect. [catatan: informasi tidak tersedia] this part extensively."
+P1-434002,"Question title: How can I convert images to pdf and Word document in uwp?
+Tags: c#, uwp
+Question body: I want to develop an app which converts images to MS Word document and pdf file in uwp using C# 
+
+Which libraries should I use? uwp doesn't support itextsharp","Which libraries should I use?
+
+There is no such lib for now. 
+
+For MS Word document, especially the version after 2007, it uses Open-XML-SDK and currently it doesn't support UWP platform.
+
+For PDF, you can try to write the PDF file format yourself, here is a blog you can take a look. This could be a hard work. Or if you don't mind to show the ""Print"" UI, you can put all your images for example into one Grid and print it and call ShowPrintUIAsync method, in this UI, there is a button you can print to PDF file. For this method, you can refer to the official Printing sample.
+
+My suggestion is that trying to deploy or use an available service online, let the service do this work, and when the work is done, you can simple download the stream and save into files.","To convert images to PDF and Word documents in a UWP application using C#, you could consider the following libraries:
+
+1. **XFINIUM.PDF**: This library supports UWP and can be used to create PDF files. It is specifically designed for working with PDF documents, making it a suitable choice for your needs. More details can be found on their [official website](http://xfiniumpdf.com/xfinium-pdf-crossplatform/xfinium-pdf-overview.html).
+
+2. For converting images to Word documents, [catatan: informasi tidak tersedia] a specific library or method for this operation. Thus, additional research may be needed to find a UWP-compatible library for this specific conversion.
+
+[catatan: informasi tidak tersedia] all aspects needed to fully answer the query about converting images to Word documents in UWP."
+P1-270395,"Question title: Autoplay media until time's up in google dialogflow
+Tags: node.js, dialogflow-es, actions-on-google
+Question body: I have working on google actions lately. I need to play an url of mp3 for x minute(this receive from user such as play abc for 30 minutes.). My problem is my mp3 url is only 1.30 minutes long. How can I play it until x minutes. I use dialogflow index.js file for code. Here is what I try
+
+app.intent('soundplay', (conv, {soundreq, duration}) => {
+ conv.ask(new Suggestions('Exit'));
+
+ conv.ask(new SimpleResponse({
+ speech: 'xxx',
+ text: 'xxx',
+ }));
+
+ conv.ask(sound);
+ var d = duration.milliseconds;
+ setTimeout(sound, d);
+
+}); 
+
+I try to use setTimeout but it also doesn't work.","There are a few issues you need to deal with.
+
+The first is that sound is pretty vague from your code sample. You're using it in setTimeout(), which suggests that it is a function, but you're also passing it to conv.ask() which suggests it is a MediaResponse or some other object.
+
+The second is that this code will run on your server, not on the user's device, and Actions work in a conversational back-and-forth model. So once you send something to the user, you need to wait until the user (or the user's device) sends you another message that you can reply with.
+
+The solution is to include a MediaObject as part of the response you build. This will include the URL of the audio you want to play, along with a title and some other information.
+
+When the audio finishes playing, your Dialogflow agent will get a message with an actions_intent_MEDIA_STATUS Event. You can create an Intent that handles this event and, in the Intent Handler for it in your webhook, check to see if the time has expired. If it has, you can prompt for what to do now or end the conversation or whatever is appropriate. If it has not expired, you can play the audio again using another MediaObject.",[catatan: informasi tidak tersedia] how to implement the audio playback for a specific duration in Google Dialogflow or how to handle audio playback with setTimeout. The context relates to HTML5 audio manipulation and JavaScript coding but does not provide guidance specific to Google Dialogflow or Actions on Google.
+P1-512042,"Question title: Interactive Checkin Page with Popups
+Tags: javascript, html, css, popup, popupwindow
+Question body: So I’m trying to work on a platform for my church. Essentially, when youth come into our new media center, we want:
+
+youth to click one of the provided emotions based on how they’re feeling
+
+a scripture to popup associated with the emotion they selected
+
+I’m new to coding (have only been doing it for a few weeks outside of work) and I’m stumped as to where I’ve gone wrong.
+
+Originally I was using a hover feature, but now I want to upgrade to a popup as mentioned in bullet 2.
+
+Here’s my codepen: https://codepen.io/mj2913/pen/pXgxOz
+
+ <div class=""happy-thumb popup"" onclick=""myFunction()"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+ </div>
+
+ <script>
+ function myFunction() {
+ var popup = document.getElementById(""happyPopup"");
+ popup.classList.toggle(""show"");
+ }
+ </script>","Try this. I've added jQuery modal popup. Replace your HTML page with below
+
+ <!DOCTYPE html>
+ <html lang=""en"">
+ <link href=""https://fonts.googleapis.com/css?family=Raleway&display=swap"" rel=""stylesheet"">
+ <!-- Remember to include jQuery :) -->
+ <script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery/3.0.0/jquery.min.js""></script>
+
+ <!-- jQuery Modal -->
+ <script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery-modal/0.9.1/jquery.modal.min.js""></script>
+ <link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/jquery-modal/0.9.1/jquery.modal.min.css"" />
+ <head>
+ <h1>Welcome to Friendship Community Church's Youth Media Center</h1>
+ <h2>How Are You Feeling Today?</h2>
+ </head>
+
+ <div class=""col1"">
+ <button class=""happy-thumb popup"" onclick=""$('#happyPopup').modal();"">
+ <p>happy
+ <span class=""popup-thumb-span"" id=""happyPopup"" rel:""modal:open"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</>
+ </p>
+ </div>
+ <div class=""sad-thumb popup"">
+ <p>sad
+ <span class=""popup-thumb-span"" id=""sadPopup"">Therefore confess your sins to each other and pray for each other so that you may be healed. The prayer of a righteous man is powerful and effective. James 5:16</span>
+ </p>
+ </div>
+ <div class=""surprised-thumb popup"">
+ <p>surprised
+ <span class=""popup-thumb-span"" id=""surprisedPopup"">Trust in the Lord with all your heart and lean not on your own understanding; in all your ways submit to Him, and He will make your paths straight. Proverbs 3:5-6</span>
+ </p>
+ </div>
+ <div class=""anxious-thumb popup"">
+ <p>anxious
+ <span class=""popup-thumb-span"" id=""anxiousPopup"">Do not be anxious about anything, but in everything, by prayer and petition, with thanksgiving, present your requests to God. Phillipians 4:6</span>
+ </p>
+ </div>
+ </div>
+ <div class=""col2"">
+ <div class=""fearful-thumb popup"">
+ <p>fearful
+ <span class=""popup-thumb-span"" id=""fearfulPopup"">Surely God is my salvation; I will trust and not be afraid. The LORD himself is my strength and my defense; he has become my salvation. Isaiah 12:2</span>
+ </p>
+ </div>
+ <div class=""confident-thumb popup"">
+ <p>confident
+ <span class=""popup-thumb-span"" id=""confidentPopup"">I have told you these things, so that in me you may have peace. In this world you will have trouble. But take heart! I have overcome the world. John 16:33</span>
+ </p>
+ </div>
+ <div class=""tired-thumb popup"">
+ <p>tired
+ <span class=""popup-thumb-span"" id=""tiredPopup"">Come to me, all you who are weary and burdened, and I will give you rest. Matthew 11:28</span>
+ </p>
+ </div>
+ <div class=""joyful-thumb popup"">
+ <p>joyful
+ <span class=""popup-thumb-span"" id=""joyfulPopup"">Sing for joy, O heavens, and exult, O earth; break forth, O mountains, into singing! For the Lord has comforted his people and will have compassion on his afflicted. Isaiah 49:13</span>
+ </p>
+ </div>
+ </div>
+ <div class=""col3"">
+ <div class=""discouraged-thumb popup"">
+ <p>discouraged
+ <span class=""popup-thumb-span"" id=""discouragedPopup"">Have I not commanded you? Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go. Joshua 1:9</span>
+ </p>
+ </div>
+ <div class=""pitiful-thumb popup"">
+ <p>pitiful
+ <span class=""popup-thumb-span"" id=""pitifulPopup"">Humble yourselves, therefore, under God’s mighty hand, that He may lift you up in due time. Cast all your anxiety on Him because He cares for you. 1 Peter 5:6-7</span>
+ </p>
+ </div>
+ <div class=""impatient-thumb popup"">
+ <p>impatient
+ <span class=""popup-thumb-span"" id=""impatientPopup"">Jesus said, I am the way, the truth, and the life. No one comes to the Father except through Me. John 14:6</span>
+ </p>
+ </div>
+ <div class=""cautious-thumb popup"">
+ <p>cautious
+ <span class=""popup-thumb-span"" id=""cautiousPopup"">'For I know the plans I have for you', declares the LORD, 'plans to prosper you and not to harm you, plans to give you hope and a future'. Jeremiah 29:11</span>
+ </p>
+ </div>
+ </div>
+ < …[truncated]","To implement a functional popup that displays a scripture associated with the emotion selected, you've made a good start with your HTML and JavaScript. However, I can help you improve the structure and style so that the popup works effectively. Below is a corrected and enhanced version of your code:
+
+### HTML
+
+Adjust your HTML to ensure that each emotion has a corresponding popup. I'll keep your ""happy"" example and add CSS and JavaScript for the popup functionality.
+
+```html
+<div class=""emotion"" onclick=""showPopup('happyPopup')"">
+ <p>Happy
+ <span class=""popup"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+</div>
+
+<div class=""emotion"" onclick=""showPopup('sadPopup')"">
+ <p>Sad
+ <span class=""popup"" id=""sadPopup"">The Lord is close to the brokenhearted and saves those who are crushed in spirit. Psalm 34:18</span>
+ </p>
+</div>
+```
+
+### CSS
+
+Add the following CSS to style the popup, so it appears as an overlay when triggered:
+
+```css
+.popup {
+ display: none; /* Hide by default */
+ position: absolute; /* Position the popup */
+ background-color: white; /* Background color */
+ border: 1px solid #ccc; /* Border */
+ padding: 10px; /* Padding */
+ z-index: 100; /* Ensure it's on top */
+ box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); /* Shadow for effect */
+}
+
+.popup.show {
+ display: block; /* Show the popup when toggled */
+}
+```
+
+### JavaScript
+
+Update your JavaScript function to show the corresponding popup and hide any others if necessary.
+
+```javascript
+function showPopup(popupId) {
+ // First, hide all popups
+ const popups = document.querySelectorAll('.popup');
+ popups.forEach((popup) => {
+ popup.classList.remove('show');
+ });
+
+ // Then, show the specific popup
+ var popup = document.getElementById(popupId);
+ popup.classList.toggle(""show""); 
+}
+```
+
+### Integration
+
+Make sure to integrate the full HTML, CSS, and JavaScript in the structure of your project, i.e., within the appropriate `<style>` and `<script>` tags.
+
+### Complete Example
+
+Here’s how it would all look together:
+
+```html
+<!DOCTYPE html>
+<html lang=""en"">
+<head>
+ <meta charset=""UTF-8"">
+ <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+ <title>Interactive Check-in</title>
+ <style>
+ .popup {
+ display: none;
+ position: absolute;
+ background-color: white;
+ border: 1px solid #ccc;
+ padding: 10px;
+ z-index: 100;
+ box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+ }
+
+ .popup.show {
+ display: block;
+ }
+ </style>
+</head>
+<body>
+
+<div class=""emotion"" onclick=""showPopup('happyPopup')"">
+ <p>Happy
+ <span class=""popup"" id=""happyPopup"">I praise you, for I am fearfully and wonderfully made. Wonderful are your works; my soul knows it very well. Psalm 139:14</span>
+ </p>
+</div>
+
+<div class=""emotion"" onclick=""showPopup('sadPopup')"">
+ <p>Sad
+ <span class=""popup"" id=""sadPopup"">The Lord is close to the brokenhearted and saves those who are crushed in spirit. Psalm 34:18</span>
+ </p>
+</div>
+
+<script>
+ function showPopup(popupId) {
+ const popups = document.querySelectorAll('.popup');
+ popups.forEach((popup) => {
+ popup.classList.remove('show'); // Hide all popups
+ });
+ 
+ var popup = document.getElementById(popupId);
+ popup.classList.toggle(""show"");
+ }
+</script>
+
+</body>
+</html>
+```
+
+With this structure, when a user clicks on an emotion, it will show the respective popup with the scripture. You can easily add more emotions and respective popups by following the same pattern. Make sure to position the popups as needed, or adjust with CSS for better layout on your page."
+P1-746447,"Question title: 3.days.ago, 2.hours.from_now etc without Rails?
+Tags: ruby-on-rails, ruby, rubygems, numeric, activesupport
+Question body: Some book mentioned some gem to decorate numbers with #days, #megabytes, #minutes etc. Is this only in ActiveSupport, or is there a smaller gem that provides this functionality for use in (small) non-rails gems? I want to use this functionality as part of a DSL in a tiny little gem.","I'm not sure if there's another gem available besides ActiveSupport, but it would be really straight-forward to make a small version yourself:
+
+class Fixnum
+ SECONDS_IN_DAY = 24 * 60 * 60
+
+ def days
+ self * SECONDS_IN_DAY
+ end
+
+ def ago
+ Time.now - self
+ end
+end
+
+3.days.ago #=> 2011-06-18 08:45:29 0200
+
+from_now can be implemented like ago but with + self and weeks, hours etc. like days using different constants.","If you're looking for functionality similar to `3.days.ago` or `2.hours.from_now` without using Rails, you can consider using a gem like TimeMath. This gem is described as being lightweight and dependency-free, which makes it suitable for smaller projects. It allows for easy time calculations, although it may not specifically have the same method chaining as ActiveSupport does.
+
+For the specific time duration features you mentioned, [catatan: informasi tidak tersedia] any functionality that's exactly equivalent to the ActiveSupport methods for decorating numbers with methods like `#days`, `#hours`, or `#minutes`. Instead, the mention of using ActiveSupport itself is present for similar time manipulation and parsing, which suggests that you might not find a smaller gem that provides the exact same DSL as ActiveSupport. 
+
+Therefore, if you need exactly that functionality (for instance, the method chaining style that ActiveSupport provides), it might be necessary to either include ActiveSupport or to implement your own methods in your DSL, as suggestions for smaller alternatives specific to those functionalities were not found."
+P1-875232,"Question title: how to install volume pricing with spree 1.0
+Tags: ruby-on-rails, rubygems, installation, spree
+Question body: I am working with rails 3.1.1 and Spree 1.0. Now I found a gem that really suits my requirements and that gem is spree volume pricing.
+
+I read that the version of spree should be the same as this gem, so this gem only has the version 0.70 so I guess I have to install Spree 0.7 and now is when everything start crumble.
+
+I would like to see a GemFile running ""volume pricing"" in order to see what do I have to install (and which versions). 
+My idea is to install the latest versions, but of course that is not the simplest way. There are many combinations, and it is a pain when rails is not suitable for spree and spree is not suitable for volume pricing, and so on...","The stable version of Spree 1.0 was released on Feb 9. The latest spree_volume_pricing gem I could find was on spree_edge here, it was updated last month. The Spree 0.7 was version was updated 3 months ago. 
+
+In this situation I would probably take a snapshot of my repo with git then experiment with installing the edge version of volume pricing, if it doesn't work then revert changes. This can be done with something like this in your gem file. 
+
+gem 'spree_volume_pricing', :git => ""https://github.com/paulsponagl/spree_volume_pricing.git""
+
+Spree does not list the volume pricing as a supported gem in 1.0, so this is just an idea if you want to use Spree 1.0 instead of 0.7","[catatan: informasi tidak tersedia] the specific installation procedure for ""spree_volume_pricing"" with Spree 1.0 or the required Gemfile for that version. However, I can provide a general understanding:
+
+1. Ensure that the versions of Spree and the gem you want to use (spree_volume_pricing) are compatible. Since you've specified that you are working with Spree 1.0, it may be necessary to use an earlier version of Spree rather than the latest one, as the integration with the gem might depend on that compatibility.
+
+2. Following proper installation steps is crucial. [catatan: informasi tidak tersedia] a specific Gemfile for your version, a possible installation sequence generally involves specifying your Rails and Spree versions correctly in the Gemfile. For example, you would want something similar to:
+ ```ruby
+ gem 'rails', '3.1.1'
+ gem 'spree', '1.0.0'
+ gem 'spree_volume_pricing', '0.7.0'
+ ```
+
+Please refer to the documentation or GitHub repositories of the respective gems for exact versions that might work well with Spree 1.0.
+
+Unfortunately, the specific Gemfile including the ""volume pricing"" gem and its dependencies for Spree 1.0 is not found and therefore, I'm unable to specify it accurately."

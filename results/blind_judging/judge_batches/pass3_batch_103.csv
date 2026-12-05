@@ -1,0 +1,1113 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-163065,"Question title: Why would LINE login recommend OAuth 2.0 implicit flow through their SDK for native apps over Authorization Code flow?
+Tags: ios, swift, oauth-2.0, oauth, openid-connect
+Question body: Recently, I'm trying to use OAuth 2.0 to support handy sign in/up feature using LINE login and Sign In With Apple in my native app(iOS).
+
+You might be unfamiliar with LINE, it is a company running LINE messenger with 200M+ MAUs.
+
+As you know, there are Authorization Code grant flow and implicit flow in OAuth 2.0 to get access token from Auth server.
+
+Apple(and many other OAuth 2.0 providers) mostly supports Authorization Code grant flow because it is safer than implicit flow and better in that you can also get refresh token, not only access token. So, as far as I know, Authorization Code flow is more recommended way to get access token in OAuth 2.0(RFC also says that here).
+
+However, as the implicit flow cannot be protected by PKCE [RFC7636]
+(which is required in Section 8.1), the use of the Implicit Flow with
+native apps is NOT RECOMMENDED.
+
+However, according to LINE's developer documentation, they don't recommend authorization procedure in Web Apps, where Authorization Code flow comes in, for Native Apps.
+
+We strongly recommend building your LINE Login integration with a LINE SDK if it's available for your development environment. We don't recommend using the procedure described in this page for native apps. For more information on using a LINE SDK, see Integrating with native apps.
+
+(from Notes in https://developers.line.biz/en/docs/line-login/integrate-line-login/#page-title)
+
+Using their SDK, if user clicks their login button, LINE app's auth screen launches and they redirect us to our apps page using universal link after authorization process.
+And they give us access token directly, not Authorization Code, as a callback parameter.
+
+Here is sample code from LINE docs,
+
+// LoginViewController.swift
+
+import LineSDK
+
+class LoginViewController: UIViewController { 
+ func login() {
+ LoginManager.shared.login(permissions: [.profile], in: self) {
+ result in
+ switch result {
+ case .success(let loginResult):
+ print(loginResult.accessToken.value) // We can get accessToken from loginResult
+ case .failure(let error):
+ print(error)
+ }
+ }
+ }
+}
+
+Below is a diagram of OAuth 2.0 and OIDC flow for native apps in LINE login.
+
+(from https://developers.line.biz/en/docs/line-login/secure-login-process/)
+
+Why would they use implicit flow for OAuth 2.0 login?
+
+Maybe they thought it is safe because they are instructing us to always call access token/id token verification API before we use it?
+
+Am I missing something? I don't think they would recommend bad solutions because they are quite big tech company with many skillful engineers.
+
+I just guessed that they intentionally designed their login procedure for native apps like this because they already recognizes the presence of Authorization Code flow which is what they are using for web apps).
+
+I'm just guessing they might have thought it would be ok if our servers always call id token verification API to get user's information(or access token verification API before using it), not using data parsed from id token itself.","Q: OAuth 2.0 for APIs
+A: <p>From my experience OAuth 2 is much easier to implement than OAuth 1. If you want to see a quick overview check out these two flow charts for comparison. <a href=""http://si0.twimg.com/images/dev/oauth_diagram.png"" rel=""nofollow"">OAuth 1</a> and <a href=""http://static.springsource.org/spring-social/docs/1.0.0.M2/reference/html/images/oauth2_flow.png"" rel=""nofollow"">OAuth 2</a>.</p>
+
+<p>If you're going to implement OAuthentication I'd recommend checking out existing libraries first.</p>
+","Q: Replacing OAuth2 Implicit Grant with Authorization Code without Client Secret
+A: <p>There was a big change in paradigm regarding public clients (SPA applications) in late 2018. Previously recommended implicit flow was criticized by a number of parties as quoted in the original question. In December 2018 two IETF drafts were published describing the possible attack vectors and best practices. Both recommend using authorization code flow instead of implicit flow.</p>
+<p><a href=""https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-11"" rel=""nofollow noreferrer"">https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics-11</a><br />
+<a href=""https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-00"" rel=""nofollow noreferrer"">https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-00</a></p>
+","Q: Implict grant for native apps
+A: <blockquote>
+<p>As I understand, PKCE is required for Authorization code grant because it needs 2 separate calls to get an access token and we need to make sure both these requested are done by the same app.</p>
+</blockquote>
+<p>The first part of the sentence is not correct, second one (&quot;we need to make sure...&quot;) is. PKCE is not required because of the 2 requests - the two requests make PKCE possible to implement. The problem is about who can steal the code/token before it reaches the application that requested it. The implicit flow has the same security problems as the auth code flow - described in <a href=""https://www.rfc-editor.org/rfc/rfc8252#section-8.1"" rel=""nofollow noreferrer"">section 8.1</a> of the RFC. Without PKCE, if an attacker gets a code or an access token, he can use the token right away or exchange the code for tokens first. With PKCE, the code is useless without knowing the <code>code_verifier</code>.</p>
+<p>Since the implicit flow didn't get any security extension that would solve its security problems, it cannot be recommended.</p>
+<p>And depending on what redirect URI option you choose, there may be problem with delivering the fragment part of the redirect URL (used by the implicit flow to transfer tokens) to the application. But I'm not sure about this part.</p>
+","Q: How does 2-legged oauth work in OAuth 2.0?
+A: <p>After lots of research, I discovered that <code>client_credentials</code> grant type is for this scenario. Once you punch this term into google, you can find loads of very helpful resources.</p>
+<p>This is the normal flow for 3-legged OAuth 2.0 (we want the user to sign in):</p>
+<p>Assume we have the following endpoints in our app for authentication:</p>
+<pre><code>/oauth/auth
+
+/oauth/token
+</code></pre>
+<p>Normally (for authorization code grant), we direct the user to <code>/oauth/auth?state=blah&amp;client_id=myid&amp;redirecturl=mysite.com/blah</code></p>
+<p>Then upon authentication, the user is redirected to <code>mysite.com/blah?code=somecode</code></p>
+<p>We then get <code>somecode</code> and exchange it for a token using <code>/oauth/token?code=somecode&amp;client_id=myid&amp;client_secret=mysecret</code></p>
+<p>We can then use the token to make calls.</p>
+<hr />
+<p>This is the application flow for <code>client_credentials</code> to implement 2-legged OAuth 2.0, which is markedly simplier:</p>
+<ul>
+<li><p>In this approach, we do not need to perform any authentication.</p>
+</li>
+<li><p>We simply POST to <code>/oauth/token</code> with the following form data:</p>
+<pre><code> grant_type=client_credentials&amp;scope=view_friends
+</code></pre>
+</li>
+</ul>
+<p>Note that scope is optional. The endpoint then directly returns an access token for us to use (no refresh token is provided). Since no refresh token is provided, when the token expires,","Q: Stackexchange API Implicit vs Explicit
+A: <p>Talking of OAuth 2.0 and not stackexchange API's specifically, there is an element of risk in the implicit flow, also called the <strong>implicit grant flow</strong>. This is because the authorization server sends the access token to your user agent/web browser.</p>
+
+<p>To minimize any damage that could result from this, <em>the access tokens were made short lived</em>. Also, an access token, in this scenario, can be used only for the scopes that the user provided authorization for. This type of flow is mainly used for simpler web apps, that do not have a server to support them. The rather irritating apps that you see on Facebook could be an example, every other developer can use this implicit flow without having to worry about arranging for a server.</p>
+
+<p>The explicit flow, called the <strong>Authorization code flow</strong> is far more secure. This involves the user agent receiving an authorization code from the server. This code can only be used by the app that registered - the server that you would maintain at the back end, with valid credentials.</p>
+
+<p><strong>An example</strong> :-<br>
+Let's assume there is some Google app that uses Facebook graph APIs. You can open the google app website and authorize<br>
+i) Either the browser receives token, the webpage made by the google app ensures that it hits the APIs, fetches the data and returns it to the server.<br>
+ii) OR, the browser gets a token and the webpage returns it to the google server. This ensures that only Google can hit the Facebook API (a sense of relief for a big company). Also, there is a central server that manages all requests and can easily generate any sort of metrics for monitoring requests/numbers/patterns.</p>
+
+<p>One more major use of this explicit flow is <strong>offline access</strong>. In the"
+P3-366500,"Question title: What framework does Windows Phone 7 and Windows Phone 8 support?
+Tags: .net, windows-phone-7, windows-phone-8
+Question body: What framework does Windows Phone 7 and Windows Phone 8 support?
+
+I could not find much information about this online. But I have heard that WP7 did not support the full framework. If so what are the limitations in terms of frameworks for WP7 and WP8? 
+
+Bonus question:
+
+Is the programming of WP7 and WP8 limited to C#? If not what other programming languages can be used?","Q: Which programming language(s) does Windows Phone 7 (WP7) support?
+A: <p>F# is supported on the phone.  The templates are not baked into Visual Studio yet but are available from this blog entry by Don Syme</p>
+
+<ul>
+<li><a href=""http://blogs.msdn.com/b/dsyme/archive/2010/08/20/f-windows-phone-7-silverlight-templates-now-on-visual-studio-gallery.aspx?wa=wsignin1.0"" rel=""noreferrer"">http://blogs.msdn.com/b/dsyme/archive/2010/08/20/f-windows-phone-7-silverlight-templates-now-on-visual-studio-gallery.aspx?wa=wsignin1.0</a></li>
+</ul>
+","Q: Which programming language(s) does Windows Phone 7 (WP7) support?
+A: <p>Officially, only C# is supported so far. Unofficially, any language that can compile to a <em>verifiable</em> managed assembly (the verifiability requirement applies to all dependencies, too!) is good - so you should be able to use e.g. C++/CLI, F#, Delphi Prism...</p>
+","Q: Which programming language(s) does Windows Phone 7 (WP7) support?
+A: <p>Currently, officially supported is C#.
+In the medium term (although no time frame officially announced) will be full support for VB.Net &amp; F#.
+In the longer term will be official support for dynamic languages (IronRuby &amp; IronPython) - although expect a restriction in what you can do with these languages due to marketplace restrictions.</p>
+
+<p><strong>Update:</strong><br>
+The CTP of the Visual Basic tools are now available from <a href=""http://www.microsoft.com/downloads/en/details.aspx?FamilyID=a808a69d-6119-47b7-b858-262be5c49915"" rel=""noreferrer"">http://www.microsoft.com/downloads/en/details.aspx?FamilyID=a808a69d-6119-47b7-b858-262be5c49915</a></p>
+","Q: Is There any Third-Party Compiler for Native C for Windows Phone 7?
+A: <p>No, Windows Phone 7 <em>only</em> supports managed applications, unless you can get the app bundled with the phone via a carrier or manufacturer.</p>
+","Q: Does Windows Phone 8 support 3rd party C# Libraries?
+A: <p>WP8 can support 3rd party libraries if they were written for the platform. That's really something you have to look at on a per library basis. As Math.NET Neodym library is open source, even if it doesn't compile down to work on WP8, you could probably modify it to</p>
+"
+P3-610602,"Question title: how to validate not null elements using with schemaValidation in JAX-WS/JAXB
+Tags: jaxb, jax-ws
+Question body: I am implementing java-first web services using JAX-WS and trying to use the @SchemaValidation to validate required elements that are in my webMethod parameters.
+here is how I declare my required attribute;
+
+@XmlElement(required=true) maps my wsdl schema perfectly(minOccur is not 0 anymore) but the schemaValidation in not validating the passed null elements. 
+
+@XmlElement(required=true, nillable=false)
+public String getClubName() {
+ return clubName;
+}
+
+Any client that uses my API can pass null elements. I don't have a way to prevent this using JAXB.
+
+On the other hand bean validation is working as follows. However not for String fields
+
+@Column(name = ""FOUNDATION_YEAR"", nullable = false) 
+private Integer foundationYear; //schemaValidation validates
+
+@Column(name = ""CLUB_NAME"", length=100, nullable = false)
+private String clubName; //schemaValidation does not validate
+
+How can I use schemaValidation to validate string values? One way is to put restrictions but you can not do that when using java-first web services
+
+<xsd:simpleType name=""NotEmptyString"">
+ <xsd:restriction base=""xsd:string"">
+ <xsd:minLength value=""1""/>
+ </xsd:restriction>
+</xsd:simpleType>
+
+related posts;
+
+Validation for generated JAXB Classes (JSR 303 / Spring)
+
+How to enable schema validation so that JAXB rejects empty element?","Q: Jax-rs/Jersey Bean Validation on HashMap
+A: <p>Unfortunately, there is no collection(or map in this case) validation support like that. Either you need to write custom validators or use <a href=""https://github.com/jirutka/validator-collection"" rel=""nofollow"">this</a>. Not sure if it supports maps yet though.</p>
+","Q: JAX-WS request validation using JAXB
+A: <p>It is a good practice to validate the incoming request xml as is the case with every MVC system. (MVC might not fit here but in principle, its same just that the view is XML). If the mentioned annotation (<code>@SchemaValidation</code>) is not supported, then one way out is is use handler which will validate the incoming request using <a href=""http://blog.bdoughan.com/2010/12/jaxb-and-marshalunmarshal-schema.html"" rel=""nofollow"">JAXB Validation</a>.  </p>
+","Q: JAX-WS request validation using JAXB
+A: <p>Better practice if you are a LARGE organization is to use DataPower.  It will do the validations for you along with a variety of features.  As far as best practice goes, I would suggest DataPower just because it was designed for that, but you need to make sure you develop code that can validate as well otherwise you'd hit the validation issues on runtime.</p>
+
+<p>I also do NOT recommend using @SchemaValidation since that is vendor specific rather than standard.</p>
+
+<p>That being said, I wrote the following when I was playing around interceptors for my reference Java EE application which does not use any vendor specific APIs.</p>
+
+<pre><code>/**
+ * Validates the XML streams going in the request and response if the log level
+ * is {@link Level#FINER} or below against {@value #LOGGER_NAME}. If
+ * {@link Level#FINEST} is used it will also dump the XML that were sent.
+ * 
+ * @author Archimedes Trajano
+ * 
+ */
+public class XmlValidationInterceptor {
+    /**
+     * Logger.
+     */
+    private static final Logger LOG;
+
+    /**
+     * Name of the logger.
+     */
+    public static final String LOGGER_NAME = ""xml.validation""; //$NON-NLS-1$
+
+    static {
+        LOG = Logger.getLogger(LOGGER_NAME, ""Messages""); //$NON-NLS-1$
+    }
+
+    /**
+     * Contains a composite of multiple schema files into one schema that used
+     * on all message validations.
+     */
+    private final Schema schema;
+
+    /**
+     * Loads up the schema into memory. This uses the default
+     * 
+     * @throws SAXException
+     *             problem parsing the schema files.
+     */
+    public XmlValidationInterceptor() throws SAXException {
+        final SchemaFactory sf = SchemaFactory
+                .newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        schema =","Q: JAXB how to dynamically generate a schema to use it for validation immediately?
+A: <p>As promised. The idea is simple:</p>
+
+<ul>
+<li>First generate your schema into a DOM result</li>
+<li>The parse it from the generated DOM</li>
+<li>And, finally, use for validation</li>
+</ul>
+
+<p>I don't think you can do it much better than that. JAXB's <code>schemagen</code> internal structures do not seem to be compatible with <code>javax.xml.validation.Schema</code>. So creating DOM and then parsing it back is the easiest way.</p>
+
+<p><a href=""https://github.com/highsource/jaxb2-basics/blob/master/runtime/src/test/java/org/hisrc/xml/bind/tests/DynamicSchemaTest.java"" rel=""noreferrer"">Code example</a>:</p>
+
+<pre><code>public class DynamicSchemaTest {
+
+    @XmlRootElement
+    public static class A {
+        @XmlAttribute(required = true)
+        public String name;
+
+        public A() {
+        }
+
+        public A(String name) {
+            this.name = name;
+        }
+    }
+
+    @Test(expected = MarshalException.class)
+    public void generatesAndUsesSchema() throws JAXBException, IOException,
+            SAXException {
+        final JAXBContext context = JAXBContext.newInstance(A.class);
+        final DOMResult result = new DOMResult();
+        result.setSystemId(""schema.xsd"");
+        context.generateSchema(new SchemaOutputResolver() {
+            @Override
+            public Result createOutput(String namespaceUri,
+                    String suggestedFileName) {
+                return result;
+            }
+        });
+
+        @SuppressWarnings(""deprecation"")
+        final SchemaFactory schemaFactory = SchemaFactory
+                .newInstance(WellKnownNamespace.XML_SCHEMA);
+        final Schema schema = schemaFactory.newSchema(new DOMSource(result
+                .getNode()));
+
+        final Marshaller marshaller = context.createMarshaller();
+        marshaller.setSchema(schema);
+        // Works
+        marshaller.m","Q: Practical validation of JAXB data with JAX-RS?
+A: <p>Using a MessageBodyReader as the excellent @Blaise Doughan suggests gives you lots of flexibility.
+Obviously, if you had you @Consumes Annotation and your JAXB-annotated class already, I can see how this looks verbose.</p>
+
+<p>It's really up to your comfort level. I note that you didn't define an XML schema, so you created your JAXB classes by hand, and it seems logical to code the validation logic in the same classes (or an external custom validator).</p>
+
+<p>I would personally consider writing that XML Schema, especially if your validation rules are easily expressed. It could be a good investment for your project: you can generate the JAXB classes automatically from then on, and get the validation automatically, so you should have a better maintainability going forward. </p>
+"
+P3-253457,"Question title: Enterprise design pattern online learning resource
+Tags: design-patterns, wcf-ria-services, enterprise
+Question body: There are numerous resources/tutorials/samples available for OO design patterns like GoF. Are there any similar resources/tutorials/samples available online for enterprise design patterns. 
+I went through Martin Fowler's website but it is not for the beginnners. (Though, I am planning to buy Martin Fowler's book on Enterprise patterns.)
+As a quick start can you suggest some of the online resources. Specifically I am looking for patterns used in WCF RIA services. 
+
+Thank you.","Q: Design Patterns with C#
+A: <p>There are several good books (some already mentioned) on design patterns. I actually have around four or so. When learning a pattern I like to read about it in more than one book. Usually the scenarios and examples will be a little different, which helps get the idea better. Wikipedia.org is a pretty good resource too. </p>
+
+<p>That said, I like to spend some time reading code related to the patterns. Code that shows strengths of a platform is nice for obvious reasons. Check out <a href=""http://www.dofactory.com"" rel=""nofollow noreferrer"">http://www.dofactory.com</a> while you are at it. If you want to see the GoF and other enterprise patterns applied to some real coding problems, then that site is excellent. You have to pay for the reference app and design patterns solutions, but there are examples related to the Head First book, the GoF work, and what they call optimized variations that leverage .NET. </p>
+
+<p>Some books I found useful:</p>
+
+<ul>
+<li><strong>Head First Design Patterns:</strong> Great book for getting the ideas.</li>
+<li><strong><a href=""http://patterns.cs.up.ac.za/"" rel=""nofollow noreferrer"">C# 3.0 Design Patterns</a> (Judith Bishop) :</strong> Not my favorite for the code examples, but there are usually some nice points around comparing a pattern to other related patterns and why you might pick one over another.</li>
+<li><strong><a href=""https://rads.stackoverflow.com/amzn/click/com/1598220314"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Design Patterns (Christopher G. Lasater)</a>:</strong> A pretty good book that is straight to the point.</li>
+</ul>
+","Q: What's a good literature on Design Patterns?
+A: <p>If you are searching specifically for Repository and Unit Of Work patterns then i suggest that you don't read full books because they discuss them i a generic way and you will get overwhelmed, instead look for specific implementations for those patterns in the technology area you are working in.<br>
+With that being sad, the two authors that stand behind Repostiory and UnitOfWork patterns are Martin Fowler and Eric Evans with their books <a href=""https://rads.stackoverflow.com/amzn/click/com/0321127420"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Patterns of Enterprise Architecture</a> and <a href=""https://rads.stackoverflow.com/amzn/click/com/0321125215"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Domain Driven Design: Tackling Complexity at the Heart of Software</a> respectively, the latter book is followed by a great book called <a href=""https://rads.stackoverflow.com/amzn/click/com/0321268202"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Applying Domain Driven Design and Patterns with Examples in C# and .NET</a>.<br>
+Regarding design patterns in general the authoritative reference is The GoF (Gang of Four) book <a href=""https://rads.stackoverflow.com/amzn/click/com/B000SEIBB8"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Design Patterns: Elements of Reusable Object Oriented Software System</a> and a very great book that focuses on the most common patterns in an entertaining manner is <a href=""https://rads.stackoverflow.com/amzn/click/com/0596007124"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Head First Design Patterns</a>. </p>
+","Q: What is a good intermediate-to-advanced ASP.NET MVC 2 book?
+A: <p>Although not strictly focused on MVC, I would highly recommend <a href=""https://rads.stackoverflow.com/amzn/click/com/0470292784"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Professional ASP.NET Design Patterns</a> by Scott Millet. </p>
+
+<p>The book is filled with detailed examples (Many use ASP.NET MVC) relating to the repository pattern, units of work, IoC and many other popular design patterns. It's also a great introduction for those wanting to learn how to program to patterns.</p>
+","Q: which resources would you recommend for learning object oriented programming (C#)?
+A: <p><a href=""https://rads.stackoverflow.com/amzn/click/com/0321268202"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Applying Domain-Driven Design and Patterns: With Examples in C# and .NET</a></p>
+
+<blockquote>
+  <p>Applying Domain-Driven Design and Patterns is the first complete, practical guide to leveraging patterns, domain-driven design, and test-driven development in .NET environments. Drawing on seminal work by Martin Fowler and Eric Evans, Jimmy Nilsson shows how to customize real-world architectures for any .NET application. You'll learn how to prepare domain models for application infrastructure; support business rules; provide persistence support; plan for the presentation layer and UI testing; and design for service orientation or aspect orientation.</p>
+</blockquote>
+
+<p><a href=""https://i.sstatic.net/o3fpn.jpg"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/o3fpn.jpg"" alt=""""></a><br>
+<sub>(source: <a href=""http://images.amazon.com/images/P/0321268202.01._AA240_SCLZZZZZZZ_V65767965_.jpg"" rel=""nofollow noreferrer"">amazon.com</a>)</sub>  </p>
+","Q: Resources for Learning Design Patterns
+A: <p>The gang of four <a href=""https://rads.stackoverflow.com/amzn/click/com/0201633612"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">design patterns book</a> is the standard. I recommend it if you're comfortable with C++.</p>
+
+<p><a href=""https://rads.stackoverflow.com/amzn/click/com/0596007124"" rel=""nofollow noreferrer"" rel=""nofollow noreferrer"">Head first design patterns</a> is good too, especially if you like visual aids and want to feel like you're learning design patterns in a '50s diner. Examples are in Java.</p>
+
+<p>There are sometimes multiple ways to implement patterns in a given programming language (for example see this <a href=""http://www.yoda.arachsys.com/csharp/singleton.html"" rel=""nofollow noreferrer"">discussion of options for implementing the Singleton pattern in C#</a>), so it might be worth getting one book to succinctly describe the common patterns, and another to suggest the best way to implement them in your favorite language.</p>
+"
+P3-831842,"Question title: Heroku push rejected failed: npm ERR! 404 Not Found: event-stream@3.3.6. This causes a build fail
+Tags: mongodb, express, heroku, handlebars.js
+Question body: I am getting the error:
+
+ Heroku push rejected failed to define node.js node not defined in package.json
+
+My app works locally, this is an Express MongoDB using handlebars. My gitignore has node_modules in it and the strange part is I am using nodemon and not node.
+
+package.json:
+
+{
+""name"": ""Jukebox"",
+""version"": ""1.1.0"",
+""engines"": {
+ ""node"": ""11.3.0"",
+ ""npm"": ""6.4.1""
+},
+""private"": true,
+""scripts"": {
+""start"": ""node ./bin/www"",
+""dev"": ""nodemon ./bin/www""
+},
+""dependencies"": {
+""cookie-parser"": ""~1.4.3"",
+""debug"": ""~2.6.9"",
+""dotenv"": ""^6.1.0"",
+""express"": ""~4.16.0"",
+""hbs"": ""~4.0.1"",
+""http-errors"": ""~1.6.2"",
+""method-override"": ""^3.0.0"",
+""mongoose"": ""^5.3.6"",
+""morgan"": ""~1.9.0"",
+""nodemon"": ""^1.18.4""
+},
+""description"": ""Jukebox is an app where users can add their favorite songs for others to discover. There will be a maximum number of 32 songs that can be added. When user selects genre the artists of that genre will populate the grid and a button will appear to add artist."",
+""main"": ""app.js"",
+""repository"": {
+ ""type"": ""git"",
+ ""url"": ""git+https://github.com/chuckderosier/Jukebox.git""
+},
+""author"": """",
+""license"": ""ISC"",
+""bugs"": {
+ ""url"": ""https://github.com/chuckderosier/Jukebox/issues""
+},
+""homepage"": ""https://github.com/chuckderosier/Jukebox#readme""
+
+}","Q: Fail to deploy node.js application to heroku
+A: <p>Heroku team, could you please consider configuring npm to use <code>npm install --no-bin-links --production</code> by default, or creating an environment variable to let users set that flag. This is a serious bug in node installs. Removing the bin directory from my .gitignore (as suggested below) enabled me to deploy, but it breaks using git effectively in a cross-platform development environment, requiring an explicit npm rebuild on every git pull where node_modules might have changed.</p>
+
+<p>NPM best practice is to avoid having node_modules in .gitignore (see <a href=""http://www.futurealoof.com/posts/nodemodules-in-git.html"" rel=""nofollow"">http://www.futurealoof.com/posts/nodemodules-in-git.html</a> ).</p>
+
+<p>I believe <code>--no-bin-links</code> will provide the best of both worlds, enabling deploys of node_modules where the bin directory has been excluded, supporting npm rebuild, but not failing when a bin link is created.</p>
+
+<p>I submitted a pull request here: <a href=""https://github.com/heroku/heroku-buildpack-nodejs/pull/33"" rel=""nofollow"">https://github.com/heroku/heroku-buildpack-nodejs/pull/33</a></p>
+
+<p>Thanks!</p>
+","Q: Error installing jade on heroku
+A: <p>You can force Heroku to clear the cache for your app:</p>
+
+<pre><code>$ heroku plugins:install heroku-repo
+$ heroku repo:purge_cache -a appname
+</code></pre>
+","Q: heroku, node, express generator (error: Push rejected, failed to detect set buildpack ...)
+A: <p>The answer given by Heroku's support staff when I created a ticket:
+All those files should be in the repository's root directory of the application, by the sounds of it, it's one level deeper. The buildpack will only pick up the package.json file located in the root directory, and not in any sub-directory.</p>
+
+<p>I re-ran the express app_name command,  did a cd command into the directory, did an npm install and then git init, followed <a href=""https://devcenter.heroku.com/articles/getting-started-with-nodejs#define-a-procfile"" rel=""nofollow"">Heroku's node getting started guide</a> and it's all good.</p>
+","Q: Push rejected, failed to compile Node.js app heroku
+A: <p>I am working in <strong>ReactJS</strong> and I am trying to deploy my project on <strong>Heroku</strong> server. At that time I have found same error like this:</p>
+
+<blockquote>
+  <p><strong>Push rejected, failed to compile Node.js app.</strong></p>
+</blockquote>
+
+<p><a href=""https://i.sstatic.net/5kdKN.jpg"" rel=""noreferrer""><img src=""https://i.sstatic.net/5kdKN.jpg"" alt=""enter image description here""></a></p>
+
+<p><strong>Solution is:</strong></p>
+
+<p>If you use yarn:</p>
+
+<blockquote>
+  <p>git rm yarn.lock </p>
+  
+  <p>git push heroku master</p>
+</blockquote>
+
+<p>If you use npm:</p>
+
+<blockquote>
+  <p>git rm package-lock.json</p>
+  
+  <p>git push heroku master</p>
+</blockquote>
+","Q: Push rejected, failed to compile Node.js app heroku
+A: <p>I solved this.<br>
+I got the same error:</p>
+<blockquote>
+<p>&quot;Push rejected, failed to compile Node.js app&quot;</p>
+</blockquote>
+<p>but my log was complaining about this <b>Unknown option:</b></p>
+<pre><code>'--target'
+</code></pre>
+<p>I solved this digging out on my <b>package.json</b> and I found this line of code below:</p>
+<pre><code>&quot;postinstall&quot;: &quot;ng build --aot --target=production&quot;
+</code></pre>
+<p>I removed the <code>--target=production</code>.<br><br>
+On my terminal:<br>
+I commited again <code>$ git commit -m 'anything here'</code><br>
+then <code>$ git push heroku master</code><br>
+And done.</p>
+"
+P3-329641,"Question title: RethinkDB (Python) Change Feed - How to avoid blocking?
+Tags: rethinkdb, rethinkdb-python
+Question body: New to RethinkDB and want to make sure I'm getting this right.
+
+Is a change feed in RethinkDb always blocking?
+
+The following example is given in the docs (https://rethinkdb.com/docs/changefeeds/python/)
+
+feed = r.table('users').changes().run(conn)
+for change in feed:
+ print change)
+
+running this in the main thread will block the thread forever. So basically I now have it running in a separate thread with a sleep timer. 
+
+This starts to feel a whole lot like polling, isn't the whole idea to not have to do that?
+
+So here's the questions:
+
+Is there a callback version of this I've missed?
+
+Is running the change feed loops in threads what's suggested? Any problems with doing so?
+
+Is it the same in node.js? (remember seeing a some callbacks in the node.js examples, but perhaps that was just the async .run call)
+
+Haven't been able to find any real-world examples of this in use, the docs simply tells you to open a separate terminal window / python process and run it there.
+
+Appreciate any help / clarification, thanks!","Q: What is a good option for a Non-Blocking ""Database"" (Using a TCP Socket Server)
+A: <p>I suggest you use any DB you like (<a href=""http://docs.python.org/library/sqlite3.html"" rel=""noreferrer"">sqlite</a> comes with Python and will probably serve you well!): just have a dedicated thread that accesses said DB, taking requests from a <a href=""http://docs.python.org/library/queue.html?highlight=queue#Queue.Queue"" rel=""noreferrer"">Queue</a> (and using another Queue, passed in as part of the request, to return results if needed). Threads aren't so bad if you have a small number, and they never share access to any structure or system that isn't read-only, communicating only by queues (which are intrinsically thread-safe).</p>
+","Q: How do I unsubscribe or change a changefeed in rethinkdb?
+A: <p>Don't know what library are you using for JS. With rethinkdb + rethinkdb-pool you can use this syntaxes:</p>
+
+<pre><code>r.table(""users"").getAll(r.args(favorites), {index:""name""})
+                .changes().run(connection, function(err, cursor) {
+
+
+     cursor.each(function(err,row) {
+         if (err) console.error(err);
+         var prefix = row.new_val ? 'added' : 'deleted';
+         var msg =  row.new_val ?  row.new_val :  row.old_val;
+         console.log(prefix + ': ' +  msg.name);
+     });
+}
+</code></pre>
+
+<p>So after that you can just <a href=""http://rethinkdb.com/api/javascript/close-cursor/"" rel=""nofollow"">close cursor</a> to stop receiving changes:</p>
+
+<pre><code>cursor.close();
+</code></pre>
+
+<p>Or you can <a href=""http://rethinkdb.com/api/javascript/close/"" rel=""nofollow"">close connection</a>, and it will automatically close all cursors associated with a connection:</p>
+
+<pre><code>connection.close();
+</code></pre>
+","Q: Options to write a Python Server that will check database consitently for updates and changes
+A: <p>The <a href=""https://www.djangoproject.com/"" rel=""nofollow noreferrer"">Django web framework</a> implements something called <a href=""https://docs.djangoproject.com/en/dev/topics/signals/"" rel=""nofollow noreferrer"">Signals</a> which at the <a href=""https://docs.djangoproject.com/en/dev/topics/db/"" rel=""nofollow noreferrer"">ORM</a> level lets you detect changes to specific database objects and attach handlers to those changes. Since it is an open source project, you might want to <a href=""https://github.com/django/django/tree/master/django/dispatch"" rel=""nofollow noreferrer"">check the source code</a> to understand how Django does it while supporting multiple database backends (Mysql, postgres, oracle, sqlite).</p>
+
+<p>If you directly want to listen to database changes then most databases have some kind of a system that logs every transactional change. For example <a href=""http://www.databasejournal.com/features/article.php/3903646/Inside-MySQL-Binary-Logs.htm"" rel=""nofollow noreferrer"">MySql has the binary log</a> you can keep reading from to detect changes to the database.</p>
+
+<p>Also while Twisted is great I would recommend you use <a href=""http://www.gevent.org/gevent.html"" rel=""nofollow noreferrer"">Gevent/Greenlet</a> + <a href=""http://sdiehl.github.com/gevent-tutorial/"" rel=""nofollow noreferrer"">this</a>. If you want to integrate with Django, <a href=""https://stackoverflow.com/questions/10964571/how-to-combine-django-plus-gevent-the-basics"">how to combine django plus gevent the basics?</a> would help</p>
+","Q: Rethinkdb, wrong cluster setup or something else?
+A: <blockquote>
+  <p>Servers keeps disconnecting for unknown reason (there is nothing in
+  logs) and crashing for unknown reason.</p>
+</blockquote>
+
+<p>It's going to be difficult to help you with the crashing if there's nothing in the logs. What does your init manager say if you're using a init manager like <code>systemd</code>? Did RethinkDB quit or did it stop responding? How much memory is there available for RethinkDB? Are there any messages relating to RethinkDB in <code>dmesg</code> or your <code>syslog</code>? Do the logs at least tell you the servers are disconnected? Is the web interface reporting any issues?</p>
+
+<blockquote>
+  <p>""n replica per shard""?</p>
+  
+  <p>What that means?</p>
+</blockquote>
+
+<p>So let's say we have a pizza which represents the data in a database. A shard is where you cut the pizza into smaller slices, so let's say we cut it into 4 slices (shards). To have <code>n</code> replicas, we simply make <code>n</code> copies of each slice. Let's make <code>n</code> = 3, so we have 4 shards, and 3 replicas for each shard, adding up to a total of 12 pieces. Now what can do is distribute these pieces across multiple servers.</p>
+
+<p>So for your case you seem to want a system with high availability, that requires a minimum number of 3 replicas (thus 3 servers), although an odd number is preferred as majority of replicas must be available for the database to continue operating. For the database to operate, majority of replicas for each shard must be available. Let's say I have 2 shards each with 3 replicas distributed","Q: RethinkDB Transaction to multiple documents/tables
+A: <p>RethinkDB supports per key linearizability and compare-and-set (document level atomicity) and it's known to be enough to implement application level transactions, more over you have several options to choose from:</p>
+
+<ol>
+<li><p>If you need Serializable isolation level then you can follow the same algorithm which Google use for the <a href=""http://research.google.com/pubs/pub36726.html"" rel=""nofollow"">Percolator</a> system or Cockroach Labs for <a href=""https://www.cockroachlabs.com/blog/how-cockroachdb-distributes-atomic-transactions/"" rel=""nofollow"">CockroachDB</a>. I've blogged about it and create a <a href=""http://rystsov.info/2016/03/02/cross-shard-txs.html"" rel=""nofollow"">step-by-step visualization</a>, I hope it will help you to understand the main idea behind the algorithm.</p></li>
+<li><p>If you expect high contention but it's fine for you to have Read Committed isolation level then please take a look on the <a href=""http://www.bailis.org/papers/ramp-sigmod2014.pdf"" rel=""nofollow"">RAMP transactions</a> by Peter Bailis.</p></li>
+<li><p>The third approach is to use compensating transactions also known as the saga pattern. It was described in the late 80s in the <a href=""http://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf"" rel=""nofollow"">Sagas</a> paper but became more actual with the raise of distributed systems. Please see the <a href=""https://www.youtube.com/watch?v=xDuwrtwYHu8"" rel=""nofollow"">Applying the Saga Pattern</a"
+P3-705067,"Question title: How to make scrollable tab in Android?
+Tags: android, tabs, scrollable
+Question body: I have 9 tab but in fill mode. I want to make these thabs scrollable. But i dont know the trick. I tried many methods but still nothing.
+
+My Activity :
+
+ package com.bani.fragment2;
+
+import android.os.Bundle;
+import android.support.design.widget.TabLayout;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
+import android.support.v7.app.AppCompatActivity;
+import android.support.v7.widget.Toolbar;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.WindowManager;
+
+public class MainActivity extends AppCompatActivity {
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+ this.getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+ WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ super.onCreate(savedInstanceState);
+ setContentView(R.layout.activity_main);
+ final Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+ toolbar.setTitle(""Fragment 1"");
+ setSupportActionBar(toolbar);
+
+ TabLayout tabLayout = (TabLayout) findViewById(R.id.tab_layout);
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 1""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 2""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 3""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 4""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 5""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 6""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 7""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 8""));
+ tabLayout.addTab(tabLayout.newTab().setText(""Tab 9""));
+ tabLayout.setTabGravity(TabLayout.GRAVITY_CENTER);
+
+ final ViewPager viewPager = (ViewPager) findViewById(R.id.pager);
+ final PagerAdapter adapter = new PageAdapter(getSupportFragmentManager(), tabLayout.getTabCount());
+ viewPager.setAdapter(adapter);
+ viewPager.addOnPageChangeListener(new TabLayout.TabLayoutOnPageChangeListener(tabLayout));
+ tabLayout.setOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+ @Override
+ public void onTabSelected(TabLayout.Tab tab) {
+ switch(tab.getPosition()) {
+ case 0:
+ viewPager.setCurrentItem(0);
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ case 1:
+ viewPager.setCurrentItem(1);
+ toolbar.setTitle(""Fragment 2"");
+ break;
+ case 2:
+ viewPager.setCurrentItem(2);
+ toolbar.setTitle(""Fragment 3"");
+ break;
+ case 3:
+ viewPager.setCurrentItem(3);
+ toolbar.setTitle(""Fragment 4"");
+ break;
+ case 4:
+ viewPager.setCurrentItem(4);
+ toolbar.setTitle(""Fragment 5"");
+ break;
+ case 5:
+ viewPager.setCurrentItem(5);
+ toolbar.setTitle(""Fragment 6"");
+ break;
+ case 6:
+ viewPager.setCurrentItem(6);
+ toolbar.setTitle(""Fragment 7"");
+ break;
+ case 7:
+ viewPager.setCurrentItem(7);
+ toolbar.setTitle(""Fragment 8"");
+ break;
+ case 8:
+ viewPager.setCurrentItem(8);
+ toolbar.setTitle(""Fragment 9"");
+ break;
+ default:
+
+ viewPager.setCurrentItem(tab.getPosition());
+ toolbar.setTitle(""Fragment 1"");
+ break;
+ }
+
+ }
+
+ @Override
+ public void onTabUnselected(TabLayout.Tab tab) {
+
+ }
+
+ @Override
+ public void onTabReselected(TabLayout.Tab tab) {
+
+ }
+ });
+}
+
+@Override
+public boolean onCreateOptionsMenu(Menu menu) {
+ getMenuInflater().inflate(R.menu.menu_main, menu);
+ return true;
+}
+
+@Override
+public boolean onOptionsItemSelected(MenuItem item) {
+ int id = item.getItemId();
+ if (id == R.id.action_settings) {
+ return true;
+ }
+
+ return super.onOptionsItemSelected(item);
+}
+}
+
+And this is my layout with Tab:
+ 
+
+<android.support.v7.widget.Toolbar
+ android:id=""@+id/toolbar""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_alignParentTop=""true""
+ android:background=""?attr/colorPrimary""
+ android:elevation=""6dp""
+ android:minHeight=""?attr/actionBarSize""
+ android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""
+ app:popupTheme=""@style/ThemeOverlay.AppCompat.Light""/>
+
+<android.support.design.widget.TabLayout
+ android:id=""@+id/tab_layout""
+ android:layout_width=""match_parent""
+ android:layout_height=""wrap_content""
+ android:layout_below=""@+id/toolbar""
+ android:background=""?attr/colorPrimary""
+ android …[truncated]","Q: How to scroll across fragments with TabLayout?
+A: <p>Here is some example code I have for the TabLayout:</p>
+
+<p>Gradle:</p>
+
+<pre><code>dependencies {
+     compile 'com.android.support:support-v4:23.2.0'
+     compile 'com.android.support:design:23.2.0'
+}
+</code></pre>
+
+<p>Main activity: </p>
+
+<pre><code>private TabLayout tabLayout;
+private ViewPager viewPager;
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    setContentView(R.layout.activity_main);
+
+    viewPager = (ViewPager) findViewById(R.id.viewpager);
+    setupViewPager(viewPager);
+
+    tabLayout = (TabLayout) findViewById(R.id.tablayout);
+    tabLayout.setupWithViewPager(viewPager);
+
+}
+
+private void setupViewPager(ViewPager viewPager) {
+    ViewPagerAdapter adapter = new ViewPagerAdapter(getSupportFragmentManager());
+    adapter.addFragment(new PeopleFragment(), ""People"");
+    adapter.addFragment(new PeopleFragment(), ""Group"");
+    adapter.addFragment(new PeopleFragment(), ""Calls"");
+    viewPager.setAdapter(adapter);
+}
+</code></pre>
+
+<p>ViewPagerAdapter:</p>
+
+<pre><code>private final List&lt;Fragment&gt; mFragmentList = new ArrayList&lt;&gt;();
+private final List&lt;String&gt; mFragmentTitleList = new ArrayList&lt;&gt;();
+
+public ViewPagerAdapter(FragmentManager fm) {
+    super(fm);
+}
+
+@Override
+public Fragment getItem(int position) {
+    return mFragmentList.get(position);
+}
+
+@Override
+public int getCount() {
+    return mFragmentList.size();
+}
+
+@Override
+public CharSequence getPageTitle(int position) {
+    return mFragmentTitleList.get(position);
+}
+
+public void addFragment(Fragment fragment, String title) {
+    mFragmentList.add(fragment);
+    mFragmentTitleList.add(title);
+}
+</code></pre>
+
+<p>main_activity.xml</p>
+
+<pre><code>&lt;?xml version=""1.0","Q: Table Layout is not working
+A: <p>Try enclosing the whole layout inside a NestedScrollView. Although, in making such a layout, there is a potential for a lot of issues with scrolling if not handled correctly.</p>
+
+<pre><code>&lt;android.support.v4.widget.NestedScrollView
+android:id=""@+id/nested_parent_view""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""
+&gt;
+&lt;!--  your layout goes here --&gt;
+
+
+&lt;android.support.design.widget.CoordinatorLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""&gt;
+
+&lt;android.support.design.widget.AppBarLayout
+android:layout_width=""match_parent""
+android:layout_height=""wrap_content""
+android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""&gt;
+
+&lt;android.support.design.widget.TabLayout
+    android:id=""@+id/tabs""
+    app:tabTextColor=""@color/gray""
+    app:tabBackground=""@color/tabcolor""
+    app:tabSelectedTextColor=""@color/white""
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    app:tabMode=""fixed""
+    android:background=""@drawable/tab_color_selector""
+    app:tabGravity=""fill""/&gt;
+
+&lt;/android.support.design.widget.AppBarLayout&gt;
+
+&lt;android.support.v4.view.ViewPager
+android:id=""@+id/viewpager""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""
+app:layout_behavior=""@string/appbar_scrolling_view_behavior""  /&gt;
+
+&lt;android.support.design.widget.FloatingActionButton
+android:id=""@+id/fab""
+app:backgroundTint= ""#FFFFFF""
+android:layout_width=""wrap_content""
+android:layout_height=""wrap","Q: Scrolling in Fragment doesn't work into a TabLayout
+A: <p>You have put the viewpager code inside AppBarLayout in activity_main.xml. Cut and Paste the ViewPager outside AppBarLayout. Copy this code in your activity_main.xml. Hope it solves your problem. </p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+
+&lt;android.support.design.widget.CoordinatorLayout xmlns:android=""http://schemas.android.com/apk/res/android""
+xmlns:app=""http://schemas.android.com/apk/res-auto""
+android:layout_width=""match_parent""
+android:layout_height=""match_parent""&gt;
+
+&lt;android.support.design.widget.AppBarLayout
+    android:layout_width=""match_parent""
+    android:layout_height=""wrap_content""
+    android:theme=""@style/ThemeOverlay.AppCompat.Dark.ActionBar""&gt;
+
+&lt;android.support.v7.widget.Toolbar
+    android:id=""@+id/toolbar""
+    android:layout_width=""match_parent""
+    android:layout_height=""?attr/actionBarSize""
+    android:background=""@color/colorPrimary""
+    app:layout_scrollFlags=""scroll|enterAlways""
+    app:popupTheme=""@style/ThemeOverlay.AppCompat.Light"" /&gt;
+
+    &lt;android.support.design.widget.TabLayout
+        android:id=""@+id/tabs""
+        android:layout_width=""match_parent""
+        android:layout_height=""wrap_content""
+        android:background=""@color/white""
+        app:tabIndicatorColor=""@color/colorPrimary""
+        app:pstsIndicatorHeight=""3dip""
+        app:pstsTextAllCaps=""false""
+        app:tabPaddingStart=""2dp""
+        app:tabPaddingEnd=""2dp""
+        app:tabGravity=""fill""/&gt;
+
+
+&lt;/android.support.design.widget.AppBarLayout&gt;
+
+&lt;android.support.v4.view.ViewPager
+        android:id=""@+id/viewpager""
+       ","Q: TabLayout+ViewPager inside ScrollView
+A: <p>Instead of a ScrollView, which is not comfortable handling a scrolling child, use <a href=""https://developer.android.com/reference/android/support/v4/widget/NestedScrollView.html"" rel=""nofollow noreferrer"">NestedScrollView</a> which can handle scrolling children.</p>
+","Q: Scrollview inside viewpager in android
+A: <p>Do not use <code>ListView</code> inside <code>ScrollView</code>. Use <code>android.support.v4.widget.NestedScrollView</code> to make it working.</p>
+
+<p><strong>Try this:</strong></p>
+
+<pre><code>&lt;android.support.v4.widget.NestedScrollView
+    xmlns:android=""http://schemas.android.com/apk/res/android""
+    xmlns:tools=""http://schemas.android.com/tools""
+    xmlns:app=""http://schemas.android.com/apk/res-auto""
+    android:layout_width=""match_parent""
+    android:layout_height=""match_parent""
+    app:layout_behavior=""@string/appbar_scrolling_view_behavior""&gt;
+
+    &lt;RelativeLayout
+      android:layout_width=""match_parent""
+      android:layout_height=""match_parent""
+      android:background=""#EDEDED""&gt;
+
+       &lt;TextView
+          android:id=""@+id/guestsLabelGuestRegistration""
+          android:layout_width=""match_parent""
+          android:layout_height=""wrap_content""
+          android:gravity=""center""
+          android:paddingTop=""24dp""
+          android:text=""Gosti""
+          android:textStyle=""bold"" /&gt;
+
+      &lt;android.support.design.widget.TextInputLayout
+          android:id=""@+id/textInputLayoutOfferedService""
+          android:layout_width=""match_parent""
+          android:layout_height=""wrap_content""
+          android:layout_below=""@id/guestsLabelGuestRegistration""
+
+          android:layout_marginLeft=""@dimen/padding10dp""
+          android:layout_marginRight=""@dimen/padding10dp""
+          android:layout_marginTop=""@dimen/padding10dp""
+          android:background=""@color/caldroid_white""&gt;
+
+      &lt;TextView
+          android:layout_width=""match_parent""
+          android:layout_height=""wrap_content""
+          android"
+P3-282056,"Question title: Is there any in-built API for solving complex math problems like integration and differentiation
+Tags: java
+Question body: I need to implement an algorithm which has intensive mathematical calculation. Is there already support in java for this? Or are there any 3rd party vendors who provide this support?","Q: mathematical optimization library for Java --- free or open source recommendations?
+A: <p>You may try <a href=""http://www.joptimizer.com"" rel=""nofollow"">JOptimizer</a>, open source and suitable for general convex optimization problems (linear programming, quadratic programming, qcqp, cone programming, semidefinite programming, ect</p>
+","Q: What's a good library for parsing mathematical expressions in java?
+A: <p>I wrote a simple but capable <a href=""http://tech.dolhub.com/Code/MathEval"" rel=""nofollow noreferrer"">Math Expression Evaluator</a> a while back, which is free and open-source.  It's main advantage is being fast and tiny - both are a good thing with hand-held devices.  If it meets your need you are welcome to use it.</p>
+
+<h3>Primary Features:</h3>
+
+<ul>
+<li>Basic math operators, with inferred precedence (^ * × · / ÷ % + -).</li>
+<li>Explicit precedence with parenthesis.</li>
+<li>Implicit multiplication of bracketed subexpressions.</li>
+<li>Correct right-associativity of exponentials (power operator).</li>
+<li>Direct support for hexadecimal numbers prefixed by 0x.</li>
+<li>Constants and variables.</li>
+<li>Extensible operators.</li>
+<li>Extensible functions.</li>
+<li>20 KiB footprint.</li>
+</ul>
+
+<h3>Example</h3>
+
+<pre><code>MathEval math=new MathEval();
+
+math.setVariable(""Top"",    5);
+math.setVariable(""Left"",  20);
+math.setVariable(""Bottom"",15);
+math.setVariable(""Right"", 60);
+
+System.out.println(""Middle: ""+math.evaluate(""floor((Right+1-Left)/2)""));
+</code></pre>
+","Q: What's a good library for parsing mathematical expressions in java?
+A: <p>This doesn't exactly fit my initial conditions, but I found a wonderful parser written in C++.  I'm trying to figure out Android's Native code support to see if I can use it.  It's exactly what I need.</p>
+
+<p>Here's the documentation for the project.<br>
+<a href=""http://www.codeproject.com/KB/recipes/MathieuMathParser.aspx"" rel=""nofollow noreferrer"">http://www.codeproject.com/KB/recipes/MathieuMathParser.aspx</a> </p>
+","Q: Is there a method in Java that can do integration?
+A: <p>Look into <a href=""http://en.wikipedia.org/wiki/Numerical_integration"" rel=""nofollow noreferrer"">numerical integration</a>. The general approach is to sample your integrand at various points within the integration interval, then approximate the integral with a weighted sum of the samples - think Riemann sum. There are many different quadrature rules, with different sampling distributions and weighting functions that are best suited to different types of integrands. </p>
+
+<p>Most of the uniform-width quadrature rules (eg. midpoint rule) are very simple and shouldn't take much work to code, but may require far too many samples for acceptable accuracy. Variable-width sampling rules such as Gauss-Hermite are quite a bit more complex, but require far fewer samples for the same level of accuracy, assuming the integrand is sufficiently smooth. You'll have to read about the various rules and figure out what best fits your needs. </p>
+
+<p>I recommend the book Numerical Recipes, which covers numerical integration methods (and just about every other topic in scientific computing) extensively.</p>
+","Q: Is there a method in Java that can do integration?
+A: <p>You have to use an external library, like <a href=""http://www.ee.ucl.ac.uk/~mflanaga/java/Integration.html"" rel=""nofollow noreferrer"">this one</a> or <a href=""http://commons.apache.org/math/userguide/analysis.html#a4.4_Integration"" rel=""nofollow noreferrer"">this other one</a>. You cannot do that with just native methods (well, unless you implement the integration algorithm yourself like the others answers suggest, which I think it's not what you want - otherwise you weren't asking here :-)</p>
+"
+P3-489445,"Question title: webdriver wait for ajax request in python
+Tags: python, ajax, selenium, webdriver
+Question body: Currently I am writing webdriver test for search which uses ajax for suggestions. Test works well if I add explicit wait after typing the search content and before pressing enter.
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+time.sleep(2)
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+but
+
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(""obama"")
+wd.find_element_by_xpath(""//div[@class='searchbox']/input"").send_keys(Keys.RETURN)
+
+fails. I am running tests on ec2 with 1 virtual cpu. I am suspecting, I pressed enter even before GET requests related to search are sent and if I press enter before suggestions, it fails.
+
+Is there any better way that adding explicit waits?","Q: Python Selenium webdriver timeout exception
+A: <p>Your XPath is returning <code>NULL</code> when I run against the page, so the selector is incorrect here.</p>
+
+<p>Based on the page info you provided, here's a correct selector:</p>
+
+<p><code>""//li[div/span[text()='"" + locationNameHere + ""']]""</code></p>
+
+<p>So you can change your code to:</p>
+
+<pre><code>WebDriverWait(driver, 20).until(EC.element_to_be_clickable((By.XPATH, ""//li[div/span[text()='"" + locationNameHere + ""']]""))).click()
+</code></pre>
+
+<p>If you just want to click the first location suggestion, you can use this:</p>
+
+<p><code>//li[div/span]</code></p>
+
+<p>But this XPath will get you a list of ALL visible location suggestions.</p>
+","Q: Can't get this selenium web driver to wait. but I can get it to sleep why?
+A: <p>You can try using 
+ <code>element = WebDriverWait(driver,10).until(EC.element_to_be_clickable((By.CLASS_NAME, ""button i want to click"")))</code> to make the driver wait and click based on the class name</p>
+
+<p>Use, <code>element_to_be_clickable</code> is recommended as mentioned <a href=""https://stackoverflow.com/questions/49775502/webdriverwait-not-working-as-expected/49775808#49775808"">here</a>  because, <code>presence_of_element_located</code> description defines that it does not necessarily mean the element is visible or clickable.</p>
+
+<p>Also, check the casing for <code>By.CLASS_NAME</code> used.</p>
+","Q: Selenium implicit and explicit waits not working / has no effect
+A: <p>If you want a pause 10 seconds, use <code>time.sleep()</code>:</p>
+
+<pre><code>import time
+
+time.sleep(10) # take a pause 10 seconds
+</code></pre>
+
+<p><strong><em>Note:</em></strong> <code>WebDriverWait(driver,10)</code> doesn't work like that. Instead you can use it like this:</p>
+
+<pre><code>from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.wait import WebDriverWait
+
+# this will wait at least 10 seconds until url will contain ""your_url""
+WebDriverWait(driver, 10).until(EC.url_contains((""your_url"")))
+</code></pre>
+
+<p>but it will not wait exactly 10 seconds, only until <code>expected_conditions</code> will be satisfied.</p>
+
+<p><strong><em>Also:</em></strong> as source code us tells:</p>
+
+<pre><code>def implicitly_wait(self, time_to_wait):
+    """"""
+    Sets a sticky timeout to implicitly wait for an element to be found,
+       or a command to complete. This method only needs to be called one
+       time per session. To set the timeout for calls to
+       execute_async_script, see set_script_timeout.
+
+    :Args:
+     - time_to_wait: Amount of time to wait (in seconds)
+
+    :Usage:
+        driver.implicitly_wait(30)
+    """"""
+    ...
+</code></pre>
+
+<p><code>driver.implicitly_wait(10)</code> also is used for waiting elements, not to pause script.</p>
+
+<p><strong><em>PS:</em></strong> it is always a good practice to use <code>WebDriverWait</code> instead of hard pause, because with <code>WebDriverWait</code> your test will be more quickly, since you don't have to","Q: Selenium element is not clickable even after excplicitly waiting for it to be
+A: <p>According to new updates, use the following:</p>
+<pre><code>
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from pathlib import Path
+import time
+
+def fill_element(driver, xpath, keys, secs=2000):
+   print(f&quot;\nFilling for {xpath}...&quot;)
+   element = WebDriverWait(driver, 5).until(EC.presence_of_element_located((By.XPATH, xpath)))
+   driver.find_element_by_xpath(xpath).send_keys(&quot;test&quot;)
+
+
+def authorize(driver):
+   email = &quot;xxx&quot;
+   pwd = &quot;xxx&quot;
+   my_acc_button = driver.find_element(By.XPATH, &quot;//li[@class='menuOverride showLoginPopUp menu-account-icon']&quot;)
+   my_acc_button.click()
+
+   email_xpath = &quot;(//INPUT[@type='email'])[2]&quot;
+   fill_element(driver, email_xpath, email)
+   pwd_xpath = &quot;(//INPUT[@type='password'])[3]&quot;
+   fill_element(driver, pwd_xpath, pwd)
+
+   login_button = driver.find_element(By.XPATH, &quot;//div[@class='btn green-color']&quot;)
+   # login_button.click()
+
+
+driver_path = r'D:\Projects\cheater_buster_parser\utils\chromedriver.exe'
+driver = webdriver.Chrome(driver_path)
+driver.maximize_window()
+
+start_url = 'https://www.cheaterbuster.net/'
+driver.get(start_url)
+authorize(driver)
+</code></pre>
+","Q: Selenium explicit waits with python
+A: <pre><code>from selenium import webdriver
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.wait import WebDriverWait
+from selenium.webdriver.common.by import By
+import traceback
+
+driver = webdriver.Firefox()
+driver.get('https://www.google.com')
+
+def error_catching():
+    traceback.print_stack()
+        print '--------------'
+        traceback.print_exc()
+        return False
+
+
+#try to grab &lt;div id=""gbw""&gt;
+def presence_of_element(driver, timeout=5):
+    try:
+        w = WebDriverWait(driver, timeout)
+        w.until(EC.presence_of_element_located((By.ID,'gbw')))
+        return True
+    except:
+        error_catching()
+</code></pre>
+"
+P3-691721,"Question title: How Couchbase Server support high concurrency and high throughput
+Tags: couchbase
+Question body: I am curious to know, how couchbase server support high concurrency and high throughput.","Q: Couchbase 1.8.0 concurrency (number of concurrent req support in java client/server): scalability
+A: <ol>
+<li>The memcached instance that runs behind Couchbase has a hard
+connection limit of 10,000 connections. Couchbase in general
+recommends that you should increase the number of nodes to address
+the distrobution of traffic on that level.</li>
+<li>The client itself does not have a hardcoded limit in regards to how
+many connections it makes to a Couchbase cluster.</li>
+<li>Couchbase generally recommends that you create a connection pool
+from your application to the cluster and just re-use those
+connections versus creation and destroying them over and over. On
+heavier load applications, the creation and destruction of these
+connections over and over can get very expensive from a resource
+perspective.</li>
+<li>Moxi is an integrated piece of Couchbase. However, it is generally
+in place as an adapter layer for clients developers to specifically
+use it or to give legacy access to applications designed to directly
+access a memcached interface. If you are using the Couchbase client
+driver you won't need to use the Moxi interface.</li>
+</ol>
+","Q: Selection of database
+A: <p>Couchbase employee here.</p>
+
+<p>In terms of costs, there is no big difference compared to most relational databases. Although we do recommend to have at least 3 nodes in a production environment (so even if you lose 2 nodes, your database still is available) is perfectly fine to run one or two.</p>
+
+<p>Additionally, as CB also provides Full-Text Search support, it can help you to save a few extra dollars as you won't need an ElastiSearch or Solr node running for some use cases.</p>
+
+<p>In terms of performance at scale, I think that is where couchbase really shine, and cross data center replication is also a feature heavily used (many clients have clusters with +40 or +85 nodes replicating to other clusters around the world ). If you believe in benchmarks, here is one that worth to check : <a href=""https://resources.couchbase.com/c/altoros-nosql-performance-benchmark?x=N-I_ik"" rel=""nofollow noreferrer"">https://resources.couchbase.com/c/altoros-nosql-performance-benchmark?x=N-I_ik</a></p>
+
+<p>I don't know a lot about your usecase, so I can't say for sure, but in general, Couchbase is a very good choice whenever you need scalability and speed, those are the primary reasons why people come to CB.</p>
+
+<p>The only thing that you should pay attention is to how you model your data, Document Databases expects that you to have a denormalized data model, so you can't simply structure everything as you do in an RDBMS. Here is a short tutorial about it:
+<a href=""https://blog.couchbase.com/json-data-modeling-rdbms-users/"" rel=""nofollow noreferrer"">https://blog.couchbase.com/json-data-modeling-rdbms-users/</a></p","Q: CouchDB supports caching?
+A: <h2>Short answer: No.</h2>
+
+<h2>Long answer: Yes?</h2>
+
+<p>The whole philosophy of CouchDB is to think about everything that might be queried later, compute it now (when it's convenient), and store the result in an index. All data access from CouchdB comes from scanning one of these indexes, which is very fast and tends to take roughly the same amount of time regardless of the amount of data (logarithmic time actually.)</p>
+
+<p>Furthermore, CouchDB does not use much memory, because it expects the operating system to cache its disk operations. The filesystem cache provides huge a huge performance benefit.</p>
+
+<p>Finally, CouchDB supports all the web standards for caching, so browsers and ISPs often cache parts of it without anybody doing anything special.</p>
+
+<p>I suppose my point is that for high <em>read</em> load, CouchDB often does not need a cache.
+However, no, there is no out-of-the-box cache feature. One reason CouchDB uses HTTP is to allow people to use standard tools to solve their problems. Many people do use caching web proxies in front of CouchDB in production.</p>
+","Q: CouchDB in Production
+A: <p>I've used CouchDB for a few small in-house applications - it's been very stable and I've had no serious complaints. Setting that aside, a few small gripes - </p>
+
+<p>1) Databases can be synchronized, but not nodes. That is, if you have four servers and twenty databases, you have to specify each server, and each database to synchronize. A minor gripe, but I prefer less management to more.</p>
+
+<p>2) Since databases are append only, a database with a bunch of activity gets really big really quickly. Compacting fixes this, but isn't exactly fast, especially on big (e.g. 20 gigabytes) database. Scheduling compact for the weekends solved this, but doing that is probably less of an option for high availability applications.</p>
+
+<p>3) Javascript is the de facto view language. What is not well advertised is that since CouchDB is written in Erlang, it also supports Erlang views, which are faster as they are ""native"". For applications doing a lot of operations in views, Erlang probably makes more sense.</p>
+
+<p>Setting those minor issues aside, I'd wholeheartedly recommend it.</p>
+","Q: Recommended couchdb server setup?
+A: <p>First: full disclosure, I work for Cloudant so my answer may or may not be applicable. I can't speak with authority on CouchDB setup, but can share some of Cloudant's experiences on the topic. Our needs are different.</p>
+
+<p>TL;DR -- if I had to choose <em>one</em> of more RAM, more cores or faster SSDs, I'd choose more RAM, but all matters. </p>
+
+<p>Cloudant's DB nodes all have large amounts of RAM as this gives the Erlang VM room to breathe once the number of requests each node needs to handle grow. In terms of SSDs, a well-configured CouchDB system should be able to saturate its host's disk IO, and for this reason we run Cloudant on bare-metal, with local disks. Networked storage directly impacts latency. </p>
+
+<p>The number of cores has an effect on sharding patterns in a clustered setup, and ultimately throughput.</p>
+
+<p>However, your numbers are fairly modest. Couch is built to be able to scale horizontally. My suggestion would be to spec your nodes with as much RAM as you can afford, avoid network-attached storage and scale by putting more nodes in.</p>
+"

@@ -1,0 +1,949 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-285840,"Question title: Multiple Inner Join from tables with millions of rows
+Tags: mysql
+Question body: I have a mysql database with multiple tables ""InnoDB"" with millions of row in it. Let say, The majority of interactions with tables are simple select/insert statements. But i have to make some Inner joints for statistics purpose.
+
+I have two servers with Master/Slave replication. Master is for write only and slave for read to separate the queries manually without using a loadbalancer like ProxySQL ... And it works fine for the simple queries.
+
+Servers specs :
+
+CPU : Intel Xeon E5-1630v3 - 4c/8t - 3.7 GHz/3.8 GHz 
+RAM : 64 GB ECC 2133 MHz
+Latency between the two servers is 1ms (measured)
+
+The problem is when i run the statistic module, i got like 99% of CPU usages and queries take a lot of time. Ex : 1 INNER JOIN take 2 or 3 sec (With indexes) but when i launch a lot of them, it can take up to 90 sec.
+
+Its clear to me that i have to add more servers and build an architecture around with a load balancer. but before i dive to this, can anyone suggest me a working solution for my situation please.
+
+Thanks in advance.","Q: Tuning mysql. Which mysqltuner recommendations should I use?
+A: <p>Since we don't know anything about the demands placed on the system by other components on the host, it's impossible to advise on tuning any of the memory usage. </p>
+
+<p>The ""joins performed without indexes"" suggest that you have schema issues. And the proportion of writes is very high suggesting you <strong>may</strong> have more fundamental issues (such as sloppy ORM). You haven't set your long_query_time. Although the proportion of queries reported as slow is small, this is not a very realistic picture given the workload the machine is handling. You should apply a long_query_time of zero and collect data for a while to get a picture of where your performance/capacity problems really like.</p>
+","Q: Join on large table getting slower
+A: <ol>
+<li><p>No!  Do not break big tables into smaller ones.  You already may have ""too many tables"".  Instead, focus on indexing.  Let's see <code>SHOW CREATE TABLE</code> and some of the important queries.</p></li>
+<li><p>A table growing in size will slow down queries that fail to make good use of indexes.  Not so for good indexes.  (There are exceptions; let's see your queries.)</p></li>
+<li><p>You have only 4GB?  And you are shoehorning a 3GB buffer_pool into it?  That does not leave much room for other structure, nor for other applications.  This can lead to swapping, which is <em>terrible</em> for performance.  Drop <code>innodb_buffer_pool_size</code> to 1500M.</p></li>
+</ol>
+
+<p>Increasing the 'machine' size (and buffer_pool) may or may not help.  The buffer_pool is a ""cache"", so the 40GB is not totally relevant.  What we need is the ""working set size"", for which there is no good metric.</p>
+
+<p>Do you know if you are I/O-bound?  Or CPU-bound?</p>
+
+<p>Based on the title, I recommend discussing the query.</p>
+
+<p><strong>More</strong></p>
+
+<p>(Now looking at Schema)</p>
+
+<p>More indexes --> slower loading.  Normally, a few good indexes is well worth the extra load time.  But the emphasis is on <strong>few</strong>.  Do not index flags; they will almost never be useful.  (I assume your <code>is_*</code> columns are flags?)</p>
+
+<p>Does your app really care when each column was updated?  I see","Q: MEMSQL vs. MySQL
+A: <p>The most likely reason this happens is because you don't have index on your <code>joined field</code> in one or both tables. According to this article:</p>
+
+<p><a href=""https://www.percona.com/blog/2012/04/04/join-optimizations-in-mysql-5-6-and-mariadb-5-5/"" rel=""nofollow"">https://www.percona.com/blog/2012/04/04/join-optimizations-in-mysql-5-6-and-mariadb-5-5/</a></p>
+
+<p>Vanilla MySQL only supports nested loop joins, that require the index to perform well (otherwise they take quadratic time).</p>
+
+<p>Both MemSQL and MariaDB support so-called hash join, which does not require you to have indexes on the tables, but consumes more memory. Since your dataset is negligibly small for modern RAM sizes, that extra memory overhead is not noticed in your case.</p>
+
+<p>So all you need to do to address the issue is to add indexes on <code>joined field</code> in both tables.</p>
+
+<p>Also, please describe the issues you are facing with the open source tools when connect to MemSQL in a separate question, or at <code>chat.memsql.com</code>, so that we can fix it in the next version (I work for MemSQL, and compatibility with MySQL tools is one of the priorities for us).</p>
+","Q: Manage 7 billion records in a table - MYSQL
+A: <p>Turn off the query cache:  It must purge all entries in the QC each time an <code>INSERT</code> occurs -- that's 5555 times a second!</p>
+
+<pre><code>query_cache_type = 0
+query_cache_size = 0
+</code></pre>
+
+<p>The first query needs <code>INDEX(prop1, prop2, event_timestamp)</code>.  (The prop1 and prop2 can be swapped.)</p>
+
+<p>With that added index, each of the three queries will touch no more than 10 rows in the index, and do no more than 10 random(?) fetches into the data.  At worst, that is only about 11 disk hits.  And @Bernd's 'lazy eval' will not make it any better.</p>
+
+<p>The table is much bigger than RAM, correct?  The buffer_pool cannot be made big enough -- it must be smaller than ram, or else performance <em>suffers</em>.</p>
+
+<p>Please provide <code>SHOW CREATE TABLE</code>; there are several issues I need to investigate.  (datatypes, field sizes, etc)</p>
+
+<p>How many records in the <code>LOAD DATA INFILE</code>?  Do you <code>LOAD</code> directly into the table?  How often is the <code>LOAD</code>?</p>
+
+<p>Master+Slave:  Keep in mind that all writes are performed on the Slave, too.  If you have lots of reads, then more than one Slave would spread the <em>reads</em> around, thereby getting some scaling.</p>
+
+<p>Do you have spinning drives?  Or SSDs?</p>
+
+<p>Your rows seem to be quite large.  Are there <code>TEXTs</code> or <code>BLOBs","Q: Mysql high cpu usage (over 600%)
+A: <p>Rate Per Second=RPS
+Suggestions to consider for your my.cnf [mysqld] section</p>
+
+<pre><code>thread_cache_size=100  # from 8 for multi-threading w 8 cores CAP at 100 per V 5.7
+</code></pre>
+
+<h1>the following 4 are per CONNECTION RAM requests</h1>
+
+<pre><code>sort_buffer_size=2M  # from 1M to reduce sort_merge_passes
+read_buffer_size=128K  # from 1M to reduce handler_read_next RPS
+read_rnd_buffer_size=256K  # from ? may reduce handler_read_rnd_next RPS
+join_buffer_size=128K  # from 1M for join row pointers
+</code></pre>
+
+<p>please view my profile, Network profile for contact info including my Skype ID and get in touch when you have 5 minutes.  Still need SHOW GLOBAL STATUS and SHOW GLOBAL VARIABLES when time permits.</p>
+"
+P3-795039,"Question title: Godaddy with Open XML SDK
+Tags: openxml-sdk, asp.net-development-serv
+Question body: I am trying to load the Open XML SDK library in my webpage on Godaddy.
+
+I am not able to load the dll properly.
+
+I asked the technical support, but all they said is create a folder in their IIS setting and something about ""ASP.NET application DLLs"" which I don't get.
+
+I think this library should be ok since it just manipulates XML files.
+
+The error I'm getting is:
+
+CS0246: The type or namespace name 'DocumentFormat' could not be found (are you missing a using directive or an assembly reference?)","Q: How to load a dll under a bin folder?
+A: <p>It says <a href=""http://support.microsoft.com/kb/224351/en-us"" rel=""nofollow"">here</a>: </p>
+
+<blockquote>
+  <p>The Dsofile.dll sample file is an in-process ActiveX component for
+  programmers that use Microsoft Visual Basic .NET or the Microsoft .NET
+  Framework.</p>
+</blockquote>
+
+<p>These articles will tell you what to do:</p>
+
+<ul>
+<li><a href=""http://msdn.microsoft.com/en-us/library/ms973800.aspx"" rel=""nofollow"">Calling COM Components from .NET Clients</a></li>
+<li><a href=""http://msdn.microsoft.com/en-us/magazine/ff714583.aspx"" rel=""nofollow"">C# 4.0, the Dynamic Keyword and COM</a></li>
+</ul>
+","Q: WiX installer: problems with C# project in Sdk format ""The default XML namespace of the project must be the MSBuild XML namespace.""
+A: <p>WiX v3.11 doesn't support SDK-style projects. WiX v4 will support SDK-style projects. Supporting SDK-style projects is actually, one of the biggest if not the biggest feature in WiX v4.</p>
+","Q: How to put a DLL file into the .NET framework
+A: <p>Each project should have it's own \bin\debug (and \bin\release) directory structure under it's project directory, but they will not be created until you Build the project. As for the invalid assembly, it sounds like your dll has either become corrupted or is not a valid .NET assembly.</p>
+
+<p>Edit: Looking at the SoundTouch website, someone has already created a wrapper for this dll suitable for use with C# and it can be found <a href=""http://code.google.com/p/practicesharp/source/browse/trunk/PracticeSharpApp/SoundTouch/"" rel=""nofollow"">here</a></p>
+","Q: ASP.NET Deployment Fails - Could not load file or assembly 'Microsoft.mshtml'
+A: <p>If you're trying to parse HTML, instead of MSHTML, try the HTMLAgilityPack, or one of the other suggestions mentioned in this question</p>
+
+<p><a href=""https://stackoverflow.com/questions/56107/what-is-the-best-way-to-parse-html-in-c"">What is the best way to parse html in C#?</a></p>
+","Q: .Net class library compilation error on build machine
+A: <p><strong>Remove</strong> the following line from your <code>.csproj</code> file:</p>
+<pre><code>&lt;TargetFrameworkVersion&gt;v4.0&lt;/TargetFrameworkVersion&gt;
+</code></pre>
+<p>This overrides the version value that the SDK infers from <code>TargetFramework</code> which will interfere with your definition of <code>net3.5</code> and so on - you were actually building .NET Framework 4.0 twice and then override <code>netstandard1.0</code> to .NET Standard (inferred <code>TargetFrameworkIdentifier</code>) to 4.0. Newer versions of the SDK may have different inference logic which may be a difference between 3.1 and 5.0 SDKs but this is an error in the csproj nonetheless.</p>
+<p>If your build logic relies on <code>TargetFrameworkVersion</code> being defined in the project I suggest you try to change your build logic - this is VERY DANGEROUS to have in a modern csproj file where you rely on <code>TargetFramework</code> and <code>TargetFrameworks</code> (plural). You can also try to move it into a separate <code>&lt;PropertyGroup&gt;</code> with an always-fals-condition (e.g. <code>&lt;PropertyGroup Condition=&quot;'$(ThisIsToWorkAroundBuildScripts)' == 'True'&quot;&gt;</code>)</p>
+"
+P3-257427,"Question title: Reading BIG5 encoded data using XmlReader on Windows Phone
+Tags: c#, xml, windows-phone-7, character-encoding, big5
+Question body: I am trying to get a XML content from here link. Then get the content of ""item"" element to display on screen. It's kind of RSS Reader on WP7. The issue were when I examine the content, the bytes seems have been modified (translated) with different encoding way, which should be using BIG5 but it is not. However, the native browser does show those BIG5 encoded characters though. Don't know how they get it.
+
+I tried this
+
+using (XmlReader reader = XmlReader.Create(URL) //URL to a XML file on Internet
+while (reader.Read()) // iterate through the document
+ switch (reader.NodeType) 
+ case XmlNodeType.Text: 
+ string s = reader.Value; // The string displayed as garbage
+
+And I tried to use the EncodingGenerator as suggested by Jesse, but that didn't work as it doesn't support multibyte encodings.","Q: Does XMLRead.Create(new StringReader) provide capability to read non-unicode (BIG5)?
+A: <p>Windows Phone SDK doesn't support BIG5 encoding, but if you need it, just go ahead and generate the encoding class with the <a href=""http://www.hardcodet.net/2010/03/silverlight-text-encoding-class-generator"" rel=""nofollow"">Silverlight Encoding Generator</a>.</p>
+","Q: decode string encoded in utf-8 format in android
+A: <p>You could use the String constructor with the charset parameter: </p>
+
+<pre><code>try
+{
+    final String s = new String(nodevalue.getBytes(), ""UTF-8"");
+}
+catch (UnsupportedEncodingException e)
+{
+    Log.e(""utf8"", ""conversion"", e);
+}
+</code></pre>
+
+<p>Also, since you get the data from an xml document, and I assume it is encoded UTF-8, probably the problem is in parsing it. </p>
+
+<p>You should use <code>InputStream</code>/<code>InputSource</code> instead of a <code>XMLReader</code> implementation, because it comes with the encoding. So if you're getting this data from a http response, you could either use both <code>InputStream</code> and <code>InputSource</code></p>
+
+<pre><code>try
+{
+    HttpEntity entity = response.getEntity();
+    final InputStream in = entity.getContent();
+    final SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
+    final XmlHandler handler = new XmlHandler();
+    Reader reader = new InputStreamReader(in, ""UTF-8"");
+    InputSource is = new InputSource(reader);
+    is.setEncoding(""UTF-8"");
+    parser.parse(is, handler);
+    //TODO: get the data from your handler
+}
+catch (final Exception e)
+{
+    Log.e(""ParseError"", ""Error parsing xml"", e);
+}
+</code></pre>
+
+<p>or just the <code>InputStream</code>:</p>
+
+<pre><code>try
+{
+    HttpEntity entity = response.getEntity();
+    final InputStream in = entity.getContent();
+    final SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
+    final XmlHandler handler = new XmlHandler();
+    parser.parse(in, handler);
+    //TODO: get the data from your handler
+}
+catch (final","Q: XML encoding setup and specific charsets
+A: <p>Not all characters are legal in XML 1.0. (<a href=""http://www.w3.org/TR/REC-xml/#charsets"" rel=""nofollow"">http://www.w3.org/TR/REC-xml/#charsets</a>)</p>
+
+<p>If your tools support XML 1.1, switching them into that mode will allow some of the previously forbidden characters (<a href=""http://www.w3.org/TR/xml11/#charsets"" rel=""nofollow"">http://www.w3.org/TR/xml11/#charsets</a>)</p>
+
+<p>The usual solution is not to try to put control characters into an XML document. Instead, encode the binary data as hex or base64 or some other text representation, and let the application code convert it back to binary when needed.</p>
+","Q: Read an UTF-8 encoded text file from internet in Java
+A: <p>This file is not encoded as <code>UTF-8</code>, it's <code>ISO-8859-1</code>.</p>
+
+<p>By changing your code to:</p>
+
+<pre><code>BufferedReader in;
+String readLine;
+try
+{
+    in = new BufferedReader(new InputStreamReader(url.openStream(), ""ISO-8859-1""));
+    BufferedWriter out = new BufferedWriter(new OutputStreamWriter( new FileOutputStream(file) , ""UTF-8""));
+
+    while ((readLine = in.readLine()) != null)
+        out.write(readLine+""\n"");
+    out.flush();
+    out.close();
+}
+
+catch (UnsupportedEncodingException e)
+{
+    e.printStackTrace();
+}
+
+catch (IOException e)
+{
+    e.printStackTrace();
+}
+</code></pre>
+
+<p>You should have the expected result.</p>
+","Q: Java reading XML from URL in UTF-8?
+A: <p>Seems that the encoding of input file is different than UTF-8.</p>
+
+<p>These works for me:</p>
+
+<p>Read the document with ISO-8859-1 encoding</p>
+
+<pre><code>Document doc = db.parse(new InputSource(new InputStreamReader(url.openStream(), ""ISO-8859-1"")));
+</code></pre>
+
+<p>The final method is like:</p>
+
+<pre><code>URL url = new URL(""https://suggestqueries.google.com/complete/search?output=toolbar&amp;hl=en&amp;q=¥"");
+DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+DocumentBuilder db = dbf.newDocumentBuilder();
+Document doc = db.parse(new InputSource(new InputStreamReader(url.openStream(), ""ISO-8859-1"")));
+doc.getDocumentElement().normalize();
+
+NodeList nodeList = doc.getElementsByTagName(""suggestion"");
+
+for (int i = 0; i &lt; 10; i++) {
+    Node node = nodeList.item(i);
+    if(node==null){
+        break;
+    }
+    String suggestion = node.getAttributes().getNamedItem(""data"").getTextContent();
+    System.out.println(suggestion);
+}
+</code></pre>
+"
+P3-517703,"Question title: Hamburgers and sidebarEffects Collision
+Tags: jquery, html, css, hamburger-menu
+Question body: I've tried countless things on this one piece of code that doesn't seem to want to work. I combine the following CSS and JavaScript libraries in my project:
+
+Materialize; Normalize; Icons; Component; Hamburgers CSS; Modernizr (custom); jQuery; Classie.js; sidebarEffects.js; and SweetAlert.
+
+Here is my code snippet I am running into problems with:
+
+<div class=""sideMenu"">
+ <button class=""hamburger hamburger--collapse"" type=""button"" onclick=""this.toggleClass('is-active);""></button>
+ <div id=""st-trigger-effects"">
+ <button data-effect=""st-effect-11"" class=""hamburger"">
+ <span class=""hamburger-box"">
+ <span class=""hamburger-inner""></span>
+ </span>
+ </button>
+ </div>
+</div>
+
+The problem is that whenever you click the button (hamburger icon), the menu shows up, though the icon doesn't transition to the appropriate ""is-active"" icon and/or class! I actually tested it, and even with the ""is-active"" class put in place, the icon still doesn't change.
+
+The ""sideMenu"" class that is active, this is the CSS code to it:
+
+div.sideMenu {
+ margin-top: 5%;
+ width: 15%;
+ height: 10%; 
+ position: fixed; 
+ margin-left: 5%;
+}
+
+Please help, and thanks so much in advance!","Q: jquery toggleclass issues not collapsing
+A: <p>You do not need to define <code>.collapse</code> as a class because <code>toggleClass</code> expects a class.</p>
+
+<p>Try </p>
+
+<pre><code>    $(document).ready(function(){
+       $("".hamburger"").click(function(){
+       $("".wrapper"").toggleClass(""collapse"");
+       });
+    });
+</code></pre>
+","Q: hamburger button color not changing
+A: <p>Change the color using the following CSS</p>
+
+<pre><code>    .hamburger-box .hamburger-inner,
+    .hamburger-box .hamburger-inner::before,
+    .hamburger-box .hamburger-inner::after {
+        background-color: white;
+    }
+</code></pre>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.hamburger-box .hamburger-inner,
+.hamburger-box .hamburger-inner::before,
+.hamburger-box .hamburger-inner::after {
+  background-color: white;
+}
+
+body {
+  background-color: red;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;link href=""https://cdn.rawgit.com/jonsuh/hamburgers/0aedeec9/dist/hamburgers.css"" rel=""stylesheet""&gt;
+
+
+
+&lt;button class=""hamburger hamburger--emphatic is-active"" type=""button"" id=""clickme""&gt;
+                                &lt;span class=""hamburger-box""&gt;
+                                    &lt;span class=""hamburger-inner""&gt;&lt;/span&gt;
+                                &lt;/span&gt;
+                            &lt;/button&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: Why toggled classes does not animating the element and no error in console
+A: <p>Do it like this:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const burgerArray = document.querySelectorAll("".barra"");
+
+function buttonChange() {
+  for (i = 0; i &lt; burgerArray.length; i++) {
+    burgerArray[i].classList.toggle(""change"");
+    console.log(burgerArray[i]);
+  }
+}</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>#bar1.change {
+  background-color: red;
+}
+
+#bar2.change {
+  background-color: blue;
+}
+
+#bar3.change {
+  background-color: green;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div onclick=""buttonChange()"" id=""burgers"" class=""burger-menuu""&gt;
+  &lt;div class=""barra"" id=""bar1""&gt;Sample Text 1&lt;/div&gt;
+  &lt;div class=""barra"" id=""bar2""&gt;Sample Text 2&lt;/div&gt;
+  &lt;div class=""barra"" id=""bar3""&gt;Sample Text 3&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+</div>
+</div>
+</p>
+","Q: Problem with toggling class list with vanilla JavaScript
+A: <p>The CSS <code>transforms</code> were missing <code>transitions</code> and the event handler should use either <code>event.target</code> or <code>event.currentTarget</code>.</p>
+<h2>Demo</h2>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>let hamburger = document.querySelector('.hamburger');
+
+hamburger.onclick = toggleChange;
+
+function toggleChange(event) {
+  event.currentTarget.classList.toggle('change');
+}</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.hamburger {
+  width: 35px;
+  height: 35px;
+  cursor: pointer;
+}
+
+.bar1, .bar2, .bar3 {
+  width: 35px;
+  height: 5px;
+  background-color: #333;
+  margin: 6px 0;
+  transition: 0.4s;
+}
+
+/* Rotate first bar */
+.change .bar1 {
+  transform: rotate(-45deg) translate(-9px, 6px);
+  transition: transform 0.75s;
+}
+
+/* Fade out the second bar */
+.change .bar2 {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+/* Rotate last bar */
+.change .bar3 {
+  transform: rotate(45deg) translate(-8px, -8px);
+  transition: transform 0.75s;
+}</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;div class=""hamburger""&gt;
+  &lt;div class=""bar1""&gt;&lt;/div&gt;
+  &lt;div class=""","Q: Why is transition property not working in this case?
+A: <p>Transition will never work on display property. It works on properties like width, height, opacity etc.
+In your particular case, what you can do is, use height or width to control this animation.
+If your sidebar will appear from the left then you will need to set the initial width to 0 and then set the width to the actual width on click. Like this:</p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.side_nav { 
+  width: 0;
+  transition: width 1s;
+ 
+  &amp;.open { 
+    width: 200px; 
+  }
+ }</code></pre>
+</div>
+</div>
+</p>
+<p>Now when the open class will attach to your hamburger, it will animate the width.</p>
+"
+P3-468715,"Question title: Move a local commit to un-master local branch
+Tags: git, version-control, git-commit
+Question body: I am in complicated situation, because Im not familiar with git;
+
+I had a master commit in remote, I have made a branch from it in my local called fix-bug-online-offline-support.
+During my work, another team member changed the remote master and I pulled it.
+
+But I need to split my branch fix-bug-online-offline-support to two branches;
+
+One with name : fix-bug-online-support
+
+another with name : fix-bug-offline-support
+
+I have changed name of branch fix-bug-online-offline-support to fix-bug-online-offline-support
+
+and need to move some of commits from fix-bug-online-support to fix-bug-offline-support
+
+Note: Both of those branches are local branch, and I have hash string of commits","Q: moving commits to new branch, removing from current branch on pushed repo
+A: <p>As I understand the situation, someone has pushed commits to <code>master</code> in your central repository (<code>origin</code>) that you don't want there, and you want to (a) fix this on your local repository and then (b) push the fixed branches back to the central repository.  <a href=""https://stackoverflow.com/questions/5395509/moving-commits-to-new-branch-removing-from-current-branch-on-pushed-repo/5395600#5395600"">adymitruk's answer</a> tells you how to force push the master branch - part (b) - but it's worth saying a little about (a) as well.  The final, and most awkward, consideration is (c): how the other people who are using the repository will deal with the rewritten <code>master</code> branch.</p>
+
+<p>Firstly, I think it's worth considering whether it would be OK to just revert the commits that shouldn't be on master.  This option will cause the least disruption to the other people who have already pulled from <code>master</code> and give you less work in explaining to people how do deal with the result - part (c).  However, if you've decided that you mustn't have those commits followed by reverts in the <code>master</code> branch then here are the steps you should take:</p>
+
+<h3>(a) Fixing master locally</h3>
+
+<p>This bit is pretty easy.  As usual with git, make sure that git status is clean.  Then:</p>
+
+<pre><code># Make sure you're on master:
+git checkout master
+
+# Create a branch at this point for the commits that your co-worker should
+# have put on a topic branch:
+git branch ill-advised-ex","Q: How to move code changes from one branch to another in mercurial
+A: <p>Mercurial offers the commands <code>hg rebase</code> (~ git rebase) and <code>hg histedit</code> (~ git rebase --interactive).</p>
+
+<p>As you haven't pushed any of your changes yet, I recommend to simply use rebase:
+<code>hg rebase -sXXX -dYYY</code> where XXX is the first changeset to move and YYY the changeset on top of which you want to place those changesets.</p>
+
+<p>Depending on your mercurial version, both <code>rebase</code> and <code>histedit</code> might need activation in the [extensions] section of your .hgrc</p>
+","Q: Add small change in two branches - git
+A: <p>Use <a href=""https://git-scm.com/docs/git-cherry-pick"" rel=""nofollow noreferrer"">cherry-pick</a> command to apply commit from one branch to another in the following way:</p>
+<ol>
+<li>Find the hash of commit you wish to apply;</li>
+<li><code>git checkout release-branch</code></li>
+<li><code>git cherry-pick &lt;commit-hash&gt;</code></li>
+</ol>
+<p>After that, I would suggest you to merge <code>release-branch</code> back to <code>master</code> to avoid conflicts in the future.</p>
+","Q: Reset remote git branch to previous pointer in commit tree
+A: <p>The answer to the question is <code>git push --force</code>, which is why I marked it as the answer.  But in my case there was one additional step.  On force pushing to bitbucket I got the error:</p>
+
+<pre><code>remote: permission denied to force push branch release
+To https://user@bitbucket.org/user/repo.git
+ ! [remote rejected] release-&gt; release (pre-receive hook declined)
+error: failed to push some refs to 'https://user@bitbucket.org/user/repo.git'
+</code></pre>
+
+<p>(For some reason I missed reading the ""permission denied"" line when I did it the first time.) </p>
+
+<p>To fix this, in the bitbucket repo you need to go to
+<code>Setting -&gt; Branch permissions -&gt; Edit branch permission (little pencil icon) -&gt; Check ""Allow rewriting branch history"" -&gt; Save</code></p>
+
+<p>This fixed the permission issue.</p>
+","Q: How can I revert multiple Git commits (already pushed) to a published repository?
+A: <h3>The Problem</h3>
+<p>There are a number of work-flows you can use. The main point is not to break history in a published branch unless you've communicated with everyone who might consume the branch and are willing to do surgery on everyone's clones. It's best not to do that if you can avoid it.</p>
+<h3>Solutions for Published Branches</h3>
+<p>Your outlined steps have merit. If you need the dev branch to be stable right away, do it that way. You have a number of tools for <a href=""http://git-scm.com/book/en/Git-Tools-Debugging-with-Git"" rel=""noreferrer"">Debugging with Git</a> that will help you find the right branch point, and then you can revert all the commits between your last stable commit and HEAD.</p>
+<p>Either revert commits one at a time, in reverse order, or use the <code>&lt;first_bad_commit&gt;..&lt;last_bad_commit&gt;</code> range. Hashes are the simplest way to specify the commit range, but there are other notations.  For example, if you've pushed 5 bad commits, you could revert them with:</p>
+<pre><code># Revert a series using ancestor notation.
+git revert --no-edit dev~5..dev
+
+# Revert a series using commit hashes.
+git revert --no-edit &lt;last_good_commit_hash&gt;..&lt;last_bad_commit_hash&gt;
+</code></pre>
+<p>This will apply reversed patches to your working directory in sequence, working backwards towards your known-good commit. With the <strong>--no-edit</strong> flag, the changes to your working directory will be automatically committed after each reversed patch is applied.</p>
+<p>See <code>man 1"
+P3-804498,"Question title: SQL DB Design for product builder
+Tags: sql, database-design
+Question body: We're adding functionality to allow product building.
+
+For example, user can configure different attributes which can either be a plain value (height, color etc) or an existing product (there can be a choice of knobs for a piece of furniture).
+
+I'm now constructing the DB design, and I'm looking for suggestions. What I came up with is the following. 
+
+Products - existing products table Ex: ProductA
+
+ParentProducts - idParentProduct Ex: ProductB
+
+ParentProduct_Attributes - idParentProduct, idAttribute, Type (Product/Value) Ex: Height, Knob
+
+ParentProduct_Attribute_Values - idAttribute, idValue, Value Ex: 10""
+
+ParentProduct_Attribute_ChildProducts - idAttribute, idChildProduct, Type (Reg. Product / Child Product) Ex: ChildProductA, ProductA
+
+ChildProducts - idChildProduct
+
+This just seems like a lot of steps to get the actual attribute value. 
+
+For example, I have a piece of furniture, ProductB. ProductB has height and Knob. The choices for height are 10"", 12"" (values), and the choices for knobs are ChildProductA, ProductA (Products) - each coming from different tables. ChildProductA is a childproduct, while ProductA is a regular product, so again, two separate tables.
+
+Any input on this? Different ideas?
+
+Hope I was clear.
+
+Thank you.","Q: (Database Design - products attributes): What is better option for product attribute database design?
+A: <p>You're making a common mistake of database design, storing name in one column and value in another column.  This is not a relational database design.  </p>
+
+<p>Each attribute should be named by the column name.  Color, pages, shirt size, publish date, should be <em>column names</em>.</p>
+
+<p>If each product type has a distinct set of attributes, there are other solutions.  See my answers to:</p>
+
+<ul>
+<li><a href=""https://stackoverflow.com/questions/695752/product-table-many-kinds-of-product-each-product-has-many-parameters/695860#695860"">Product table, many kinds of product, each product has many parameters</a> for details.</li>
+<li><a href=""https://stackoverflow.com/questions/884050/how-do-you-model-custom-attributes-of-entities/884279#884279"">How do you model custom attributes of entities?</a></li>
+<li><a href=""https://stackoverflow.com/questions/2219713/design-question-filterable-attributes-sql/2255750#2255750"">Design question: Filterable attributes, SQL</a></li>
+<li><a href=""https://stackoverflow.com/questions/373126/how-to-design-a-database-schema-to-support-tagging-with-categories/373291#373291"">How to design a database schema to support tagging with categories?</a></li>
+<li><a href=""https://stackoverflow.com/questions/287839/how-to-define-structure-in-a-tag-based-organization/287977#287977"">How to define structure in a tag-based organization?</a></li>
+</ul>
+
+<p>Also <em>please</em> read this story: <a href=""http://www.simple-talk.com/opinion/opinion-pieces/bad-carma/"" rel=""noreferrer"">Bad","Q: Best pattern for storing (product) attributes in SQL Server
+A: <p>You are about to re-invent the dreaded EAV model, Entity-Attribute-Value. This is notorious for having problems in real-life, for various reasons, many covered by Dave's answer.</p>
+
+<p>Luckly the SQL Customer Advisory Team (SQLCAT) has a whitepaper on the topic, 
+<a href=""http://download.microsoft.com/download/d/9/4/d948f981-926e-40fa-a026-5bfcf076d9b9/BPSemanticDBModeling.docx"" rel=""noreferrer"">Best Practices for Semantic Data Modeling for Performance and Scalability</a>. I highly recommend this paper. Unfortunately, it does not offer a panacea, a cookie cutter solution, since the problem has no solution. Instead, you'll learn how to find the balance between a fixed queryable schema and a flexible EAV structure, a balance that works for your specific case:</p>
+
+<blockquote>
+  <p>Semantic data models can be very
+  complex and until semantic databases
+  are commonly available, the challenge
+  remains to find the optimal balance
+  between the pure object model and the
+  pure relational model for each
+  application. The key to success is to
+  understand the issues, make the
+  necessary mitigations for those
+  issues, and then test, test, and test.
+  Scalability testing is a critical
+  success factor if you are going to
+  find that optimal design.</p>
+</blockquote>
+","Q: Best pattern for storing (product) attributes in SQL Server
+A: <p>I know it is an old one - however there might be other readers...</p>
+
+<p>I have seen the balance EAV to attribute modeled approach. Well - it is still EAV. ""EAV's are like drugs"" is pretty much true. So what about thinking it through once more - and let's be aggressive really:
+I still liked the supertype apporach, where a lot of tables use the same primary key from a key generator. Let's reuse this one. So what about creating a new table for each set of attributes - all having the primary from the same key generator? Eg. you would have a table with the fields ""color,pipe"", another table ""fittingsize,pipe"", and so on. The requirement ""volatility of attributes"" screams for a carefully(automatically) maintained data dictionary anyway.</p>
+
+<p>This approach is fully normalized and can be fully automated. You can support checks if specific attribute sets materialized already as table by hashing attribute name clusters, eg. crc32(lower('color~fittingsize~pipe')) where the atribute names need to be sorted alphabetically. Of course this requires to have the hash in the data dictionary. Based on the data dictionary each object can be searched (using 'UNION'), especially if the data dictionary itself is a table. Having the data dictionary as table also allows you to use its primary (surrogate) key as basis for unique tablenames, to end up with tables like 'attributes1','attributes2',... Most databases nowadays support some billion tables - so we are sort of save on that end as well. You could even have a product catalouge with very common attributes, that reference the extended attribute tables.</p>
+
+<p>An open issue are 1:n data sets. I am afraid you need to sort them out in separate tables. However this very much depends on your","Q: How to design a product table for many kinds of product where each product has many parameters
+A: <p>You have at least these five options for modeling the type hierarchy you describe:</p>
+
+<ul>
+<li><p><a href=""http://martinfowler.com/eaaCatalog/singleTableInheritance.html"" rel=""noreferrer"">Single Table Inheritance</a>: one table for all Product types, with enough columns to store all attributes of all types.  This means <em>a lot</em> of columns, most of which are NULL on any given row.</p></li>
+<li><p><a href=""http://martinfowler.com/eaaCatalog/classTableInheritance.html"" rel=""noreferrer"">Class Table Inheritance</a>: one table for Products, storing attributes common to all product types.  Then one table per product type, storing attributes specific to that product type.</p></li>
+<li><p><a href=""http://martinfowler.com/eaaCatalog/concreteTableInheritance.html"" rel=""noreferrer"">Concrete Table Inheritance</a>: no table for common Products attributes.  Instead, one table per product type, storing both common product attributes, and product-specific attributes.</p></li>
+<li><p><a href=""http://martinfowler.com/eaaCatalog/serializedLOB.html"" rel=""noreferrer"">Serialized LOB</a>: One table for Products, storing attributes common to all product types.  One extra column stores a BLOB of semi-structured data, in XML, YAML, JSON, or some other format.  This BLOB allows you to store the attributes specific to each product type.  You can use fancy Design Patterns to describe this, such as Facade and Memento.  But regardless you have a blob of attributes that can't be easily queried within SQL; you have to fetch the whole blob back to the application and sort it out there.</p></li>
+","Q: How to design a product table for many kinds of product where each product has many parameters
+A: <p>If I use <code>Class Table Inheritance</code> meaning:</p>
+
+<blockquote>
+  <p>one table for Products, storing attributes common to all product types. Then one table per product type, storing attributes specific to that product type.
+  -Bill Karwin</p>
+</blockquote>
+
+<p>Which I like the best of Bill Karwin's Suggestions.. I can kind of foresee one drawback, which I will try to explain how to keep from becoming a problem. </p>
+
+<p><strong>What contingency plan should I have in place when an attribute that is only common to 1 type, then becomes common to 2, then 3, etc?</strong></p>
+
+<p>For example: (this is just an example, not my real issue)</p>
+
+<p>If we sell furniture, we might sell chairs, lamps, sofas, TVs, etc. The TV type might be the only type we carry that has a power consumption. So I would put the <code>power_consumption</code> attribute on the <code>tv_type_table</code>. But then we start to carry Home theater systems which also have a <code>power_consumption</code> property. OK its just one other product so I'll add this field to the <code>stereo_type_table</code> as well since that is probably easiest at this point. But over time as we start to carry more and more electronics, we realize that <code>power_consumption</code> is broad enough that it should be in the <code>main_product_table</code>. What should I do now?</p>
+
+<p>Add the field to the <code>main_product_table</code>. Write a script to loop through the electronics and put the correct value from each <code>type_table</code> to the <code>"
+P3-449110,"Question title: Do I have to load 60 fonts to support 60 language in website?
+Tags: javascript, css, reactjs, frontend, webfonts
+Question body: I am making a website in react that will support 60 language . But I am not sure how to develop that website . Do I have to load 60 fonts (like by CDN links) in my website so that it support all languages correctly? or there is any other better approach?","Q: Enable All Languages Font in an Application
+A: <ol>
+<li><p>First please make sure the <code>charset</code> attribute is correctly set in HTTP header or the <code>meta</code> field of the HTML page.</p></li>
+<li><p>Besides, and the displaying may also depend on the fonts pre-loaded on the specific devices. Although by default most languages are supported in Android AOSP, but as far as I known some manufacturers will remove some characters/languages just in order to save up the disk spaces.</p></li>
+</ol>
+
+<p>To tackle #2, A tricky way is to install/copy the fonts manually to your device under <code>/system/fonts</code>.</p>
+","Q: 6 seconds delay when using fonts.com service with javascript
+A: <p>The delay introduced by our JavaScript is generally in large part of the FOUT-control methods that ensure that no text using the font is displayed until the fonts in your project are ready.</p>
+
+<p>One thing you can do to minimize this is to make sure your project only includes the fonts you're using. For example, if you're only using those exact three fonts, make sure that they are the only three fonts in your project.</p>
+
+<p>If you would send a support ticket using the <a href=""http://www.fonts.com/secure/support"" rel=""nofollow"">""Need Support?"" form</a> and reference this post, I'd be glad to work with you further. In your ticket, it would be helpful to include either a link to a page where you're using the fonts or the email address on your account and the project you're working with.</p>
+
+<p>Finally, we are also currently evaluating the addition of some advanced options that would allow some control over how the JavaScript implementation behaves.</p>
+","Q: How the browsers display fonts without installing them on my PC
+A: <p>Your PC almost certainly <em>does</em> include fonts with many Asian characters. When the web page includes characters that are not supported by the default font (such as Times or Verdana) you're using, browsers will automatically find an alternative font and use that instead, so that you still get readable text.</p>
+
+<p>For Firefox, at least, there's a ""fontinfo"" add-on you can use to determine what font is <em>actually</em> being used to display any given piece of text - as it may not be the default font, or the font requested by CSS.</p>
+
+<p>Web sites can use various techniques (including libraries like cufon or typeface.js, though CSS @font-face is usually a better option now that it's widely supported) to provide custom fonts for their pages, but this is not necessary in order for Asian text (for example) to be displayed on a typical PC.</p>
+","Q: Testing font support in Chrome?
+A: <p>I would suggest renaming these fonts in your local system temporarily.</p>
+","Q: How to install an additional font in the root directory on an android device
+A: <p>If your webview is showing an online page (as opposed to a html file which is compiled into the assets somewhere, like Cordova/phonegap does), you perhaps should look at using a web font in the css. The easiest thing to do is uses google have a few hosted, see:</p>
+
+<p><a href=""https://developers.google.com/fonts/docs/getting_started#Quick_Start"" rel=""nofollow"">https://developers.google.com/fonts/docs/getting_started#Quick_Start</a></p>
+
+<p><a href=""http://www.google.com/fonts"" rel=""nofollow"">http://www.google.com/fonts</a> (is the full list of fonts)</p>
+
+<p>Hope that helps. (other webfont options are available).</p>
+"
+P3-559904,"Question title: How to support both kinds of URLs
+Tags: asp.net, asp.net-web-api, asp.net-mvc-routing
+Question body: I'd like to be able to call GET by both:
+
+/api/Test/Test/1
+
+/api/Test/Test?id=1
+
+public class TestController : ApiController
+{
+ [HttpGet]
+ public string Test(int id)
+ {
+ return ""Test"";
+ }
+}
+
+How to configure the route?
+
+I have the default:
+
+ config.MapHttpAttributeRoutes();
+
+ config.Routes.MapHttpRoute(
+ name: ""DefaultApi"",
+ routeTemplate: ""api/{controller}/{id}"",
+ defaults: new { id = RouteParameter.Optional }
+ );
+
+This makes ""/api/Test/Test?id=1"" work but not ""/api/Test/Test/1""
+
+I tried to add the attribute routing on the action, which makes ""/api/Test/Test/1"" work but now ""/api/Test/Test?id=1"" doesn't work:
+
+ [HttpGet]
+ [Route(""api/test/test/{id}"")]
+ public string Test(string id)
+ {
+ return ""a"";
+ }","Q: ASP.NET/MVC : The requested resource does not support http method 'GET'
+A: <p>If you check the route you can see the default template makes use of parameter <code>{id}</code></p>
+
+<pre><code>  config.Routes.MapHttpRoute( 
+                name: ""DefaultApi"", 
+                routeTemplate: ""api/{controller}/{id}"", 
+                defaults: new { id = RouteParameter.Optional } 
+            ); 
+</code></pre>
+
+<p>So you need to change the controller signature to</p>
+
+<pre><code>public IEnumerable&lt;QuestionResponse&gt; Get(int id) 
+</code></pre>
+
+<p>Or write a Custom route to support parameter <code>parid</code></p>
+","Q: Multiple actions were found that match the request:***
+A: <p><strong>Solution 1:</strong></p>
+
+<p>I have added Route Config in WebApiConfig class</p>
+
+<pre><code> public static class WebApiConfig
+{
+    public static void Register(HttpConfiguration config)
+    {
+
+   config.Routes.MapHttpRoute(
+       name: ""Membership"",
+       routeTemplate: ""api/{controller}/{method}/{id}"",
+       defaults: new { id = RouteParameter.Optional }
+   );
+    config.Routes.MapHttpRoute(
+       name: ""Api Default"",
+       routeTemplate: ""api/{controller}/{method}/{id}"",
+       defaults: new { id = RouteParameter.Optional }
+   );
+    //config.Routes.MapHttpRoute(
+    //    name: ""DefaultApi"",
+    //    routeTemplate: ""api/{controller}/{id}"",
+    //    defaults: new { id = RouteParameter.Optional }
+    //);
+
+    // Uncomment the following line of code to enable query support for actions with an IQueryable or IQueryable&lt;T&gt; return type.
+    // To avoid processing unexpected or malicious queries, use the validation settings on QueryableAttribute to validate incoming queries.
+    // For more information, visit http://go.microsoft.com/fwlink/?LinkId=279712.
+    config.EnableQuerySupport();
+
+    // To disable tracing in your application, please comment out or remove the following line of code
+    // For more information, refer to: http://www.asp.net/web-api
+    config.EnableSystemDiagnosticsTracing();
+}
+</code></pre>
+
+<p>}</p>
+
+<p><strong>Solution 2</strong></p>
+
+<pre><code>public class MembershipController : ApiController
+{
+  [System.Web.Http.ActionName(""Upload"")]
+    public HttpResponseMessage Upload([FromBody]string employeedetails)
+    {
+         `Some Code`
+     }
+[System.Web.Http.HttpRoute(""api/membeship/BulkUpload"")]
+ [System.Web.Http.HttpPost]
+       ","Q: Unable to connect to ASP.NET web api when I add additional parameters
+A: <p>This is a routing issue. you have not configured your routes correctly.</p>
+
+<p>First let us update the <em><code>WebApiConfig.cs</code></em> file </p>
+
+<pre><code>public static class WebApiConfig {
+    public static void Register(HttpConfiguration config) {
+        // Attribute routing.
+        config.MapHttpAttributeRoutes();
+
+        // Convention-based routing.
+        config.Routes.MapHttpRoute(
+            name: ""DefaultApi"",
+            routeTemplate: ""api/{controller}/{id}"",
+            defaults: new { id = RouteParameter.Optional }
+        );
+    }
+}
+</code></pre>
+
+<p>Now with that configured I would suggest using <strong><em>Attribute routing</em></strong></p>
+
+<pre><code>public class DemoController : ApiController {
+    [HttpPost]
+    [Route(""api/Demo/{id:int}/{e}/{o:bool}"")] //Matches POST api/Demo/5/a/false
+    public IHttpActionResult Post(int id, string e, bool o) {
+        return Ok();
+    }
+}
+</code></pre>
+
+<p>I would finally suggest reading up on <a href=""https://learn.microsoft.com/en-us/aspnet/web-api/overview/web-api-routing-and-actions/attribute-routing-in-web-api-2"" rel=""nofollow noreferrer"">Attribute Routing in ASP.NET Web API 2</a> to get a better understanding on how to properly route to your API controllers</p>
+","Q: webapi route with controller and action
+A: <p>Usually default values are recommended values. You don't need to change this unless you have special requirements.</p>
+
+<p><code>api/{controller}/{controller}/{id}</code> is a non-sense because you don't have to display two times the name of the controller in the URL.</p>
+
+<p><code>{action}</code> is not everytime needed (if use of GET/PUT...). You may want to create <code>api/{controller}/{action}/{id}</code> as a second route or specify <code>{action}</code> in the default route as <code>UrlParameter.Optional</code>.</p>
+","Q: Need To use Identical Controllers in Web API 2
+A: <blockquote>
+  <p>This can happen if the route that services this request ('api/v1/{controller}/{id}') found multiple controllers defined with the same name but differing namespaces, which is not supported.</p>
+</blockquote>
+
+<p>This means that you have two distinct controllers named <code>DefaultController</code> (as you mentioned).</p>
+
+<p>If you want to serve both urls with the same controller, just delete the one in <code>v1</code> folder. If you want to serve each url with each controller you should specify the namespace for each one.</p>
+
+<pre><code>var r = routes.MapHttpRoute(
+    name: ""DefaultApi"",
+    routeTemplate: ""api/{controller}/{id}"",
+    defaults: new { id = RouteParameter.Optional }
+);
+r.DataTokens[""Namespaces""] = new string[] {""Foo""};
+</code></pre>
+
+<p>More info in this <a href=""http://shazwazza.com/post/multiple-webapi-controllers-with-the-same-name-but-different-namespaces/"" rel=""nofollow"">blog post</a>.</p>
+"
+P3-725157,"Question title: Where can I access default AppCompat style themes?
+Tags: android, xamarin, xamarin.android
+Question body: I'm using the appcompat support library and theming my activities using @style/Theme.AppCompat etc.
+My resource folder only has layouts and string file, so I don't know where are the styles I'm referring to here.
+Plus I don't have any intellisense, so I would like to access the theme I'm using to get accent colors and different styles and so on without creating new themes.
+I just want to know what I have by default, thanks.","Q: Where can I find the default styles for Theme.AppCompat.Light?
+A: <p>If you are using Android Studio then it would be easy to track down default/in-build resources/styles. Press <kbd>Ctrl</kbd> and take your cursor onto the <code>Theme.AppCompat.Light</code> and click on it will take you to that <code>values.xml</code> file.</p>
+
+<p>You will find below styles:</p>
+
+<pre><code> &lt;style name=""Theme.AppCompat.Light"" parent=""Base.Theme.AppCompat.Light"" /&gt;
+
+ &lt;style name=""Base.Theme.AppCompat.Light"" parent=""Base.V7.Theme.AppCompat.Light"" /&gt;
+
+ &lt;style name=""Base.V7.Theme.AppCompat.Light"" parent=""Platform.AppCompat.Light""&gt;
+        &lt;item name=""windowActionBar""&gt;true&lt;/item&gt;
+        &lt;item name=""windowActionBarOverlay""&gt;false&lt;/item&gt;
+
+        &lt;!-- Used by MediaRouter --&gt;
+        &lt;item name=""isLightTheme""&gt;true&lt;/item&gt;
+        &lt;item name=""selectableItemBackground""&gt;@drawable/abc_item_background_holo_light&lt;/item&gt;
+        &lt;item name=""selectableItemBackgroundBorderless""&gt;?attr/selectableItemBackground&lt;/item&gt;
+        &lt;item name=""homeAsUpIndicator""&gt;@drawable/abc_ic_ab_back_mtrl_am_alpha&lt;/item&gt;
+        &lt;item name=""dividerVertical""&gt;@drawable/abc_list_divider_mtrl_alpha&lt;/item&gt;
+        &lt;item name=""dividerHorizontal""&gt;@drawable/abc_list_divider_mtrl_alpha&lt;/item&gt;
+
+        &lt;!-- Action Bar Styles --&gt;
+        &lt;item name=""actionBarTabStyle","Q: Where can I find the default styles for Theme.AppCompat.Light?
+A: <p>You find themes at address below:</p>
+
+<p><a href=""https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml"" rel=""nofollow noreferrer"">https://android.googlesource.com/platform/frameworks/support/+/34bea73a6b2d6659f327272e4f482f9d86c1b592/appcompat/res/values/themes.xml</a></p>
+
+<p>I think there are some more files like the above for other than appcompat themes etc. Also check R.styleable under android.support.v7.</p>
+","Q: Experimenting with styles => No resource found that matches the given name: attr
+A: <p>After reading the post <a href=""http://brainflush.wordpress.com/2009/03/15/understanding-android-themes-and-styles/"" rel=""nofollow"">recommended by Alexander Zhak</a> I have better understanding of styles.  Therefore, I made some modifications to my styles.xml and it works. Those modifications are:</p>
+
+<pre><code>... 
+&lt;style name=""ContactLabelTextView"" parent=""@android:style/TextAppearance.Medium""&gt;
+    &lt;item name=""android:textSize""&gt;14sp&lt;/item&gt;
+    &lt;item name=""android:textColor""&gt;@android:color/black&lt;/item&gt;
+    &lt;item name=""android:longClickable""&gt;false&lt;/item&gt;
+    &lt;item name=""android:clickable""&gt;false&lt;/item&gt;
+&lt;/style&gt;
+
+&lt;style name=""ContactLabelTextView.Layout""&gt;
+    &lt;item name=""android:layout_width""&gt;wrap_content&lt;/item&gt;
+    &lt;item name=""android:layout_height""&gt;wrap_content&lt;/item&gt;
+    &lt;item name=""android:layout_gravity""&gt;left|center_vertical&lt;/item&gt;
+    &lt;item name=""android:layout_marginLeft""&gt;15dp&lt;/item&gt;
+    &lt;item name=""android:layout_marginRight""&gt;5dp&lt;/item&gt;
+    &lt;item name=""android:layout_marginTop""&gt;5dp&lt;/item&gt;
+    &lt;item name=""android:layout_marginBottom""&gt;5dp&lt;/item&gt;
+&lt;/style&gt;
+
+&lt;style name=""ContactMultiplineText""&gt;
+    &lt;item name=""android","Q: Android Studio - Layout Theme Selection -- Where is this data stored?
+A: <p><strong>tl;dr</strong></p>
+
+<p><code>AndroidManifest.xml</code> references <code>styles.xml</code> which in turns references <code>colors.xml</code>. The layout editor modifies <code>styles.xml</code>, you're <em>not</em> seeing the results because of possible overrides in <code>styles.xml</code>.</p>
+
+<p>-- Modify the parent style in <code>styles.xml</code> and removes unwanted overrides within. --</p>
+
+<hr>
+
+<p>After investigating this issue as I was also coming across this problem, here is the conclusion that I came to:</p>
+
+<p>Starting with a new ""Empty Activity"" you will see the following in your <code>AndroidManifest.xml</code> file: <code>android:theme=""@style/AppTheme""</code>. That is not directly related to changes in the <code>Layout Editor</code> in the ""Design View"" of your current activity.</p>
+
+<p><strong>AndroidManifest.xml</strong></p>
+
+<p>Hovering over the theme definition you will this below:</p>
+
+<p><a href=""https://i.sstatic.net/FcsdA.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/FcsdA.png"" alt=""enter image description here""></a></p>
+
+<p><strong>styles.xml</strong></p>
+
+<p>Clicking on it will take us to <code>styles.xml</code>. By default, you will see the following:</p>
+
+<p><a href=""https://i.sstatic.net/wzKTA.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/wzKTA.png"" alt=""enter image description here""></a></p>
+
+<p>This is where <code>AppTheme</code> is","Q: Theme.AppCompat.Light.DarkActionBar - No resource found
+A: <p>In ""android-support-v7-appcompat"" project:</p>
+
+<ul>
+<li>Delete “android-support-v7-appcompat” from Package explorer.</li>
+<li>Import again and check “Copy into workspace”</li>
+<li>In Properties -> Android -> in Project build target, uncheck Android 2.2 and check Android 4.1.2</li>
+<li>In Java build path, uncheck if you have any .jar library, and uncheck the Dependences</li>
+</ul>
+
+<p>In other hand, the project that uses “android-support-v7-appcompat”:</p>
+
+<ul>
+<li>In Properties -> Android add the library, but uncheck ""IsLibrary”.</li>
+<li>In Android -> Project build tarjet check Android 4.0.</li>
+<li>In ""Java Build Path"" -> Order and Export -> Unchecked the .jar library</li>
+<li>Finally do a “Project -> Clean” both projects </li>
+</ul>
+"
+P3-436363,"Question title: Does Login With Amazon (LWA) service produce a JWT token?
+Tags: authentication, oauth-2.0, jwt, bearer-token, login-with-amazon
+Question body: The access token produced by Login with Amazon (LWA) service produces a bearer token which doesn't seem to be a valid JWT token according to https://jwt.io/ and http://jwt.calebb.net decoders:
+
+Atza|IwEBIB2nUez1mH8PBGvzX5FbKb7zKdMJJd_isubqRPZub***sT7ubOV_IFiS-isAvrd-tIV4-1FkH8nZ3q8pjAsQ8bSpm812VdzJ2KLdHgRDRDd1F8b0oO4gYiVoW_2ROOysAT5DvEz7MzlVMVSwFgrOPLwYA_naa6qV0osBrAz4VM_rIXYWj*********_40DDEwNcz27myJvXJUTObwiG02P6jbcqqNZy1AlGG2spaz0WfIWbuX1b5XFmroB1lPavu8l0PIq3QNn5J38PdqCYqpOuZqIKvLkSVVB9YonX6E33Z4wR9cpQWGUWrEuXwcUdxVEaN0PtzbdDfXXXXXX10XsR7tgjSjBahyn40vzfSWe_P-jkuKN-7Bxy5vARughxeKSZ0el0kFeoYXdJlNR5qE8VQQpQHBe7Y-JrmA4VyGo6MyqgJvrAvFtvee5Pn8bTSV**********0t4sOQH1FzN2Rsdikp26sGnSWwPmGiD_VNvubIHCnXtkKPq62TnFMHsptl-va1I_4gVZgYt6dBylCA08-s9lKwq8orWcWvcnUtw
+
+I just wanted to verify that the above statement is a correct assertion. As well as get some clarification on the following:
+
+What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+Is it possible to convert from one format to another?
+
+Are they interchangealbe?
+
+Is LWA OpenID Connect compliant?
+
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?","Q: Debugging AWS HTTP API (beta) JWT Authorizer
+A: <p>401 means that the authentication of the user could not be established. Basically, the JWT is either faulty or is not being provided with the request in the header that API Gateway is expecting.</p>
+
+<p>Also, API Gateway is not a full blown server, so won't get to debug how API gateway is making use of the JWT. While that maybe a bummer, please do note that it does provide you a highly scalable, reliable and cheap HTTP endpoint for your backend with a built in JWT based authentication support and it just became available across most of the regions. So, I wouldn't cross it out just yet.</p>
+
+<p>Coming back to your question. Though I don't know how to help with the debug part. I can tell you the steps I took to experiment with the JWT authorizer without writing a single line of code.</p>
+
+<ol>
+<li>Created a temp JWK via <a href=""https://mkjwk.org/"" rel=""noreferrer"">https://mkjwk.org/</a> which gives you a public key and private + public key pair set using a <em>kid</em> of your choice and RS256 algo</li>
+<li>Copy the public key and insert it in your ISSUER_URL/.well-known/jwks.json. If you are not using Cognito, you can carry out the experiment with placing the file in S3 (your S3 bucket url becomes the issuer url in this case). If using S3, you will also need to create ISSUER_URL/.well_known/openid-configuration file and make these files publicly available for the duration of the experiment. These files follow a standard format (OIDC) which you can search online. Do note that the jwks.json file only contains only the public key, so it doesn't matter even if someone else gets their hands on","Q: Does Curity Introspection supports application/token-introspection+jwt?
+A: <p>The specification that introduce <code>application/token-introspection+jwt</code> is in draft state and not yet supported by Curity. Similar (more or less same) functionality can be achieved by using <code>Accept: application/jwt</code> instead.</p>
+","Q: Why doesn't Amazon Cognito return an audience field in its access tokens?
+A: <p>From my reading of the RFC I do not think that AWS is doing anything wrong, specifically (note my emphisis):</p>
+<blockquote>
+<p>If the principal processing the claim does not identify itself with a value in the &quot;aud&quot; claim <strong>when this claim is present</strong>, then the JWT MUST be rejected.</p>
+<p>Use of this claim is <strong>OPTIONAL</strong>.</p>
+</blockquote>
+<p>Which, I believe, means that AWS is fine, because it's simply omitting the claim in the case of the access token, but it <em>is</em> identifying itself (in it's own way), by setting it to <code>client_id</code> when it does make the claim on the id token.</p>
+<p>It should be noted that the access token itself <em>does</em> encode and enforce the audience; in that when you use it against AWS' APIs it will enforce that you only receive the resources available on the client_id/scope that it was issued for.</p>
+","Q: In AWS Cognito, it is recommended not to call /oauth2/token from a browser. Why?
+A: <p>The <code>/oauth2/token</code> endpoint supports both <em>authorization codes</em> (<a href=""https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow"" rel=""nofollow noreferrer"">authorization code grant flow</a>) and <em>client secrets</em> (<a href=""https://auth0.com/docs/get-started/authentication-and-authorization-flow/client-credentials-flow"" rel=""nofollow noreferrer"">client credentials flow</a>).</p>
+<blockquote>
+<p><em>grant_type</em>
+<br />
+Must be <code>authorization_code</code> or <code>refresh_token</code> or <code>client_credentials</code>.</p>
+</blockquote>
+<p>In the case of authorization codes (<code>/oauth2/authorize</code>), it's user-to-service authentication, and it takes place interactively. The authentication server will return an authorization code by redirecting the client through a <code>HTTP 302</code> redirect. The authorization code may then be used either by the client (e.g. SPA with PKCE challenge), or  by the backend itself to request an access token (<code>/oauth2/token</code>), allowing for delegated access to the user's resources protected by the resource server.</p>
+<p>In the case of client secrets (<code>/oauth2/token</code>), it's service-to-service authentication, and it always takes place on the backend (<em>confidential client</em>) non-interactively, as the browser is not suited for protecting secrets (<em>public client</em>). Example architectures for this are the <a href=""https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps-15#name-backend-for-frontend-bff"" rel=""nofollow noreferrer","Q: In AWS Cognito, it is recommended not to call /oauth2/token from a browser. Why?
+A: <p><strong>GET V POST</strong></p>
+<p>There is a basic answer to your question and a deeper one. The AWS docs perhaps mean that a browser GET cannot be used to access the token endpoint. Instead you need to make an HTTP POST from JavaScript code. The request does not contain a client secret since the JavaScript app is a public client.</p>
+<p><strong>XSS THREATS</strong></p>
+<p>Calling the token endpoint from a browser is not recommended for security reasons, since it involves returning tokens to the browser. In the event of a cross site scripting exploit, the threats are articulated in <a href=""https://pragmaticwebsecurity.com/talks/xssoauth.html"" rel=""nofollow noreferrer"">Philippe De Rycks's video</a> from a few years ago.</p>
+<p><strong>STRONGER COOKIES</strong></p>
+<p>Meanwhile, in the last few years, browser HTTP-only cookies have become stronger, due to the <a href=""https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis/"" rel=""nofollow noreferrer"">RFC6265bis</a> enhancements to cookies. In particular, the <code>SameSite=strict</code> setting protects against cross site request forgery, which used to be a major concern with cookies.</p>
+<p>Note that XSS remains a concern with cookies, though impact is reduced, since malicious code can only indirectly access the API message credential. Abuse of cookies is usually limited to the current window in the browser.</p>
+<p><strong>WEB OAUTH BEST PRACTICES</strong></p>
+<p>Therefore, the recommendation followed by most people who are diligent about browser security is the <code>Backend for Frontend</code> approach"

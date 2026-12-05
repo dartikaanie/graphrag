@@ -1,0 +1,1493 @@
+row_id,question,reference_answer,generated_answer
+P1-900961,"Question title: How do I locate phones who have my app installed from inside the App? iOS 7
+Tags: ios, ios7, location
+Question body: I want to have my App find a locate ""nearby"" people.
+
+Sort of like how Venmo allows you to see nearby people and make payments them. I don't even know where to begin. My first though would be bluetooth but I feel that the process is sluggish and I doubt Venmo was utilizing bluetooth because I hadn't turned it on. Location seems to be my second instinct but that seems inefficient. 
+
+Any tips or suggestions are appreciated.","If I understood correctly, You want to locate nearby phones that download your app. 
+
+ 1. You will have to ask user with a popUp to turn on its location services, if its not already. For getting location of the user you will need to import CoreLocation framework into your project. 
+ There are many sources and links online for using apple location services (note not map framework). Apple Ref Link
+
+2.You will have to post that location cordinate/position data via Json/ Xml with preferably NSURLConnection to your backend webserver. (can be in php) There are many online services which offer backend support Google, parse,etc
+
+3.By using APNS
+your iOS device will be notified after that event. Now if you want only nearby users to be notified, you should calculate the distance between 2 devices , again using location services.CLLocationDistance distanceInMeters = [locationA distanceFromLocation:locationB]; 
+ If you plan to make only 1 such application, you will have to sort out the architecture for users and owner. Hope this helps. Link1","To locate phones that have your app installed from inside the app on iOS 7, you can consider the following options:
+
+1. **Bluetooth Low Energy (BLE)**: You can use Bluetooth for proximity detection of nearby devices. By reading the RSSI (Received Signal Strength Indicator) value during a BLE scan, you can estimate distances to other devices. It requires that the devices you want to locate support BLE and broadcast their presence through advertisements. This can include providing a Tx Power level to help estimate distance. However, this method may not be the most precise and could be sluggish if not managed well.
+
+2. **Location Services**: Using the Core Location framework, you can determine a user's geographic location via GPS or cell tower triangulation. However, be aware that GPS works best outdoors with a clear view of the sky and may not be efficient for indoor location tracking. Moreover, you must ensure that users grant permission for location services, as access to location data is governed by user consent.
+
+3. **Wi-Fi Triangulation**: If multiple Wi-Fi networks are present, you might use Wi-Fi triangulation to locate users connected to those networks. While this approach can provide some level of accuracy, it is limited to scenarios where the user connects to known Wi-Fi routers.
+
+4. **QR Codes**: If you are in a controlled environment (like an event), you can use QR codes that users scan to get their location. This method is accurate because you know they must be physically close enough to scan the code.
+
+5. **User Consent**: Remember that regardless of the method, you need to ask for user permission to access their location, and if denied, you will be unable to get their location. Even potential workarounds could result in your app being rejected by Apple's review process.
+
+These methods can help you implement a solution similar to what Venmo offers, but each comes with its own set of challenges and requirements that you'll need to account for in your app design."
+P1-522842,"Question title: Node FTP doesn't execute `once('close')` callback when downloading file is large
+Tags: javascript, node.js, ftp-client
+Question body: I have a method to download file from FTP server and it works fine on smaller files, but when I use it to download file of ~5GB size of zip type, it downloads it, but after that it doesn't do anything. When it reaches 100% of downloading, then script doesn't continue. Should I wait if it's actually doing something in the background after download is complete? Is there filesize limit? 
+
+const FTP = require('ftp')
+
+which can be found on npm
+
+downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`);
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err) reject(err)
+ stream.on('data', buffer => {
+ progress += buffer.length
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ stream.once('close', _ => {
+ ftpClient.end()
+ console.log(`Saved downloaded file to ${params.localDir}`);
+ resolve(params.localDir)
+ })
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })
+ }
+
+Basically, the callback for stream.once('close', ...) doesn't get executed when large file is downloaded. And it gets executed for smaller file of same type.","This code might give you idea how to handle this in a bit hacky way. 
+
+Basically this method allows you to download file from FTP server and save it to local filesystem. It outputs current progress complete_percentage% (current/total) in a single line. Upon finish, it resolves promise, returns path to local file, the same one that you passed as param. 
+
+/**
+ * @name downloadFile
+ * @desc downloads file from FTP server
+ * @param params, Object of params
+ * @prop auth: object, or null, authorization params
+ * @prop targetedFile: {String} filename e.g. data.txt
+ * @prop localDir: {String} filename on local disk
+ * @prop state: {Object} fileinfo object, {Int} .fileSize property is required
+ * @return Promise, resolves given localDir
+ */
+ downloadFile: params => {
+ return new Promise((resolve, reject) => {
+ // validate param types
+ if(typeof params.auth !== 'object'
+ || typeof params.targetedFile !== 'string'
+ || typeof params.localDir !== 'string'
+ || typeof params.state !== 'object'
+ || typeof params.state.fileSize !== 'number'
+ ) throw new Error('You are either missing properties or passed wrong types')
+
+ // initialize
+ let ftpClient = new FTP()
+ let total = params.state.fileSize
+ let progress = 0
+
+ //
+ ftpClient.on('ready', _ => {
+ console.log(`Downloading ${params.targetedFile} ...`)
+ // get file
+ ftpClient.get(params.targetedFile, (err, stream) => {
+ if (err){
+ ftpClient.end()
+ return reject(err)
+ }
+
+ // upon data receive
+ stream.on('data', buffer => {
+ progress += buffer.length
+ // if progress is complete
+ if(progress === total){
+ // start checking if local filesize matches server filesize
+ let interval = setInterval(_ => {
+ if(fs.statSync(params.localDir).size === total){
+ console.log(`Downloading file complete. Location: ${params.localDir}`);
+ clearInterval(interval)
+ ftpClient.end()
+ resolve(params.localDir)
+ }
+ })
+ }
+ // show current progress in percentages and bytes
+ process.stdout.write(`Progress: ${(progress/total*100).toFixed(2)}% (${progress}/${total}) \r`)
+ })
+ // pipe writestream to filesystem to write these bytes
+ stream.pipe(fs.createWriteStream(params.localDir))
+ })
+ })
+ ftpClient.connect(params.auth)
+ })//promise
+ }","[catatan: informasi tidak tersedia] the specific issue of why the `stream.once('close'...)` callback is not executed for large files when downloading using the Node FTP client. However, here are some general practices you might consider:
+
+1. **Listen for the 'finish' event**: Similar to how you handle other streams, ensure you're listening for the 'finish' event of the writable stream to determine when the write operation is complete. Amend your code to use the writable stream's 'finish' event in conjunction with the close event of the download stream, which can help ensure that your logic only resolves once writing is confirmed complete (``).
+
+2. **Check for errors**: Make sure to also listen for the 'error' event on the `stream` in case something goes wrong during the download. This can help with diagnosing issues that might prevent the 'close' event from firing (``).
+
+3. **Use a promise to handle file integrity**: Consider implementing a checksum validation after downloading the file to ensure that it has been completely and correctly downloaded before resolving the promise. This is indicated suggesting that you check the file after it finishes writing (``).
+
+Ultimately, for troubleshooting the issue with the `close` event not triggering, further investigation into how the large file is being handled in the FTP library might be warranted. Debugging the writable stream and examining any error events would also be beneficial in diagnosing the problem."
+P1-483713,"Question title: Ng-class based on value returned from controller
+Tags: javascript, css, angularjs, html, ionic-framework
+Question body: I have tried to set icon style based on value returned from controller,the console log showing the value triggered correctly but it seems i have an issue with Ng-class expression. Any help on this is very much appreciated. Thanks in advance . 
+
+controller code
+
+$scope.class = ""favorite_border"";
+ $scope.changeClass = function(){
+ if ($scope.class === ""favorite_border"")
+ $scope.class = ""favorite"";
+ else
+ $scope.class = ""favorite_border"";
+ console.log($scope.class);
+ }
+
+view code
+
+<i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""'{{class}}'== favorite_border ? 'favorite_border' : 'favorite'""> {{class}}</i>
+
+CSS style
+
+.favorite_border{ color:gray};.favorite{color:red};","Do not use expression while evaluation condition, change it as,
+
+<i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class === 'favorite_border' ? 'favorite_border' : 'favorite'""> {{class}}</i>
+
+DEMO
+
+
+.favorite_border{ color:yellow};.favorite{color:red};
+
+<html>
+
+<head>
+ 
+<body>
+ <div ng-app=""app"" ng-controller=""ctrl"">
+
+ <i ion-ripple ion-ripple-color=""#ff0000""class=""material-icons"" style=""font-size: 32px"" ng-click=""changeClass()"" ng-class=""class == 'favorite_border' ? 'favorite_border' : 'favorite'""> {{class}}</i>
+ </div>
+
+
+ <!-- Angular Material Dependencies -->
+ <script src=""//ajax.googleapis.com/ajax/libs/angularjs/1.3.6/angular.js""></script>
+<script>
+ var app = angular.module('app', []);
+
+ app.controller(""ctrl"", function($scope) {
+ $scope.class = ""favorite_border"";
+ $scope.changeClass = function(){
+ if ($scope.class === ""favorite_border"")
+ $scope.class = ""favorite"";
+ else
+ $scope.class = ""favorite_border"";
+ console.log($scope.class);
+ }
+ });
+ </script>
+</body>
+
+</html>","Here are the steps to address the issue with the `ng-class` expression:
+
+1. **Correcting the ng-class syntax**: In your view code, the `ng-class` directive should not contain the double curly braces `{{ }}`. Instead, it should directly evaluate the expression. You can simply use:
+ ```html
+ ng-class=""class === 'favorite_border'? 'favorite_border': 'favorite'""
+ ```
+ This removes the unnecessary string interpolation and correctly evaluates the condition based on the `class` value assigned in the controller. 
+
+2. **Fixing the initial `ng-class` value**: Currently, in your `ng-class`, it seems like you are checking against `favorite_border` as a string literal, but you should be checking the value of `$scope.class` directly. Make sure that your `$scope.class` is initialized correctly as shown in your controller code to hold either `""favorite""` or `""favorite_border""`.
+
+3. **Console logs and functionality**: Ensure the `changeClass` function is functioning as expected, which appears to be doing so based on your description. Just confirm that your click events are firing correctly.
+
+The relevant information for the usage of `ng-class` suggests directly using expressions instead of string interpolation.
+
+If you implement these changes, your icon styling based on the value returned from the controller should work correctly. If problems persist, you may need to check for any other issues in your application that aren't covered."
+P1-147440,"Question title: How can I use Twilio queues without agents having to dial in?
+Tags: twilio
+Question body: I'd like to have a support queue and a sales queue that call an available agent when there's someone in the queue. The way queue functionality is described in the Twilio docs, it seems that the only way to connect an agent and a caller is to have the agent call into the queue. Well, that's no good for a queue that would be empty for most of the time -- how would they know when to dial in?
+
+Is there a way for an agent to be called and then connected to the queue when someone is waiting?","Twilio developer evangelist here.
+
+This is the exact use case for the Twilio TaskRouter API. From the docs:
+
+Twilio TaskRouter is a system for distributing tasks such as phone calls, leads, support tickets, and other work items to the people and processes that can best handle them. Example applications for TaskRouter include:
+
+Distributing calls to call center agents. TaskRouter supports common features required in call center environments, such as skills-based routing and task prioritization.
+
+Prioritizing and assigning CRM cases to agents in order to make sure they're handled within service level. TaskRouter lets you specify overflow rules for tasks, allowing you to vary assignment rules based on time spent in queue and case content.
+
+Distributing leads to inside sales teams. TaskRouter's business rules allow you to control prioritization so that your team is always working on the most important opportunity.
+
+Check out the quickstart guide for TaskRouter which takes you through creating a workspace and workers and creating tasks for the workers from phone calls.","To set up Twilio queues without requiring agents to dial in, you can initiate a call to an available agent whenever there is a caller in the queue. Here are steps on how to achieve this:
+
+1. **Using the `<Enqueue>` TwiML verb**: You'll begin by enqueueing the incoming caller into a designated queue (like 'support' or 'sales') using the `<Enqueue>` TwiML verb. This will place the caller in the queue and allow the system to wait for an available agent. You can provide a `waitUrl` which plays a message while the caller is in the queue.
+
+2. **Dial an available agent**: When an agent is needed, you can use the Twilio REST API to create a call to the agent’s phone number. When you make this call, you can also specify a URL that Twilio will request once the agent answers. This URL should return TwiML that rings the queue. You can use the `$dial->queue()` method as part of the TwiML response to connect the agent directly to the caller in the queue.
+
+ For example:
+ ```php
+ // Example code to enqueue and call the agent
+ $response = new Twiml();
+ $response->enqueue('support', ['waitUrl' => 'http://example.com/wait_audio']);
+
+ $client = new Client($yourTwilioAccountSid, $yourTwilioAuthToken);
+ $call = $client->calls->create(
+ $yourAgentNumber,
+ $yourTwilioNumber,
+ [""url"" => ""http://example.com/ivr/call/queue""]
+ );
+ ```
+
+ In the provided code snippet, replace `http://example.com/ivr/call/queue` with the URL that handles the call to the agent and connects them to the queue, as mentioned in .
+
+3. **Connecting the agent and the caller**: Once the agent answers, the TwiML at the specified URL should include a `<Dial>` tag that connects to the queue, allowing the agent to speak with the caller who is waiting. This ensures that the agent is connected without having to dial into the queue themselves.
+
+4. **Handling multiple queues**: If you have multiple queues (like 'support' and 'sales'), you can design your system to distinguish between them, enabling the appropriate agent to connect to the correct queue when needed, as noted in .
+
+By following the highlighted steps, you can effectively manage Twilio queues without requiring agents to manually dial in, ensuring they are called only when there are active callers in the queue."
+P1-520040,"Question title: How can we close a toggle menu with an outside click
+Tags: javascript, html, css, navigation-drawer, nav
+Question body: I'm new to coding, I am have a made a decent looking website (https://garibpathshala.in/) with a toggle nav menu for mobiles.
+
+is there any way so that if we click outside the menu it'll close the menu.
+
+Please have a look at my code and help me :)
+
+HTML
+
+ <ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+ </ul>
+ 
+ <div class=""burger"">
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+ </div>
+
+JS
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+//Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+//Animate Links
+links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """"
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+});
+});
+
+Here is a screenshot of the nav menu","You could remove ""open"" class from the menu if the event.CurrentTarget is not the hamburger menu and anything else in the document (html or body) is clicked.
+
+You would also need to stopImmediatePropagation on the .hamburger and navLinks itself to stop those from being registered as clicks to the body, since they are children of the body and the event would otherwise bubble up to the body.
+MDN reference: https://developer.mozilla.org/en-US/docs/Web/API/Event/bubbles
+
+
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+const body = document.querySelector('html');
+
+//Toggle Nav
+burger.addEventListener(""click"", (e) => {
+ navLinks.classList.toggle(""open"");
+ e.stopImmediatePropagation();
+
+ //Animate Links
+ links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """";
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+ });
+});
+
+navLinks.addEventListener(""click"", (eve) => {
+ eve.stopImmediatePropagation();
+});
+
+body.addEventListener(""click"", (ev) => {
+
+ if (ev.currentTarget != burger) {
+ navLinks.classList.remove(""open"");
+ }
+});
+
+.burger {
+ display: block;
+ cursor:pointer;
+}
+
+.header-nav-links {
+ display: block;
+}
+
+.header-nav-links.open {
+ transform: translateX(0%);
+}
+
+ 
+.header-nav-links {
+ right: 0;
+ position: fixed;
+ height: 92vh;
+ top: 16vh;
+ background-color: rgba(0, 0, 0, 0.7);
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ width: 50%;
+ transform: translateX(100%);
+ transition: transform 0.5s ease-in;
+}
+
+.header-nav-links li {
+ list-style-type: none;
+}
+
+.header-nav-links li:hover {
+ border: 1px solid #fff;
+ border-radius: 6pc;
+ background-color: #007bff;
+}
+
+.header-nav-links a {
+ color: whitesmoke;
+ text-decoration: none;
+ font-family: Arial, sans-serif;
+ font-weight: normal;
+ font-size: 16px;
+ border: 0px solid white;
+ transition: 400ms;
+ padding: 5px 15px;
+ border-radius: 19px; 
+}
+
+<ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+</ul>
+ 
+<div class=""burger"">
+ BURGER
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+</div>","To close a toggle menu when clicking outside of it, you can use the following approach based on the provided JavaScript:
+
+1. **Add an Event Listener to the Document**: You will need to listen for click events on the entire document. This will help you determine if the click occurred outside of the menu.
+
+2. **Check if Click is Outside the Menu**: In your event listener, check whether the clicked element is the toggle button (burger) or any of the menu links. If the clicked element is outside these, you can then close the menu.
+
+3. **Toggle the Menu**: If it's determined that the menu should be closed, you can remove the ""open"" class from the menu.
+
+Here is an example implementation based on your existing code:
+
+```javascript
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+// Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+ // Animate Links
+ links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """";
+ } else {
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7 + 0.2}s`;
+ }
+ });
+});
+
+// Close menu if clicked outside
+document.addEventListener(""click"", (event) => {
+ if (!navLinks.contains(event.target) && !burger.contains(event.target)) {
+ navLinks.classList.remove(""open""); // Close the menu
+ }
+});
+```
+
+### Explanation:
+
+- The `document.addEventListener(""click"", ...)` code snippet listens for all clicks on the document.
+- The condition checks if the click event's target is not contained in either the navigation links or the burger icon (`!navLinks.contains(event.target) && !burger.contains(event.target)`).
+- If the click was outside, it removes the ""open"" class from the navigation links to close the menu.
+
+For additional examples and best practices on closing a menu with outside clicks, you can refer to the approaches discussed in the following context threads:
+- A best practice involves using a similar event listener and a function like `isDescendant()` to check if an element is part of a menu, as described in .
+- You can see variations, where overlays are used behind the menu for visually appealing transitions when closing, in . 
+
+These sources reinforce the logic and methods that can be used to achieve this functionality."
+P1-153642,"Question title: SAS. How to overcome cell storage limit issue?
+Tags: sas
+Question body: I have a problem. I am pulling data from Teradata Database directly into SAS. The data looks like this:
+
+id fragmentId fragment
+1 34 (some text)
+2 67 (some text)
+3 89 (some text) 
+.......
+
+The problem is that the fragment field contains text of 10 pages and even more (30,000,000 characters). Thus in SAS I get the column truncated and loose data.
+How can I increase the limit for a SAS column that would contain text?
+
+(PS: I have looked up dbmax_text option as @Joe suggested. However, it appears that this option applies to any dbms except teradata).
+How can i code it?","Teradata indeed does not support DBMAX_TEXT. It also does not seem to support character sizes nearly as high as you list; the doc page for teradata lists a maximum of 64,000 bytes; and further, SAS is only able to hold a maximum of 32767 characters in one column.
+
+In your case, you may want to consider splitting the column in-database into 32767 byte chunks (or whatever makes logical sense for your needs). Do that in passthrough in a view, and then read the data in from that view.
+
+-- Previous information (helpful for other DBMSs other than Teradata, not helpful here) --
+
+Odds are you need to change the dbmax_text option to something larger - it tends to default to 1024.
+
+You can change it in the pull (the data step or sql query) as a dataset option, or change it in the database libname statement.
+
+See the documentation page for more information.","In SAS, if you are dealing with very large text strings (like 30 million characters), you may encounter truncation issues because the default character length for string variables might not be sufficient. Since you're pulling data from Teradata and the `DBMAX_TEXT` option does not apply there, you'll need to take a different approach to handle large text fields.
+
+### Here are a few strategies you can consider:
+
+1. **Use the `CHAR` Data Type with a Larger Length**:
+ When you define your SAS variable, ensure that you set an appropriate length. You can use the `LENGTH` statement in your SAS data step to allocate more room for the `fragment` field. However, SAS has a limit of 32,767 characters for ordinary character variables.
+
+ You can define your `fragment` field like this:
+ ```sas
+ data mydata;
+ length fragment $32767; /* Adjust size as needed, max is 32767 in SAS */
+ /* Import the data from Teradata */
+ run;
+ ```
+
+ Note that if you are still truncating at this size, you've hit the maximum for a standard SAS character variable.
+
+2. **Use a `Long` Character or `CLOB`**:
+ Since you're working with extremely large text, you may want to consider using SAS `CLOB` (Character Large Object). However, SAS doesn’t support CLOB directly. Instead, if you're working with SAS/ACCESS to Teradata, you can read large text fields directly if they're stored as a CLOB in Teradata. You can do this using the `DBMS` option specifying how to handle large text.
+
+ You might need to make sure to create the CLOB field in Teradata or utilize it correctly via your library configuration. 
+
+3. **Chunk the Data**:
+ If feasible, instead of attempting to import the entire fragment in one go, consider splitting the data into smaller chunks and store them as separate records, or process the large text field through multiple passes with the help of Teradata capabilities (e.g., substring functions in SQL or any pagination).
+
+4. **Use PROC SQL**:
+ When reading data, you might want to use `PROC SQL`. In this context, Teradata should return the long text fields without truncation if you set it up correctly on the connection options. For example:
+ ```sas
+ libname teradata teradata server='your_server' user='your_user' password='your_password';
+
+ proc sql;
+ create table mydata as 
+ select id, fragmentId, fragment
+ from teradata.your_table;
+ quit;
+ ```
+
+5. **Log and Debug**:
+ Always check your SAS log after loading the data to see if there are any warnings or notes about truncation or data transfer issues. This will help you troubleshoot if the above suggestions don’t fully resolve the problem.
+
+### Conclusion:
+If you keep running into issues with character limits in SAS, and the `DBMAX_TEXT` is not applicable to your case, it may require you to rethink how you structure your data in Teradata or manipulate it in SAS. Always keep in mind the nature of data processing and the requirements of your analytical tasks while deciding on the handling mechanism. If working within a specific framework or operating constraints, consider reaching out to your database administrator for insights into best practices for handling such large text fields."
+P1-697983,"Question title: how to rephrase this code to get past clippy::manual_let_else
+Tags: rust, rust-clippy
+Question body: after some upgrade of msrv I get this (In a project I dont own, just doing the msrv upgrade, so removing the 'pedantic' is not OK)
+
+error: this could be rewritten as `let...else`
+ --> asyncgit/src/sync/config.rs:99:2
+ |
+99 | / let entry = match entry_res {
+100 | | Ok(ent) => ent,
+101 | | Err(_) => return Ok(None),
+102 | | };
+ | |______^ help: consider writing: `let Ok(ent) = entry_res else { return Ok(None) };`
+
+on this code
+
+let entry_res = cfg.get_entry(key);
+
+let entry = match entry_res {
+ Ok(ent) => ent,
+ Err(_) => return Ok(None),
+ };
+
+get_entry returns a Result<T,...>
+
+The suggested fix is not valid code - unless I missed something obvious
+
+Edit. When I say not valid code, I mean it won't compile, I am sure the syntax is correct and that it's my fault for not being able to follow what it's trying to do. But it's for sure a clippy bug
+
+EDIT2 : apparently a known bug https://github.com/rust-lang/rust-clippy/issues/10171","The suggested fix is not valid code - unless I missed something obvious
+
+The suggested fix seems to have a pretty simple error (which you should report): it should be
+
+let Ok(entry) = entry_res else { return Ok(None) };
+
+Otherwise it creates the wrong top-level binding (ent rather than entry).
+
+Aside from that, the suggested code has been valid code since 1.65.0, released November 2022 (and longer than that on nightly).
+
+Though it is possible clippy does not properly take MSRV in account, I've no idea.","The error you are encountering relates to how Clippy suggests refactoring your match statement into a `let...else` construct. The specific suggestion in your error message is indeed valid Rust syntax that should compile correctly. 
+
+To fix the problem you're having, you can replace your original code:
+
+```rust
+Let entry_res = cfg.get_entry(key);
+
+Let entry = match entry_res {
+ Ok(ent) => ent,
+ Err(_) => return Ok(None),
+};
+```
+
+With the suggested `let...else` construct. The corrected code will look like this:
+
+```rust
+Let entry_res = cfg.get_entry(key);
+
+Let Ok(ent) = entry_res else { return Ok(None) };
+```
+
+This restructures your code to be cleaner and avoids the error you're seeing about `clippy::manual_let_else`. The `let Ok(ent) = entry_res else {...}` syntax is designed to match the `Result` while handling the `Err` case directly with the provided else clause (in this case, returning `Ok(None)`).
+
+If Clippy still flags this as an issue, it might be worth checking for updates or considerations related to the specific version you are using, as issues with Clippy itself may arise from bugs or version discrepancies (as noted in your edit about a known bug) [context not provided]. The suggestion should work correctly with a compliant Rust compiler. 
+
+[catatan: informasi tidak tersedia] additional details on the context of Clippy or specific bugs, so I can't provide further insights on those aspects."
+P1-689107,"Question title: Trying to inherit three base classes and can't
+Tags: c#, inheritance, multiple-inheritance
+Question body: I have a few questions related to the design of my User class but
+they are different enough that I think they should be independent
+questions.
+
+So, the first is related to inheritance of base classes. I am currently
+inheriting two classes, ProfileBase and ISessionMgrEntry as such:
+
+public class User : ProfileBase, ISessionMgrEntry
+
+But, I also want to inherit a third class, MembershipUser, like this:
+
+public class User : ProfileBase, MembershipUser, ISessionMgrEntry
+
+However, the compiler won't let me do that. Why? And, how do I get
+around this?
+
+Thanks.
+
+PS - ASP.NET 3.5 / C#
+
+EDIT
+
+Hi. I think the below solution may work for what I am trying to acheive. It seems pretty simple and straight forward. I am doing this so I can create a complete/combined User object. Does anybody see any reason why this might cause problems? One that came up while I was ding this is overlapping properties. For example, both MembershipUser and ProfileBase share ""UserName"". Should I just chose one or the other or will this be a design flaw? Suggestions? Thanks again.
+
+public class User
+{
+ #region Constructors
+ 
+ private readonly MembershipUser _MembershipUser;
+ private readonly ProfileBase _ProfileBase;
+ 
+ #endregion
+
+ public User()
+ {
+ _MembershipUser = new MembershipUser();
+ _ProfileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _MembershipUser.Comment as string; }
+ set { _MembershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _ProfileBase.IsAnonymous as bool; }
+ } 
+
+ ....
+}","In the first example you're not actually inheriting from two classes, but from one class and an interface.
+
+C# doesn't allow multiple inheritance from classes, but does allow you to implement multiple interfaces. See this MSDN blog post (link is dead so text is pasted below) for more information on why.
+
+You will have to make an IMembershipUser interface and implement that in your User class.
+
+Interfaces are usually given names based on the concrete class name prefixed by an I. So the class MembershipUser would have an interface IMembershipUser. There's nothing stopping you using some other name, but everyone who uses interfaces is used to this naming convention.
+
+ There are a number of reasons we don’t implement Multiple
+ Implementation Inheritance directly. (As you know, we support Multiple
+ Interface Inheritance).
+
+ 
+ However, I should point out that it’s possible for compilers to create
+ MI for their types inside the CLR. There are a few rough edges if you
+ go down this path: the result is unverifiable, there is no interop
+ with other languages via the CLS, and in V1 and V1.1 you may run into
+ deadlocks with the OS loader lock. (We’re fixing that last problem,
+ but the first two problems remain). The technique is to generate some
+ VTables in RVA-based static fields. In order to deposit the addresses
+ of managed methods (which probably haven’t been JITted yet), you use
+ the VTFixup construct. This construct is a table of triplets. The
+ triplets consist of a token to a managed method, an address in your
+ image that should be fixed up (in this case, a slot of the VTable you
+ are creating in the RVA-based static), and some flags. The possible
+ flags are described in corhdr.h and they allow you to specify 32- vs.
+ 64-bit pointer sizes, control over virtual behavior, and whether some
+ reverse-PInvoke behavior should be applied in the form of a thunk that
+ eventually dispatches to the managed method. If we are performing an
+ unmanaged->managed transition, you also have some control over which
+ AppDomain should be selected for us to dispatch the call. However, one
+ of these options (COR_VTABLE_FROM_UNMANAGED_RETAIN_APPDOMAIN) doesn’t
+ exist in V1. We added it in V1.1.
+
+ 
+ There are several reasons we haven’t provided a baked-in, verifiable,
+ CLS-compliant version of multiple implementation inheritance:
+
+ 
+ 
+ Different languages actually have different expectations for how MI works. For example, how conflicts are resolved and whether duplicate
+ bases are merged or redundant. Before we can implement MI in the CLR,
+ we have to do a survey of all the languages, figure out the common
+ concepts, and decide how to express them in a language-neutral manner.
+ We would also have to decide whether MI belongs in the CLS and what
+ this would mean for languages that don’t want this concept (presumably
+ VB.NET, for example). Of course, that’s the business we are in as a
+ common language runtime, but we haven’t got around to doing it for MI
+ yet.
+
+ The number of places where MI is truly appropriate is actually quite small. In many cases, multiple interface inheritance can get the
+ job done instead. In other cases, you may be able to use encapsulation
+ and delegation. If we were to add a slightly different construct, like
+ mixins, would that actually be more powerful?
+
+ Multiple implementation inheritance injects a lot of complexity into the implementation. This complexity impacts casting, layout,
+ dispatch, field access, serialization, identity comparisons,
+ verifiability, reflection, generics, and probably lots of other
+ places.
+
+ 
+ 
+ It’s not at all clear that this feature would pay for itself. It’s
+ something we are often asked about. It’s something we haven’t done due
+ diligence on. But my gut tells me that, after we’ve done a deep
+ examination, we’ll still decide to leave the feature unimplemented.","In C#, you cannot directly inherit from multiple classes because it does not support multiple inheritance for classes. This is by design to avoid complexity and ambiguity that can arise from inheriting from multiple classes, such as the ""diamond problem."" Instead, C# supports multiple interface implementation, which allows a class to implement multiple interfaces.
+
+Here’s how to address your situation:
+
+### Understanding the Problem
+
+You've run into the limitation of C# where a class cannot have more than one base class. In your case, you want `User` to inherit from `ProfileBase`, `MembershipUser`, and implement the `ISessionMgrEntry` interface. You can inherit from only one class, but you can implement multiple interfaces.
+
+### Possible Solutions
+
+#### 1. Use Composition Instead of Inheritance
+
+As you've suggested in your edit, instead of trying to inherit from multiple classes, you can use composition. In your `User` class, you can include instances of `MembershipUser` and `ProfileBase`, thereby utilizing their functionalities without direct inheritance. 
+
+Here’s your revised implementation:
+
+```csharp
+public class User
+{
+ private readonly MembershipUser _membershipUser;
+ private readonly ProfileBase _profileBase;
+
+ public User()
+ {
+ _membershipUser = new MembershipUser();
+ _profileBase = new ProfileBase();
+ }
+
+ public string Comment
+ {
+ get { return _membershipUser.Comment; }
+ set { _membershipUser.Comment = value; }
+ }
+
+ public bool IsAnonymous
+ {
+ get { return _profileBase.IsAnonymous; }
+ }
+
+ // Other members specific to User can go here...
+}
+```
+
+**Note:** Ensure that `MembershipUser` and `ProfileBase` are instantiated correctly according to their constructors, as they may require parameters. Adjust the constructor of `User` accordingly.
+
+#### 2. Addressing Property Overlap
+
+You mentioned that both `MembershipUser` and `ProfileBase` have overlapping properties, such as `UserName`. You should only have one property in your `User` class to represent this value. Depending on your application's needs, you might choose to expose one of these properties. 
+
+If you decide to implement a `UserName` property, you could do it like this:
+
+```csharp
+public string UserName
+{
+ get { return _membershipUser.UserName; } // or _profileBase.UserName based on your design
+ set 
+ { 
+ _membershipUser.UserName = value; 
+ // Consider if you should set it on _profileBase too (or don't if it's unnecessary)
+ }
+}
+```
+
+### Conclusion
+
+When working with C#, remember to leverage composition when trying to incorporate functionalities from multiple classes. This approach promotes code reusability and can lead to a more flexible design. In case of property conflicts, make decisions based on design needs and ensure clarity in which property you are exposing."
+P1-304110,"Question title: Chunked Transfer Encoding not working, response completely buffered by GFE
+Tags: google-cloud-run
+Question body: Cloud Run / the ""Google Frontend"" seems to completely buffer responses from a Cloud Run application, even when using chunked transfer encoding for the response. This is bad for incremental rendering.
+
+I have a Java web app based on com.sun.net.HttpServer which supports chunked encoding for the response. Especially flushing the output stream creates a chunk, so I can do:
+
+write response line
+
+flush
+
+compute for 10s
+
+write more response lines
+
+Locally, this results in a chunked response:
+
+HTTP/1.1 200 OK
+Date: Sat, 07 Mar 2020 17:08:10 GMT
+Transfer-encoding: chunked
+Content-type: text/plain;charset=utf-8
+
+1c
+<first output>
+
+14
+<next output>
+
+17
+<next output>
+
+0
+
+Using curl, I can see the output appear incrementally.
+
+In contrast, when deploying the same app in Cloud Run, the response gets fully buffered and returned in full, no matter how long the pause (many seconds), how many chunks or how much content is returned (I've tested up to several megabytes):
+
+curl -v https://...
+< HTTP/2 200 
+< content-type: text/plain;charset=utf-8
+< x-cloud-trace-context: 3872abb809e97a76298f4c46b9217656;o=1
+< date: Sat, 07 Mar 2020 17:18:48 GMT
+< server: Google Frontend
+< content-length: 2450359
+
+(Example has 50k chunks!)
+
+Is there a way to have the GFE pass through the chunked encoding?","Cloud Run does not support streaming responses where data is sent in incremental chunks to the client while a request is being processed. All data from your service is sent as a single HTTP response.
+
+Also, the 'Content-Length' and 'Transfer-Encoding' headers are removed from responses your application may serve. Those headers are then added by the Google Front End and finally, the response is served.
+
+Source of information:
+
+1) Internal conversations with the Cloud Run engineering team.
+
+2) Google Cloud Security Whitepaper that details the GFE (Google Frontend) which sits in front of Cloud Run Managed.
+
+https://services.google.com/fh/files/misc/security_whitepapers_march2018.pdf","[catatan: informasi tidak tersedia] solutions for the issue of chunked transfer encoding not working in Google Cloud Run when the response is fully buffered by the Google Frontend (GFE). Therefore, I cannot provide a resolution."
+P1-480133,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Tags: android, c++, cmake, stl, android-ndk
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","Your concern is a very real one. But if handled properly, you can find a robust way out.
+
+The warnings about using single C++ runtime across all libraries in the app (and the whole idea to define C++ support in NDK as APP_STL vs. most other flags such as LOCAL_CFLAGS or LOCAL_SHARED_LIBRARIES, are relevant for the native libraries that are connected. JNI libraries that never communicate directly (except through their corresponding Java layers) can use different C++ runtimes. Another point is that normal build will only package one C++ runtime shared lib into the APK. Note that versioning is also a potential hazard: if a developer who adds your library uses a different NDK release, there might be collisions or unexpected side effects when his version of STL runtime works with your code.
+
+Therefore, to achieve maximum flexibility, your library should use a static C++ runtime. This may effect the size of the binary, but if, as you say, you use only a limited subset of STL, this extra will be rather small.
+
+The bottom line, you will have minimum to worry about if build your shared library with libc++_static.","To address your questions about C++ runtime concerns when building a 3rd-party Java library for Android using JNI, here are the relevant points:
+
+1. **Static C++ Runtime with c++_static**: Using a static C++ runtime (like `c++_static`) can lead to potential conflicts if another library depends on a different static STL, such as `gnustl_static`. Linking multiple libraries against the same static C++ runtime can result in issues due to duplication of certain global variables, which could lead to unexpected behavior if those libraries interact. Instead, it is generally recommended to use a shared library variant for your C++ runtime to avoid these conflicts, especially when multiple shared libraries are involved ().
+
+2. **Shared C++ Runtime with c++_shared**: When using a shared C++ runtime (like `c++_shared`), it is guaranteed that the specific STL implementation will be consistent across libraries deployed in that environment. If your library uses `c++_shared`, it will use the libc++ runtime, and the standard library components like `std::string` will come from libc++, not `gnustl` (). Therefore, you shouldn't have to worry about mixing STLs if you're using `c++_shared` for your library.
+
+3. **Stripped-Down Static C++ Runtime**: The idea of having a very stripped-down version of a static C++ runtime with only specific components (like `std::vector`, `std::string`, and `std::map`) may not be supported directly by the current NDK configurations and approaches discussed. Creating minimal static libraries often involves careful control over build settings and might require additional steps that are not covered.
+
+In summary, using `c++_shared` is a safer approach if you're concerned about potential conflicts with other libraries using different STL implementations. Additionally, creating a minimal static STL variant isn't directly supported."
+P1-680096,"Question title: Which Messages are supported for subscriptions in commercetools
+Tags: message, subscriptions, commercetools
+Question body: I'm currently playing with and validating commercetools api.
+I want to subscribe to a certain SQS queue, in order to push messages to this queue. 
+However if im trying to add a subscription for a certain message type, the api returns:
+
+ {""statusCode"":400,""message"":""The TypeId 'DeliveryAdded' is unknown or not supported by subscriptions."",""errors"":[{""code"":""InvalidInput"",""message"":""The TypeId 'DeliveryAdded' is unknown or not supported by subscriptions.""}]}] with root cause
+
+For resourceTypeId, I use the above mentioned names (e.g. DeliveryAdded)
+The request itself is fine.
+I tried some different types, always with the same result. Is there any MessageType, which is actually supported for subscriptions ? 
+
+Edit:
+
+ POST https://api.sphere.io/some-project/subscriptions HTTP/1.1
+
+{
+""destination"" : {
+ ""type"" : ""SQS"",
+ ""accessKey"" : ""XXXXXXXX"",
+ ""accessSecret"" : ""XXXXXXXX"",
+ ""region"" : ""EU"",
+ ""queueUrl"" : ""https://sqs.eu-central-1.amazonaws.com/XXXXXX/YYYYYYYY""
+},
+""messages"" : [ {
+ ""resourceTypeId"" : ""CustomerCreated""
+} ]","for the CustomerCreated Message the resourceTypeId should be customer
+
+please find a list of supported resource type ids on:
+
+http://dev.commercetools.com/http-api-projects-subscriptions.html#changesubscription","In commercetools, the following message types are currently supported for subscriptions: orders, products, categories, payments, customers, reviews, inventory entries, and stores. The error message you received regarding the 'DeliveryAdded' TypeId indicates that it is not among the supported message types for subscriptions. If you need to work with custom objects, you may consider using change subscriptions that support the resource type key-value-document if that fits your use case. 
+
+[catatan: informasi tidak tersedia] a comprehensive list of all possible message types that might be supported for subscriptions beyond those listed above."
+P1-402620,"Question title: MyISAM vs InnoDB for BI / batch query performance (ie, _NOT_ OLTP)
+Tags: mysql, performance, innodb, myisam
+Question body: Sure, for a transactional database InnoDB is a slam dunk. MyISAM doesn't support transactions or row-level locking.
+
+But what if I want to do big nasty batch queries that touch hundreds of millions of rows?
+
+Are there areas where MyISAM has relative advantage over InnoDB??
+
+eg, one (minor) one that I know of ... ""select count(*) from my_table;"" MyISAM knows the answer to this instantly whereas InnoDB may take a minute or more to make up its mind.
+
+--- Dave","MyISAM scales better with very large datasets. InnoDB outperforms MyISAM in many situations until it can't keep the indexes in memory, then performance drop drastically.
+
+MyISAM also supports MERGE tables, which is sort of a ""poor man's"" sharding. You can add/remove very large sets of data instantaneously. For example, if you have 1 table per business quarter, you can create a merge table of the last 4 quarters, or a specific year, or any range you want. Rather than exporting, deleting and importing to shift data around, you can just redeclare the underlying MERGE table contents. No code change required since the name of the table doesn't change. 
+
+MyISAM is also better suited for logging, when you are only adding to a table. Like MERGE tables, you can easily swap out (rotate ""logs"") a table and/or copy it.
+
+You can copy the DB files associated with a MyISAM table to another computer and just put them in the MySQL data directory and MySQL will automatically add them to the available tables. You can't do that with InnoDB, you need to export/import.
+
+These are all specific cases, but I've taken advantage of each one a number of times.
+
+Of course, with replication, you could use both. A table can be InnoDB on the master and MyISAM on the slave. The structure has to be the same, not the table type. Then you can get the best of both. The BLACKHOLE table type works this way.","For BI (Business Intelligence) and batch query performance, particularly when dealing with large datasets such as hundreds of millions of rows, MyISAM has some notable advantages over InnoDB:
+
+1. **Fast COUNT(*) Queries**: MyISAM executes `SELECT COUNT(*)` queries efficiently because it stores the row count internally. In contrast, InnoDB has to count the rows dynamically, which can be significantly slower under certain conditions, particularly when not using `WHERE`, `GROUP BY`, or `JOIN` clauses (, ).
+
+2. **Simplicity of Structure**: MyISAM has a simpler storage structure, allowing for easier read operations in environments where complex features like transactions or row-level locking are not necessary. This can be particularly beneficial for read-heavy batch processes where the overhead of transaction management is not required ().
+
+3. **Table Compression**: MyISAM can offer very high table compression tailored for read-only scenarios, making it potentially more storage-efficient during large batch queries when the data does not change frequently ().
+
+4. **No Row-Level Locking**: Since MyISAM uses table-level locking, it can be more straightforward for batch updates and inserts where multiple transactions are not occurring simultaneously. This can reduce the complexity when simply reading large datasets, albeit at the cost of concurrent write operations ().
+
+However, it’s essential to consider the trade-offs. InnoDB does provide features like row-level locking and ACID compliance, which can be crucial in other types of applications. But for pure batch processing where heavy read operations are expected, especially without the need for transactions, MyISAM can certainly have relative advantages (, ). 
+
+Therefore, for your use case focusing on BI and batch query performance, leveraging MyISAM could yield better performance for specific queries like `COUNT(*)` and large read operations."
+P1-177103,"Question title: How to use immutable objects to replace observer pattern
+Tags: javascript, immutability, observer-pattern
+Question body: I was happy when O.o was announced but turns out it's not in the woodwork anymore. One of the advised replacement libraries explains it on its github page as such:
+
+ Web development evolved in the direction of functional programming and immutable objects, so that's where we all should look at.
+
+Although I've been hearing about immutable data structures recently I still don't know how I'm supposed to use them to replace the functionality of the observer pattern.","I think you misunderstood the message of that.
+
+Immutable data and observers (reactive programming) are a great pairing. It's just that Object.observe in particular becomes redundant - if Object doesn't change, what exactly are you trying to observe here?
+
+The library you linked to is a compatibility patch for browsers that don't (yet) support the ECMA standard for Object.observe. Since the standard retracted the interface, this is no longer valid. That doesn't mean someone can't keep this as a library - it just means it's no longer a compatibility patch. That's all that's meant by the comment, IMO.
+
+Change and its detection in Javascript frameworks is a pretty good read on the topic. The last point, Om, basically talks about a reactive approach over immutable data, with plenty of links for deeper study. Of course, I still recommend reading the whole article - it nicely outlines how the state change approach changed over the years, and as such, gives you the details you want - what were the problems with our old approaches that are solved by the new (50 year old :P) paradigm. Note that only the state itself is immutable - you can switch states just fine and that's the thing you're observing.","To replace the observer pattern with immutable objects effectively, we can embrace the principles of functional programming and immutability. The idea revolves around the concept that instead of mutating objects and relying on observers to track changes, we can create new versions of our objects whenever changes are necessary. This approach inherently supports tracking state changes in a more declarative way.
+
+### Steps to Implement Immutability in Place of the Observer Pattern
+
+1. **Use Immutable Data Structures**: Libraries like [Immutable.js](https://immutable-js.github.io/immutable-js/) or native JavaScript features like `Object.freeze` and the spread operator can be used to create immutable data structures. When you need to update an object, instead of modifying the original one, you create a new one based on the old state.
+
+2. **Maintain a State Tree**: Use a single source of truth approach. You can create a state tree that holds your application's state using immutable data structures. All components that need to read this state will get it from a centralized place.
+
+3. **Dispatch State Changes**: Instead of having multiple observers listening to changes on mutable objects, create functions that ""dispatch"" changes in the application state. For example, a function can take the current state and a payload for updates, returning a new state.
+
+4. **Use Functional Components**: In a UI (like React), functional components can derive their props from the state. When the state changes (by dispatching actions), React will re-render the necessary components based on the new state, rather than relying on observers to notify each part of the UI.
+
+### Example
+
+Let's illustrate this with a simple example using React and a state managed by an immutable structure.
+
+```javascript
+import { List, Map } from 'immutable';
+import React, { useState } from 'react';
+
+// State using Immutable.js
+const initialState = Map({
+ items: List([]),
+ count: 0
+});
+
+// Function to add an item
+const addItem = (state, item) => {
+ return state.update('items', items => items.push(item)).update('count', count => count + 1);
+};
+
+const App = () => {
+ const [state, setState] = useState(initialState);
+
+ const handleAddItem = (item) => {
+ const newState = addItem(state, item); // Generate new state
+ setState(newState); // Set new state, triggers re-render
+ };
+
+ return (
+ <div>
+ <h1>Items Count: {state.get('count')}</h1>
+ <ul>
+ {state.get('items').map((item, index) => (
+ <li key={index}>{item}</li>
+ ))}
+ </ul>
+ <button onClick={() => handleAddItem(`Item ${state.get('count') + 1}`)}>Add Item</button>
+ </div>
+ );
+};
+
+export default App;
+```
+
+### Key Changes Over the Observer Pattern
+
+- **Directness**: Each state change effectively produces a new state, which removes the need for an observer.
+- **Declarative UI**: The UI components react to state rather than observable data, simplifying their behavior and promoting predictability.
+- **Clarity**: When using immutable structures, it's clear when and how the state changes as functions generate new states based on previous values.
+
+### Conclusion
+
+Using immutable objects can indeed replace traditional observer patterns by centralizing state and using functions to dictate state changes. The functional programming paradigm encourages the use of pure functions and side-effect-free updates, leading to more manageable and understandable code. This paradigm shift aligns well with frameworks like React, which utilize a component-based approach to build UIs."
+P1-505116,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Tags: scala, apache-spark
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:307)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:306)
+ at scala.collection.immutable.List.foreach(List.scala:392)
+ at org.apache.spark.util.ClosureCleaner$.org$apache$spark$util$ClosureCleaner$$clean(ClosureCleaner.scala:306)
+ at org.apache.spark.util.ClosureCleaner$.clean(ClosureCleaner.scala:162)
+ at org.apache.spark.SparkContext.clean(SparkContext.scala:2326)
+ at org.apache.spark.SparkContext.runJob(SparkContext.scala:2100)
+ at org.apache.spark.rdd.RDD$$anonfun$take$1.apply(RDD.scala:1364)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+ at org.apache.spark.rdd.RDD.withScope(RDD.scala:363)
+ at org.apache.spark.rdd.RDD.take(RDD.scala:1337)
+ ... 49 elided</code>
+
+Since the RDD is created properly and some actions work, I would have expected …[truncated]","Looks like Spark 2.4 doesnt support Java 10/11 at the moment. Check the Jira link for the same
+https://issues.apache.org/jira/browse/SPARK-24417
+To ensure that the job runs fine you may want to use JDK 8","The issue you're experiencing, where certain RDD actions are throwing a `Java IllegalArgumentException` with the message ""Unsupported class file major version x"", typically arises due to a mismatch between the Java version used to compile the Spark application and the Java Runtime Environment (JRE) running it. 
+
+In your case, you mentioned that after upgrading your JDK/JRE from 11 to 12, the error message indicated ""Unsupported class file major version 56"". This means that the Spark components you are using were likely compiled targeting a major version compatible with Java 8 (version 52) and you now updated to a version 12, which may not be fully compatible with Spark 2.4.3.
+
+Here are steps to resolve the issue:
+
+1. **Downgrade Java**: Ensure that you're using Java 8 (specifically JDK 1.8) as Spark 2.4.3 requires Java 8 and does not support Java 12 or higher versions. Spark 3.x does support Java 11, but for 2.4.x, stick with Java 8 ((https://spark.apache.org/docs/3.0.0/#downloading)).
+
+2. **Check and Set JAVA_HOME**: Ensure that the `JAVA_HOME` environment variable is set to point to your Java 8 installation. This can help eliminate any residual issues with mismatched Java versions ((https://en.wikipedia.org/wiki/Java_class_file)).
+
+3. **Recompile**: If you have any code that you compiled with Java 11 or 12, make sure to recompile it using Java 8 to ensure compatibility with Spark 2.4.3.
+
+These actions should resolve the `IllegalArgumentException` you're encountering when executing specific RDD actions. The need for compatible Java versions for the Spark version you're using, which is crucial to functioning properly."
+P1-628750,"Question title: JavaScript redirect from Tumblr to WordPress
+Tags: javascript, wordpress, http-redirect, tumblr
+Question body: I've read a lot of topics about redirecting Tumblr to WordPress, but I still can’t find a suitable solution.
+
+Here is the problem: I want to redirect jeby.tumblr.com, a Tumblr blog, to the new jeby.it, a WordPress (WIP) blog with a custom domain and web space etc. I’ve already imported all contents, now all I want is to “automagically” redirect every single post from
+
+jeby.tumblr.com/post/[POST ID]/some-slug
+
+to
+
+jeby.it/2012/05/some-slug
+
+I know that the post year and month are available in the Tumblr HTML code, as they are used to compose the permalink. I can’t use .htaccess redirects because the Tumblr blog is hosted by Tumblr.
+
+I’ve done the same thing with Blogspot, where I found a plugin that created the right JavaScript code to paste into the Blogspot model and get automatic redirection.","As you have realized already, you will need to do the redirection client side. How to achieve that is a matter of Tumblr’s theme templating system’s possibilities and limitations.
+
+The year and month of a post are available as {Year} and {MonthNumberWithZero} tokens respectively; that gets you 2012 and 05.
+
+The post slug, however, is not available as a token (not sure if this is an intentional omission – post slugs are optional on Tumblr; you can manually set one, but if you don’t your post just goes by its numeric ID) – so you will have to parse it out of the link inserted by the {Permalink} token.
+
+Redirection can only take place on single-post pages. Unluckily, there is no template based way to make sure you target only these, as the beauty and limitation of Tumblr’s theme DSL is that it is defined as one page: you get a {block:Posts} block and Tumblr does the figuring out how many posts to display inside that. That means that meta http-equiv=""Refresh"" tags are out of the question, as they would also be included in all non-single-posts pages.
+
+Luckily, Tumblr does let you include arbitrary JavaScript in your template, and that is the way to go:
+
+add the following line inside the {block:Posts} block:
+
+<span class=""redirdata"">{Year},{MonthNumberWithZero},{Permalink}</span>
+
+Style your redirdata spans with display:none in your CSS to hide them (or style them inline – considering their intended use, there is little point in being dogmatic).
+
+now add a script to your <head> to parse these and redirect to the WordPress URL. As you want to do this for every possible visitor, i.e. as cross-browser compatibly as possible, I recommend using jQuery. Include it with:
+
+<script src=""http://ajax.googleapis.com/ajax/libs/jquery/1.7.2/jquery.min.js"" type=""text/javascript""></script>
+
+or any other hosted source (see the jQuery docs for CDN URLs). Then add the following script:
+
+<script type=""text/javascript"">
+ $(function(){ 
+ if ( $('.redirdata').length === 1) {
+ var redirdataTokens = $('.redirdata').text().split(',');
+ if (redirdataTokens.length === 3) { 
+ var redirectTo = 'http://jeby.it/'+redirdataTokens[0]+'/'+redirdataTokens[1]+'/'+redirdataTokens[2].replace(/.*\//, '');
+ window.location = redirectTo;
+ }
+ }
+ });
+</script>
+
+and your single-post page should automatically redirect all visitors to the WordPress post page (if they have JavaScript enabled, of course). I am sure you will figure out to adapt this to tag archives, searches and such, if need be.
+
+Caveat Empteor: this will only work if the slugs of your WP posts match the slugs of your Tumblr posts – crucially also in the case of Tumblr posts with no textual slug (meaning you WP slug needs to match the numeric Tumblr post ID in that case).","[catatan: informasi tidak tersedia] the specific steps to create a JavaScript redirect from Tumblr to WordPress. However, you can use JavaScript regular expressions to programmatically manipulate URLs, which could be part of the solution to redirecting the posts.
+
+For instance, you could utilize a regular expression to capture the relevant parts of the Tumblr URL and then construct the new URL based on that information. You would need to extract the post ID from the Tumblr URL and then format it to match the WordPress URL structure.
+
+Here’s a simple outline of how you could structure your JavaScript redirect:
+
+1. Capture the POST ID and slug from the Tumblr URL using a regular expression.
+2. Rewrite the URL to match the WordPress format.
+
+An example might look like this:
+
+```javascript
+Var tumblrUrl = window.location.href; 
+Var regex = /jeby\.tumblr\.com\/post\/([0-9]+)\/(.+)/; 
+Var match = tumblrUrl.match(regex); 
+
+If (match) {
+ var postId = match[1];
+ var slug = match[2];
+ // You will need to adjust this to pull the year and month from the HTML code
+ var newUrl = ""http://jeby.it/YEAR/MONTH/"" + slug; // Replace YEAR/MONTH with actual values
+ window.location.href = newUrl; 
+}
+```
+
+Make sure to extract the year and month dynamically, as you mentioned they are available in the Tumblr HTML code. 
+
+This is a simplified example, and you will need to customize it further to accurately redirect to the desired posts on your WordPress site. The approach leverages regex as discussed in, where regex is used effectively to manipulate strings and URLs. 
+
+You might want to refer to documentation on regular expressions to refine your patterns further. For parsing HTML and dynamically retrieving year and month details, an HTML parser would be preferred over regex, but those details are not covered."
+P1-572230,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.",There are lots of tools to connect to a Sybase database but I would recommend the opensource software DBeaver (https://dbeaver.jkiss.org/) thats allows to connect to lots of different type of databases. It will guide you on how to download the right jTDS driver to connect to a SAP/Sybase ASE db.,"[catatan: informasi tidak tersedia] the specific problem of connecting to Sybase ASE 16.0 from a Windows client or provide information about SQL editors that support Sybase ASE 16.X on Windows. Additionally, there are no detailed steps on connecting to the database in a client-server architecture included."
+P1-901535,"Question title: Convert a selection in Android Autocomplete to a String
+Tags: android, autocomplete
+Question body: I have just implemented an autocompletion for a textfield using an online webservice, based on this answer on Stackoverflow:
+ArrayAdapter is updated late from Webservice in AutoCompleteTextAdapter
+
+Using an ArrayAdapter<User> implements Filterable, I have managed that the autocompletion suggests me entries as intended.
+User is a Java Bean that contains information which is presented in the suggestion (age, name, ...). 
+
+When I select a suggestion, the Autocomplete field is filled with the 'wrong' data - using the toString()method, instead of the 'name' property of the bean.
+
+My Question is: Can I override (in the Adapter) a method which will allow me to specify how to convert the bean so that the correct property is returned for the AutoCompleteTextView?
+(Ideally, User.toString() should not be changed)
+
+Thx!","I have found another way:
+
+The method convertSelectionToString(Object selectedItem) in AutoCompleteTextView can be overridden by subclasses to allow for custom conversions. This way, no adjustment to the toString() method is required.
+
+This - it seems to me - has the advantage that the Filter can return not just a list of Strings but a list of custom objects, which can be used by getView(int position, View convertView, ViewGroup parent) of the adapter to construct ""richer"" suggestions.
+
+The obvious disadvantage is that it requires subclassing AutoCompleteTextView for every Filterresult type whose toString() method shall not be modified.
+
+@Override
+protected CharSequence convertSelectionToString(Object selectedItem) {
+ if(selectedItem instanceof User){
+ User u = (User) selectedItem;
+ return u.getUsername();
+ } else {
+ return super.convertSelectionToString(selectedItem);
+ }
+}
+
+Any comments on this?","[catatan: informasi tidak tersedia] the specific issue regarding overriding a method in your adapter to specify how to convert the `User` bean for the `AutoCompleteTextView`. They contain information on custom adapters and filtering, but do not address modifying the behavior of the `toString()` method or returning a specific property of the bean when a suggestion is selected."
+P1-676566,"Question title: How to get unique selector on jQuery
+Tags: javascript, jquery
+Question body: I'm trying to get unique selector on jQuery. There is two codes with same selector ? How can I choose the second part ??
+
+
+
+const data = $('.row table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr><td>App Download Version</td><td><span>1.12</span></td></tr>
+ <tr><td>Last Updated</td><td><span>April 8, 2018</span></td></tr>
+ <tr><td>Apk Size</td><td><span>3.0M</span></td></tr>
+ <tr><td>App by</td><td><span>Free Music - </span></td></tr>
+ <tr><td>Category</td><td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td></tr>
+ <tr><td>Content Rating</td><td>Teen</td></tr>
+ <tr><td>Support Android Version</td><td><span>Android 15 and above</span></td></tr>
+ <tr><td>App Package</td><td class=""hide-on-small-only"">com.musicstreaming.freemusic</td><td class=""hide-on-med-and-up"">com.musicstr...</td></tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title=""download Free Music 1.12 apk "" onclick=""ga('send', 'event', 'button', 'download_ver', 'com.musicstreaming.freemusic_2018-04-08.apk');"" href=""/download-app/com.musicstreaming.freemusic/4_com.musicstreaming.freemusic_2018-04-08.apk/"">1.12</a></td>
+ <td>April 8, 2018</td>
+ </tr>
+ </tbody>
+ </table>","You can do it either like this:
+
+const data = $($('.row').get(1)).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+
+Or like this:
+
+const data = $(document.getElementsByClassName('row')[1]).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+
+
+
+const data = $($('.row').get(1)).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td>App Download Version</td>
+ <td><span>1.12</span></td>
+ </tr>
+ <tr>
+ <td>Last Updated</td>
+ <td><span>April 8, 2018</span></td>
+ </tr>
+ <tr>
+ <td>Apk Size</td>
+ <td><span>3.0M</span></td>
+ </tr>
+ <tr>
+ <td>App by</td>
+ <td><span>Free Music - </span></td>
+ </tr>
+ <tr>
+ <td>Category</td>
+ <td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td>
+ </tr>
+ <tr>
+ <td>Content Rating</td>
+ <td>Teen</td>
+ </tr>
+ <tr>
+ <td>Support Android Version</td>
+ <td><span>Android 15 and above</span></td>
+ </tr>
+ <tr>
+ <td>App Package</td>
+ <td class=""hide-on-small-only"">com.musicstreaming.freemusic</td>
+ <td class=""hide-on-med-and-up"">com.musicstr...</td>
+ </tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title=""download Free Music 1.12 apk "" onclick=""ga('send', 'event', 'button', 'download_ver', 'com.musicstreaming.freemusic_2018-04-08.apk');"" href=""/download-app/com.musicstreaming.freemusic/4_com.musicstreaming.freemusic_2018-04-08.apk/"">1.12</a></td>
+ <td>April 8, 2018</td>
+ </tr>
+ </tbody>
+ </table>
+
+
+
+
+
+
+EDIT
+
+Instead of this:
+
+$($('.row').get(1)).find('table tr')...
+
+It is use eq() function
+
+$('.row').eq(1).find('table tr')...
+
+
+
+const data = $('.row').eq(1).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+}).get();
+console.log(data)
+
+<script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""></script>
+<div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td>App Download Version</td>
+ <td><span>1.12</span></td>
+ </tr>
+ <tr>
+ <td>Last Updated</td>
+ <td><span>April 8, 2018</span></td>
+ </tr>
+ <tr>
+ <td>Apk Size</td>
+ <td><span>3.0M</span></td>
+ </tr>
+ <tr>
+ <td>App by</td>
+ <td><span>Free Music - </span></td>
+ </tr>
+ <tr>
+ <td>Category</td>
+ <td><a title=""Download Music &amp; Audio apps apks"" href=""/category/music-audio/1/""><span>Free</span><span> Music &amp; Audio</span> App</a></td>
+ </tr>
+ <tr>
+ <td>Content Rating</td>
+ <td>Teen</td>
+ </tr>
+ <tr>
+ <td>Support Android Version</td>
+ <td><span>Android 15 and above</span></td>
+ </tr>
+ <tr>
+ <td>App Package</td>
+ <td class=""hide-on-small-only"">com.musicstreaming.freemusic</td>
+ <td class=""hide-on-med-and-up"">com.musicstr...</td>
+ </tr>
+ </tbody>
+ </table>
+
+ <!-- Second Part -->
+
+ <div class=""row"" style=""margin-left: 2%; margin-right: 2%;"">
+ <table class=""striped"" style=""margin-left: auto; margin-right: auto;"">
+ <tbody>
+ <tr>
+ <td><a title="" …[truncated]","[catatan: informasi tidak tersedia] the specific issue of selecting the second part of the code with the same selector in jQuery. However, there are approaches you can consider for handling such cases.
+
+1. **Use of `eq()` to Select Specific Elements**: You can use the jQuery `eq()` method which allows you to select an element at a specific index in a jQuery object. If there are multiple elements matching your selector, you can specify an index to select the desired one. For example:
+ ```javascript
+ const data = $('.row table tr').eq(1).find('td:first-child a');
+ ```
+ This would specifically target the second entry.
+
+2. **Contextual Selection**: Another method could involve narrowing the selection context. If you want to target the second table specifically, you could consider modifying your selector to be more specific:
+ ```javascript
+ const data = $('.row').eq(1).find('table tr').map(function() {
+ const a = $(this).find('td:first-child a');
+ const td = $(this).find('td:last-child');
+ return {
+ version: a.text(),
+ href: a.attr('href'),
+ date: td.text()
+ }
+ }).get();
+ ```
+
+3. **Loop Through Elements**: If you're looking to differentiate between similar elements, looping through each match and processing them as needed may offer a solution, allowing for custom logic to determine which elements to work with.
+
+The suggestions provided are interpretations based on common practices in jQuery for addressing similar selector issues and aren't derived. If you have follow-up questions or need further assistance, please let me know!"
+P1-393308,"Question title: Saving Word 2007 to MOSS gives never ending ""Getting list of available content types..."" dialog
+Tags: sharepoint, sharepoint-2007, moss, content-type, office-2007
+Question body: We have a weird intermittent problem with saving from Word 2007 to our SharePoint 2007 (MOSS) document libraries that gives a dialog box that never goes away - it is titled ""Content Types"" and the message ""Getting list of available content types..."" with a green progress-type bar that keeps scrolling. It happens a lot on our training server (self-contained virtual machine with separate SQL Server) but more worryingly is happening on our live production server (which is in a medium server farm arrangement - web application server, another server for search/indexing and a SQL Server). All servers in the farms are 64 bit.
+
+It is strangely random - the user has to kill Word 2007, then they recover their document and try to save to the same document library and it saves without a problem. 
+
+It happens more on the training server than the live server. The live web application server rarely goes over 20% CPU (usually around 5%) and memory peaks at 2Gb of the available 4Gb (usually at 1.5Gb) so I don't think its a resources issue. 
+
+The document libraries are customised and deployed using Features in a Solution. The only content type in them is the standard Documents content type. 
+
+Update We opened this with Microsoft as a support issue and it is a known issue that is targeted to be addressed in a Cumulative Update hotfix package for SharePoint in February 2009.
+
+Edit Copied the above response to an answer so this question could be flagged as answered.","We opened this with Microsoft as a support issue and it is a known issue that is targeted to be addressed in a Cumulative Update hotfix package for SharePoint in February 2009.
+
+Edit: As at 27 January 2009 we have the test patch so it looks like the official patch is set to be released on time.
+
+Edit: This problem was fixed by the February Cumulative update which is also part of SP2:
+http://blogs.msdn.com/sharepoint/archive/2009/04/28/announcing-service-pack-2-for-office-sharepoint-server-2007-and-windows-sharepoint-services-3-0.aspx
+
+However, you also need to patch Word for it to be effective; that patch is available here: 
+http://support.microsoft.com/?id=962872 
+
+That is for Word 2007, other versions may need other patches.","The problem you are experiencing with Word 2007 and MOSS (Microsoft Office SharePoint Server) where it gets stuck on the ""Getting list of available content types..."" dialog is a known issue. This problem appears to be intermittent and has been reported with both training and production servers. The issue has been acknowledged by Microsoft, and it is targeted to be addressed in a Cumulative Update hotfix package for SharePoint, which was scheduled for February 2009 [Update].
+
+To potentially mitigate the issue in the interim, here are a few considerations:
+
+1. **Kill and Recover**: As you've noted, when the dialog appears, users can kill Word and recover their document. This workaround allows users to save their work without needing to wait indefinitely.
+
+2. **Environment Check**: Confirm that your SharePoint 2007 and Word 2007 setups are consistent and correctly configured. Since the issue is less frequent on your live server, ensure that any configurations or customizations that differ from the training server are validated.
+
+3. **Monitor and Optimize**: Keep an eye on server performance, although you mentioned that the CPU and memory usage seem adequate. It’s always good to monitor these resources during peak usage times.
+
+4. **Await the Hotfix**: If this issue is impacting productivity significantly, consider applying any relevant updates or hotfixes provided by Microsoft as soon as they become available.
+
+[catatan: informasi tidak tersedia] additional technical steps or configurations specific to resolving this issue beyond what has been mentioned."
+P1-965401,"Question title: Flash AS3 Pinch Gesture Support
+Tags: actionscript-3, flash
+Question body: I'm working on a Flash as3 project and need to detect a pinch (move two fingers toward each other ) 
+
+does this gesture supported in as3 ? 
+
+how can i make something similar to it ?","it isn't supported in ِAS 3 but you can use drag and drop with animation of your object 
+
+ob.stop(); // at beginning 
+ob.play(); // when start drag","[catatan: informasi tidak tersedia] specific support or implementation details for pinch gesture detection in AS3. However, it is mentioned that if you're interested in handling gestures such as pinch, you might need to integrate Flash's gesture functionalities yourself, as Flash does not offer built-in support for such gestures out of the box. 
+
+There is also a mention of a library called Gestouch which could be helpful for gesture support, although this refers to a workaround rather than a direct feature of AS3. If you're considering projects like HaxeFlixel, they do support multi-touch but require you to implement your own handling of gestures such as pinch. 
+
+Unfortunately, the specific details on implementing pinch detection or any built-in functionality for it in AS3 are not covered."

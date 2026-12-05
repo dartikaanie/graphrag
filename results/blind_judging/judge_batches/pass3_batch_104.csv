@@ -1,0 +1,986 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-860879,"Question title: Finding USB serial ports from a .NET application under Windows 7
+Tags: .net, windows-7, wmi, serial-port
+Question body: I have an application that looks for a specific FTDI serial port with customised USB descriptors. My current code uses the example from Code Project, which searches the MSSerial_PortName WMI table under root\WMI, and pulls out extra USB information from root\CIMV2\WIN32_PnPEntity.
+
+This worked well under XP, but the application must also run under a standard user onWindows 7. In this environment access of root\WMI results in an ""Access Denied"" ManagementException.
+
+Can anybody suggest a way to cross reference the DOS device name of a serial port to the USB information, while running as a standard user? So far I've looked at the root\CIMV2\WIN32_SerialPort* tables, but they only contain motherboard ports. I've also considered using SetupAPI, but I haven't found a complete and working PInvoke template for this.","Q: How to find out what instruments is behind a FTDI adapter on Windows?
+A: <p>When a FTDI Serial to USB converter is used you usually get a virtual com port that is recognized as PlugAndPlay device by windows. A small internal electronic circuit board is placed in the USB-Plug of an FTDI cable which performs the conversion from serial UART interface to USB.</p>
+
+<p>When you now request the information about the connected device you get the information of the connected PlugAndPlay device, the FTDI cable board, not the information of the device behind this cable. E.g. when a Card Reader is connected using such a cable you get the serial number of the FTDI Cable board not the serial number of the Card Reader.</p>
+
+<p>But it is possible that usefull information can be retrieved. There is a program from FTDI, called <a href=""https://www.ftdichip.com/Support/Utilities.htm#FT_PROG"" rel=""nofollow noreferrer"">FT_Prog</a>, which allows to programm the  EEPROM board in the cable. Using this tool it is possible to change some of the information you can retrieve from the FTDI cable as shown in the image below.</p>
+
+<p><a href=""https://i.sstatic.net/fDgkl.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/fDgkl.png"" alt=""FTProg screen""></a></p>
+
+<p>This is sometimes done but not mandatory for device manufacturers. And when it is done there is no standardized scheme of what to put into these fields. You would need your own dictionary of known device identifiers to handle that.</p>
+
+<p>Another way is to get information directly from the device behind the cable. But in this case you need to know the communication protocol to be able to talk to the device. If proprietary protocols are used, your only chance is to","Q: Get the serial number of USB storage devices in .Net Core 2.1
+A: <p>This Class performs a series of queries on the WMI <a href=""https://learn.microsoft.com/en-us/windows/desktop/cimwin32prov/win32-diskdrive"" rel=""nofollow noreferrer"">Win32_DiskDrive</a> class and its associators: <a href=""https://learn.microsoft.com/en-us/windows/desktop/cimwin32prov/win32-diskdrivetodiskpartition"" rel=""nofollow noreferrer"">Win32_DiskDriveToDiskPartition</a> and <a href=""https://learn.microsoft.com/en-us/windows/desktop/cimwin32prov/cim-logicaldiskbasedonpartition"" rel=""nofollow noreferrer"">CIM_LogicalDiskBasedOnPartition</a>, to retrieve informations on the active USB Drives on a System (local or remote).</p>
+<p>It might seem redundant (probably because it is), since you just asked for the USB Drives Serial Number. But, you never know what you will need next, and it could be useful to someone else.</p>
+<p>It requires <a href=""https://www.nuget.org/packages/System.Management/"" rel=""nofollow noreferrer"">Microsoft .Net System.Management 4.5</a> for .Net Core 2.1 (NuGet Package)<br />
+Can be easily found and installed using the Visual Studio <code>NuGet Package Manager</code>.<br />
+About <code>Linux</code> support, read here:<br />
+<a href=""https://www.phoronix.com/scan.php?page=news_item&amp;px=Windows-WMI-Linux-4.13"" rel=""nofollow noreferrer"">Windows Management Instrumentation Now A Formal Bus With Linux 4.13</a></p>
+<p>Also, keep an eye out for <a href=""https://blogs.msdn.microsoft.com/dotnet/201","Q: Reliably detecting presence of external hardware
+A: <p>Since you can be querying all the devices in parallel, this method scales across devices, but not across the protocols/baudrates.</p>
+
+<p>Every USB device can indicate its manufacturer, description, serial number, etc. I very much doubt that those will in fact be identical, since in spite of using the FTDI chip, the vendors can put custom Manufacturer and Description <em>strings</em>, while keeping the VID and PID unchanged to avoid the need to pay the ""tax"" needed to sign a custom variant of the driver.</p>
+
+<p>For FTDI devices, there's a rather crude <a href=""http://www.ftdichip.com/Support/Knowledgebase/index.html?wherecanifindport.htm"" rel=""nofollow"">driver-specific way of getting the device information</a>. Alternatively, you can use the always-present D2XX functionality, query the devices <em>there</em>, use <code>FT_GetComPortNumber</code> to get the port number, and then proceed to open it using the regular Windows-style com port APIs.</p>
+
+<p>If the devices are truly not different at all (make sure you check that first!!!), then the best you can do is cache the protocol that last worked on a given com port number, and try that one first for a given com port. If it fails, you enumerate other protocols.</p>
+","Q: Listing USB devices via their USB class
+A: <p><a href=""https://learn.microsoft.com/en-us/uwp/api/windows.devices.serialcommunication.serialdevice.getdeviceselector"" rel=""nofollow noreferrer""><code>SerialDevice.GetDeviceSelector()</code></a> can be used to answer the specific scenario I had of enumerating serial devices.</p>
+<pre><code>DeviceInformationCollection deviceSearchResults = await DeviceInformation.FindAllAsync(SerialDevice.GetDeviceSelector());
+</code></pre>
+<hr />
+<p>But looking at the question of how can the class, subclass, and protocol be used to list the same information, it is unclear.</p>
+<pre><code>UsbDevice.GetDeviceClassSelector(new UsbDeviceClass
+{
+    ClassCode = 0x02,
+    SubclassCode = 0x02,
+    ProtocolCode = 0x01
+});
+</code></pre>
+<p>The code above generates the string</p>
+<pre><code>System.Devices.InterfaceClassGuid:=&quot;{DEE824EF-729B-4A0E-9C14-B7117D33A817}&quot; AND System.Devices.InterfaceEnabled:=System.StructuredQueryType.Boolean#True AND System.DeviceInterface.WinUsb.UsbClass:=2 AND System.DeviceInterface.WinUsb.UsbSubClass:=2 AND System.DeviceInterface.WinUsb.UsbProtocol:=1
+</code></pre>
+<p>There were two reasons this was not working.</p>
+<p>The first can be seen when looking at the <code>System.Devices.InterfaceClassGuid</code>. The value of this property for the serial ports listed was not <code>DEE824EF-729B-4A0E-9C14-B7117D33A817</code> but <code>86e0d1e0-8089-11d0-9ce4-080","Q: retrieving the serial number of a USB keyboard under Windows
+A: <p>I recommend this book <a href=""http://www.lvr.com/usbc.htm"" rel=""nofollow noreferrer"">USB Complete</a>. Chapter 4 Enumeration: How the Host Learns about Devices has the information you need.</p>
+
+<p><a href=""http://www.lvr.com/usb.htm"" rel=""nofollow noreferrer"">This page</a> has many links to information and for you links to libraries and utilities you can use. </p>
+"
+P3-524006,"Question title: Does WebCodecs support transparency of an HEVC stream?
+Tags: google-chrome, hevc, webcodecs
+Question body: I checked out this demo from the webcodecs repo and I was playing around with the HEVC decoding, which works from Chrome 107 I believe.
+
+However, when I tried with an HEVC that utilizes transparency, the transparent part is drawn with black. I played the same video using the video element and it was transparent. I'm wondering, is it possible to preserve the transparent using the VideoDecoder?","Q: Why won't transparent video work on Safari, despite the codec being compatible and correct?
+A: <p>The issue here is that you are listing the <code>.webm</code> source first in your <code>video</code> tag. Browsers will use the first supported <code>source</code>, and Safari does support <code>.webm</code> containers. Since Chrome et al do not support <code>.mov</code> (Quicktime) containers, you can instead invert the order, showing the <code>.mov</code> option first in the list. Chrome will skip over it and use the <code>.webm</code> file, and Safari will happily use the <code>.mov</code> version.</p>
+","Q: How to get a web video with alpha transparency to play in mobile safari?
+A: <blockquote>
+<p>This <a href=""https://css-tricks.com/overlaying-video-with-transparency-while-wrangling-cross-browser-support/"" rel=""nofollow noreferrer"">CSS Tricks article</a> shows a great example of what I am trying to accomplish.</p>
+</blockquote>
+<p>I am on Windows too so I cannot confirm a working Answer, but try...</p>
+<p><strong>(1)</strong> Test by using only one source for iOS (it must be either MOV or MP4) with &quot;hevc&quot; as the codec.</p>
+<pre><code>&lt;video width=&quot;600&quot; autoplay loop muted playsinline&gt;
+  &lt;source src=&quot;movie_HEVC.mov&quot; type='video/quicktime; codecs=&quot;hevc&quot;'&gt;
+&lt;/video&gt;
+</code></pre>
+<p><strong>(2)</strong> On Windows, try using FFmpeg to <a href=""https://ottverse.com/ffmpeg-convert-to-apple-prores-422-4444-hq/"" rel=""nofollow noreferrer"">encode Pro-Res 444 video</a>.</p>
+<pre><code>ffmpeg -i inputfile.mp4 -c:v prores_ks -profile:v 3 -qscale:v N -vendor apl0 -pix_fmt yuv422p10le -s 800x600 -r 30 output.mov
+</code></pre>
+","Q: Encode video with H.265 HEVC in Android
+A: <p><a href=""https://developer.android.com/reference/android/media/MediaRecorder.VideoEncoder.html"" rel=""nofollow"">https://developer.android.com/reference/android/media/MediaRecorder.VideoEncoder.html</a></p>
+
+<p>There is now a greyed out VideoEncoder option for HEVC(H.265).</p>
+
+<p>If you change the API level in the navigation bar on the left side of the screen to API 24, HEVC becomes revealed.</p>
+
+<p>I think this means we can expect HEVC support once API 24 is available. </p>
+
+<p>Cheers</p>
+","Q: How do I specify the HEVC codec in the HTML5 video source type attribute?
+A: <p>You can check if the browser supports hevc code by using this link
+<a href=""https://cconcolato.github.io/media-mime-support/#other_video_codecs"" rel=""nofollow noreferrer"">https://cconcolato.github.io/media-mime-support/#other_video_codecs</a></p>
+<p>And depending on hevc profile, you must specify the type of codec
+<a href=""https://i.sstatic.net/zYYa4.png"" rel=""nofollow noreferrer"">1</a></p>
+","Q: Get Safari to prefer HEVC in HTML 5 video tag
+A: <p>First make sure your HEVC video is encoded correctly so it can be played back by Safari. Test this by removing all sources from the video tag except the one pointing to your HEVC video. If Safari plays it, continue to the next step, otherwise fix the video file.</p>
+<p>Once you are sure the HEVC video is compatible with Safari, give the browser a hint about the codecs by using the <code>type</code> property in the <code>source</code> tags. So far you're only telling the browser that a MP4 container is used for both the HEVC and the H.264 source. Browsers would have to download parts of the files in order to figure out which of the files are compatible, usually in order of the <code>source</code> tags.</p>
+<p>You can/should specify details about all codecs used, including video codec and if audio is involved, the audio codecs as well.</p>
+<ul>
+<li><code>avc1</code> stands for H.264</li>
+<li><code>hvc1</code> stands for H.265 (HEVC)</li>
+</ul>
+<p>For your example, the shortest version would be this:</p>
+<pre><code>&lt;video&gt;
+    &lt;source src=&quot;film_WebM.webm&quot; type=&quot;video/webm&quot;&gt;
+    &lt;source src=&quot;film_HEVC.mp4&quot; type='video/mp4; codecs=&quot;hvc1&quot;'&gt;
+    &lt;source src=&quot;film.mp4&quot; type='video/mp4; codecs=&quot;avc1&quot;'&gt;
+&lt;/video&gt;
+</code></pre>
+<p>Also see: <a href=""https://"
+P3-266048,"Question title: DateFormatter returning string with incorrect language
+Tags: ios, swift, iphone, nsdateformatter
+Question body: I'm trying to show a formatted date at my device's language but it keeps showing in English (even though the device is set to Portuguese).
+
+At my ViewController I created a date:
+
+let todaysDate: Date = Date()
+
+And I call this function (that it's an extension of Date):
+
+func getFullDate() -> String {
+ let dateFormatter = DateFormatter()
+ dateFormatter.dateFormat = ""dd MMMM yyyy""
+ dateFormatter.calendar = Calendar.current
+ dateFormatter.locale = Locale.current
+ return dateFormatter.string(from: self)
+}
+
+The output is always in English:
+
+08 March 2019
+
+I also checked if the Locale.current is correct in the terminal and I got:
+
+▿ en_BR (current)
+
+I don't want to define the language hardcoded because I want to support other languages, but it's not working. Could you please give me any tips on how to solve this?","Q: DateTime supported language for formatting?
+A: <p>I would imagine all languages that the OS supports (considering that is where the information comes from).</p>
+
+<p>Here is a list of all <a href=""http://msdn.microsoft.com/en-us/goglobal/bb896001.aspx"" rel=""nofollow"">default supported languages by OS</a>.</p>
+","Q: DateTime supported language for formatting?
+A: <p>You can use <a href=""http://msdn.microsoft.com/en-us/library/system.globalization.cultureinfo.getcultures.aspx"" rel=""nofollow""><code>CultureInfo.GetCultures</code></a> to get all supported cultures.</p>
+
+<pre><code>CultureInfo[] cultures = CultureInfo.GetCultures(CultureTypes.AllCultures &amp; ~CultureTypes.NeutralCultures);
+string allTranslatedJanuaries = 
+    string.Join(Environment.NewLine, cultures.Select(c =&gt;
+        String.Format(""{0}: {1}"", c.EnglishName, c.DateTimeFormat.GetMonthName(1))));
+</code></pre>
+
+<p>Here's a demo: <a href=""http://ideone.com/9CUjK"" rel=""nofollow"">http://ideone.com/9CUjK</a></p>
+
+<p>On my server 352 cultures are installed, upon ideone only 112.</p>
+","Q: DateTime supported language for formatting?
+A: <p>The set of supported cultures will be the set of <a href=""http://msdn.microsoft.com/en-us/library/ms172469.aspx"" rel=""nofollow"">custom cultures</a> that have been installed on the box plus the set of predefined cultures (for .Net 3.5 and below or Vista and below this is a fixed set, but for .Net 4 and above on Win7 and above, this is predefined cultures for the OS that it is running on).</p>
+
+<p>If a language isn't supported, you can create a custom culture. This does require admin privilege to install.</p>
+","Q: Change default format for DateTime parsing in ASP.NET Core
+A: <pre><code>              using System;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Threading.Tasks;
+        using Microsoft.AspNetCore.Builder;
+        using Microsoft.AspNetCore.Hosting;
+        using Microsoft.Extensions.Configuration;
+        using Microsoft.Extensions.DependencyInjection;
+        using Microsoft.Extensions.Logging;
+        using Microsoft.Extensions.Options;
+        using System.Globalization;
+        using Microsoft.AspNetCore.Localization;
+
+        namespace coreweb
+        {
+            public class Startup
+            {
+                public Startup(IHostingEnvironment env)
+                {
+                    var builder = new ConfigurationBuilder()
+                        .SetBasePath(env.ContentRootPath)
+                        .AddJsonFile(""appsettings.json"", optional: true, reloadOnChange: true)
+                        .AddJsonFile($""appsettings.{env.EnvironmentName}.json"", optional: true)
+                        .AddEnvironmentVariables();
+
+                    if (env.IsDevelopment())
+                    {
+                        // This will push telemetry data through Application Insights pipeline faster, allowing you to view results immediately.
+                        builder.AddApplicationInsightsSettings(developerMode: true);
+                    }
+                    Configuration = builder.Build();
+                }
+
+                public IConfigurationRoot Configuration { get; }
+
+                // This method gets called by the runtime. Use this method to add services to the container.
+                public void ConfigureServices(IServiceCollection services)
+                {
+                    // ... previous configuration not shown
+                    services.AddMvc();
+                    services.Configure&lt;RequestLocalizationOptions&gt;(
+                        opts =&gt;
+                        {
+                            var supportedCultures = new[]
+                            {
+
+                        new CultureInfo(""de-DE""),
+                            };
+
+                            opts.DefaultRequestCulture = new RequestCulture(""de-DE"");
+                    // Formatting numbers, dates, etc.
+                    opts.SupportedCultures = supportedCultures;
+                    // UI strings that we have localized.
+                    opts.SupportedUICultures = supportedCultures;
+                        });
+                }
+
+                // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
+               ","Q: Change default format for DateTime parsing in ASP.NET Core
+A: <p>I had same problem ad almost got mad. I tried everthing with no sucsses. First I found a workaround to solve part of my problem:</p>
+
+<p><strong>Workaround:</strong></p>
+
+<pre><code>string data1 
+string horainicio 
+string horafim
+
+var ageData = new AgendaData();
+var user = await _userManager.GetUserAsync(User);
+string usuario = user.Id;
+int empresa = user.IdEmpresa;
+int Idprospect = Convert.ToInt32(prospect);
+int minutos = 0;           
+var tipoAgenda = TipoAgenda.Contato;
+
+var provider = CultureInfo.InvariantCulture;
+provider = new CultureInfo(""en-US"");            
+string formato = ""dd/MM/yyyy HH:mm"";
+
+var dataInicio = DateTime.ParseExact(data1 + "" "" + horainicio, formato, provider);
+var dataFim = DateTime.ParseExact(data1 + "" "" + horafim, formato, provider);           
+var dataAlerta = dataInicio.AddMinutes(-minutos);
+</code></pre>
+
+<p>But, this way i aways have to set invariantculture to all my datetime. I found the solution setting my culture at the configure on startup.cs.</p>
+
+<p><strong>Set Culture on startup.cs</strong></p>
+
+<pre><code> public void Configure(IApplicationBuilder app, IHostingEnvironment env, ILoggerFactory loggerFactory, CRMContext context)
+        {
+            loggerFactory.AddConsole(Configuration.GetSection(""Logging""));
+            loggerFactory.AddDebug();
+
+            if (env.IsDevelopment())
+            {
+                app.UseDeveloperExceptionPage();
+                app.UseDatabaseErrorPage();
+                app.UseBrowserLink();
+            }
+            else
+            {
+                app.UseExceptionHandler(""/Home/Error"");
+            }
+
+            //Fixar Cultura para en-US
+            RequestLocalizationOptions localizationOptions = new RequestLocalizationOptions
+            {
+                SupportedCultures = new List&lt;Culture"
+P3-621139,"Question title: Query a specific value with Pivot Table mySQL
+Tags: php, mysql, wordpress, pivot-table, gravity-forms-plugin
+Question body: I have searched all over the internet and I have had no luck in finding the answer to my question. I hope this has not specifically been posted yet, but if you can point to where i can find the answer I would appreciate it. 
+
+I was able to take the following table data below:
+
+id lead_id form_id field_number value
+1 1 1 1 Hosker
+2 1 1 7 b**********@yahoo.com
+3 1 1 6 Hyundai Tournament of Champions
+4 1 1 3 Adam Scott
+5 1 1 4 Harris English
+6 1 1 5 2014-01-02 23:59:47
+7 1 1 8 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+And get the result below using this query string:
+
+SELECT id, lead_id, form_id, 
+MAX(case when field_number = 1 then value end) username, 
+MAX(case when field_number = 7 then value end) email, 
+MAX(case when field_number = 6 then value end) tournament_name, 
+MAX(case when field_number = 3 then value end) primary_golfer, 
+MAX(case when field_number = 4 then value end) backup_golfer, 
+MAX(case when field_number = 5 then value end) date, 
+MAX(case when field_number = 8 then value end) tournament_id 
+FROM `wp_rg_lead_detail` GROUP BY lead_id
+
+id lead_id form_id field_number value value value value value value value
+ 1 1 1 1 Hosker b**********@yahoo.com Hyundai Tournament of Champions Adam Scott Harris English 2014-01-02 23:59:47 5b409692-e9ed-486e-8d77-7d734f1e023d
+
+I just want that query string to only pull the related data when the value of the tournament_id column equals a specific value. How would I do that?","Q: Get last rows where value is 0
+A: <p>Pretty much, you need:</p>
+<ul>
+<li>The last record of each competitor with <code>accepted = 0</code></li>
+<li>Only those competitors that do not have another record with <code>accepted = 1</code></li>
+</ul>
+<p>Other answers use <code>time</code>, so I provide an alternative without using that column. I decided to do this since you don't mention it at all, so I don't know how reliable it could be for what you need.</p>
+<pre class=""lang-sql prettyprint-override""><code>SELECT p.* 
+FROM pesajes p
+    JOIN (
+        SELECT MAX(id) AS id, SUM(accepted) AS criteria
+        FROM pesajes 
+        GROUP BY championship, competitor
+    ) filter ON filter.id = p.id AND filter.criteria = 0;
+</code></pre>
+<p>This will work in MySQL 5.5 up to 8.0.</p>
+<p>And <a href=""https://dbfiddle.uk/?rdbms=mysql_8.0&amp;fiddle=c3f582ac2a0e45beadd57c1bb6c42967"" rel=""nofollow noreferrer"">here is the fiddle</a>.</p>
+","Q: Wordpress SQL Query to combine column data for all rows
+A: <p>Although I did play devils advocate in the comments regarding normalization, this table layout does seem pretty braindead.  However, if you are unable to normalize the database tables and have to work with what you have, you can technically do what you ask with a rather hacky sql statement:</p>
+
+<pre><code>
+SELECT count(user_id) as TotalWishes
+FROM table_name
+WHERE (
+ (post_id LIKE 'n,%') OR
+ (post_id LIKE '%,n,%') OR
+ (post_id LIKE '%,n')
+ )
+</code></pre>
+
+<p>where n in this example is the number of your post.</p>
+
+<p>I felt dirty even writing that, but in the strictest interpretation of your question, this query should do what you're looking for.</p>
+","Q: Finding the second greatest value out of a set of columns
+A: <p>If you have no ties, you can use another <code>case</code> expression:</p>
+
+<pre><code>select (case when score1 not in (least(score1, score2, score3), greatest(score1, score2, score3))
+             then 'score1'
+             when score1 not in (least(score1, score2, score3), greatest(score1, score2, score3))
+             then 'score2'
+             when score1 not in (least(score1, score2, score3), greatest(score1, score2, score3))
+             then 'score3'
+        end) as second_score
+</code></pre>
+
+<p>This does <em>not</em> generalize well to more columns.</p>
+
+<p>If this is something you need, I would recommend changing your data model so you have the data in <em>rows</em> not <em>columns</em>:</p>
+
+<pre><code>id    score    score_number
+123      14         1
+123     561         2
+123     580         3
+. . .  
+</code></pre>
+
+<p>Your questions would then be much simpler to answer.</p>
+","Q: Transpose MySQL query - need rows into columns
+A: <p>You need to perform a <code>PIVOT</code> operation, which is not supported natively in MySQL (unlike some other RDBMS).</p>
+
+<p>The closest you can get is to construct SQL along the following lines:</p>
+
+<pre><code>SELECT   ProductId,
+         GROUP_CONCAT(IF(Name='Brand Name'          ,value,NULL))
+           AS `Brand Name`,
+         GROUP_CONCAT(IF(Name='Ethernet Technology' ,value,NULL))
+           AS `Ethernet Technology`,
+         GROUP_CONCAT(IF(Name='Form Factor'         ,value,NULL))
+           AS `Form Factor`,
+         GROUP_CONCAT(IF(Name='Media Type Supported',value,NULL))
+           AS `Media Type Supported`
+FROM     search_export
+GROUP BY ProductId
+</code></pre>
+
+<p>If the possible <code>Name</code> values are dynamic, you could generate such SQL in a higher level language from the results of:</p>
+
+<pre><code>SELECT DISTINCT Name FROM search_export
+</code></pre>
+
+<p>Indeed, one could even use SQL itself:</p>
+
+<pre><code>SELECT CONCAT('
+         SELECT   ProductId, ',
+       GROUP_CONCAT('
+                  GROUP_CONCAT(IF(Name=',QUOTE(Name),',value,NULL))
+                    AS `',REPLACE(Name,'`','``'),'`'
+       ), '
+         FROM     search_export
+         GROUP BY ProductId
+       ')
+INTO @sql
+FROM (
+  SELECT DISTINCT Name FROM search_export
+) t;
+
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+</code></pre>
+
+<p>Note that if there are a lot of different <code>Name</code> values, you may need to increase <a href=""http://dev.mysql.com/doc/en/server-system-variables.html#sysvar_group_concat_max_len"" rel=""noreferrer""><code>group_concat","Q: MySQL, Adding two columns recursively after comparing them
+A: <p>You want the <code>max()</code> window function:</p>
+
+<pre><code>select t.*, max(column1) over (partition by id) as column2
+from t;
+</code></pre>
+
+<p>MySQL does not support window functions.  You can do this using a <code>join</code> and <code>group by</code>:</p>
+
+<pre><code>select t.*, tt.column2
+from t join
+     (select id, max(column1) as column2
+      from t
+      group by id
+     ) tt
+     on t.id = tt.id;
+</code></pre>
+"
+P3-809754,"Question title: .Net 9.0 Maui needed from november first to be able to release new version to Google play store?
+Tags: xamarin.forms, maui, google-play-console, .net-9.0
+Question body: I got a message today from the google play console stating that my app must support 16 kb memory page sizes by november 1, 2025. If I don't fix this by november 1st 2025 I will not be able to release update for these apps anymore.
+
+I've been trying to figure out today what needs to be done for my Maui apps and 1 Xamarin.Forms app.
+
+Do I get it correctly that I have to upgrade my maui apps to .Net 9.0, because this supports android target framework 35 (net9.0-android35) and I need this target framework to handle the 16kb issue?
+
+I found this on the microsoft website:
+
+And the experiments I did seem to point in this direction.
+
+So the question is do I need to upgrade to .Net maui 9.0 for this and also start with transforming that 1 Xamarin.Forms app to Maui to get this 16kb issue worked out, or are there other (less intruisive) solutions?","Q: play store release Error This release will cause a significant drop in the number of devices your apps supports
+A: <p>As mentioned in the <a href=""https://learn.microsoft.com/dotnet/maui/whats-new/dotnet-9?view=net-maui-9.0#64-bit-architectures-by-default"" rel=""nofollow noreferrer"">release notes</a>, Android now just builds 64-bit architectures by default.</p>
+<p>If you still want to support the other architectures too (and thus not lose a number of supported devices) you can reenable 32-bits architectures again by adding this to your csproj file:</p>
+<pre class=""lang-xml prettyprint-override""><code>&lt;RuntimeIdentifiers Condition=&quot;$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'&quot;&gt;android-arm;android-arm64;android-x86;android-x64&lt;/RuntimeIdentifiers&gt;
+</code></pre>
+","Q: Will Xamarin forms application support IOS 18?
+A: <p>No. The support already ended and repo has been archived. So, no more support for Xamarin, please migrate it to <a href=""https://learn.microsoft.com/en-gb/dotnet/maui/migration/?view=net-maui-8.0&amp;WT.mc_id=dotnet-35129-website"" rel=""nofollow noreferrer"">.NET Maui</a></p>
+<blockquote>
+<p>Xamarin support ended on May 1, 2024 for all Xamarin SDKs including
+Xamarin.Forms. Android API 34 and Xcode 15 SDKs (iOS and iPadOS 17,
+macOS 14) are the final versions Xamarin targets from existing Xamarin
+SDKs (that is, no new APIs are planned).</p>
+</blockquote>
+","Q: Can Xamarin.forms target android 14 ( sdk 34)?
+A: <p>I tested the Xamarin project and it can run on the Android 14. You can change the sdk version to 34.</p>
+<pre><code> &lt;uses-sdk android:minSdkVersion=&quot;21&quot; android:targetSdkVersion=&quot;34&quot; /&gt;
+</code></pre>
+<p>Xamarin support will end on May 1, 2024 for all Xamarin SDKs including Xamarin.Forms. Android API 34 and Xcode 15 SDKs (iOS and iPadOS 17, macOS 14) will be the final versions Xamarin will target from existing Xamarin SDKs (i.e. no new APIs are planned). It is recommended that you can use the MAUI or migrate the project to the MAUI.</p>
+","Q: Suggestion for upgrading from Xamarin Forms for Android App
+A: <p>It's recommended to <a href=""https://learn.microsoft.com/en-us/dotnet/maui/migration/upgrade-assistant?view=net-maui-8.0&amp;tabs=vswin"" rel=""nofollow noreferrer"">update the Xamarin. Forms project to .NET MAUI</a>.</p>
+<p>.NET MAUI is open-source and is the evolution of Xamarin.Forms, extended from mobile to desktop scenarios, with UI controls rebuilt from the ground up for performance and extensibility.</p>
+<p>It will be supported for a long time.</p>
+","Q: Xamarin to MAUI Migration - After MAUI migration, Android app uploaded for open testing is not visible in google playstore
+A: <p>After many attempts, we are able to find out the root cause finally. Sharing this so that it will be helpful to consider, if anyone else also faces the issue in future.</p>
+<p><strong>Root cause :</strong></p>
+<p><strong>The MAUI aab that we have uploaded for open testing is having build number less than that of the existing playstore Xamarin aab.</strong></p>
+<p>(Though, I feel strange that playstore didn't reject it or warn us when we uploaded it for open testing).</p>
+<p><strong>More details about how we found it:</strong></p>
+<p>We use github workflows to generate alpha, beta and playstore apks.
+There is one step in the workflow, as shown below, where we invoke a github action to generate a build number for aab.</p>
+<pre><code>- name: Generate playstore build number
+   uses: einaregilsson/build-number@v3
+   with:
+     token: {secret-token}
+     prefix: playstore-android
+</code></pre>
+<p>The above action is helpful to generate aab with sequential build numbers (Example : if current production aab build number is 25, the above action generates the build 26)</p>
+<p>Also in the above github action, the &quot;prefix&quot; is something that differs between alpha, beta and playstore aab.</p>
+<p>So please note that, <strong>you should be using same prefix that you used for Xamarin Playstore aab generation to avoid upgrade testing issues</strong></p>
+<p>As we changed it unknowingly for MAUI, we faced issues untill now.</p>
+<p><strong>Reference :</strong>
+<strong><a href=""https://github.com/einaregil"
+P3-585258,"Question title: Unable to connect to Sybase ASE 16.0 at server
+Tags: linux, windows, client-server, sybase, sap-ase
+Question body: I am trying to connect to Sybase ASE version 16.0 installed at linux server through a windows client. However, I am unable to do so.
+Please help me with an sql editor that supports Sybase ASE 16.X and Windows OS.
+Also kindly help me with the steps to connect to the DB in client server architecture.
+
+I am new to Sybase and Databases so excuse me if I asked something too obvious.
+
+Thank you in anticipation.","Q: How to connect to Sybase database from .net core
+A: <p>You have a couple of options of connecting to an ASE database in .net core:</p>
+
+<ol>
+<li>Set up an ODBC Data Source for your Sybase Database and use the <a href=""https://www.nuget.org/packages/System.Data.Odbc"" rel=""noreferrer""><code>System.Data.Odbc</code></a> namespace/package on nuget. This package is currently in pre-release and targets <code>.net core 2.0+</code>.
+
+<ul>
+<li>If you can't upgrade to <code>2.0</code> or <code>2.1</code> then this option is not viable.</li>
+<li>For a while I tried using this package, but had issues when it came to retrieving return values from procedure calls. Also the lack of support for named parameters was quite annoying.</li>
+</ul></li>
+<li>Use the <a href=""https://www.nuget.org/packages/AdoNetCore.AseClient"" rel=""noreferrer""><code>AdoNetCore.AseClient</code></a> namespace/package on nuget.
+
+<ul>
+<li>I started writing this due to my frustrations in using ODBC, and seeing no alternative</li>
+<li>This is intended to support <code>.net core 1.0</code>, <code>1.1</code>, <code>2.0</code> (and <code>2.1</code> when it is released), and <code>framework 4.6</code>. The reason for <code>4.6</code> support is so that it can be a drop-in replacement.</li>
+<li>If you want to read the sources/documentation and figure out if it's the right fit for you, it's <a href=""https://github.com/DataAction/AdoNetCore.A","Q: What are the minimum requirements for Sybase ASE 15.7?
+A: <p>All that information can be found in the <a href=""http://infocenter.sybase.com/help/index.jsp?topic=/com.sybase.infocenter.dc35888.1570/doc/html/jon1256241632272.html"" rel=""nofollow"">""Installation Guide Adaptive Server Enterprise 15.7 for Windows""</a>, under System Requirements.  From that documentation:
+Windows Requirements
+Windows X86 and X64 System Requirements Operating System Hardware Supported Protocols 
+Windows 2008 R2
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows XP Professional SP1 or higher
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows Vista
+ •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows 7 •Intel Xeon EM64T 
+•AMD Opteron 
+ •TCP 
+•Named pipes (not supported for LDAP server connections) </p>
+
+<p>Windows X86 memory requirements are:
+•Minimum RAM for Adaptive Server – 80MB
+•Minimum RAM per additional user, with default stack size, packet size, and user log cache size – 156KB
+•Default user stack size – 41KB
+Windows X64 memory requirements are:
+•Minimum RAM for Adaptive Server – 127MB
+•Minimum RAM per additional user, with default stack size, packet size, and user log cache size – 83KB
+•Default user stack size – 73KB
+The value of minimum RAM per additional user depends on the connection needs. See the System Administration Guide for information about configuring memory.</p>
+
+<p>Use","Q: Connect to Oracle Database with ASP .Net Core
+A: <p>The full .NET Framework is supported in RC2 and beyond. </p>
+","Q: Sybase Features
+A: <p>Both are not supported by ASE 12.5</p>
+","Q: Converting Sybase Database to MSSQL Database Error loading database objects Microsoft SQL Server Migration Assistant
+A: <p>I opened an incident with Microsoft, their recommendation was to run the SQL Server Migration Assistant (SSMA) from a workstation that did not have Microsoft SQL Server installed on the same machine. This fixed the problem, however there was no mention on the SSMA download site stating that the Migration Assistant needs to run on a separate computer. In addition, the error message could have been more verbose letting me know what the problem was instead of costing me one of my two annually allotted Microsoft incidents.</p>
+"
+P3-908098,"Question title: RethinkDB (Python) Change Feed - How to avoid blocking?
+Tags: rethinkdb, rethinkdb-python
+Question body: New to RethinkDB and want to make sure I'm getting this right.
+
+Is a change feed in RethinkDb always blocking?
+
+The following example is given in the docs (https://rethinkdb.com/docs/changefeeds/python/)
+
+feed = r.table('users').changes().run(conn)
+for change in feed:
+ print change)
+
+running this in the main thread will block the thread forever. So basically I now have it running in a separate thread with a sleep timer. 
+
+This starts to feel a whole lot like polling, isn't the whole idea to not have to do that?
+
+So here's the questions:
+
+Is there a callback version of this I've missed?
+
+Is running the change feed loops in threads what's suggested? Any problems with doing so?
+
+Is it the same in node.js? (remember seeing a some callbacks in the node.js examples, but perhaps that was just the async .run call)
+
+Haven't been able to find any real-world examples of this in use, the docs simply tells you to open a separate terminal window / python process and run it there.
+
+Appreciate any help / clarification, thanks!","Q: OnChange on a table is available in golang driver - rethinkDB?
+A: <p>Sorry for the delayed reply I dont check StackOverflow as often as I should.</p>
+
+<p>GoRethink actually does offer support for Changefeeds. Unfortunately the documentation is currently a bit lacking and I hope to work soon, until then I recommend having a look at the tests. Hopefully that should give you an idea on how to use them.</p>
+
+<p><a href=""https://github.com/dancannon/gorethink/blob/master/query_table_test.go#L215"" rel=""nofollow"">https://github.com/dancannon/gorethink/blob/master/query_table_test.go#L215</a></p>
+
+<p>If you have any further questions regarding change feeds or any other issues with the driver let me know.</p>
+","Q: Does RethinkDb support push updates on complex JOIN/Group by type of query
+A: <p>RethinkDB currently doesn't support changefeeds on joins.  You can track progress on that feature at <a href=""https://github.com/rethinkdb/rethinkdb/issues/3997"" rel=""nofollow"">https://github.com/rethinkdb/rethinkdb/issues/3997</a> .  You can get changefeeds on individual tables and do subqueries based on the changes to that table, however (<code>r.table('test').changes().concatMap(whatever)</code>).</p>
+","Q: Event listener in python script on a server
+A: <p>In general, there are two ways you can detect changes in the database (or anywhere else, in fact):</p>
+
+<ul>
+<li><p><strong>Polling</strong> - query the database regularly from your code and detect changes in your Python code. This approach is simple and straightforward, although it may indeed be a bit wasteful on the resources, if you poll too frequently.</p></li>
+<li><p><strong>Notifications</strong> - configure the database to track changes and notify your application. This method might seem more reasonable in terms of resource usage, but it is may turn out to be so annoying and messy to implement that you would not want to go this way unless you are forced to.
+In the most general case this approach will require you to:</p>
+
+<ul>
+<li>Decide on a way to notify your application (e.g. keep a network socket open, listen to OS signals, track an open file or a pipe, etc).</li>
+<li>Implement a <a href=""http://dev.mysql.com/doc/refman/5.1/en/faqs-triggers.html"" rel=""nofollow"">trigger</a> in the database that will react to row insertions or deletions and invoke the notification process (e.g. execute a script that will send a message to your server).</li>
+<li>If your application and the database server run on different machines, you might need to think about having a queue inbetween to make sure the notifications are not lost in transit.</li>
+</ul>
+
+<p>Alternatively, if your database is only changed from one other application, you can configure <em>that</em> application to send you notifications whenever something changes. If your database does not support triggers, this may be your only chance (if any) to implement the notification-based solution.</p></li>
+</ul>
+","Q: Is rethinkdb suitable for a chat application
+A: <p>RethinkDB is a good choice for a chat application. In fact, its <a href=""http://rethinkdb.com/docs/changefeeds/javascript/"" rel=""nofollow"">realtime changefeeds</a> are specifically designed to make it easy to build these kinds of realtime applications.</p>
+
+<p>The FAQ actually states:</p>
+
+<blockquote>
+  <p>In some cases RethinkDB trades off write availability in favor of data consistency. If high write availability is critical and you don’t mind dealing with conflicts you may be better off with a Dynamo-style system like Riak.</p>
+</blockquote>
+
+<p>Write availability is not the same as write throughput. RethinkDB's write throughput is more than capable of handling thousands of concurrent users (most databases will do fine in this respect).</p>
+
+<p>Regarding write availability: RethinkDB favors consistency, whereas Riak favors availability. This set of tradeoffs is commonly referred to as the CAP theorem, which states that in one distributed system it is impossible to achieve all three properies: consistency, availability, and partition tolerance.</p>
+
+<p>You can read more about what this means in the <a href=""http://rethinkdb.com/docs/architecture/#cap-theorem"" rel=""nofollow"">RethinkDB architecture FAQ</a>.</p>
+","Q: Python script making multiple web requests to update values using threading.Timer
+A: <blockquote>
+<p>Am I going about this the correct way using threading.Timer? I noticed there is also a sched feature that seemed pretty cool, but didn't see the point in using it since it looked like it is mostly used for delaying a certain amount of time and then running a function.</p>
+</blockquote>
+<p>This <a href=""https://stackoverflow.com/questions/35036348/to-execute-a-function-every-x-minutes-sched-or-threading-timer"">SO answer</a> seems to discuss about the difference and need for <code>sched</code> and <code>threading.Timer</code></p>
+<blockquote>
+<p>In order to run this script on a linux box 24/7 would the best way just be to move the code to it and run the main python file in terminal and just leave it open? Or should I be packaging this up as an actual python application?</p>
+</blockquote>
+<p>If you're using <code>threading.Timer</code> just for scheduling the next job, the best would be adding a <code>cron</code> job in the linux box and let the cron handle the work.</p>
+<blockquote>
+<p>Any recommendations on how this code is structured/written would be helpful as well. Something seems off about this global variable approach I am taking.</p>
+</blockquote>
+<p>If you're going with the cron job way of executing, it would be best to pass some arguments to the file and execute the required method and there wouldn't be a need for <code>Timer</code> itself.</p>
+"
+P3-372732,"Question title: Node Js Not Being able to Create Object
+Tags: node.js
+Question body: I'm trying to create an object with node js, but for some reason it's not accepting/remembering the code I'm using:
+
+ users-mbp:~ user$ node
+> var author = { firstName: Alex, lastName: Snail, ""age: 28"", favoritefood: ['lasagna', 'pizza']};
+... author
+... author.lastName
+... c
+> author.lastName
+ReferenceError: author is not defined
+> var author = { firstName: 'Alex', lastName: 'Snail', age: '28', favoriteFood { 'lasagna', 'pizza'}
+... author
+... 
+> author
+ReferenceError: author is not defined
+> author.lastName
+ReferenceError: author is not defined","Q: saving document in mongo using node
+A: <pre><code>var mongoose= require('mongoose');
+mongoose.connect(""****"");
+
+var db = mongoose.connection;
+db.on(‘error’, console.error.bind(console, 'connection error:'));
+
+var personSchema = new mongoose.Schema({
+name : String,
+age : Number,
+favoriteFoods :[String]
+});
+
+var Person = mongoose.model(‘Person’, personSchema);
+
+var createAndSavePerson = function(done) {
+var mr = new Person({
+name: 'Mrdude',
+age: 22,
+favoriteFoods: ['Ice Creame', 'Grills']})
+
+mr.save(function(err,data) {
+if(err)
+  {
+    done(err);
+  }
+else
+{
+    done(null, data);
+}
+});
+
+};
+</code></pre>
+
+<p>this is working fine now i made a mistake in call back function so the properties was not accessible. i was returning ""mr"" which was not right.</p>
+","Q: saving document in mongo using node
+A: <p>You've placed wrong position of callback function.</p>
+
+<p>Your <code>done</code> is callback function which is passed to <code>createAndSavePerson</code>, so it should be call when <code>save</code> is completed.</p>
+
+<pre><code>var mongoose= require('mongoose');
+mongoose.connect(""****"");
+
+var db = mongoose.connection;
+db.on(‘error’, console.error.bind(console, 'connection error:'));
+
+var personSchema = new mongoose.Schema({
+    name : String,
+    age : Number,
+    favoriteFoods :[String]
+});
+
+var Person = mongoose.model(‘Person’, personSchema);
+
+var createAndSavePerson = function(done) {
+ var mr = new Person({
+    name: 'Mrdude',
+    age: 22,
+    favoriteFoods: ['Ice Creame', 'Grills']})
+
+  mr.save(function(err, mr) {
+    return done(err, mr);
+  });
+
+  // Wrong position
+  // done(null, mr); 
+};
+
+
+// Call function when you need
+createAndSave((err, data) =&gt; {
+  if (err) console.log(err);
+  else console.log(data);
+})
+</code></pre>
+","Q: MongoDb relations not connected with other
+A: <p>Please check below code. I created subschema of <code>favorites</code> &amp; <code>recipes</code>, get user details using <code>userId</code> and push <code>favorites</code> object into <code>favorites</code> field   </p>
+
+<pre><code>const mongoose = require('mongoose');
+const Schema = mongoose.Schema;
+
+userSchema = new Schema({
+  name: String,
+  userId: {type: String, required: true},
+  favorites: [favoritesSchema],
+});
+
+favoritesSchema = new Schema({
+  name: String,
+  id: {type: Schema.Types.ObjectId},
+  recipes: [recipeSchema],
+  startOfRecipe: {type: Date},
+
+});
+
+recipeSchema = new Schema({
+  name: {type: String, unique: true},
+});
+
+
+const User = mongoose.model('User', userSchema);
+
+addFav(fav, userId) {
+    return Schema.User.update({_id:userId}, {$set:{$push:{favorites:fav}}})
+}
+</code></pre>
+","Q: when creating an object inside of an object and then adding to the nested object the console only returns ""object"" instead of the value added to it
+A: <p>You may use JSON.stringify:</p>
+
+<blockquote>
+  <p><a href=""https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"" rel=""nofollow"">JSON.stringify(value[, replacer[, space]])</a>: converts a value to JSON notation representing it</p>
+</blockquote>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var bob = {name: ""Bob Smith"", age: 30};
+bob.location = 'new florida';
+bob.favoriteFood = {};
+bob.favoriteFood.american = 'pizza';
+bob.favoriteFood.european = 'not pizza';
+
+console.log(JSON.stringify(bob));</code></pre>
+</div>
+</div>
+</p>
+","Q: free code camp ""MongoDB and Mongoose - Create and Save a Record of a Model
+A: <p>In general, this would be the process:</p>
+<hr />
+<p>Create the schema and the model</p>
+<pre><code>const personSchema = new Schema({
+    name: String,
+    age: Number,
+    favoriteFoods: Array
+})
+
+const Person = mongoose.model('Person', personSchema)
+</code></pre>
+<hr />
+<p>Save a new person based on the model</p>
+<pre><code>var createAndSavePerson = function() {
+  var person = new Person({name: &quot;John Doe&quot;, age: 87, favoriteFoods: [&quot;something&quot;, &quot;something&quot;]});
+
+  person.save(function(err, data) {
+    if (err) {
+     console.log(err)
+    }
+    console.log(data)
+  });
+};
+</code></pre>
+<p>For the purposes of the freeCodeCamp you could just try <code>person.save()</code> instead of the entire function for it.</p>
+"
+P3-552069,"Question title: Pathfinding in a lattice - help to understand example
+Tags: c++, stl, path-finding, lattice
+Question body: I am working on a problem where I calculate the number of possible paths to a lattice of N * N possible options. There have been some mathematical answers that suggest a simple ""combinatorics"" answer, but I have no experience with combinatorics. Searching around I found this relatively short answer, but it does not make much sense to me, even when I try to step through the sequential logic to follow the code.
+
+#include <iostream>
+#include <vector>
+
+uint64_t lattice_path(size_t grid_size)
+{
+ std::vector<uint64_t> grid((grid_size + 1) * (grid_size + 1), 1);
+
+ for (int rows = grid_size - 1; rows >= 0 ; --rows) {
+ for (int cols = grid_size - 1; cols >= 0; --cols) {
+ int pos = (cols * (grid_size + 1)) + rows;
+ grid.at(pos) = grid.at(pos + 1) + grid.at(pos + (grid_size + 1));
+ }
+ }
+ return grid.at(0);
+}
+
+int main()
+{
+ std::cout << ""Paths: "" << lattice_path(20) << std::endl;
+ return 0;
+}
+
+This code was taken from http://tvarley.github.io/blog/euler/cpp/problem_015 this website - (bad author for submitting answers xD) - some edits to make cleaner.
+
+I chose this code because of my goals to use STL containers and method/member functions to solve the problem, but the sequential logic makes little sense to me in this example.
+
+Usually the problems on projecteuler have simpler precursor examples (like the 2x2 grid) which are easy to model out in code by examining sequential logic. Then it is as simple as putting in the larger test. In this case, though, I can't really model out the simple lattice in code.","Q: Number of ways for the Queen
+A: <blockquote>
+<p>I use dp to build an answer but at every step, I have to O(n) operations, which gives me O(n^3) total time.</p>
+</blockquote>
+<p>You can fix that by adding some more arrays.</p>
+<p>Currently, you have a single array <code>dp</code> such that <code>dp[i][j]</code> represents the total number of ways to get from (0, 0) to (i, j) in any sequence of moves.</p>
+<p>I'd suggest augmenting this with three more arrays, one for each direction of the last move to land on a given cell. For example, <code>from_left[i][j]</code> represents the total number of ways to get from (0, 0) to (<em>i</em>, <em>j</em>) in any sequence of moves <em>that ends with a left-to-right move</em>.</p>
+<p>The reason this is useful is that there are only two <em>kinds</em> of ways to land on (<em>i</em>, <em>j</em>+1) coming from the left:</p>
+<ul>
+<li>You can come via (<em>i</em>, <em>j</em>).
+<ul>
+<li>This means that you came from (0, 0) to (<em>i</em>, <em>j</em>) and then moved to (<em>i</em>, <em>j</em>+1). There are exactly <code>dp[i][j]</code> ways to do that.</li>
+</ul>
+</li>
+<li>You can come directly via some square to the left of (<em>i</em>, <em>j</em>).
+<ul>
+<li>The number of ways to do this is the same as the number of ways to come","Q: Best path in a grid
+A: <p>In case you're still stuck on this problem, as the other answers/comments only give you a partial answer -- here's a crack at the problem space.</p>
+
+<p>You can actually use A* with a few modifications to capture a (mostly) unordered M point path. The only things you need to change are the heuristic and the termination criteria.</p>
+
+<p>First you need to change your heuristic to account for paths through M points. The heuristic must be admissible and consistent, so it must equal a value less than or equal the true path cost and it can only decrease as you get closer to the goal (must be monotonic increasing).</p>
+
+<p>You can think of the path you're now taking as M subpaths you must complete, each of which acts as a normal path. Thus for a single point graph (with only a terminating space) you can use a standard heuristic like Euclidean distance. This is a greedy estimate that suggests a straight path is optimal and for which you can't do better under ideal circumstances (it's admissible).</p>
+
+<p>For more than one path the greedy approach similarly says that an unblocked straight path between points is the fastest you can go. It's also still a consistent heuristic because you can't step further away and still have a better score. The hard part is picking which ordering of M points is the fastest without obstructions in order to maintain an admissible heuristic. You can find the optimal choice of M points in a graph where all tiles are walk-able by breadth first searching the Euclidean distance from your current tile to each of M points, to each of M-1 remaining points, ..., to the terminating square. This operation is expensive as you need to do it for each square you reach -- but you can use dynamic programming or search caching to bring the required amortized computation down to O(M) per step.</p>
+
+<p>Now, once","Q: determining a path using recursion
+A: <p>First some comments on your current code:</p>
+
+<h3>Type of <code>reachable</code> property</h3>
+
+<pre><code>maze-&gt;MAZE[row][col].reachable = ""+"";
+</code></pre>
+
+<p>This suggests that <code>reachable</code> is a string, but that is a bit overkill. Define it as a <code>char</code>, and write:</p>
+
+<pre><code>maze-&gt;MAZE[row][col].reachable = '+';
+</code></pre>
+
+<h3>Entry point is also an exit</h3>
+
+<p>In the example maze, you set the start point at <code>(0, 5)</code>, but if the goal is to find the shortest path to exit the maze, then of course it is only one step away: go up, and you're out. This was surely not what you intended, and so for the algorithm to give the correct shortest path, you need to close that exit. I would suggest to work with this modified example maze, where the starting point would be moved to <code>(1, 5)</code>. I marked it with an <code>*</code>:</p>
+
+<pre class=""lang-none prettyprint-override""><code>    #########.#####
+    #....*#.#.....#
+    #.###.#.#####.#
+    #.#...#.......#
+    #...#########.#
+    ###.#.........#
+    #.#.#.#########
+    #.....#.......#
+    #.#####.#####.#
+    #.....#.......#
+    #####.#########
+</code></pre>
+
+<p>Now there is no such short-cut exit any more.</p>
+
+<h3>Unnecessary <code>if</code> conditions</h3>
+
+<p>The four conditions on <code>reachable</code> are unnecessary:</p>
+
+<p>As","Q: Standards for pseudo code?
+A: <p>I recommend looking at the ""Introduction to Algorithms"" book (by Cormen, Leiserson and Rivest). I've always found its pseudo-code description of algorithms very clear and consistent.</p>
+
+<p>An example:</p>
+
+<pre><code>DIJKSTRA(G, w, s)
+1  INITIALIZE-SINGLE-SOURCE(G, s)
+2  S ← Ø
+3  Q ← V[G]
+4  while Q ≠ Ø
+5      do u ← EXTRACT-MIN(Q)
+6         S ← S ∪{u}
+7         for each vertex v ∈ Adj[u]
+8             do RELAX(u, v, w)
+</code></pre>
+","Q: Representing and solving a maze given an image
+A: <p>Here is a solution.</p>
+
+<ol>
+<li>Convert image to grayscale (not yet binary), adjusting weights for the colors so that final grayscale image is approximately uniform. You can do it simply by controlling sliders in Photoshop in Image -> Adjustments -> Black &amp; White.</li>
+<li>Convert image to binary by setting appropriate threshold in Photoshop in Image -> Adjustments -> Threshold.</li>
+<li>Make sure threshold is selected right. Use the Magic Wand Tool with 0 tolerance, point sample, contiguous, no anti-aliasing. Check that edges at which selection breaks are not false edges introduced by wrong threshold. In fact, all interior points of this maze are accessible from the start.</li>
+<li>Add artificial borders on the maze to make sure virtual traveler will not walk around it :)</li>
+<li>Implement <a href=""http://en.wikipedia.org/wiki/Breadth-first_search"" rel=""noreferrer"">breadth-first search</a> (BFS) in your favorite language and run it from the start. I prefer <a href=""http://en.wikipedia.org/wiki/MATLAB"" rel=""noreferrer"">MATLAB</a> for this task. As @Thomas already mentioned, there is no need to mess with regular representation of graphs. You can work with binarized image directly.</li>
+</ol>
+
+<p>Here is the MATLAB code for BFS:</p>
+
+<pre class=""lang-matlab prettyprint-override""><code>function path = solve_maze(img_file)
+  %% Init data
+  img = imread(img_file);
+  img = rgb2gray(img);
+  maze = img &gt; 0;
+  start = [985 398];
+  finish = [26 399];
+
+  %% Init BFS
+  n = numel(maze);
+  Q = zeros(n, 2);
+  M = zeros([size(m"
+P3-137620,"Question title: Kotlin 1.5.31 undefined methods
+Tags: android, android-studio, kotlin
+Question body: Recently I was unable to compile my app because functions like substringAfter or .let {} gives unresolved reference error
+
+Upgrading kotlin-gradle-plugin to 1.6.0 works fine but jetpack compose doesn't support it.
+
+What cause the unresolved reference in kotlin 1.5.31 in android studio I just don't understand
+
+My gradle looks like
+
+classpath ""org.jetbrains.kotlin:kotlin-gradle-plugin:1.5.31""","Q: Android Gradle download library not complete
+A: <p>The Kotlin plugin 1.4.0 doesn't support Android Studio 4.2. For AS 4.2 use the version 1.4.10 of the plugin.</p>
+<p>You can try this two option to install it.</p>
+<ol>
+<li><p>Trying to install it following from <a href=""https://kotlinlang.org/eap/install-eap-plugin.html"" rel=""nofollow noreferrer"">android studio settings</a></p>
+</li>
+<li><p>Manually downloading from <a href=""https://plugins.jetbrains.com/plugin/6954-kotlin/versions/staging"" rel=""nofollow noreferrer"">here</a> and installing it from disk</p>
+</li>
+</ol>
+<p>You can change the version directly on you Gradle file and it will work. But AS will complaint about the difference with the bundled version.</p>
+","Q: Kotlin plugin error in android studio
+A: <p>Other answers cover the basics for this particular library.  But in general:</p>
+
+<p><strong>About the error message...</strong></p>
+
+<p>The ""unsupported format"" error comes when the ABI version number of the class files created by Kotlin does not match the expected used by the Kotlin compiler.  This is no longer an issue with Kotlin 1.0 Betas since the ABI number will not change again for 1.0.  But, there will be one forced recompile at 1.0 release candidate to ensure no old compiler bugs affect libraries or code and everything is rebuilt clean.  Afterwards no issues such as this will exist.</p>
+
+<p>Therefore if a library is not up to date with the same ABI, or hits this last ""1.0 recompile"" you may run into a similar error.  The solution is always to find the updated library.</p>
+
+<p>More about this in the <a href=""http://blog.jetbrains.com/kotlin/2015/12/kotlin-1-0-beta-4-is-out/"" rel=""nofollow"">Kotlin 1.0 Beta 4 announcement</a> ""What's Next"" section:</p>
+
+<blockquote>
+  <p>After the Beta period is over, there will an RC and then 1.0.</p>
+  
+  <p>We would really like to make sure that no code compiled with
+  pre-release versions of Kotlin are kept around after 1.0, so the RC
+  compiler will force recompilation of all the old code. We will
+  coordinate with library maintainers outside JetBrains to make sure
+  that all the widely-used libraries will be recompiled in time.</p>
+  
+  <p>We’ll also take the opportunity to remove some legacy at this point:</p>
+  
+  <ul>
+  <li>remove all the deprecations that","Q: dialogflow_grpc does not satisfy the required Kotlin Gradle plugin version
+A: <p>You are using a very outdated package <code>dialogflow_grpc</code> which was last updated 2-3 years ago and has a pub score of 80/140.</p>
+<p><code>dialogflow_grpc</code> needs to upgrade the &quot;Kotlin Gradle plugin&quot; version.</p>
+<p>Usually, you could create a PR to fix this in the same package but it seems like this package is abandoned by the author.</p>
+<p>I'd recommend looking for a different package that does the same thing or fork this package from <a href=""https://github.com/savelee/dialogflow_grpc_flutter"" rel=""nofollow noreferrer"">GitHub</a>, updating the package, and publishing this package from your account by changing the name a bit.</p>
+","Q: Error compiling kotlin in Windows / Android Studio
+A: <p>Looks like this project uses symbolic links, which are not supported on Windows. To get past this immediate problem, you can copy build.gradle.kts from ../../buildSrc/build.gradle.kts to overwrite the file which contains this single line, but it's likely that you will encounter more problems later on.</p>
+","Q: Kotlin library 'classes.jar' has an unsupported format. Please update the library or the plugin
+A: <p>This issue was resolved with the updated library as mentioned by @ookami.kb</p>
+
+<p><strong>About the error message...</strong></p>
+
+<p>The ""unsupported format"" error comes when the ABI version number of the class files created by Kotlin does not match the expected used by the Kotlin compiler.  This is no longer an issue with Kotlin 1.0 Betas since the ABI number will not change again for 1.0.  But, there will be one forced recompile at 1.0 release candidate to ensure no old compiler bugs affect libraries or code and everything is rebuilt clean.  Afterwards no issues such as this will exist.</p>
+
+<p>Therefore if a library is not up to date with the same ABI, or hits this last ""1.0 recompile"" you may run into a similar error.  The solution is always to find the updated library.</p>
+
+<p>More about this in the <a href=""http://blog.jetbrains.com/kotlin/2015/12/kotlin-1-0-beta-4-is-out/"" rel=""nofollow"">Kotlin 1.0 Beta 4 announcement</a> ""What's Next"" section:</p>
+
+<blockquote>
+  <p>After the Beta period is over, there will an RC and then 1.0.</p>
+  
+  <p>We would really like to make sure that no code compiled with
+  pre-release versions of Kotlin are kept around after 1.0, so the RC
+  compiler will force recompilation of all the old code. We will
+  coordinate with library maintainers outside JetBrains to make sure
+  that all the widely-used libraries will be recompiled in time.</p>
+  
+  <p>We’ll also take the opportunity to remove some legacy at this point:</p>
+  
+  <"

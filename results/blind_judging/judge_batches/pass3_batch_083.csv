@@ -1,0 +1,1152 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-851598,"Question title: .NET NumericTextBox
+Tags: .net, textbox, numerical
+Question body: Does anyone know why Microsoft does not ship a numeric text box with its .NET framework e.g. a text box which would ensure that the characters entered are always a valid number? It's something which is commonly used across applications of different flavours and indeed something which most GUI libraries (well, those that I know) deliver in some way. While it's not that difficult to write your own, it's not trivial either.
+
+So, I'm interested in finding out if anyone can rationalise this omission.
+
+edit: Thanks for the suggestions. Whilst masked text boxes and numeric up-downs have their place; I am interested in a control that looks like a text box but automatically performs validation on key press that the input corresponds to a valid number. In my (admittedly limited) experience, this is something which is used quite a bit (we don't always want the static constraints imposed by masked text boxes, just as we don't always want the up-down controls at the side). 
+
+There are lots of implementations with varying degrees of quality of this on the net and indeed there's even an example of this on the MSDN. 
+
+edit2: Thanks guys, so it sounds like the numeric up-down is the .NET control to use for numeric input only (and the reason why we don't actually have an explicit numeric text box control). It would have been great if it automatically disallowed the input of non-numeric characters (on keypress, on paste etc) but I guess it's good enough that it performs the validation when the control loses focus. And, one could do the on keypress, on paste validation if one were really keen...","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>Here I have a simple solution inspired by <a href=""https://stackoverflow.com/questions/1268552/how-do-i-get-a-textbox-to-only-accept-numeric-input-in-wpf/1268648#1268648"">Ray's answer</a>. This should be sufficient to identify any form of number.</p>
+<p>This solution can also be easily modified if you want only positive numbers, integer values or values accurate to a maximum number of decimal places, etc.</p>
+<hr />
+<p>As suggested in <a href=""https://stackoverflow.com/questions/1268552/how-do-i-get-a-textbox-to-only-accept-numeric-input-in-wpf/1268648#1268648"">Ray's answer</a>, you need to first add a <code>PreviewTextInput</code> event:</p>
+<pre><code>&lt;TextBox PreviewTextInput=&quot;TextBox_OnPreviewTextInput&quot;/&gt;
+</code></pre>
+<p>Then put the following in the code behind:</p>
+<pre class=""lang-cs prettyprint-override""><code>private void TextBox_OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+{
+    var textBox = sender as TextBox;
+    // Use SelectionStart property to find the caret position.
+    // Insert the previewed text into the existing text in the textbox.
+    var fullText = textBox.Text.Insert(textBox.SelectionStart, e.Text);
+
+    double val;
+    // If parsing is successful, set Handled to false
+    e.Handled = !double.TryParse(fullText, out val);
+}
+</code></pre>
+<hr />
+<p>To invalid whitespace, we can add <a href=""https://learn.microsoft.com/en-us/dotnet/api/system.globalization.numberstyles?view=netcore-3.1"" rel=""noreferrer""><code>NumberStyles</code></a>:</p>
+<pre","Q: c# Asp.net Validation Methods for textbox?
+A: <p>Always validate data at client side as well as server side <em>(in code behind)</em>. For example you can use the asp.net provided validation control which will provide you with Client side validation, In server side validation <em>(in C#)</em> you can implement your own logic for data validation. For example in your case you can use <code>double.TryParse</code> to see if the string entered in the <code>TextBox</code> is a valid double number. </p>
+
+<p>The reason to have Both types of validation is:</p>
+
+<ul>
+<li>Client may have disabled javascript on the browser. </li>
+<li>Client's browser doesn't support Javascript (<a href=""https://stackoverflow.com/questions/6398447/what-web-browsers-do-not-support-javascript-and-how-to-identify-which-browser-i"">see this question</a>)</li>
+</ul>
+","Q: C# Textbox with numbers only
+A: <p>I don't recommend regex for this simple task. The performance when using simple string comparison is far better.</p>
+<p>Generally you should use <code>double.TryParse()</code> to test whether a string is a pure numeric value.</p>
+<p>The following example extends <code>TextBox</code> and overrides <code>OnTextInput</code> to cancel non numeric input. The filter allows a single decimal separator. It's dynamic/customizable as it depends on the current culture's <code>NumberFormatInfo</code> when comparing current separator characters or other number signs.</p>
+<pre><code>class NumericTextBox : TextBox
+{
+  #region Overrides of TextBoxBase
+
+  /// &lt;inheritdoc /&gt;
+  protected override void OnTextInput(TextCompositionEventArgs e)
+  {
+    CultureInfo culture = CultureInfo.CurrentCulture;
+    if (TryHandleSpecialNonNumericCharacter(e, culture))
+    {
+      base.OnTextInput(e);
+      return;
+    }
+
+    // Input is not a special character.
+    // Cancel text input if non-numeric.
+    e.Handled = !IsInputNumeric(e.Text, culture);
+
+    base.OnTextInput(e);
+  }
+
+  private bool IsInputNumeric(string input, IFormatProvider culture) =&gt;
+    double.TryParse(input, NumberStyles.Number, culture, out _) ;
+
+  private bool TryHandleSpecialNonNumericCharacter(TextCompositionEventArgs inputArgs, CultureInfo culture)
+  {
+    string input = inputArgs.Text;
+    switch (input)
+    {
+      case var _ when input.Equals(culture.NumberFormat.NegativeSign, StringComparison.CurrentCultureIgnoreCase): 
+      case var _ when input.Equals(culture.NumberFormat.PositiveSign, StringComparison.CurrentCultureIgnoreCase):
+        break;
+
+      // Allow single decimal separator
+      case var _ when input.Equals(culture.NumberFormat.NumberDecimalSeparator, StringComparison.CurrentCultureIgnoreCase):
+        inputArgs.Handled = this.Text.Contains(culture.NumberFormat.NumberDecimalSeparator);
+        break","Q: How do I get a TextBox to only accept numeric input in WPF?
+A: <p>Could also simply implement a validation rule and apply it to the TextBox:</p>
+
+<pre><code>  &lt;TextBox&gt;
+    &lt;TextBox.Text&gt;
+      &lt;Binding Path=""OnyDigitInput"" Mode=""TwoWay"" UpdateSourceTrigger=""PropertyChanged""&gt;
+        &lt;Binding.ValidationRules&gt;
+          &lt;conv:OnlyDigitsValidationRule /&gt;
+        &lt;/Binding.ValidationRules&gt;
+      &lt;/Binding&gt;
+    &lt;/TextBox.Text&gt;
+</code></pre>
+
+<p>With the implementation of the rule as follow (using the same Regex as proposed in other answers):</p>
+
+<pre><code>public class OnlyDigitsValidationRule : ValidationRule
+{
+    public override ValidationResult Validate(object value, CultureInfo cultureInfo)
+    {
+        var validationResult = new ValidationResult(true, null);
+
+        if(value != null)
+        {
+            if (!string.IsNullOrEmpty(value.ToString()))
+            {
+                var regex = new Regex(""[^0-9.-]+""); //regex that matches disallowed text
+                var parsingOk = !regex.IsMatch(value.ToString());
+                if (!parsingOk)
+                {
+                    validationResult = new ValidationResult(false, ""Illegal Characters, Please Enter Numeric Value"");
+                }
+            }
+        }
+
+        return validationResult;
+    }
+}
+</code></pre>
+","Q: NumericUpDown ctrl is not detecting validation errors/exceptions
+A: <p>It does and it doesn't. </p>
+
+<p><strong>It does</strong> because it derives from <code>Control</code> which is where the binding validation mechanism meets the UI code.  It has usual visual states of <code>Valid</code>, <code>InvalidFocused</code> and <code>InvalidUnfocused</code> and with a binding set to notify validation errors the controls visual state will be set to one of this appropriate states.</p>
+
+<p><strong>It doesn't</strong> in that the default control template included in the toolkit code does not actually have any UI to represent or display the validation.</p>
+
+<p>Therefore in order to support <code>NotifyOnValidationError</code> you will need to copy and edit the default template and add some UI for the validation.  You can get some idea of the needed validation UI by looking at the template for a TextBox.</p>
+"
+P3-257566,"Question title: Scriban Template Engine Multi loop Supports
+Tags: c#, .net, .net-core, template-engine, scriban
+Question body: I am trying to use Scriban Template Engine for multiple loop support.
+For Example
+
+string bodyTextSub = ""{{ for service in services }} ServiceName: {{ service }} {{ end }}"" +
+ ""{{ for subservice in subServiceList }} SubServiceName: {{ subservice }} {{ end }}"";
+List<string> subServiceList = new List<string>
+ {
+ ""PingSubService"",
+ ""UrlSubService""
+ };
+ Dictionary<string, List<string>> serviceDictionary = new Dictionary<string, List<string>>()
+ {
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+ };
+
+ var template2 = Template.Parse(bodyTextSub);
+ var result2 = template2.Render(new { services = serviceDictionary });
+ Console.WriteLine(result2.ToString());
+
+I am getting the output like
+
+ServiceName: {key: emailContent, value: [PingSubService, UrlSubService]}
+
+I want that based on the key we should loop in the subservices but it is not happening.
+Can anyone help me in this ?
+
+My second question does Scriban Template Engine Supports nested looping ?
+Thanks in Advance","Q: azurerm_servicebus_topic get name when using For_Each
+A: <p>Since it seems that the local variable <code>parsed_subscriptions</code> has a value for <code>topic_name</code>, the fix should be pretty simple:</p>
+<pre><code> resource &quot;azurerm_servicebus_subscription&quot; &quot;subscription&quot; {
+  for_each                             = local.parsed_subscriptions
+  name                                 = each.value.name
+  topic_id                             = data.azurerm_servicebus_topic.topic[each.value.topic_name].id
+  max_delivery_count                   = 1 
+  default_message_ttl                  = each.value.default_message_ttl
+  enable_batched_operations            = each.value.enable_batched_operations
+
+  depends_on = [
+    azurerm_servicebus_topic.topic
+  ]
+}
+</code></pre>
+<p>Since a lot depends on how the variable is used in <code>for_each</code> was constructed [1], it might seem more complicated than it really is, but I strongly advise reading through the <code>for_each</code> documentation on keys and values.</p>
+<hr />
+<p>[1] <a href=""https://www.terraform.io/language/meta-arguments/for_each"" rel=""nofollow noreferrer"">https://www.terraform.io/language/meta-arguments/for_each</a></p>
+","Q: How to bring togther 3 array of data into an iterable array?
+A: <p>Try the below solution. <code>forkJoin</code> will produce an array of the three response i.e <code>Affaire[][]</code>, all you need to do is to <code>flat()</code> them as one dimensional array</p>
+
+<pre><code>forkJoin(
+this.serviceAffaire.getAffairesByServiceAndOperateurAleas(this.servEnCours, this.opeEnCours),
+this.serviceAffaire.getAffairesByServiceAndOperateur(this.servEnCours, this.opeEnCours),
+this.serviceAffaire.getAffairesByServiceAndOperateurUrgent(this.servEnCours, this.opeEnCours))
+.pipe(map(arr=&gt;[...arr[0],...arr[1],...arr[2]])).subscribe(console.log)
+</code></pre>
+","Q: Azure ARM template for Service bus with Topics with many Subscriptions
+A: <p>I have managed to get it working while using the most simple topics/subscription structure and using a nested loop with sub-deployments. An important factor in this is that you use an internal scope for the sub deployment, and pass the topic you want to create the subscriptions for as parameter to the sub-deployment.</p>
+<pre><code>{
+    &quot;$schema&quot;: &quot;https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#&quot;,
+    &quot;contentVersion&quot;: &quot;1.0.0.0&quot;,
+    &quot;parameters&quot;: {
+
+        // Since we don't want to create complex ARM structure, we use the most basic variable structure
+        // to define the topics and subscriptions.
+        // The complexity is in the ARM template.
+        &quot;topics&quot;: {
+            &quot;type&quot;: &quot;array&quot;,
+            &quot;defaultValue&quot;:
+            [
+                {
+                    &quot;name&quot;: &quot;articles&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                },
+                {
+                    &quot;name&quot;: &quot;customers&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                },
+                {
+                    &quot;name&quot;: &quot;orders&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                }
+            ]
+        }
+    },
+    &quot;variables&quot;: {
+        &quot;baseName&quot;: &quot;[resourceGroup().name]&quot;","Q: How to create multiple Service Bus topics using ARM template?
+A: <p>As @Lain said, copying nested resource isn't supported as of now <a href=""https://learn.microsoft.com/en-us/azure/azure-resource-manager/resource-group-create-multiple"" rel=""nofollow noreferrer"">Check Here</a>. For deploying multiple resource you have to move it to root. I just finished my POC for deploying multiple topics (Just topics assuming Namespace already exists) here is the code. I am passing topic names as a comma separated string:</p>
+
+<pre><code>{
+""$schema"": ""http://schema.management.azure.com/schemas/2014-04-01-preview/deploymentTemplate.json#"",
+""contentVersion"": ""1.0.0.0"",
+""parameters"": {
+    ""serviceBusNamespaceName"": {
+        ""type"": ""string"",
+        ""metadata"": {
+            ""description"": ""Name of the Service Bus namespace""
+        }
+    },
+    ""serviceBusTopicName"": {
+        ""type"": ""string"",
+        ""metadata"": {
+            ""description"": ""Comma seperated Topic Names""
+        }
+    },
+    ""serviceBusApiVersion"": {
+        ""type"": ""string"",
+        ""defaultValue"": ""2015-08-01"",
+        ""metadata"": {
+            ""description"": ""Service Bus ApiVersion used by the template""
+        }
+    }
+},
+""variables"": {
+    ""location"": ""[resourceGroup().location]"",
+    ""sbVersion"": ""[parameters('serviceBusApiVersion')]"",
+    ""TopicNames"": ""[split(parameters('serviceBusTopicName'), ',')]""
+},
+""resources"": [{
+    ""apiVersion"": ""[variables('sbVersion')]"",
+    ""name"": ""[concat(parameters('serviceBusNamespaceName'), '/', variables('TopicNames')[copyIndex()])]"",
+    ""type"": ""Microsoft.ServiceBus/Namespaces/Topics"",
+    ""copy"": {
+        ""name"": ""TopicNameCopy"",
+        ""","Q: Iterate List of Object in Kotlin TestCase
+A: <p>Assuming you are using AssertJ from the method names and that you have a Java-8-supporting version (i.e. <a href=""http://joel-costigliola.github.io/assertj/assertj-core-news.html#assertj-core-3.0.0"" rel=""nofollow noreferrer"">3.5+</a>), you can find the <a href=""http://joel-costigliola.github.io/assertj/core-8/api/org/assertj/core/api/AbstractIterableAssert.html#allSatisfy-java.util.function.Consumer-"" rel=""nofollow noreferrer""><code>allSatisfy</code> method</a>:</p>
+<blockquote>
+<p>Verifies that all the elements satisfy given requirements expressed as a Consumer.</p>
+<p>This is useful to perform a group of assertions on elements.</p>
+</blockquote>
+<p>From the docs, something like the following should work</p>
+<pre><code>assertThat(service.getValues(&quot;0767777777&quot;))
+  .hasSize(3)
+  .allMatch { assertThat(it)
+      .hasFieldOrPropertyWithValue(&quot;callMessatgeCount&quot;, 3)
+      .hasFieldOrPropertyWithValue(&quot;NewFees&quot;, BigDecimal.ZERO)
+  }
+</code></pre>
+<p>You could look into Kotlin-specific libraries as well (especially if you need to compile to JVM 6).</p>
+"
+P3-832088,"Question title: How can I load a stylesheet through ajax AND have a callback when the loading is done
+Tags: javascript, jquery, css, ajax, cors
+Question body: I need to load a bunch of CSS files through ajax and call an animation when the stylesheet has finished loading, otherwise the animation will fail.
+
+What I have done so and used to work pretty well until I came accross doing this cross-domain is this:
+
+$.get(resource.url, {cache:true}, function(css) {
+ //Now that the stylesheet is in the browser cache, it will load instantly: 
+
+ $(""head"").append($(""<link>"",{
+ rel: ""stylesheet"",
+ type: ""text/css"",
+ href: resource.url
+ }));
+
+}).then(function(){
+ //Animation here that depends on the loaded css
+});
+
+This works fine as long as resource.url is on the same domain. Once I try to load the css from another domain $.get will fail like this:
+
+XMLHttpRequest cannot load https://example.com/style.css. Origin https://example.com is not allowed by Access-Control-Allow-Origin.
+
+So I have tried to add CORS into the header through .htaccess:
+
+<IfModule mod_headers.c>
+ #cross domain access is okay for resources (#107)
+ <FilesMatch ""\.(css|js)$""> 
+ Header add Access-Control-Allow-Origin ""*""
+ </FilesMatch>
+</IfModule>
+
+This adds the CORS header to all CSS and JS resources.
+
+For some reason CORS doesn't seem to have an effect on either chrome or firefox (newest versions).
+
+I also came to notice that same domain policy is not enforced when doing $.getScript for js files, but it is for $.get:
+
+$.get(""https://example.com/script.js"", {cache: false}, $.noop, ""script""); 
+
+//works regardless of CORS
+
+but:
+
+$.get(""https://example.com/script.js"", {cache: false}, $.noop); 
+
+//does not work (cross domain policy violation)
+
+So since CORS is not widely supported and doesn't even seem solve the problem for a modern browser, I need something that behaves like $.getScript, but for CSS stylesheets.
+
+It needs to be asynchronous and have a callback mechanism.
+
+Any ideas? Thanks in advance...","Q: Does jquery's $.get(...) ajax success function trigger when the file has completed downloading?
+A: <p>When loading resources by appending them into the DOM, they don't get loaded immediately. You have to listen for the <code>onload</code> to know if the element has loaded its contents. The problem is, <a href=""http://www.quirksmode.org/dom/events/load.html"" rel=""nofollow"">unlike the <code>script</code> tag which has an almost reliable <code>onload</code> and <code>onerror</code>, the <code>link</code> tag doesn't</a>. you can't check if the stylesheet has loaded.</p>
+
+<p>I suggest you load the CSS via AJAX so you have a sense of when the CSS is loaded. You then put the returned CSS into a style tag in the page. As for JS, since you are using jQuery, you can use <a href=""http://api.jquery.com/jQuery.getScript/"" rel=""nofollow""><code>getScript</code></a>.</p>
+
+<p>Also, you can load them all at once, in parallel. That way, you'll load them faster. To keep track of them, you can use the promises each jQuery ajax function returns. You can then use <a href=""http://api.jquery.com/jQuery.when/"" rel=""nofollow""><code>when</code></a> to check when all promises have their resources loaded already.</p>
+
+<p>Also, you may have over-complicated your approach. Here's a shorter one:</p>
+
+<pre><code>//the resource list
+var resources = [
+  'include/resources/.....css',
+  'include/resources/.....css',
+  'include/modules/.......js',
+  'include/...............js',
+  'include/...............js'
+];
+
+//collection of promises to listen
+var promises = [];
+var timestamp = '?' + new","Q: Loading multiple css files
+A: <p>Since there isn't much to go off on here are some helpful hints and tactics:</p>
+
+<p>If you can, add the scripts at the bottom of the pages before the closing <code>&lt;body&gt;</code> tag... so that your site will seem to ""render"" faster also allowing the scripts to load after the CSS has already loaded. This can speed up or make it seem like your site is loading faster.</p>
+
+<pre><code>     &lt;!-- &lt;scripts&gt; --&gt;
+   &lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+
+<p>Regarding the CSS, load them in the <code>header</code> after the <code>meta</code> tags but before the closing <code>&lt;/header&gt;</code> tag. You can combine them into one with <code>@import</code> but I would <strong>not recommend</strong> this approach as this can greatly affect load time if the CSS is lengthy. If that is what you did when you say you tried combining your CSS files and then call it ""into the header"" then you need to undo that and remove the <code>@imports</code></p>
+
+<p><strong>EDIT</strong></p>
+
+<p>So on top of these suggestions-- which you should at least consider moving the scripts to the end of the pages/templates. You also have several console errors that need to be addressed...</p>
+
+<p><img src=""https://i.sstatic.net/Vm7hh.png"" alt=""enter image description here""></p>
+","Q: How can I reliably preload and cache my ajax loading image across my site?
+A: <p>Since browsers may ignore relative image paths generated by Javascrip, I recommend You to use this:</p>
+
+<pre><code>$.jgrid = $.jgrid || {};
+ $.extend($.jgrid,{
+   defaults : {
+    recordtext: ""View {0} - {1} of {2}"",
+    emptyrecords: ""No records to view"",
+    loadtext: ""Loading Data ...&lt;span class='ajax-loader'&gt;&lt;/span&gt;"",
+    pgtext : ""Page {0} of {1}""
+},
+</code></pre>
+
+<p>And its style would be something like this:</p>
+
+<pre><code>.ajax-loader {
+  background: url('Images/ajax-loader.gif');
+}
+</code></pre>
+
+<p><strong>Note that</strong> Configuring the Server cache is needed <em>when you wanna avoid getting the same images in the next visits</em> (not needed in current session).</p>
+","Q: How can I reliably preload and cache my ajax loading image across my site?
+A: <p><code>&lt;body&gt;&lt;img src=""content/images/loader.gif"" style=""display: none"" /&gt;</code></p>
+
+<p>It could be simply <code>src=""i/l.gif""</code> if you loose the content/images folder in favor of a folder named i and give common images a small name to save bandwidth.  </p>
+","Q: ajax - check images have loaded before writing to the page
+A: <p>In my opinion, you are thinking in a hard way. Sometimes solution is in changing the way of thinking. It is completely depends on you. <a href=""http://books.google.co.uk/books/about/Who_Moved_My_Cheese.html?id=HXQDqU1zfe0C&amp;redir_esc=y"" rel=""nofollow"">One of my favorite related books.</a></p>
+
+<p>My suggestion is have something like the code below. It's not exactly what you need but...</p>
+
+<p><a href=""http://jsfiddle.net/v7QrV/"" rel=""nofollow"">Demo on Fiddle</a></p>
+
+<p><strong>HTML:</strong></p>
+
+<pre><code>&lt;div class=""frame"" title=""Tochal Hotel""&gt;
+    &lt;div class=""loadingVitrin""&gt;
+        &lt;img src=""http://photoblog.toorajam.com/photos/4cf85d53afc37de7e0cc9fa207c7b977.jpg"" onload=""$(this).fadeTo(500, 1);""&gt;
+    &lt;/div&gt;
+&lt;/div&gt;​
+</code></pre>
+
+<p><strong>CSS:</strong></p>
+
+<pre><code>html, body {
+    padding: 10px;
+}
+
+.frame {
+    z-index: 15;
+    box-shadow: 0 0 10px gray;
+    width: 350px;
+    height: 350px;
+    border: gray solid 1px;
+    padding: 5px;
+    background: #F0F9FF;
+}
+
+.loadingVitrin {
+    z-index: 15;
+    width: 350px;
+    height: 350px;
+    overflow: hidden;
+    background: url(""http://"
+P3-150504,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Tags: c#, xml, unicode, mono, escaping
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","Q: XSL: Include some ASCII control chars when method=""text""
+A: <p>The Microsoft .NET framework does not support XML 1.1, that is true, but it has its own (not portable) way to use control characters in XML 1.0 documents, namely you can have &#x10; as a numeric character reference if you set CheckCharacters to false on your XmlReaderSettings/XmlWriterSettings.</p>
+
+<p>Here is an example stylesheet and some .NET code tested with .NET 3.5 that does not throw an illegal character exception:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""utf-8""?&gt;
+&lt;xsl:stylesheet
+  version=""1.0""
+  xmlns:xsl=""http://www.w3.org/1999/XSL/Transform""&gt;
+
+  &lt;xsl:output method=""text""/&gt;
+
+  &lt;xsl:template match=""/""&gt;
+    &lt;xsl:text&gt;&amp;#x10;&lt;/xsl:text&gt;
+  &lt;/xsl:template&gt;
+&lt;/xsl:stylesheet&gt;
+</code></pre>
+
+<p>&nbsp;</p>
+
+<pre><code>XmlReaderSettings xrs = new XmlReaderSettings();
+xrs.CheckCharacters = false;
+
+XslCompiledTransform proc = new XslCompiledTransform();
+using (XmlReader xr = XmlReader.Create(@""sheet.xslt"", xrs))
+{
+    proc.Load(xr);
+}
+
+using (XmlReader xr = XmlReader.Create(new StringReader(""&lt;foo/&gt;"")))
+{
+    XmlWriterSettings xws = proc.OutputSettings.Clone();
+    xws.CheckCharacters = false;
+
+    using (XmlWriter xw = XmlWriter.Create(@""result.txt"", xws))
+    {
+        proc.Transform(xr, null, xw);
+        xw.Close();
+    }
+    xr.Close();
+}
+</code","Q: C# XmlWriter and invalid UTF8 characters
+A: <p>There are two problems:</p>
+<ol>
+<li><p>Not all characters are valid for XML, even escaped. For XML 1.0, the only characters with a Unicode codepoint value of less than 0x0020 that are valid are <code>TAB</code> (<code>&amp;#9;</code>), <code>LF</code> (<code>&amp;#10;</code>), and <code>CR</code> (<code>&amp;#13;</code>). See <a href=""http://www.w3.org/TR/REC-xml/#charsets"" rel=""nofollow noreferrer"">XML 1.0, Section 2.2, Characters</a> .</p>
+<p>For XML 1.1, which relatively few systems support, any character except <code>NUL</code> can be escaped in this manner.</p>
+</li>
+<li><p>Not all sequences of bytes are valid for UTF-8.  For example, according to the <a href=""http://www.ietf.org/rfc/rfc3629.txt"" rel=""nofollow noreferrer"">specification</a>, &quot;The octet values C0, C1, F5 to FF never appear.&quot; Probably you would be better off just creating <code>String</code>s of characters and ignoring UTF-8, or creating the <code>String</code>, converting it to UTF-8 and back if you're really into encoding.</p>
+</li>
+</ol>
+","Q: C# remove not UTF-8 supported values from XML for XslCompiledTransform.Transform
+A: <p>If you look at <a href=""https://www.w3.org/TR/xml/#charsets"" rel=""nofollow noreferrer"">https://www.w3.org/TR/xml/#charsets</a> you will find the allowed characters with the range <code>[#xE000-#xFFFD]</code> clearly not including <code>#xFFFE</code>. So this character is not part of well-formed XML 1.0 document, in your code sample it is not XslCompiledTransform or XSLT rejecting it, it is simply the underlying parser, XmlReader.</p>
+<p>If you want to process such mal-formed input with XmlReader you can use the <code>XmlReaderSettings</code> with <code>CheckCharacters = false</code> and eliminate such characters, I think, by checking each with e.g. <code>XmlConvert.IsXmlChar</code>.</p>
+<p>With the help of XmlWrappingReader from the MvpXml library (<a href=""https://github.com/keimpema/Mvp.Xml.NetStandard"" rel=""nofollow noreferrer"">https://github.com/keimpema/Mvp.Xml.NetStandard</a>) you could implement a filtering XmlReader:</p>
+<pre><code>public class MyWrappingReader : XmlWrappingReader
+{
+    public MyWrappingReader(XmlReader baseReader) : base(baseReader) { }
+
+    public override string Value =&gt; base.NodeType == XmlNodeType.Text || base.NodeType == XmlNodeType.CDATA || base.NodeType == XmlNodeType.Attribute ? CleanString(base.Value) : base.Value;
+
+    public override string ReadString()
+    {
+        if (base.NodeType == XmlNodeType.Text || base.NodeType == XmlNodeType.CDATA || base.NodeType == XmlNodeType.Attribute)
+        {
+            return CleanString(base.ReadString());
+        }
+        else
+","Q: XML encoding setup and specific charsets
+A: <p>Not all characters are legal in XML 1.0. (<a href=""http://www.w3.org/TR/REC-xml/#charsets"" rel=""nofollow"">http://www.w3.org/TR/REC-xml/#charsets</a>)</p>
+
+<p>If your tools support XML 1.1, switching them into that mode will allow some of the previously forbidden characters (<a href=""http://www.w3.org/TR/xml11/#charsets"" rel=""nofollow"">http://www.w3.org/TR/xml11/#charsets</a>)</p>
+
+<p>The usual solution is not to try to put control characters into an XML document. Instead, encode the binary data as hex or base64 or some other text representation, and let the application code convert it back to binary when needed.</p>
+","Q: Are you fluent in Unicode yet?
+A: <p>The .NET Framework uses Windows default encoding for storing strings, which turns out to be UTF-16.  If you don't specify an encoding when you use most text I/O classes, you will write UTF-8 with no BOM and read by first checking for a BOM then assuming UTF-8 (I know for sure <code>StreamReader</code> and <code>StreamWriter</code> behave this way.)  This is pretty safe for ""dumb"" text editors that won't understand a BOM but kind of cruddy for smarter ones that could display UTF-8 or the situation where you're actually writing characters outside the standard ASCII range.</p>
+
+<p>Normally this is invisible, but it can rear its head in interesting ways.  Yesterday I was working with someone who was using XML serialization to serialize an object to a string using a <code>StringWriter</code>, and he couldn't figure out why the encoding was always UTF-16.  Since a string in memory is going to be UTF-16 and that is enforced by .NET, that's the only thing the XML serialization framework could do.  </p>
+
+<p>So, when I'm writing something that isn't just a throwaway tool, I specify a UTF-8 encoding with a BOM.  Technically in .NET you will always be accidentally Unicode aware, but only if your user knows to detect your encoding as UTF-8.</p>
+
+<p>It makes me cry a little every time I see someone ask, ""How do I get the bytes of a string?"" and the suggested solution uses <code>Encoding.ASCII.GetBytes()</code> :(</p>
+"
+P3-592625,"Question title: Video Specs across iOS Platforms
+Tags: iphone, ios, ipad, video
+Question body: I've been scouring the web for video specs along the lines of the iOS Human Interface Guidelines for graphics and icons (https://developer.apple.com/library/ios/#documentation/UserExperience/Conceptual/MobileHIG/IconsImages/IconsImages.html#//apple_ref/doc/uid/TP40006556-CH14-SW1) but the most I can find is a mention in the section on ""Media Layer"" under ""Video Technologies"" (http://developer.apple.com/library/ios/#documentation/miscellaneous/conceptual/iphoneostechoverview/MediaLayer/MediaLayer.html).
+
+Specifically:
+
+The video technologies in iOS support the playback of movie files with the .mov, .mp4, .m4v, and .3gp filename extensions and using the following compression standards:
+
+H.264 video, up to 1.5 Mbps, 640 by 480 pixels, 30 frames per second, Low-Complexity version of the H.264 Baseline Profile with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+H.264 video, up to 768 Kbps, 320 by 240 pixels, 30 frames per second, Baseline Profile up to Level 1.3 with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+MPEG-4 video, up to 2.5 Mbps, 640 by 480 pixels, 30 frames per second, Simple Profile with AAC-LC audio up to 160 Kbps, 48 kHz, stereo audio in .m4v, .mp4, and .mov file formats
+
+My question: are these the only options across all platforms? So an H.264 video at 640x480 and 30fps is going to have the same quality on an iPhone with retina or an iPad with non-retina or an iPad mini? Or should we use, say, a 640x1136 video for iPhone 5, a 320x480 video for iPhone 4 (non-retina), and a 2048x1536 video for iPad with retina?","Q: Icon 100x100 naming convention in iOS devices
+A: <p>From this <a href=""http://developer.apple.com/library/ios/#qa/qa1686/_index.html"" rel=""nofollow noreferrer"">article</a>:</p>
+<blockquote>
+<p><strong>iPhone Apps</strong></p>
+<p><strong>File Size</strong>  |  <strong>File Name</strong> | <strong>Used For</strong> | <strong>Required Status</strong></p>
+<p>29x29    | Icon-Small.png  |   Spotlight and Settings |  Optional but recommended</p>
+<p>50x50  | Icon-Small-50.png |  Spotlight for iPad compatibility |  Recommended if you have a Settings bundle, otherwise optional but recommended</p>
+<p>58x58 |  Icon-Small@2x.png  | Spotlight and Settings for iPhone 4 High Resolution   Recommended if you have a Settings bundle, otherwise optional but recommended</p>
+<p><strong>iPad Apps</strong></p>
+<p><strong>File Size</strong>  |  <strong>File Name</strong> | <strong>Used For</strong> | <strong>Required Status</strong></p>
+<p>50x50  | Icon-Small-50.png | Spotlight on iPad | Optional but recommended</p>
+<p>29x29  | Icon-Small.png  | Settings on iPad | Recommended if you have a Settings bundle, otherwise optional but recommended</p>
+</blockquote>
+<p>I didn't see a 100 x 100 file...</p>
+<p>Anyway, hope this helps!</p>
+<p><strong>---Update---</strong></p>
+<p>Just found this from <a href=""http://developer.apple.com/library/ios/#documentation/iPhone/Conceptual/iPhoneOSProgrammingGuide/App-RelatedResources/App-RelatedResources.html#//apple_ref/doc/","Q: Please help me understand IOS 7+ icons and Titles
+A: <p>There are quite a few questions here, I'll try to cover all of them. Let me know if I missed something... :-)</p>
+
+<p>The sizes you need for the icons are actually written in the assets library. I'm attaching an image here:</p>
+
+<p><a href=""https://i.sstatic.net/dZbKe.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/dZbKe.png"" alt=""enter image description here""></a></p>
+
+<p>You can see that for the iPad App, for example, you need 76pt at 1x and at 2x. That means that you need one .png file at 76x76 pixels and another at 152x152 pixels (76 x 2 = 152). Same logic applies when you see a 3x box (just multiply the number written in pt with the number written next to the x). If you provide the images as .png files with the exact size, that should also take care of the sharpness issue you mentioned.</p>
+
+<p>As for the titles, there are two fields for you app name - one that you set up in XCode and one that you set up on iTunes Connect. The longer name is limited to 256 characters and is displayed on the app store. The shorter one is displayed under the app icon on the device's home screen. That short name should be 11-12 characters long (it can be more, depending on the letters - for example, you can probably fit 16 i's at the same width you would fit only 11 w's). For the short name (bundle display name, on the plist file in XCode), just make sure it doesn't have three dots on the device, because it looks very bad. For the longer name on iTunes Connect, it has to be very","Q: How can I determine the video playback capabilities of an iOS device?
+A: <p>An Apple engineer has confirmed that the playback capabilities cannot be determined during runtime. </p>
+
+<p>Video playback capabilities are documented on Apple's <a href=""https://support.apple.com/en_US/specs/iphone"" rel=""nofollow noreferrer"">Tech Specs pages</a>. iPhone models can be compared <a href=""https://www.apple.com/iphone/compare/"" rel=""nofollow noreferrer"">here</a>.</p>
+","Q: IOS versions and HTML5 video support
+A: <p>According to <a href=""http://diveintohtml5.ep.io/video.html"" rel=""nofollow"">http://diveintohtml5.ep.io/video.html</a>, iOS has supported HTML5 video since version 1.0.</p>
+","Q: iOS Photo Library supported Media Formats
+A: <p>Apple uses a concept called Uniform Type Identifiers to identify files and data that can be transferred.</p>
+<p>Given below link lists the standard types:</p>
+<p><a href=""https://developer.apple.com/documentation/uniformtypeidentifiers/system-declared_uniform_type_identifiers"" rel=""nofollow noreferrer"">https://developer.apple.com/documentation/uniformtypeidentifiers/system-declared_uniform_type_identifiers</a></p>
+<p>Since these listed are standard types I am assuming they would be supported by the Photo library</p>
+"
+P3-184017,"Question title: Can't run Spring Tool Suite on a Mac
+Tags: macos, osx-yosemite, spring-tool-suite
+Question body: I get this when I try and run the Spring Tool Suite on Yosemite:
+
+To open “STS” you need to install the legacy Java SE 6 runtime.
+
+Click “More Info…” to visit the legacy Java SE 6 download website.
+
+The more info brings me to this apparently defunct page:
+https://support.apple.com/kb/DL1572
+
+Any ideas how to fix?","Q: Spring Tool Suite error when running as java app
+A: <p>I'm not use STS but following from this <a href=""https://spring.io/blog/2015/03/18/spring-boot-support-in-spring-tool-suite-3-6-4"" rel=""nofollow noreferrer"">docs</a> you should run your app as <strong>Spring Boot App</strong> since you're using Spring Boot.
+But your error it's seems because dependency error, if you familiar with <em>command line</em> I suggest you to perform <code>mvn clean install</code> before run your Spring project to make sure all the dependency is downloaded.</p>
+
+<p>Another tips, if you're good with <em>command line</em> try to execute <code>mvn spring-boot:run</code> on your project directory and it will execute your Spring project.</p>
+","Q: Errors in Eclipse (Spring Tool Suite) in Spring Security
+A: <p>Here is what works for me (and what I discussed with Rob Winch):</p>
+
+<ul>
+<li><p>download STS 3.7.2 (not the latest 3.7.3, it has a few issues when importing spring-security projects) from <a href=""https://spring.io/tools/sts/all"" rel=""nofollow"">https://spring.io/tools/sts/all</a>. There is a link to previous versions of STS. There you find STS 3.7.2.</p></li>
+<li><p>install Groovy-Eclipse into that from here: <a href=""http://dist.springsource.org/snapshot/GRECLIPSE/e4.5/"" rel=""nofollow"">http://dist.springsource.org/snapshot/GRECLIPSE/e4.5/</a></p></li>
+<li><p>install the Gradle STS tooling from here:
+<a href=""http://download.springsource.com/release/TOOLS/update/3.7.2.RELEASE/e4.5"" rel=""nofollow"">http://download.springsource.com/release/TOOLS/update/3.7.2.RELEASE/e4.5</a></p></li>
+<li><p>after installing all the components mentioned above, import the spring-security projects using the STS Gradle support (""Import -> Gradle -> ..."")</p></li>
+<li><p>it might take a while, but after downloading the necessary artifacts, all those projects should appear in your workspace. The ""aspects"" one has an error marker on it. Right-click on the project, go to the Groovy context menu entry, and do the ""remove Groovy nature"" (or something like that). That removes the groovy tooling for that project and it compiles fine.</","Q: JAR file not opening on a Mac
+A: <p>Currently Macs ship with have Java 1.5.  Java 1.6 can be downloaded for 64 bit Intel Macs here: <a href=""http://support.apple.com/downloads/Java_for_Mac_OS_X_10_5_Update_1"" rel=""nofollow noreferrer"">http://support.apple.com/downloads/Java_for_Mac_OS_X_10_5_Update_1</a>.  From <a href=""http://support.apple.com/kb/HT1856"" rel=""nofollow noreferrer"">http://support.apple.com/kb/HT1856</a>:</p>
+
+<p><em>This release does not change the default version of Java. This release is only for Mac OS X 10.5.2 and later, and should not be installed on earlier versions of Mac OS X. This release is for 64-bit, Intel-based Macs only and cannot run on PowerPC-based or 32-bit Intel-based Macs.</em></p>
+","Q: SpringSource Tool Suite (STS) installed via the update site is not working
+A: <p>I recommend you to install STS from its installer available on Spring site. Because installing sts via update site is not successful everytime. There may be the case of some error while installing from the update site.</p>
+
+<p>Here is the link to download the installer file and then install the complete sts.
+First you will be asked to fill some detail before you'll be redirected to the download page. Its very simple.</p>
+
+<p><a href=""http://www.springsource.org/springsource-tool-suite-download"" rel=""nofollow"">Download STS here</a></p>
+
+<p>Hope this helps you.</p>
+
+<p>Cheers.</p>
+","Q: Mac OS ElCapitan: java -version command not working
+A: <p>Able to get it working again! All I did was restored legacy Java 6 from this link: <a href=""https://support.apple.com/kb/DL1572?locale=en_US"" rel=""nofollow"">https://support.apple.com/kb/DL1572?locale=en_US</a></p>
+
+<p>Then <code>java -version</code> was even showing me the latest version which is Java 1.8. Able to start Java IDE now. </p>
+"
+P3-868399,"Question title: Making a security definition request to FIX adapter
+Tags: c#, .net, quickfix, fix-protocol, quickfixn
+Question body: I am trying to make a request (Security Definition Request) to FIX Adapter using the following method. This is an application level call and I manually invoke this method whenever there is a successful connection to FIX Adapter. 
+
+WHen i run this method i get a ""Field not found for tag:49"" exception message. However SecurityDefinitionRequest class doesnt allow me to set Tag 49 (SenderCompId) to it. 
+
+First of all is this the right way to make a SecurityDefinitionRequest? I tried looking at QuickFix/N docs but they dont explain how to make such request.
+
+http://quickfixn.org/tutorial/sending-messages.html
+
+Infact i havent seen any articles so far in the internet. Any suggestions? 
+
+public void ToApp(Message message, SessionID sessionId)
+{ 
+ var request =
+ new SecurityDefinitionRequest()
+ {
+ SecurityReqID = new SecurityReqID(""1""),
+ SecurityID = new SecurityID(""5""),
+ SecurityRequestType = new SecurityRequestType(3),
+ SecurityType = new SecurityType(""FUT"")
+ };
+
+ request.SetField(new SenderCompID(""217""));
+ Session.SendToTarget(request); 
+ }
+
+The constructed message looks like this 
+
+ 8=FIX.4.29=3735=c48=549=217167=FUT320=1321=310=003","Q: QuickFIX/J: Not receiving ExecutionReport messages
+A: <p>Message handling is ideally done by a <a href=""https://www.quickfixj.org/javadoc/1.6.4//quickfix/MessageCracker.html"" rel=""nofollow noreferrer""><code>quickfix.MessageCracker</code></a>, though sometimes handling them in <code>fromApp</code> is the way to go.</p>
+
+<p>You can read more about message cracking here: <a href=""https://www.quickfixj.org/usermanual/1.6.3/usage/receiving_messages.html"" rel=""nofollow noreferrer"">QuickFIX/J User Manual - Receiving Messages</a>.</p>
+
+<p>I'll outline both ways:</p>
+
+<hr>
+
+<ol>
+<li><p><strong>In <code>fromApp</code></strong></p>
+
+<p>Messages coming in <code>fromApp</code> are not of specific message types as defined in the QuickFIX/J library, but are of type <code>quickfix.Message</code>. If you wanted to process them the way you are doing now (from <code>fromApp</code>), you would have to inspect the <code>MsgType</code> manually:</p>
+
+<pre><code>MsgType msgType = (MsgType) message.getHeader( ).getField( new MsgType( ) );
+</code></pre>
+
+<p>Based on the type retrieved, you would call a handler method for the specific message type:</p>
+
+<pre><code>if( msgType.valueEquals( MsgType.MARKET_DATA_SNAPSHOT_FULL_REFRESH ) )
+    handleMarketDataSnapshotFullRefresh( message, sessionID );
+else if ...
+
+...
+
+private void handleMarketDataSnapshotFullRefresh( quickfix.Message msg, SessionID sessionID ) {
+    // handler implementation
+}
+</code></pre></li>
+</ol>
+
+<hr>
+
+<ol start=""2"">
+<li><p><strong","Q: quickfixn executionreport 35=8 in message log but didn't hit fromapp or crack
+A: <p>I guess the reason why the 35=8 message with the <em>incorrect</em> 54=0 tag doesn't get to FromApp or FromAdmin is because of a data dictionary constraint, but this gave me a chance to implement the <code>public void FromEarlyIntercept(Message msg, SessionID s)</code> interface, and that has solved the problem that a <em>bad</em> 35=8 report is now reported back to the user... but introduced a new problem that a <em>good</em> report is now reported twice.</p>
+
+<p>So I added <code>&lt;value enum=""0"" description=""ERROR""/&gt;</code> to the enumeration for <code>&lt;field number=""54"" name=""Side"" type=""CHAR""&gt;</code> and now the 35=8 message is not rejected by a 35=3 message.</p>
+","Q: Quickfix support for fpml
+A: <p>No. Neither <a href=""http://www.quickfixengine.org/"" rel=""nofollow noreferrer"">QuickFIX</a> nor <a href=""http://www.quickfixj.org/"" rel=""nofollow noreferrer"">QuickFIX/J</a> support protocols other than <a href=""http://fixprotocol.org/"" rel=""nofollow noreferrer"">FIX</a> (4.0 - 4.4, 5.0).</p>
+","Q: Crack implementation for custom object in quickFixj
+A: <p>Hello isha and welcome to Stack Overflow! I'm suspecting you are not having your class implement the <code>MessageCracker</code> interface (you did not include the whole class definition). </p>
+
+<p>The correct use of this interface, and how to define the methods to crack your messages is described in the <a href=""https://www.quickfixj.org/usermanual/1.6.4/usage/receiving_messages.html"" rel=""nofollow noreferrer"">QuickFIX/J Receiving Messages</a> documentation.</p>
+
+<p>To quote the relevant parts, which includes an example:</p>
+
+<blockquote>
+  <p>Define your application like this:</p>
+
+<pre><code>import quickfix.Application;
+import quickfix.MessageCracker;
+
+public class MyApplication
+  extends MessageCracker implements quickfix.Application
+</code></pre>
+  
+  <p>QuickFIX/J version 1.16 or newer supports a new version of
+  MessageCracker that dynamically discovers message handling method
+  using either a method naming convention (similar to earlier versions
+  of QuickFIX/J) or by tagging handlers methods with the @Handler
+  annotation.</p>
+  
+  <p>Examples...</p>
+
+<pre><code>import quickfix.Application;
+import quickfix.MessageCracker;
+
+public class MyApplication extends MessageCracker implements quickfix.Application
+{
+    public void fromApp(Message message, SessionID sessionID)
+            throws FieldNotFound, UnsupportedMessageType, IncorrectTagValue {
+        crack(message, sessionID);
+    }
+
+    // Using annotation
+    @Handler
+    public void myEmailHandler(quickfix.fix50.Email email, SessionID sessionID) {
+        // handler implementation
+    }
+
+    // By convention (notice different version of FIX. It's an error to have two handlers for the same message)
+    // Convention is ""onMessage"" method with","Q: ((QuickFix.FIXT11.Logon)message).Password threw an exception like QuickFix.FieldNotFoundException
+A: <p>You have a lot going on in this question, so I'll try to break it up:</p>
+<p><strong>&quot;Password&quot; is not a QF/n config setting</strong></p>
+<p><a href=""http://quickfixn.org/tutorial/configuration.html"" rel=""nofollow noreferrer"">This page</a> shows the list of supported settings.  &quot;Password&quot; isn't one of them.  Your app is ignoring it.</p>
+<p>Likewise, your <code>dictionarySettings.SetString(&quot;Password&quot;, password);</code> line is also doing nothing.</p>
+<p><strong>Let's focus on the initiator-- do you see a password in its outbound Logon message?</strong></p>
+<p>And by &quot;log&quot;, I mean the raw message transmissions log.  I see you are using a ScreenLogFactory; I suggest you switch over to a FileLogFactory.  After you run the initiator, look in the message log and find the 35=A outbound logon message.  Does you see a password 554=xxx field?</p>
+<p>I suspect you aren't seeing it, because you aren't actually setting it (as described above).</p>
+<p>Try doing it via the ToAdmin callback instead:</p>
+<pre><code>public void ToAdmin(Message msg, SessionID sessionID) {
+    if (msg.Header.GetString(Tags.MsgType) == &quot;A&quot;) {
+        msg.SetField(new Password(&quot;mypassword&quot;);
+    }
+}
+</code></pre>
+<p><em>Now</em> you should see, in your logs, that the Initiator is sending a password.</p>
+<p><strong>One last bit: You should check for the password's presence before reading"
+P3-831613,"Question title: why the timestamp comparison in 'if' statement not working as per the logic applied in my python program?
+Tags: python, automation, python-3.6
+Question body: On my prod server, I will be executing a python prog through a cron tab that'll monitor a cloud location and if there is any new file available, it will be pulled and install on the server from where the python prog is running. However, there are possibilities that the cloud repo might not get the new file for days. So, in that case, the last updated file would remain the latest file for the python program until a new file comes. So, one way is to keep comparing the timestamp of a file with some flag in the code, i.e. if the timestamp of a Debian file doesn't change then the python program compares the timestamp of a file with the flag and then exit/pass, or else execute the business logic. Below is the code snippet that I am trying to work with:
+
+import os 
+import subprocess 
+import glob 
+
+src_path = glob.iglob('path_to/*.deb')
+trgt_path = '<Path>' 
+
+try:
+ for i in src_path:
+ ltst_file = max(i, key=os.path.getmtime)
+ time_stamp = os.path.getmtime(ltst_file)
+ flag = 0
+ while True:
+ if flag == time_stamp:
+ pass
+ else:
+ subprocess.Popen(['cp', '-r', ltst_file, trgt_path])
+ flag = time_stamp
+ break
+except (ValueError, Exception, FileNotFoundError) as foo:
+ print(""Program couldn't bring the file from ab20"", foo)
+
+1) First time program will always go to the ""else"" block because the value of the flag and the time_stamp would be different.However, it should go to ""if"" block the 2nd time if the source location doesn't get updated with any new file. But it never goes to the ""if"" block in my case. 
+
+2)To further troubleshoot I ran the prog without 'break'. This time it again went to the 'else' block and updated the target location with the same file that came to the source location couple of days back, but for a change, it went to the ""if"" block after doing it and remains there forever. So, ideally, it fulfills the partial requirement but not completely as it should directly go to the 'if' block and exit/pass instead of going to 'else' block to copy the file to the target location in the first place as the file is same days old. I have used try and except block to catch any error, 
+
+3) With the 'break' statement in the program, the code just gives below message.
+
+Program couldn't bring the file from ab20 [Errno 2] No such file or directory: 'g'
+Process finished with exit code 0
+
+I am not sure what is the logic I am missing on, please suggest.
+
+Error:
+
+Traceback (most recent call last):
+ File ""x20.py"", line 7, in <module>
+ ltst_file = max(src_path, key=os.path.getmtime)
+ValueError: max() arg is an empty sequence
+
+Adding empty list error:
+
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+[]
+No files found at all.
+
+I am able to cd to the cloud location through CLI,and can confirm that there are 5 debian files.
+
+Couple of concerns:
+
+1) Our plan is to execute the code through cron job. So, if my understanding right, then each time cron job executes, the value of ""latest_timestamp_processed"" will always default to None. So, in case the cloud location is not updated even for couple of hours, then the code will always consider the already available file as latest file, and it would continue working on the same file again and again. Please correct me if I am wrong. Is there anyway, we can address this issue by modifing the existing code somehow? or if you have some alternate suggestion do let me know.
+
+2) I am planning to execute the code in the background and generate logs through python logging module. I have modified the code to use the logging module, as logs are required. So, yes executing the code continuously in the background will generate huge logs, which I can definitely run a cron to delete them at certain interval. This part I just wanted to let you know.
+
+Otherwise, your code is working as desired.","Q: Finding and comparing files in Python
+A: <p>You have imported the <code>time</code> module somewhere (although your code doesn't show it):</p>
+
+<pre><code>&gt;&gt;&gt; import time
+&gt;&gt;&gt; time[4] = 6
+Traceback (most recent call last):
+TypeError: 'module' object does not support item assignment
+</code></pre>
+
+<p>I suspect you meant to use the dictionary <code>time_d</code> instead.</p>
+","Q: File modification times not equal after calling shutil.copystat(file1, file2) under Windows
+A: <p>Try printing the time difference in floating point : <code>print float.hex( t1 - t2)</code></p>
+
+<p>results:</p>
+
+<pre><code>0x1.0000000000000p-22
+0x1.8000000000000p-21
+0x0.0p+0
+0x1.0000000000000p-20
+</code></pre>
+
+<p>My 2cents guess : the variation in the output comes from floating point representation bias and rounding error. Anyway, you should always use an epsilon values when comparing two float. </p>
+
+<p>EDIT : check this <a href=""http://bugs.python.org/issue10148"" rel=""nofollow"">Python bug</a> .</p>
+
+<blockquote>
+  <p>This is a system limitation. The underlying file system supports
+  nanosecond resolution for the file stamps, and stat(2) also supports
+  reporting them. However, utimes(2) only supports microsecond
+  resolution when setting them.</p>
+</blockquote>
+
+<p>You have to use microsecond resolution at best when comparing the two floats.</p>
+","Q: Compare time difference of two dates
+A: <p>Let's say you've saved these times under <code>modTimesinceEpoc0</code> and <code>modTimesinceEpoc1</code>.</p>
+<p>You can compare using numbers, but this is not very understandable and easy to work with, so it's usually easier to use the built in <code>datetime</code> library that handles dates and times:</p>
+<pre class=""lang-py prettyprint-override""><code>import datetime
+modTime0 = datetime.datetime.fromtimestamp(modTimesinceEpoc0)
+modTime1 = datetime.datetime.fromtimestamp(modTimesinceEpoc1)
+modDifference = abs(modTime0 - modTime1)
+if modDifference &gt; datetime.timedelta(minutes=10):
+    print(&quot;No!&quot;)
+    sys.exit()
+print(&quot;Yay&quot;)
+</code></pre>
+<p>First we convert the numbers to <code>datetime.datetime</code> which is a class that represents dates.</p>
+<p>Then we subtract them to get <code>datetime.timedelta</code> which is a class that represents time differences.</p>
+<p>We use <code>abs</code> to get the positive difference, because we don't know which date was bigger.</p>
+<p>Finally we compare it to another <code>timedelta</code> instance we create ourselves, which is a time difference of 10 minutes. The <code>timedelta</code> class supports less-than and greater-than comparisons for such cases.</p>
+<p>If you just want to use simple numbers (which I would advise against), you can use <code>if abs(modTimesinceEpoc0 - modTimesinceEpoc1) &gt; 10*60</code>, where <code>10*60</code> is the amount of seconds in 10 minutes.</p>
+","Q: How to use Python to search for file by name, find the latest modified, find next file and repeat steps?
+A: <p>You need to go searching for the suitable files, and remeber the newest of each one as
+you come accross it. Then report the latest.</p>
+
+<p>In pseudo-code.</p>
+
+<pre><code>dates = dict() // key is filename, value is date
+for  subdir,dirs, files in os.walk(startdir):
+if filename ends with ""dwg"":
+     if filename contains ""FINAL"":
+          date = getDate from filename 
+          if dates contains filename
+              prev = dates(filename)
+          else 
+              prev = zero date // a value so next line tests true always
+          if date &gt; prev:
+             dates(filename) = date
+          // else previous is younger, so skip
+    // else draft or as built and skip
+// else filename not dwg and skip
+for dates.values as v
+    print v
+</code></pre>
+","Q: How to find modified files in Python
+A: <p>I suggest cheating and using the system <a href=""http://www.gnu.org/software/findutils/manual/html_mono/find.html#Age-Ranges"" rel=""nofollow"">find</a> command. For example, the following finds all Python files that have been modified or created in the last 60 minutes.  Using the <code>ls</code> output can determine if further checking is needed.</p>
+
+<pre><code>$ echo beer &gt; zoot.py
+$ find . -name '*.py' -mmin -60 -type f -ls
+1973329    4 -rw-r--r--   1 johnm    johnm           5 Aug 30 15:17 ./zoot.py
+</code></pre>
+"
+P3-912422,"Question title: Should Rich Client Arch be used in Multi Tier Enterprise Systems
+Tags: architecture
+Question body: We have a fairly large enterprise, multi-tier, multi-layer solution built on .Net 3.5. The system is a Service Oriented Architecture (WCF Services) with an ASP.Net MVC User interface fronting it all.
+
+Some of the guys in the team are working on Tooling for the system, and are implementing these as WPF Rich Client Architectures that connect directly to the database (or other data sources).
+
+Somehow this just does not feel right to me for the following reasons:
+
+This would require that the SQL Server would need to be accessible by a number of machines (who are running the tools) directly. Isn't it best practise to only ever allow your application Tier to connect to the database tier? Pass-through authentication will be used anyway for auditability so the overhead of managing multiple login accounts is not an issue.
+
+Duplication (or at least distribution) of the business logic would have to occur. Instead of hosting the business logic on the server to be reused, it would have to reside on each of the client machines.
+
+Maintenance of multiple client installations: Now all these machines have to be updated separately every time a new version of the tool is released. Okay, you could still use something like one-click to keep it automatically updated.
+
+etc., etc.
+
+I suggested a Rich Internet Architecture for the tools so that we could make use of the extended functionality that the client machines can then supply (which the browser may not be able to do or would just be that much harder on the browser). At least in this scenario the main business logic would still be held in the services layer on the application servers, and there would be no need for any direct connections to the SQL Servers.
+
+I can understand using Rich Clients for applications like word or excel, but if you already have a complete multi-tier solution, surely it's not the best way to do it?!?
+
+I'd like to get a good discussion on the topic going since I don't think this is one of those things that can easily be answered by one line responses (I may be wrong ;-).
+
+What do you think? What have you guys experienced in the past? Where can I find resources to prove or disprove my points above?
+
+See also: Google Earth - Rich Client or Rich Internet Architecture?","Q: Swing rich client in a multi tier context
+A: <p>A 2-tier architecture (your Swing client connecting directly to the database) is usually simpler, easier to implement and less expensive since it involves less code, fewer systems and fewer technologies (you don't need to learn about web services, Java EE etc.)</p>
+
+<p>A 3-tier architecture (Swing client, application server, database server) can be beneficial if one of the following reasons apply:</p>
+
+<ol>
+<li><p>If it is easier to implement the security (authentication, authorization) on the application server than on the database server. In a 2-tier architecture, you need to setup a database user for each end user and you need to properly protect all your tables and procedures. In a 3-tier architecture, you can usually use a single technical user to connect to the database.</p></li>
+<li><p>If it is not possible to directly connect to the database from a client because the security policy forbids it or the network infrastructure (firewalls) prevents it.</p></li>
+<li><p>If it is difficult to deploy a new version of the client software on each desktop. In a 3-tier architecture, 50% - 70% of the bugs can be fixed by just deploying a new version on the application server.</p></li>
+</ol>
+
+<p>If you have to go for a 3-tier architecture, you probably want to look at Java EE (Java Enterprise Edition) and at the application servers implementing it (JBoss, GlassFish, WebLogic etc.). There's a lot of literature about Java EE best practice. But be aware that Java EE is complex and has a steep learning curve.</p>
+
+<p>For the database access, I'd look at Hibernate. Besides being very well suited for database access without having to deal with the niffty JDBC details, it also supports mechanisms for preventing lost updates.</p>
+","Q: Silverlight 4 Secure LOB Application - WCF vs WCF Ria Services
+A: <p>Here are my thoughts. (For full disclosure, I work on the RIA team.)</p>
+
+<ol>
+<li>RIA DomainServices work best when you partition them into Unit-of-Work chunks. However, it can be tricky to tease apart your database relationships to do this correct, and often people will just use a single DomainService for their entire application. The size of the DomainService scales with the number of tables/entities you have so sometimes it gets unwieldy.</li>
+<li>Allowing LINQ on the client doesn't expose more than your service would otherwise expose. It really only allows clients to narrow and shape the data that is returned. If you're concerned about security, RIA provides authorization attributes (RequiresAuthenticationAttribute, etc) that can be used to secure your services.</li>
+<li>RIA is built on WCF so you have that same power of the underlying framework. However, since RIA does most of the configuration for you, you don't have the same vast spectrum of flexibility.</li>
+<li>It may make it easier. See <a href=""http://jeffhandley.com/archive/2011/04/13/RIAJS-jQuery-client-for-WCF-RIA-Services.aspx"" rel=""nofollow"">Jeff's post on RiaJS</a>.</li>
+<li>Yes.</li>
+<li>WCF is already a standard. RIA is built on top of WCF to make common scenarios and rich clients easier.</li>
+<li>If RIA seems like a good fit for your application, start there. As your application matures, don't be afraid to mix in a few WCF services where RIA doesn't provide the support you need. With V1, RIA works best when you play by the rules (CRUD operations for Entities, Invoke operations for other things). It","Q: Building a REAL database application using Datasnap
+A: <p>[2016 Update: DataSnap in 2016 is even more woefully behind in terms of security and features now than it was when this question was written. I do not recommend its use in any new designs at all, ever.]</p>
+
+<p>DataSnap is a solution to the problem of building multi-tier (Three or more) applications.   Directly connecting to SQL over the internet from a thick client that contains all the business logic in the client has many well-understood problems, including the fact that business logic changes then require that you update ALL your clients at once.  A middle tier improvement (business logic change) that is inside your data-snap (or other) middle tier logic, is not distributed to each client. The clients are thinner, and contain less of the business logic.  Secondly, a well designed data-snap ""API"" that you build yourself only exposes you to the risks that you create yourself, rather than exposing you to the entire set of MS SQL vulnerabilities.  </p>
+
+<p>Frankly, losing Kerberos authentication from your thick client, is not a reason to abandon the idea of a middle tier.  I don't understand ldsandon's point at all here.   Is he advocating a two-tier application architecture that connects to internet or LAN clients, and that contains all the business logic, as ""more secure"" than a multi-tier application?</p>
+
+<p>The implicit question suggested by your title is unanswerable, and undefined.  What does ""real"" mean?  Many industries deploy two-tier thick clients inside their own corporate LANs. Many have found it beneficial to use a middle tier inside their own LAN, and many have found that external applications that run over the internet should definitely NOT be surfacing the SQL connectivity to thick clients, and so they provide some kind of ""web method"" (SOAP, REST+JSON, etc","Q: .NET Design Patterns (tiers)
+A: <p>We have applications that have been in production for 8+ years using this exact tier structure, designed initially based on Microsoft reference applications.</p>
+
+<p>This tiered system has allowed us to easily add web client, service interfaces (for processing incoming email), win forms clients, windows tablet clients, and most recently support an almost direct port to mono for creation of iPad clients.</p>
+
+<p>All of the clients share the BLL and communicate with the DAL through .Net remoting or WCF. This approach also allows us to distribute the web client and DAL across multiple physical servers in order to handle very large numbers of users.</p>
+","Q: Identity Server(OAuth2) implementation with integration to legacy systems(Forms Auth, ADFS,AD)
+A: <p>Here are my thoughts on a solid implementation plan.</p>
+
+<ol>
+<li><p>Is it good practice to have a central Identity Server implementation that handles both public facing requests and internal (multihop)service-to-service authorization?
+<p>
+Reasons to have shared implementation:</p>
+
+<ul>
+<li>Simpler Solution</li>
+</ul>
+
+<p><p>
+Reasons to have separate implementation:</p>
+
+<ul>
+<li>Different security requirements for external vs. internal users/clients</li>
+<li>External Outage wouldn't impact internal users/clients</li>
+</ul>
+
+<p><p>
+<strong>Recommendation</strong>:
+In the short term use an implementation that will service both with the goal 
+to split them out into External and Internal focus areas. </p></li>
+</ol>
+
+<hr>
+
+<ol start=""2"">
+<li>Do you recommend splitting and having separate identity servers for internal service-to-service authorization from those that handle public-facing API requests?
+<p>
+<strong>Recommendation</strong>:
+Long term yes. See above as to why.</li>
+</ol>
+
+<hr>
+
+<ol start=""3"">
+<li>Or do we even go further as to split and create a different identity server for each application use case?
+<p>
+<strong>Recommendation</strong>:
+No, creating an separate identity server for each client/use case would be harder to manage in the long term. You would create separate clients for each application/scenario. (i.e. Mobile Client, MVC web site, Internal Server to Internal Server, External API/Service to Internal API/Service [Think of B2B interfaces])</li>
+</ol>
+
+<hr>
+
+<p>You will want to learn about the <a href=""http://docs.identityserver.io/en/release/topics/clients.html?highlight=server%20"
+P3-392217,"Question title: JQuery: Combine multiple pages into one
+Tags: javascript, jquery, ajax, cordova
+Question body: I am developing an application by using phonegap and jQuery Mobile. Phonegap recommends a single document structure. As 5 divs or more in a document are pretty unclear, I'm trying to split up my pages (the div's) into multiple documents. As soon as phonegap loads the app, I want to insert these documents into the index.html.
+
+function loadPage(external_document) {
+ var docname=external_document+"".html"";
+ $.get(docname, function(data) {
+ console.log(docname+"" loading"");
+ $(""body"").append($(data).find(""body""));
+ $(""head"").append($(data).find(""head""));
+ console.log(docname+"" loaded"");
+ });
+
+}
+
+document.addEventListener(""deviceready"", function(){
+ loadPage(""DialogCredentials"");
+}, false);
+
+DialogCredentials.html
+
+<html>
+<head>
+ <script type=""text/javascript"" src=""js/DialogCredentials.js""></script>
+</head>
+<body> 
+ <div data-role=""page"" id=""dlg_credentials"">
+ <div data-role=""header""><h1>Login</h1></div>
+ <div data-role=""content"">
+ ... 
+</div>
+</div><!-- /page -->
+</body>
+</html>
+
+As soon as the loadPage gets executed there should be a <div id=""dlg_credentials""… and the corresponding javascript tag in the dom of my main document. But it isn't. There are no errors shown in the web inspector.
+So what am I doing wrong here?","Q: jQuery Mobile - all pages in index.html vs. single external pages - What gives better performance?
+A: <p>I can't say much about browser performance, but you should consider load times.
+Multiple pages in one document are loaded with the document, so if there's more of them, the DOMready will happen after some time, which can give an unpleasant look. Separate pages are fethed when you need them, so if there are no reasons to use multipage, then I'd recommend sticking with multiple HTML files. <strong>For an online app</strong></p>
+
+<p>Also - a multipage can't be used much if you want to stick with <code>progressive enhancement</code> which is JQM's development philosophy.</p>
+
+<blockquote>
+  <p>Any other aspects to consider?</p>
+</blockquote>
+
+<p>Yes... As far as I know, there still might be some problems (eg. with dialogs) in multipage documents. JQMalpha3 didn't want to display dialogs for me if there was more than one in a multipage.</p>
+","Q: How to load external page into ""container"" div using jQuery Mobile?
+A: <p>Here is my solution.  I calll the function <strong>app_getPage(filePath)</strong> to load a text string with the contents of a page.  Then I use JQUERY to update the HTML in that <code>&lt;div&gt;</code> as follows:</p>
+
+<pre><code>// Fetch a page into a var
+var pageText = app_getPage('pages/test.html');
+// Did it work?
+if(pageText) 
+{
+    // Yes it did, stick it out there
+    $('#appTestDiv').html(pageText);
+    $('#appMainDiv').trigger('create');  // Probably not necessary
+}
+else
+{
+    // No good so handle the failure here
+    app_doEndOfWorldPanicRebootAndMeltDown();
+}
+</code></pre>
+
+<p>Note that in my example the below function references <strong>appData.PageTopTag</strong> and <strong>appData.PageBottomTag</strong>, I use those just inside my <code>&lt;body&gt;</code> tags so that I can strip out the enclosing document elements.  In this instance they contain <code>&lt;!--FooTop--&gt;</code> and <code>&lt;!--FooBottom--&gt;</code> respectively.  This way I can use my favorite HTML editor to create the content I want to load and not worry about all the junkage it adds to my pages.  I also use <strong>appData.Debug</strong> to decide if I am in Debug mode for sending junk to the console.</p>
+
+<pre><code>function app_getPage(filePath)
+{
+    // Get the file name to load
+    if(appData.Debug) console.log(arguments.callee.name + "":LoadFile:"" + filePath);        
+    xmlhttp = new XMLHttpRequest();
+    xmlhttp.open(""GET"",","Q: Jquery-mobile and Phonegap Best Technique
+A: <p>In my honest opinion, jQuery Mobile is not the best tool to use in PhoneGap based apps. jQM is dependent on jQuery which contains a lot of code that is not really required when you are building a mobile app. There is code in there that supports IE and Firefox but since the big three mobile phone OS'es (iOS, Android, BB) are all WebKit based it is just over kill.</p>
+
+<p>However, if I was going to use jQM in my PG app I would use a single page approach if at all possible. This will prevent a couple of common issues that people see when using jQM/PG. For instance when you navigate to a second page the transitions are not always great on the mobile device, they are particularly bad on Android. As well when you app moves to page two it has to reload jQuery, jQuery Mobile and PhoneGap and this takes time. So if you can fit everything into one page by doing show/hide div's it would be better performance wise. If you need to go to a second page look at loading it via AJAX into the current pages DOM.</p>
+
+<p>Also if you are on Android you may want to disable some CSS to get things to run smoother.</p>
+
+<p><a href=""https://stackoverflow.com/a/8212384/41679"">https://stackoverflow.com/a/8212384/41679</a></p>
+","Q: Two questions about HTML5 web coding to Android device
+A: <blockquote>
+  <p>Which one method is faster to open and use HTML5/jQuery Mobile page in android device?
+  Use Phonegap or just make normal activity with WebView? Page is in assets folder and App doesn't need to use any hardware component. It's just list of different web page links. And Every link should open second activity and open the link in WebView.</p>
+</blockquote>
+
+<p>Normal Activity with Webview will be faster then using phonegap because phonegap takes more time to get the document to be ready as compared to Native thing.</p>
+
+<blockquote>
+  <p>Someone says that Sencha Touch is faster than jQuery Mobile and someone else says that jQuery is as fast but much more stronger because there is more abilities to do. So which one is more recommended. Or is it only what you like is better? (Like it really doesn't matter which one you use)
+  jQuery is much more easier to start if you don't have experience about web coding. Am I right?</p>
+</blockquote>
+
+<p>Yes you are right Jquery is much more easir then sencha touch. I use jquery mobile and its awesome. Although Sencha is little bit faster but i will recommend you to use Jquery mobile. :)</p>
+","Q: New to PhoneGap, need guidance to get started
+A: <p>Cordova is the open source community driven version of the framework, Phonegap is a ""snapshot""  of cordova at a given point that Adobe specifically supports through it's build service, there are small differences but on the whole they're more or less identical in feature set and use.</p>
+
+<p>You can use any JS libraries you want, and you'd use them exactly as you would normally on the web.</p>
+
+<p>PHP code cannot be used inside a phonegap/cordova app but there's nothing to stop you loading data from external sources.</p>
+
+<p>Regarding multiple pages, I'd generally stick with a single page and just show/hide parts of it as needed, just so you're not having to deal with re-loading libraries on each page load and adding overhead to the app itself.</p>
+
+<p>As for where to start - there's a few good books out there but you could do worse than to give this tutorial a go..</p>
+
+<p><a href=""http://coenraets.org/blog/phonegap-tutorial/"" rel=""nofollow"">http://coenraets.org/blog/phonegap-tutorial/</a> </p>
+"

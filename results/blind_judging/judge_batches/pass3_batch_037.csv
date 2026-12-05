@@ -1,0 +1,1274 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-294648,"Question title: Should Rich Client Arch be used in Multi Tier Enterprise Systems
+Tags: architecture
+Question body: We have a fairly large enterprise, multi-tier, multi-layer solution built on .Net 3.5. The system is a Service Oriented Architecture (WCF Services) with an ASP.Net MVC User interface fronting it all.
+
+Some of the guys in the team are working on Tooling for the system, and are implementing these as WPF Rich Client Architectures that connect directly to the database (or other data sources).
+
+Somehow this just does not feel right to me for the following reasons:
+
+This would require that the SQL Server would need to be accessible by a number of machines (who are running the tools) directly. Isn't it best practise to only ever allow your application Tier to connect to the database tier? Pass-through authentication will be used anyway for auditability so the overhead of managing multiple login accounts is not an issue.
+
+Duplication (or at least distribution) of the business logic would have to occur. Instead of hosting the business logic on the server to be reused, it would have to reside on each of the client machines.
+
+Maintenance of multiple client installations: Now all these machines have to be updated separately every time a new version of the tool is released. Okay, you could still use something like one-click to keep it automatically updated.
+
+etc., etc.
+
+I suggested a Rich Internet Architecture for the tools so that we could make use of the extended functionality that the client machines can then supply (which the browser may not be able to do or would just be that much harder on the browser). At least in this scenario the main business logic would still be held in the services layer on the application servers, and there would be no need for any direct connections to the SQL Servers.
+
+I can understand using Rich Clients for applications like word or excel, but if you already have a complete multi-tier solution, surely it's not the best way to do it?!?
+
+I'd like to get a good discussion on the topic going since I don't think this is one of those things that can easily be answered by one line responses (I may be wrong ;-).
+
+What do you think? What have you guys experienced in the past? Where can I find resources to prove or disprove my points above?
+
+See also: Google Earth - Rich Client or Rich Internet Architecture?","Q: WPF App with WCF Data - EF, Linq2Sql or WCF Data Services - None Seem 'Easy'
+A: <p>This is a tad subjective, but i'll offer <strong>my opinion.</strong></p>
+
+<p>First of all, forget L2SQL - it's basically obsolete and doesn't have the full POCO support of EF4 (it can be done, but needs XML tinkering, or SQLMetal generation), which means serializaing your entities will be a left-to-right entity cloning nightmare.</p>
+
+<p>I would go with ADO.NET Entity Framework over WCF, Entity Framework 4.0 specifically. You will have a wealth of flexibility in your model (including the ability to apply OO principles such as inheritance).</p>
+
+<p>Use <strong>Self-Tracking-Entities</strong>. Yes, you have to decorate service contracts - this is by design, and there are many reasons for this.</p>
+
+<p>You could always use DTO's, as opposed to serializing the actual EF entities.</p>
+
+<p>OData is really good as well in it's flexibility and simplicity. But if your only consuming your model via a single client application, a specialized service layer (WCF) is a better approach IMO.</p>
+","Q: Is WCF recommended to use with WPF and MVVM to retrieve data from SQL Server?
+A: <p>I think a better way to consider the question is whether you should abstract your database and data access layer from the application using a service interface. You could use WCF and SOAP or you could use a REST based HTTP service, the choice of technology is secondary to whether the current or future requirements of your application indicate that an additional layer of abstraction is warrented.</p>
+
+<p>Reasons you might consider using a service interface instead of directly connecting to the SQL database include but are not limited to:</p>
+
+<ul>
+<li>Ease of supporting multiple operating systems/client UIs</li>
+<li>Ability to evolve the data/service interface separately from your database schema</li>
+<li>Isolate application from changes to database schema or location (you don't have to redeploy change to application, only change internals of the services it is calling)</li>
+<li>If data could be used by other systems, you have a standard means of allowing these systems to interface with the data your application is managing</li>
+<li>Reduced SQL database connection security concerns (only service identity connects to database, allowing you to use a variety of authentication/authorization strategies on the client side)</li>
+</ul>
+
+<p>The trade off you are looking at is the time/cost/complexity of implementing a service interface versus the flexibility and mantainability benefits you will gain. You should evaluate the needs of your application and your customer before you make a decision on whether to connect directly to your data store using ADO.NET or use a service layer.</p>
+
+<p>You should take a look at the Microsoft <a href=""http://msdn.microsoft.com/en-us/library/ee658090.aspx"" rel=""nofollow"">Service Layer Guidelines</a> as they cover a lot of the considerations to take into account.</p>
+","Q: 3-Tiered Web Architecture: Are Layers on Separate Machines Beneficial?
+A: <p>I think it is quite odd to wrap communicate with the data layer via web services and I would not recommend that. </p>
+
+<ol>
+<li><p>There are established standards to access a database (I guess you mean a database if you talk about a data layer) which access also remote databases (e.g. JDBC, ODBC, ...). So there is no real need to use web services.</p></li>
+<li><p>If you use web services you get a ton of new problems, e.g. time outs, message integrity, message security, or reliable messaging which you have to deal with. This are all potential error sources.</p></li>
+<li><p>Webservices have a huge overhead both in terms of latency and message size. To get a fast overall solution the webservices have to be coarsely grained. E.g. a webservice has to be the front end for an entire process like enroll a student (to keep the number of message exchanges low), but not fine grained like save the student's data, then append a program of study to the student's data, then append a new bill for some fees to the student's data, etc. (these are all a individual message exchange, but this is also a common granularitywhen accessing a data layer).</p></li>
+</ol>
+
+<p>So I would really go for JDBC / ODBC communication with the data layer. Web services might really make more sense between the business layer and the presentation layer or third party applications (application integration).</p>
+","Q:  What kind of WCF services should I create for WPF application? / Domain services
+A: <p>I would suggest you to create four projects for that porpouse:</p>
+
+<ol>
+<li>Yourapp.UI (XAML code and ViewModel)</li>
+<li>Yourapp.Data (Data Access Layer)</li>
+<li>Yourapp.Entities (Definition of your business objects)</li>
+<li>Yourapp.Services (Services Layer aka WCF)</li>
+</ol>
+
+<p>Yourapp.Data talks to database and retrieves the desired information.</p>
+
+<p>Yourapp.Services maps and transforms that information into your entities (if the logic involved is too complex, perhaps and aditional business layer would be required).</p>
+
+<p>From Yourapp.UI just need to add a Service Reference and consume it like a IEnumerable&lt;> and make it reusable so VS won't create additional objects but point to your entities.</p>
+
+<p>Yourapp.Entities must be referenced in projects 1,3 and 4. This will make your development easier to test and debugable. Also try to use interfases at the service level so mock testing would be easy to implement.</p>
+
+<p>Hope I was clear enough, I'm kind of tired. If any question aroses, add a comment please. Cheers.</p>
+
+<p>Ok, I know it was more a theory answer rather than a practical one. May I suggest you to check these tutorials? <a href=""http://www.youtube.com/watch?v=g53__vPihFY&amp;feature=relmfu"" rel=""nofollow"">MVVM Tutorials - WCF/WPF</a> They are excellent introduction and happens to use WPF and WCF like you require.</p>
+
+<p>A couple of months ago I found them in youtube and believe me, they cleared out a lot of doubts I had at that moment. Since then it's been a lot easier to master. At the beginning WCF can seem","Q: What is suggested way of working with remote DB in WPF application
+A: <p>My suggestion is to go via a service (WCF or any other). The extra layer of indirection is decoupling which helps a great deal in maintenance and scalability. For example, if you already had a service which your web application used, it would have been much easier for you to just focus on creating WPF UI.</p>
+"
+P3-800455,"Question title: Does Asp.net core 1.0 RC2 support compilation preprocess?
+Tags: c#, asp.net, asp.net-core-mvc
+Question body: As we know, Asp.net 5 RC1 supports meta programming. It means we can write some classes that implement ICompileModule under ./compiler/preprocess folder.The classes will be called in build time, runtime and design time.
+
+In Asp.net core RC2, I don't see the counterpart. Does Asp.net core 1.0 RC2 support compilation preprocess? Or is there a workaround?","Q: No intellisense in ASP.Net Core
+A: <p>It all depends what version of ASP.NET 5 you're using, as it's been a bit of a moving target to support. It should work, but for (I think) RC1 bits, but if you're trying to use the current pre-RC2 builds, there are known issues (e.g. the tooling has been completely rewritten). We're hoping to get things fixed and updated post RC2, but with the recent announcements about continuing breaking changes to the tooling (project.json is being phased out and replaced with .csproj files), this might not be so easy. We're going to have to wait and see how the RC2 tooling looks.</p>
+","Q: Both legacy and current dotnet core version support on Linux or Windows?
+A: <p>The csproj based tooling works with both <code>.NET Core 1.0</code> and <code>1.1</code>. There also is a tooling preview2 (project.json/xproj) build that has <code>.NET Core 1.1</code> support (<code>1.0.0-preview2-1-003177</code>).</p>
+
+<p>The point is that the versioning of the tools is independent of the the version of the .net core runtime at the moment, though the upcoming 2.0 releases will be csproj only, with both runtime and tooling having a <code>2.0</code> version. </p>
+","Q: Is it possible to use the .NET Core 2 SDK tooling to build a class library which targets .NET Framework 2.0?
+A: <p>Actually it is not that hard to find .NET 2.0 despite the fact that Microsoft does not like to make it easy</p>
+
+<p>(i) <a href=""https://www.microsoft.com/en-us/download/details.aspx?id=15354"" rel=""nofollow noreferrer"">.NET Framework 2.0 Software Development Kit (SDK) (x64)</a> or </p>
+
+<p>(ii) <a href=""https://www.microsoft.com/en-us/download/details.aspx?id=19988"" rel=""nofollow noreferrer"">.NET Framework 2.0 Software Development Kit (SDK) (x86)</a></p>
+
+<p>Another problem is to get .NET Core build system using .NET Framework 2.0 as a target. Roslyn supports targeting .NET 2.0 but it is hard to tell how .NET Core build system will behave. However, since everything is open source it surely can be done. The only question is how much work it would require. Try using frameworks I have indicated and post the results, perhaps, I could help to move past some problems.</p>
+","Q: Will mixed mode assemblies (C++/CLI projects) work on .NET Core?
+A: <p>Whether or not a mixed mode assembly works with .NET Core is not determined by platform specific code. Support for mixed mode assemblies is being worked on in:</p>
+
+<p><a href=""https://github.com/dotnet/coreclr/issues/18013"" rel=""nofollow noreferrer"">https://github.com/dotnet/coreclr/issues/18013</a></p>
+
+<p>As far as I understand this will require recompiling C++/CLI projects to target .NET Core.</p>
+
+<p>Of course, a mixed mode assembly with x86 code for Windows will only work as x86 in Windows and so on.</p>
+","Q: Is ASP.NET Core on .NET Framework still supported by Microsoft?
+A: <p><strong>2025 Update:</strong><br />
+ASP.NET Core 2.1 is now called ASP.NET Core 2.3 and continues to be supported when running on the .NET Framework runtime! See <a href=""https://devblogs.microsoft.com/dotnet/servicing-release-advisory-aspnetcore-23/"" rel=""nofollow noreferrer"">announcement blog post</a>.</p>
+<p><strong>Original Post:</strong><br />
+I've got an answer from a Microsoft employee <a href=""https://github.com/dotnet/aspnetcore/discussions/29445"" rel=""nofollow noreferrer"">here</a>.</p>
+<p>TLDR: Yes, ASP.NET Core 2.1 on .NET Framework ist still supported and will be supported as long as the .NET Framework. The NuGet package didn't get any updates because they don't publish new packages for transitive reference updates.</p>
+<p><strong>Edit:</strong> Sadly Microsoft disabled the discussions on the linked repository, so the post is no longer available. (Edit 2: Now enabled again!) But a <a href=""https://devblogs.microsoft.com/dotnet/net-core-2-1-will-reach-end-of-support-on-august-21-2021/"" rel=""nofollow noreferrer"">recent blog post</a> that highlighted the end of life of .NET Core 2.1 it was also mentioned that this doesn't affect ASP.NET Core 2.1 on .NET Framework:</p>
+<blockquote>
+<p>Note: support for ASP.NET Core 2.1 on .NET Framework matches the
+support policy of the .NET Framework. See the <a href=""https://dotnet.microsoft.com/platform/support/policy/aspnet"" rel=""nofollow noreferrer"">ASP.NET Support Policy</a>
+for more details</p>
+</"
+P3-934230,"Question title: npm install warnings: babel warning message
+Tags: npm, babeljs
+Question body: My questions is what should I do with the warnings listed in the following output from npm install? It appears that the output message is asking me to run this command:
+
+npm install babel-preset-env --save-dev
+
+Is this the correct thing to do? Or can I ignore this. I am starting a React project and I do need babel functioning properly. Thank you.
+
+Here's the output I get when I run npm install in my project directory:
+
+λ npm install
+npm WARN deprecated babel-preset-latest@6.14.0: We're super � excited that you're trying to use ES2017+ syntax, but
+ instead of making more yearly presets � , Babel now has a better preset that we recommend you use instead: npm inst
+all babel-preset-env --save-dev. preset-env without options will compile ES2015+ down to ES5 just like using all the
+ presets together and thus is more future proof. It also allows you to target specific browsers so that Babel can do
+ less work and you can ship native ES2015+ to user � ! We are also in the process of releasing v7, so please give ht
+tp://babeljs.io/blog/2017/09/12/planning-for-7.0 a read and help test it out in beta! Thanks so much for using Babel
+ �, please give us a follow on Twitter @babeljs for news on Babel, join slack.babeljs.io for discussion/development
+and help support the project at opencollective.com/babel
+npm WARN deprecated babel-preset-es2017@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2016@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm WARN deprecated babel-preset-es2015@6.24.1: � Thanks for using Babel: we recommend using babel-preset-env now:
+please read babeljs.io/env to update!
+npm notice created a lockfile as package-lock.json. You should commit this file.
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\react-scripts\node_modules\chokidar\node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+npm WARN optional SKIPPING OPTIONAL DEPENDENCY: fsevents@1.0.14 (node_modules\fsevents):
+npm WARN notsup SKIPPING OPTIONAL DEPENDENCY: Unsupported platform for fsevents@1.0.14: wanted {""os"":""darwin"",""arch"":""any""} (current: > {""os"":""win32"",""arch"":""x64""})
+added 1143 packages in 409.143s
+
+My environment:
+
+win7 ultimate x64 (SP1)
+
+npm v5.6.0
+
+code editor: VSCode v1.19.3","Q: babel-preset-es2016 requires a peer of babel-runtime but none was installed
+A: <p>When I had this problem, it was resolved by updating npm, clearing the npm cache, then running the <code>npm install</code> command again. However, there were issues along the way, as I shall detail.</p>
+
+<h1>Updating npm</h1>
+
+<p>First, I tried to update npm using <code>npm update -g npm</code>, but that threw an error:</p>
+
+<pre><code>npm ERR! addLocal Could not install /private/var/folders/_n/vgvdlrpj64l_g98d_dxs5pd40000gp/T/npm.80873/package
+</code></pre>
+
+<p>I was able to successfully update by using the command <code>npm install -g npm@latest</code> instead, <a href=""https://github.com/npm/npm/issues/11385"" rel=""nofollow noreferrer"">as suggested by GitHub user bronzeiii</a>.</p>
+
+<h1>Cleaning up before re-running <code>npm install</code></h1>
+
+<pre><code>rm -rf node_modules
+npm cache clean
+</code></pre>
+
+<h1>Final step</h1>
+
+<p><code>npm install</code></p>
+","Q: Cannot install the babel transpiler with npm
+A: <p>As the warning states the node package module babel has been deprecated, I recommend having a look at this site for more information regarding babel and the documentation you can use to install it: <a href=""https://babeljs.io"" rel=""nofollow noreferrer"">babeljs</a>. </p>
+
+<p>The other errors that you get are because you are not using -g (Global) in the install command for npm so its trying to install the package in the local directory but cannot find package.json file.</p>
+
+<p>Although on the babal installation page it states:</p>
+
+<p>While you can install Babel CLI globally on your machine, it’s much better to install it locally project by project.</p>
+
+<p>There are two primary reasons for this.</p>
+
+<ul>
+<li><p>Different projects on the same machine can depend on different
+versions of Babel allowing you to update one at a time.</p></li>
+<li><p>It means you do not have an implicit dependency on the environment
+you are working in. Making your project far more portable and easier
+to setup.</p></li>
+</ul>
+","Q: Unable to run babel via npm script ""babel: command not found""
+A: <p>The error occurs because <code>./node_modules/.bin</code> is not in <code>$PATH</code>. <code>./node_modules/.bin</code> is where all the executable binaries can be found.</p>
+
+<p>As recommended by the <a href=""https://babeljs.io/docs/setup/#babel_cli"" rel=""noreferrer"">documentation</a>, you can reference the <code>babel</code> cli inside of <code>node_modules</code>:</p>
+
+<pre><code>$ ./node_modules/.bin/babel src -d lib
+</code></pre>
+
+<p>You can modify your <code>npm run build</code> command to use this:</p>
+
+<pre><code>""scripts"": {
+    ""build"": ""./node_modules/.bin/babel src -d dist""
+},
+</code></pre>
+","Q: How to suppress npm WARN deprecated messages in bash
+A: <p>Update 2021:</p>
+<p>(My problem was not an <code>npm WARN deprecated</code> message but an <code>npm WARN npm</code> message, but this still applies)</p>
+<p>I use <code>npm</code> v8 on Ubuntu, and I also use <code>nvm</code> v0.33.11. For personal reasons I have to use <code>node</code> 14 instead of the current version, node 16.</p>
+<p>My solution to suppress this:</p>
+<pre><code>npm WARN npm npm does not support Node.js v14.4.0
+npm WARN npm You should probably upgrade to a newer version of node as we
+npm WARN npm cannot make any promises that npm will work with this version.
+npm WARN npm You can find the latest version at https://nodejs.org/
+</code></pre>
+<p>In file <code>$HOME/.nvm/nvm.sh</code></p>
+<p>in line ~ 2155 I change this</p>
+<pre><code>   NVM_NPM_PREFIX=&quot;$(npm config --loglevel=warn get prefix)&quot;
+</code></pre>
+<p>to this</p>
+<pre><code>   NVM_NPM_PREFIX=&quot;$(npm config --loglevel=silent get prefix)&quot;
+</code></pre>
+<p>In addition (perhaps this is optional), I've also changed <code>$HOME/.nvm/.npmrc</code> where I've added this line</p>
+<pre><code>loglevel=silent
+</code></pre>
+<p>as proposed in other answers here in this SO post.</p>
+","Q: Unable to run babel command on CLI
+A: <p>Add a <code>babel</code> script in your <strong>package.json</strong></p>
+
+<pre class=""lang-json prettyprint-override""><code>""scripts"": {
+  ""start"": ""react-scripts start"",
+  ""build"": ""react-scripts build"",
+  ""test"": ""react-scripts test --env=jsdom"",
+  ""eject"": ""react-scripts eject"",
+  ""babel"": ""babel""
+}
+</code></pre>
+
+<p>Then you can run babel with:</p>
+
+<pre class=""lang-sh prettyprint-override""><code>npm run babel
+</code></pre>
+
+<p>If you want to pass arguments when running from the command line, separate them from the command with <code>--</code> <a href=""https://github.com/npm/npm/issues/3494"" rel=""nofollow noreferrer"">(more info)</a>.  For example:</p>
+
+<pre class=""lang-sh prettyprint-override""><code>npm run babel -- --help
+</code></pre>
+
+<p>This way you run the version of babel specified in <code>package.json</code> and installed by <code>npm</code> and you do not need to edit your PATH variable.</p>
+
+<p>Note: This is the <a href=""https://flow.org/en/docs/install/"" rel=""nofollow noreferrer"">same approach as <code>flow</code> recommends for itself in its installation instructions,</a>. (Switch it to <code>npm</code> at the top then scroll down to ""Setup Flow"")</p>
+"
+P3-221796,"Question title: Send is not defined (suggest command)
+Tags: javascript, bots, discord.js, send, defined
+Question body: TypeError: Cannot read property 'send' of undefined What did i do wrong? I dont see where i should define it. Probably just a dumb thing i forgot. I would appreciate all improvements/suggestions.
+
+module.exports = {
+ name: 'suggest',
+ aliases: ['sug', 'suggestion'],
+ description: 'Suggest something for the Bot',
+ execute( client, message, args) {
+ const filter = m => m.author.id === message.author.id;
+ message.channel.send(Suggest something for the Bot or send ""cancel"" to cancel the suggestion)
+ message.channel.awaitMessages(filter, {max: 1,})
+ .then(async(collected) => {
+ if (collected.first().content.toLowerCase() == 'cancel') {
+ message.reply(""The suggestion has been cancelled."")
+ } 
+ else { client.channels.get(""702825446248808519"").send(collected.first().content)
+ message.channel.send(Your suggestion has been sent)
+ }
+ })
+ },
+ catch (err) {
+ console.log(err)
+ }
+};","Q: discord.js suggestions - Cannot read property 'channels' of undefined
+A: <p>this may be work;</p>
+<pre><code>module.exports = {
+    name: 'suggestions',
+    aliases: ['suggest', 'suggestion'],
+    permissions: [],
+    description: 'creates a suggestions!',
+    execute(client, message, args, Discord){ // CHANGED
+        const channel = message.guild.channels.cache.find(c =&gt; c.name === 'suggestions');
+        if(!channel) return message.channel.send('suggestions channel does not exist!');
+    }
+}
+</code></pre>
+","Q: How do I make suggest command public to all servers? discord.js
+A: <p>I made some small changes in your code. Now if a user uses the command correctly, the bot will send you a DM with the users suggestion.</p>
+<pre class=""lang-js prettyprint-override""><code>const { MessageEmbed } = require(&quot;discord.js&quot;)
+
+module.exports.run = async (client, message, args) =&gt; {
+  let suggestion = args.join(&quot; &quot;);
+  let owner = client.users.cache.get(&quot;YOUR ID&quot;);
+
+  if (!suggestion) {
+    return message.channel.send(&quot;Please Give the Suggestion&quot;)
+  }
+
+  let channel = message.guild.channels.cache.find((x) =&gt; (x.name === &quot;sauce-supplier-suggestions&quot; || x.name === &quot;sauce-supplier-suggestions&quot;))
+
+  if (!channel) {
+    return message.channel.send(&quot;there is no channel with name - sauce-supplier-suggestions&quot;)
+  }
+
+  let embed = new MessageEmbed()
+    .setAuthor(&quot;SUGGESTION: &quot; + message.author.tag, message.author.displayAvatarURL({ dynamic: true }))
+    .setThumbnail(message.author.displayAvatarURL({ dynamic: true }))
+    .setColor(&quot;#ff2050&quot;)
+    .setDescription(suggestion)
+    .setTimestamp()
+
+  owner.send(embed).then(m =&gt; {
+    m.react(&quot;✅&quot;)
+    m.react(&quot;❌&quot;)
+  })
+  message.channel.send(&quot;sucsessfully sent your suggestion to bot team thank you for your suggestion!!&quot;)
+}
+</code></pre>
+","Q: My Discord.js is running but won't respond to commands
+A: <p><strong>Fixing main errors</strong><br>
+On line 11 you have entered <code>if (!args.length) {</code>.<br>
+That will give you an undefined error causing the rest of your code to not work.<br><br>
+Replace that line with the following code:</p>
+<pre class=""lang-js prettyprint-override""><code>if(args.length &lt; 1) {
+    return message.channel.send(&quot;Please provide the Suggestion&quot;)
+}
+</code></pre>
+<p><strong>Fixing spelling errors</strong><br>
+When you send the final message at the end of your code</p>
+<pre class=""lang-js prettyprint-override""><code>message.channel.send(&quot;Sended Your Suggestion to &quot; + channel)
+</code></pre>
+<p>&quot;Sended&quot; is not a word and should be replaced with &quot;Sent&quot;.</p>
+","Q: Message not sending in a channel discord.js
+A: <p>Your channel is not defined correctly. I would advise you using this instead:</p>
+<pre class=""lang-js prettyprint-override""><code>const Discord = require(&quot;discord.js&quot;);
+
+module.exports = {
+    name: 'report',
+    usage: '%report &lt;reason&gt;',
+    description: 'reports a person',
+
+    async execute(client, message, args) {
+        let user = message.mentions.users.first() || await message.guild.members.cache.get(args[0])
+
+        if (!user) return message.reply(`Please mention a user to report`)
+
+        let reason = args.slice(1).join(&quot; &quot;)
+        if (!reason) return message.reply(`Please enter a reason`)
+
+        let Avatar = user.displayAvatarURL();
+        let Channel = findChannel(client, &quot;reports&quot;)
+        if (!Channel) return message.reply(`Thier is no Valid channel to send a report please contact a staff member`)
+
+        const embed = new Discord.MessageEmbed()
+            .setTitle('New Report')
+            .setDescription(`The member ${message.author.tag} has reported ${user.tag}`)
+            .setColor(&quot;RED&quot;)
+            .setThumbnail(Avatar)
+            .addFields({
+                name: &quot;Member ID,&quot;,
+                value: `${message.author.id}`,
+                inline: true
+            }, {
+                name: &quot;Member Tag,&quot;,
+                value: `${message.author.tag}`,
+                inline: true
+            }, {
+                name: &quot;Reported ID,&quot;,
+                value: `${user.id}`,
+                inline: true
+            }, {
+                name: &quot;Reported Tag,&quot;,
+                value: `${user.tag}`,
+                inline: true
+            }, {
+                name: &quot;Reason,&quot;,
+                value: `${reason}`,
+","Q: Discord.js how to make suggest command?
+A: <p>I'm not an expert with discord.js but this should work! (It does on my server!)</p>
+
+<pre><code>client.on('message', msg =&gt; {    //This runs when a message is sent.
+const args = msg.content.slice(prefix.length).split(' ');  //Get the arguments
+const command = args.shift().toLowerCase();  //Making the command non case-sensitive
+
+
+if (command === 'suggest'){   //if command is suggest
+const channel = msg.guild.channels.find(ch =&gt; ch.name === 'suggestions');  //finds the channel named suggestions 
+
+channel.send('Suggestion:\n ' + args.join(' '))  //Sends the arguments
+}     //Closes the if (command === 'suggest'){ 
+});   //Closes the client.on('message',msg =&gt; {
+</code></pre>
+
+<p>Great if i can help!</p>
+
+<p>Also you used !== so if user is not a bot it doesn't send message. Try using  ===  instead!</p>
+"
+P3-436193,"Question title: Can't run Spring Tool Suite on a Mac
+Tags: macos, osx-yosemite, spring-tool-suite
+Question body: I get this when I try and run the Spring Tool Suite on Yosemite:
+
+To open “STS” you need to install the legacy Java SE 6 runtime.
+
+Click “More Info…” to visit the legacy Java SE 6 download website.
+
+The more info brings me to this apparently defunct page:
+https://support.apple.com/kb/DL1572
+
+Any ideas how to fix?","Q: Spring Tool Suite error when running as java app
+A: <p>I'm not use STS but following from this <a href=""https://spring.io/blog/2015/03/18/spring-boot-support-in-spring-tool-suite-3-6-4"" rel=""nofollow noreferrer"">docs</a> you should run your app as <strong>Spring Boot App</strong> since you're using Spring Boot.
+But your error it's seems because dependency error, if you familiar with <em>command line</em> I suggest you to perform <code>mvn clean install</code> before run your Spring project to make sure all the dependency is downloaded.</p>
+
+<p>Another tips, if you're good with <em>command line</em> try to execute <code>mvn spring-boot:run</code> on your project directory and it will execute your Spring project.</p>
+","Q: SpringSource Tool Suite (STS) installed via the update site is not working
+A: <p>I recommend you to install STS from its installer available on Spring site. Because installing sts via update site is not successful everytime. There may be the case of some error while installing from the update site.</p>
+
+<p>Here is the link to download the installer file and then install the complete sts.
+First you will be asked to fill some detail before you'll be redirected to the download page. Its very simple.</p>
+
+<p><a href=""http://www.springsource.org/springsource-tool-suite-download"" rel=""nofollow"">Download STS here</a></p>
+
+<p>Hope this helps you.</p>
+
+<p>Cheers.</p>
+","Q: How do I enable Spring support in Spring Tools 4 IDE?
+A: <p>Spring Tool Suite 4 is a major 'break with the XML past' of Spring. It is geared towards a more modern style of developing Spring applications using Spring Boot and Java annotations. As such, it no longer has support for the things you are referring too.</p>
+
+<p>That being said, the old tooling is still available as an 'optional add-on' for the time being.  So you can still get those features back. Please refer to the STS 4 wiki <a href=""https://github.com/spring-projects/sts4/wiki/STS3-Features"" rel=""nofollow noreferrer"">here</a> for detailed information on how to install it.</p>
+
+<p>PS: It is also still possible to get STS 3.9 as a 'self contained' distribution. And this will still receive maintenance updates until the middle of 2019. The download page is <a href=""https://spring.io/tools3/sts/all"" rel=""nofollow noreferrer"">here</a>. You may also want to read the <a href=""https://github.com/spring-projects/sts4/wiki/FAQ"" rel=""nofollow noreferrer"">STS 4 FAQ</a> for some more info on the planned end-of-life for the old STS 3.x line. </p>
+","Q: SpringToolSuite is unable to recognize spring boot annotations
+A: <p>Lombok has a plugin for Eclipse (and therefore STS as well) that enhances the IDE with direct support for Lombok: <a href=""https://projectlombok.org/setup/eclipse"" rel=""nofollow noreferrer"">https://projectlombok.org/setup/eclipse</a></p>
+<p>Without that extension the IDE is not really able to recognize and support Lombok.</p>
+","Q: Spring Tools Suite: Download : Link is not working
+A: <p>you have to click on the little three-horizontal-lines icon on the right side of each download area to open the popup that contains the download links. (If the popup doesn't show up, I would recommend to try a different browser.)</p>
+
+<p>Hope that helps!!!</p>
+"
+P3-327477,"Question title: Change element array position to top
+Tags: javascript, arrays, node.js, sorting, ecmascript-6
+Question body: I have this function in NodeJS where i filter elements:
+
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0,0,0,0) <= eventDate.setHours(0,0,0,0);
+ }) === index)
+
+ // Remove invalid
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ return false;
+ } else {
+ return true;
+ }
+ }, result[2])
+
+ // Sort array by date
+ .sort(function(a,b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+ })
+
+ // Filter promoted
+ // PROBLEM
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ event.promoted = true;
+ console.log(filtered.indexOf(event));
+ // MOVE THIS TO TOP
+ }
+ return true;
+ }, result[4]);
+
+Now, in the last filter method I'm finding elements with ID from the lis(result [4]) and add to them property ""promoted"". 
+
+I also wanted to move all promoted events immediatly to the top of array since i have their index in array instead of firing another loop to this job.
+
+How can i do this? Because using splice for me didn't work
+
+Also any suggestion on quality of this function?
+
+Thanks :)","Q: How can I incorporate a child/parent relationship into a sort function?
+A: <p>It might not be the most efficient way, so it is a good solution if you don't have a lot of events.</p>
+
+<p>The JS without the object:</p>
+
+<pre><code> var newEvents = [];
+ var childEvents = [];
+ var parentEvents = [];
+
+ $.each(events, function (i, e) {
+     e.start = new Date(e.start);
+     if (e.end) {
+         e.end = new Date(e.end);
+     }
+ });
+
+ events.sort(function (a, b) {
+     return a.start - b.start;
+ });
+
+ $.each(events, function (i, e) {
+     if (e.parentId) {
+         childEvents.push(e);
+     } else {
+         parentEvents.push(e);
+     }
+ });
+
+ $.each(parentEvents, function (i, e) {
+     newEvents.push(e);
+     $.each(childEvents, function (childIndex, child) {
+         if (child.parentId == e.id) {
+             newEvents.push(child);
+         }
+     });
+ });
+
+
+ $.each(newEvents, function (i, e) {
+     console.log(e.content);
+ });
+</code></pre>
+
+<p><a href=""http://fiddle.jshell.net/c3Lwsu32/7/"" rel=""nofollow"">Fiddle example</a></p>
+
+<p>Another approach you can add relationship to the way the object is build- you can create the child events as a property of the parent, and then you can sort Parent/children:</p>
+
+<pre><code>var addRelationships = function(){
+    $.each(events,function(i,e){
+        if(e.parentId){
+            for(var i=0;i&lt;events.length;i++){
+                var parent = events[i];
+
+                if(parent.id == e.parentId){
+                    e.parent = parent;
+                }
+
+                if(!parent.children){
+                    parent.children = [e];
+                }
+               ","Q: sort array by specific attribute value and prioritize it to the top of array in JavaScript
+A: <p>I would:</p>
+<ul>
+<li>Create a set of priority ids -- so not objects with an id property, but the id values themselves.</li>
+<li>Use a callback function to <code>sort</code></li>
+</ul>
+<p>Here is how to would look:</p>
+<pre><code>const prioritizeList = (recommendationsList) =&gt; {
+    const prioritizedRecommendations = recommendationsList.specificRecommendations;
+    const prioritizeSet = new Set([329]);
+
+    const newArr = prioritizedRecommendations.sort((a, b) =&gt; 
+        prioritizeSet.has(b.id) - prioritizeSet.has(a.id)
+    );
+    return newArr; // Note that the original array has been sorted in-place
+}
+</code></pre>
+","Q: sort array by specific attribute value and prioritize it to the top of array in JavaScript
+A: <h1>Solution</h1>
+<p>Basically, we want to have two sorting steps:</p>
+<ol>
+<li>Sort the IDs in ascending order.</li>
+<li>Sort the IDs by priority.</li>
+</ol>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""true"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code snippet-currently-hidden"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const list = [
+  { ""id"": 329, ""title"": ""Syphilis Infection in Nonpregnant Adults and Adolescents Screening"" },
+  { ""id"": 310, ""title"": ""Breast Cancer Screening"" },
+  { ""id"": 315, ""title"": ""Depression in Adults Screening"" },
+  { ""id"": 322, ""title"": ""Aspirin Use to Prevent Cardiovascular Disease"" },
+  { ""id"": 337, ""title"": ""Latent Tuberculosis Infection Screening"" }
+];
+
+const prioritizeList = (recommendationsList) =&gt; {
+  const prioritizedRecommendations = [...recommendationsList];
+  const prioritizedIds = [329, 315];
+  
+  prioritizedRecommendations.sort((a, b) =&gt; a.id - b.id);
+  prioritizedRecommendations.sort((a, b) =&gt; {
+    return prioritizedIds.includes(b.id) - prioritizedIds.includes(a.id);
+  });
+  
+  return prioritizedRecommendations;
+}
+
+console.log(prioritizeList(list));</code></pre>
+</div>
+</div>
+</p>
+<p><strong>Note</strong> that every following sorting takes priority over the previous. Since we want the array to be primarily ordered by priority, we sort by priority last.</p>
+<h2","Q: Sort by Date key in my array of array containing objects
+A: <p>You need to flatten the array (You can use built in <a href=""https://developer.mozilla.org/es/docs/Web/JavaScript/Referencia/Objetos_globales/Array/flat"" rel=""nofollow noreferrer"">flatten</a> method), and then use <code>sort</code> method to sort in ascending order:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var json_act_super= [[{""Title"":""1008320604ELSEFALSIG_1008320604"",""CaseID"":1575274,""DueDate"":""12/1/2018"",""StatusValue"":""Finished"",""ActivityText"":null,""Created"":""11/1/2018"",""Path"":""/sites/estate/Lists/Handle Mail 1"",""ChangedBy"":""Marius Jaselskis"",""ActivityType"":""ESTHA_HandleClaim1P8""},{""Title"":""1008320604ELSEFALSIG_1008320604"",""CaseID"":1575274,""DueDate"":""15/1/2018"",""StatusValue"":""Finished"",""ActivityText"":null,""Created"":""12/1/2018"",""Path"":""/sites/estate/Lists/Handle Mail 1"",""ChangedBy"":""Marius Jaselskis"",""ActivityType"":""ESTHA_HandleClaim1P8""},{""Title"":""1008320604ELSEFALSIG_1008320604"",""CaseID"":1575274,""DueDate"":""24/1/2018"",""StatusValue"":""Finished"",""ActivityText"":null,""Created"":""23/1/2018"",""Path"":""/sites/estate/Lists/Handle Mail 1"",""ChangedBy"":""Laura Ivanauskaite"",""ActivityType"":""ESTHA_HandleClaim1P","Q: JavaScript flattening an array of arrays of objects
+A: <p>Recursively flatten an array:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>function flatten(array) {
+   return !Array.isArray(array) ? array : [].concat.apply([], array.map(flatten));
+}
+ 
+var yourFlattenedArray = flatten([[{""_id"":""55064111d06b96d974937a6f"",""title"":""Generic Title"",""shortname"":""generic-title"",""contents"":""&lt;p&gt;The Healing Center offers practical, social, and spiritual support to individuals and families. Services include, but are not limited to: food and clothing, job skills training and job search assistance, auto repair (Saturdays only), mentoring, financial counseling, tutoring, prayer, life skills training, and helpful information about local community services.&lt;/p&gt;&lt;p&gt;Stay in touch with us:&lt;/p&gt;"",""__v"":0},{""_id"":""5508e1405c621d4aad2d2969"",""title"":""test english"",""shortname"":""test-page"",""contents"":""&lt;h2&gt;English Test&lt;/h2&gt;"",""__v"":0}],[{""_id"":""550b336f33a326aaee84f883"",""shortname"":""ok-url"",""title"":""now english"",""contents"":""&lt;p&gt;okokko&lt;/p&gt;"",""category"":""Transportation"",""__v"":0}]]
+);
+
+log(yourFlattenedArray);
+
+function log(data) {
+  document.write('&lt;pre&gt;' + JSON.stringify(data, null, 2) + '&lt;/pre&gt;&lt;hr&gt;');
+}</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>* {"
+P3-651607,"Question title: Google Custom Search results includes html with “nocontent” tag
+Tags: search, google-api, search-engine, search-engine-api, google-search-console
+Question body: Our site have Google Custom Search set up. Instructions from Google have been followed, including downloading the CSE.xml file and adding “a new attribute enable_nocontent_tag=""true"" to the CustomSearchEngine tag”. The rest of the CSE file is left to default. The Search engine keywords field have been left empty. The “nocontent” class have been added to the menu and the underlying menu items which exists on all pages. The page have been running with the “nocontent” class on the menu for 2 weeks.
+
+The problem is that if the searchterm occurs in the menu it will then appear in the results.
+
+This is an example of our menu html:
+
+
+
+<header class=""nocontent page-head"">
+ <nav class=""main-nav-section"">
+ <ul>
+ <li class=""nocontent"">
+ <a href=""###"">###</a>
+ </li>
+ </ul>
+ </nav>
+</header>
+
+
+
+
+
+
+When we go to Google Search Console under the menu item “Crawl” and use Fetch as Google, then the html comes up as expected with the “nocontent” class on the menu.
+
+This is our cse.xml file:
+
+
+
+<?xml version=""1.0"" encoding=""UTF-8"" ?>
+<CustomSearchEngine id=""###"" creator=""###"" language=""da"" encoding=""UTF-8"" enable_suggest=""true"" enable_nocontent_tag=""true"">
+ <Title>###</Title>
+ <Description>###</Description>
+ <Context>
+ <BackgroundLabels>
+ <Label name=""_cse_hinwieyku6m"" mode=""FILTER"" />
+ <Label name=""_cse_exclude_hinwieyku6m"" mode=""ELIMINATE"" />
+ </BackgroundLabels>
+ </Context>
+ <LookAndFeel nonprofit=""false"" element_layout=""1"" theme=""7"" custom_theme=""true"" text_font=""Arial, sans-serif"" url_length=""full"" element_branding=""show"" enable_cse_thumbnail=""true"" promotion_url_length=""full"" ads_layout=""1"">
+ <Logo />
+ <Colors url=""#008000"" background=""#FFFFFF"" border=""#FFFFFF"" title=""#0000CC"" text=""#000000"" visited=""#0000CC"" title_hover=""#0000CC"" title_active=""#0000CC"" />
+ <Promotions title_color=""#0000CC"" title_visited_color=""#0000CC"" url_color=""#008000"" background_color=""#FFFFFF"" border_color=""#336699"" snippet_color=""#000000"" title_hover_color=""#0000CC"" title_active_color=""#0000CC"" />
+ <SearchControls input_border_color=""#D9D9D9"" button_border_color=""#666666"" button_background_color=""#CECECE"" tab_border_color=""#E9E9E9"" tab_background_color=""#E9E9E9"" tab_selected_border_color=""#FF9900"" tab_selected_background_color=""#FFFFFF"" />
+ <Results border_color=""#FFFFFF"" border_hover_color=""#FFFFFF"" background_color=""#FFFFFF"" background_hover_color=""#FFFFFF"" ads_background_color=""#fff7f5"" ads_border_color=""#FFFFFF"" />
+ </LookAndFeel>
+ <AdSense />
+ <EnterpriseAccount />
+ <ImageSearchSettings enable=""false"" />
+ <autocomplete_settings />
+ <sort_by_keys label=""Relevance"" key="""" />
+ <sort_by_keys label=""Date"" key=""date"" />
+ <cse_advance_settings enable_speech=""true"" />
+</CustomSearchEngine>","Q: Javascript search engine doesn't work
+A: <p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const searchBar = document.querySelector('div#search-box &gt; input');
+
+searchBar.addEventListener('keyup',function(e){
+    let term = e.target.value.toLowerCase();
+    let words = document.querySelectorAll('div.recipe &gt; h2');
+
+    Array.from(words).forEach(function(word){
+        let title = word.textContent;
+        if(title.toLowerCase().includes(term)){
+            word.parentElement.style.display = 'block';
+        } else {
+            word.parentElement.style.display = 'none';
+        }
+    });
+});</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>    &lt;!DOCTYPE html&gt;
+    &lt;html&gt;
+      &lt;head&gt;
+        &lt;link href='style.css' rel='stylesheet' type='text/css'/&gt;
+        &lt;script src=""./chat.js""&gt;&lt;/script&gt;
+      &lt;/head&gt;
+      &lt;body&gt;
+        &lt;div class=""col""&gt;
+          &lt;div id=""search-box""&gt;
+            &lt;input type=""text"" placeholder=""Search"" class=""input""&gt;
+          &lt;/div&gt;     
+        &lt;/div&gt;
+        &lt;main&gt;          
+          &lt;div class=""recipe a""&gt;
+            &lt;h2&gt;CHOCOLATE MOUSSE&lt;/h2&gt;
+            &lt;p class=""description""&gt;
+            This delicious chocolate mousse will delight dinner guests of all ages!&lt;/p&gt;
+          &lt;/div&gt;
+          &lt;div class=""recipe b""&","Q: enable pressing tab to search in google chrome on my website
+A: <p>Here is <code>opensearch.xml</code> example that works for me:</p>
+
+<pre><code>&lt;OpenSearchDescription xmlns=""http://a9.com/-/spec/opensearch/1.1/""&gt;
+    &lt;ShortName&gt;Example.com&lt;/ShortName&gt;
+    &lt;LongName&gt;Example.com Search&lt;/LongName&gt;
+    &lt;Description&gt;Search through Example.com&lt;/Description&gt;
+    &lt;Query role=""example"" searchTerms=""example search""/&gt;
+    &lt;InputEncoding&gt;UTF-8&lt;/InputEncoding&gt;
+    &lt;OutputEncoding&gt;UTF-8&lt;/OutputEncoding&gt;
+    &lt;AdultContent&gt;false&lt;/AdultContent&gt;
+    &lt;Language&gt;en-us&lt;/Language&gt;
+    &lt;SyndicationRight&gt;open&lt;/SyndicationRight&gt;
+    &lt;Developer&gt;Example.com&lt;/Developer&gt;
+    &lt;Tags&gt;tag1,tag2&lt;/Tags&gt;
+    &lt;Image height=""16"" width=""16"" type=""image/vnd.microsoft.icon""&gt;http://example.com/favicon.ico&lt;/Image&gt;
+    &lt;Url type=""text/html"" template=""http://example.com/search.html?q={searchTerms}""/&gt;
+    &lt;Url type=""application/x-suggestions+json"" template=""http://example.com/suggestions.html?query={searchTerms}""/&gt;
+&lt;/OpenSearchDescription&gt;
+</code></pre>
+
+<p>I think <code>localhost</code> and/or non-standard port <code>3000</code> might also contribute to the problem. </p>
+","Q: Google Custom Search and Opensearch
+A: <p>I'm assuming you've already enabled ""autocompletions"" on your Google CSE search engine configuration.</p>
+
+<p>The next step is to add a <code>Url</code> element with the <code>type</code> ""application/x-suggestions+json"" in the <code>OpenSearchDescription</code> element. I looked into this a little, and the following URL seems like it should work (be sure to enter your own partnerid where it says <code>[YOUR PARTNER ID]</code>:</p>
+
+<pre><code>http://www.google.com/complete/search?q={searchTerms}&amp;partnerid=`[YOUR PARTNER ID]`&amp;ds=cse&amp;output=firefox
+</code></pre>
+
+<p>e.g.,</p>
+
+<pre><code>&lt;OpenSearchDescription xmlns=""http://a9.com/-/spec/opensearch/1.1/"" xmlns:moz=""http://www.mozilla.org/2006/browser/search/""&gt;
+    ...
+    &lt;Url type=""application/x-suggestions+json"" method=""get"" template=""http://www.google.com/complete/search?q={searchTerms}&amp;amp;partnerid=#YOURPARTNERID#&amp;amp;ds=cse&amp;output=firefox""&gt;&lt;/Url&gt;
+&lt;/OpenSearchDescription&gt;
+</code></pre>
+
+<p>Here's <a href=""http://customsearchprovider.appspot.com/create.jsf?name=thearchitect%27s+search&amp;searchTemplate=http%3A%2F%2Fwww.google.com%2Fcse%3Fcx%3D%23YOURPARTNERID%23%26ie%3DUTF-8%26q%3D%7BsearchTerms%7D%26sa%3DSearch&amp;suggestionTemplate=http","Q: How to enable Google Custom Search Autocomplete
+A: <p>You can easily enable autocomplete in your GSS/CSE account:<br>
+<a href=""https://support.google.com/customsearch/answer/2631081?hl=en"" rel=""nofollow"">https://support.google.com/customsearch/answer/2631081?hl=en</a></p>
+
+<p>And then wait some time for automatic autocompletitions to be generated by Google.</p>
+
+<p>If ""<em>not using google search control</em>"" means ""<em>we are using plain HTML form</em>"", then try this:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;form id=""searchForm"" action=""http://google.com/cse""&gt;
+  &lt;input type=""hidden"" name=""cx"" value=""013315504628135767172:d6shbtxu-uo"" /&gt;
+  &lt;input type=""hidden"" name=""ie"" value=""UTF-8"" /&gt;
+  &lt;input type=""text"" name=""q"" size=""31"" id=""searchText"" /&gt;
+  &lt;input type=""submit"" name=""sa"" value=""Search"" /&gt;
+&lt;/form&gt;
+&lt;img src=""//www.google.com/cse/images/google_custom_search_smwide.gif""&gt;
+
+&lt;script type=""text/javascript"" src=""//www.google.com/jsapi""&gt;&lt;/script&gt;
+&lt;script type=""text/javascript""&gt;
+google.load('search', '1');
+var autoCompletionOptions = {
+  'maxCompletions' : 3,
+  'styleOptions' : {
+    'xOffset' : 10
+}};
+google.setOnLoadCallback(function() {
+  google","Q: Android: customsearchadapter displays empty results
+A: <p>I know this is late, but I faced the same issue and have solved it with the use of the Constants provided by the <em>SearchManager</em> class as column names in my database.
+See <a href=""http://developer.android.com/guide/topics/search/adding-custom-suggestions.html"" rel=""nofollow"" title=""Android developers"">a tutorial on search on the Android developers site</a>.</p>
+
+<p>The <a href=""http://developer.android.com/reference/android/app/SearchManager.html#SUGGEST_COLUMN_TEXT_1"" rel=""nofollow"" title=""SearchManager"">SUGGEST_COLUMN_TEXT_1</a> is what you need specifically. This is the primary text the ContentProvider needs to show in the resulting ListView and what it will search through.</p>
+"
+P3-862936,"Question title: Spring Boot + JPA + mysql ... wrong approach?
+Tags: mysql, hibernate, jpa, spring-boot, jackson
+Question body: I have an general question here since I am really frustrated and unsure right now.
+
+I have:
+
+Working PHP REST API 
+
+Ugly MySQL DB
+
+And want to refactor it into:
+
+Spring boot Microservice(s) 
+
+with JPA / Hibernate
+
+MySQL DB
+
+I have a Spring boot service running on local fabric8 cluster.
+
+Now I want to access the MySQL DB.
+
+Created the POJOs / Entities with Dali Eclipse (Hibernate or JPA 2.1 tried both)
+
+Tried simple CRUDRepository.findAll() 
+
+And here the problems started (well there were many before but ok)
+
+I had a naming convention issue with generated POJOs and DB
+solved by config:
+
+spring.jpa.hibernate.naming.implicit-strategy=org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl
+spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+
+Several JDBC driver and Class version Problems in Eclipse which had to be fixed by hand with downloaded jars.
+
+Infinite Loop with crudRepo.findAll() cause recursing POJO relationships
+solved by:
+
+Setting a @JsonManagedReference under EACH @OneToMany
+and a @JsonBackReferenceunder EACH @ManyToOne
+
+I know things will get more complicated because I have DB requests which needs only some values from a table and other hand some requests which are based on several tables (joins) 
+And I have problems finding the right docs which describe such use cases.
+Or do just need to create an own POJO for each UseCase??
+
+Now my question is:
+
+Do I have the right approach or is there a better suggestion?
+
+What documentation did I miss which could explain such problems?
+
+Since things tend never to work as intended since I started this project I struggle if I do right. 
+Especially the MySQL DB access seems so problematic with Hibernate/Spring-boot.
+
+I worked with JPA earlier and find it very comfortable, but It seems so unneccessary complicated now.
+
+I would appreciate if you could share your mind on that!","Q: Multiple database with Spring+Hibernate+JPA
+A: <p>I solved the problem (How to connect multiple database using spring and Hibernate) in this way, I hope it will help :)
+<strong>NOTE:</strong> <strong>I have added the relevant code, kindly make the dao with the help of impl I used in the below mentioned code.</strong></p>
+
+<pre><code>**web.xml**
+
+&lt;?xml version=""1.0"" encoding=""UTF-8""?&gt;
+&lt;web-app xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance""
+    xmlns=""http://java.sun.com/xml/ns/javaee"" xmlns:web=""http://java.sun.com/xml/ns/javaee/web-app_2_5.xsd""
+    xsi:schemaLocation=""http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-app_3_0.xsd""
+    id=""WebApp_ID"" version=""3.0""&gt;
+    &lt;display-name&gt;MultipleDatabaseConnectivityInSpring&lt;/display-name&gt;
+    &lt;welcome-file-list&gt;
+        &lt;welcome-file&gt;index.jsp&lt;/welcome-file&gt;
+    &lt;/welcome-file-list&gt;
+     &lt;servlet&gt;
+        &lt;servlet-name&gt;dispatcher&lt;/servlet-name&gt;
+        &lt;servlet-class&gt;org.springframework.web.servlet.DispatcherServlet&lt;/servlet-class&gt;
+         &lt;load-on-startup&gt;1&lt;/load-on-startup&gt;
+    &lt;/servlet&gt;
+     &lt;listener&gt;
+        &lt;listener-class&gt;org.springframework.web.context.ContextLoaderListener&lt;/listener-class&gt;
+    &lt;/listener&gt; 
+    &lt;context-param&gt;
+        &lt;param-name&gt;contextConfigLocation&lt;/param-name&gt;
+        &lt;param-value&gt;
+","Q: Can't get JPA with mysql running
+A: <p>Basically, there are two ways of using JPA:</p>
+
+<ul>
+<li>In an EJB3 Container, such as Apache Geronimo, JBoss AS, Glassfish, etc. Tomcat is just a Web Container, so this option is unavailable for it.</li>
+</ul>
+
+<p>Using in this mode has two advantages:</p>
+
+<p>a. If you use Session Beans, the Entity Manager can be injected by the EJB framework, no Weld required;</p>
+
+<p>b. The transaction control is done automatically by the EJB Containter (JTA).</p>
+
+<ul>
+<li>The so-called ""Resource Local"" mode. In this mode you have to create the EntityManagerFactory on your own, as well as taking care of all resources, including:
+<ul>
+<li>The EntityManager</li>
+<li>Transactions</li>
+</ul></li>
+</ul>
+
+<p>This is the most common way to use JPA if you are not dealing with an EJB Container. 
+In order to avoid boilerplate code and to make things a lot easier, an Injection Manager is advised. Spring, Guice, Pico are great choices, but Weld is good too, and slightly better since it implements CDI, the Java's standard for injection.</p>
+
+<p>My best bet is to look for more info about how to use Weld to inject the EntityManager in your Tomcat applications. I found this link with a long discussion about it:</p>
+
+<p><a href=""https://community.jboss.org/thread/179355"" rel=""nofollow"">https://community.jboss.org/thread/179355</a></p>
+
+<p>In short: use Seam 3.</p>
+
+<p>Good luck</p>
+","Q: Data Access using Spring MVC, Mysql, JPA not working
+A: <p>You seem to want to use MySQL, yet have put the ""<em>persistence provider</em>"" as ObjectDB. That is a contradiction. ObjectDB as a JPA provider only supports persistence to itself (an Object Database - ODBMS); ask yourself where in the ObjectDB docs did it say it supports persistence to MySQL?. </p>
+
+<p>MySQL is an RDBMS datastore, so if you want to use MySQL then you use a JPA provider that support MySQL, such as DataNucleus JPA for example</p>
+","Q: Connecting Spring application to MySQL ( Spring MVC, Spring Data JPA, Hibernate ) Old School way
+A: <p>The issue is with your JDK, because for the libraries in the link that you provided, JDK8 is being used, and JDK8 works with any version that you give it between Spring 5 and Hibernate 5. Starting from JDK11, you cannot use any lower version of Hibernate than 5.4, and in the link that you provided, Hibernate 5.2 is being used.</p>
+<p>So you can either update your hibernate to <code>5.4.1.Final</code> so that it can work with JDK11 or higher ( I know that 5.4 is minimum for JDK11, not sure about JDK19 ) or use the same JDK as it is being used in the article that you provided.</p>
+<p>But my honest suggestion is if you want to follow this example, just install JDK8, there is not a single feature that you will need from JDK19 in this code example. Most of the companies that are running Spring 5 and Hibernate 5 did not go further than JDK11, and the compatibility is the main reason.</p>
+<p>Check the compatibility matrix on the link below and you will see that none of version 5 of hibernate even mentions JDK19 in their compatibility between JDK and Hibernate.</p>
+<p><a href=""https://hibernate.org/orm/releases/"" rel=""nofollow noreferrer"">https://hibernate.org/orm/releases/</a></p>
+","Q: Configuration of eclipselink + Spring MVC + MySql using Java Configuration (No XML configuration)
+A: <p>The following configuration will enable Spring to use two application contexts (the root context and the web application context) and will configure most of the things you need.</p>
+
+<pre><code>@Configuration
+@EnableTransactionManagement
+@EnableMBeanExport
+@EnableJpaRepositories(""your.jpa.repositories.package"")
+@ComponentScan(basePackages = ""gr.xe.payments"", excludeFilters = {@ComponentScan.Filter(value = Controller.class), @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE ,value = MvcConfig.class)})
+public class ApplicationConfig {
+
+
+}
+
+@EnableWebMvc
+@ComponentScan(basePackages = ""your.controller.package"", includeFilters = @ComponentScan.Filter(value = Controller.class))
+public class MvcConfig extends WebMvcConfigurerAdapter {
+
+    @Bean
+    public TilesConfigurer tilesViewResolver() {
+        TilesConfigurer tilesViewResolver = new TilesConfigurer();
+        tilesViewResolver.setDefinitions(new String[]{""/WEB-INF/tiles.xml""});
+        return tilesViewResolver;
+    }
+
+    @Bean
+    public UrlBasedViewResolver urlBasedViewResolver() {
+        UrlBasedViewResolver urlBasedViewResolver = new UrlBasedViewResolver();
+        urlBasedViewResolver.setViewClass(TilesView.class);
+        return urlBasedViewResolver;
+    }
+
+    @Bean(name = ""messageSource"")
+    public ReloadableResourceBundleMessageSource reloadableResourceBundleMessageSource() {
+        ReloadableResourceBundleMessageSource reloadableResourceBundleMessageSource = new ReloadableResourceBundleMessageSource();
+        reloadableResourceBundleMessageSource.setBasename(""WEB-INF/i18n/messages"");
+        reloadableResourceBundleMessageSource.setFallbackToSystemLocale(false);
+        reloadableResourceBundleMessageSource.setDefaultEncoding(""UTF-8"");
+        return reloadableResourceBundleMessageSource;
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler(""/resources/**"").addResource"
+P3-484094,"Question title: authentication error when publishing from gradle to nexus
+Tags: java, gradle, build.gradle, nexus
+Question body: I am using gradle v3.4 and trying to publish a jar file to nexus. Relevant portions of build.gradle and error are copied below:
+
+build.gradle
+
+repositories {
+ maven {
+ credentials {
+ username project.properties['nexusUser']
+ password project.properties['nexusPassword']
+ }
+ url project.properties['nexusUrl']
+ }
+ mavenLocal()
+ mavenCentral()
+ jcenter()
+}
+
+I get the error below when I run gradle clean or gradle dependencies
+error
+
+ Could not resolve all dependencies for configuration ':classpath'.
+ > Authentication scheme 'all'(Authentication) is not supported by protocol 'file'
+
+gradle.properties
+
+nexusUrl=""http://nexus.something.com""
+nexusUser=""someone""
+nexusPassword=""somepassword""","Q: Gradle error when deploying to Nexus Repository
+A: <p>Although I still don't understand why this build.grade actually managed to work for 2 of my project modules, I did figure out what is wrong.</p>
+<p>It appears that Nexus was rejecting builds uploaded over HTTP. And in fact, in order to successfully upload the builds to nexus you had to use HTTPS. Thus, simply modifying the publishing block to the following did the trick for me:</p>
+<pre><code>publishing {
+    publications {
+        maven(MavenPublication) {
+            artifactId = 'gtm'
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url 'https://nexus.grandtheftmc.net/content/repositories/releases/'
+            credentials {
+                username mavenUser
+                password mavenPassword
+            }
+        }
+    }
+}
+</code></pre>
+","Q: ERROR: 1 on building Gradle android studio 3.3.1
+A: <p>Ideally, the traceback you've provided would point <em>DIRECTLY</em> to the problem.</p>
+<p>Here, focus on these two errors:</p>
+<pre><code> org.gradle.api.UncheckedIOException: Failed to capture fingerprint of input files for task ':preDebugBuild' property 'compileManifests' during up-to-date check.
+</code></pre>
+<p>... and ...</p>
+<pre><code>Caused by: java.lang.ArrayIndexOutOfBoundsException: 1
+    at com.google.android.gms.dependencies.DependencyInspector.registerDependencies(DependencyInspector.java:118)
+    at com.google.android.gms.dependencies.DependencyInspector.afterResolve(DependencyInspector.java:173)
+    at sun.reflect.GeneratedMethodAccessor40.invoke(Unknown Source)
+    at sun.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    at java.lang.reflect.Method.invoke(Method.java:498)
+    at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:35)
+    ....
+    at org.gradle.internal.fingerprint.impl.AbstractFileCollectionFingerprinter.fingerprint(AbstractFileCollectionFingerprinter.java:54)
+    at org.gradle.internal.fingerprint.impl.AbstractPathOnlyFileCollectionFingerprinter.fingerprint(AbstractPathOnlyFileCollectionFingerprinter.java:37)
+    at org.gradle.api.internal.changedetection.state.CacheBackedTaskHistoryRepository.fingerprintTaskFiles(CacheBackedTaskHistoryRepository.java:358)
+    ... 37 more
+</code></pre>
+<p>These links might be relevant:</p>
+<p><a href=""https://github.com/invertase/react-native-firebase/issues/1155"" rel=""nofollow noreferrer"">https://github.com/invertase/react-native-firebase/issues/1155</a></p>
+<p><a href=""https://stackoverflow.com/questions/50967831/org-gradle-api","Q: Generate signed APK error
+A: <pre><code>-optimizationpasses 5
+-dontusemixedcaseclassnames
+-dontskipnonpubliclibraryclasses
+-dontskipnonpubliclibraryclassmembers
+-dontpreverify
+-verbose
+-dontshrink
+
+-dontwarn android.support.v4.**
+-dontwarn com.google.android.gms.**
+
+#Obfuscate settings
+-dontobfuscate
+
+#Optimization settings
+#-optimizations !code/simplification/arithmetic,!field/*,!class/merging/*
+-dontoptimize
+#-optimizations !field/removal/writeonly,!field/marking/private,!class/merging/*,!code/allocation/variable
+
+-keepparameternames
+-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*,EnclosingMethod
+
+
+-keep public class * extends android.app.Activity
+-keep public class * extends android.app.Application
+-keep public class * extends android.app.Service
+-keep public class * extends android.content.BroadcastReceiver
+-keep public class * extends android.content.ContentProvider
+-keep public class * extends android.app.backup.BackupAgentHelper
+-keep public class * extends android.preference.Preference
+-keep public class com.android.vending.licensing.ILicensingService
+
+
+-keep public class com.kalsefer.app.ui.BrowserActivity
+-keep public class com.kalsefer.app.ui.BrowserActivity$IJavascriptHandler
+-keep public class com.kalsefer.app.ui.BrowserActivity$DownloadBookDRM
+-keep public class com.kalsefer.app.ui.BrowserActivity$DownloadBook
+-keep public class * implements com.kalsefer.app.ui.BrowserActivity$IJavascriptHandler
+
+-keepclassmembers class com.kalsefer.app.ui.BrowserActivity$IJavascriptHandler { 
+    &lt;methods&gt;; 
+}
+
+-keepnames public class com.kalsefer.app.reader.** {
+  public protected private","Q: Artifact not found during install task with Gradle, Spring Boot plugin and Nexus
+A: <p>I made some more investigations, and I am now rather convinced that this issue comes from a <strong>bug in Gradle <code>install</code> task</strong>.</p>
+
+<p>First, here is the Nexus configuration in my Maven <code>settings.xml</code>:</p>
+
+<pre><code>[...]
+&lt;mirrors&gt;
+
+    &lt;mirror&gt;
+        &lt;id&gt;nexus&lt;/id&gt;
+        &lt;mirrorOf&gt;*&lt;/mirrorOf&gt;
+        &lt;url&gt;http://mynexus.net.intra:8080/nexus/content/groups/public/&lt;/url&gt;
+    &lt;/mirror&gt;
+
+[...]
+&lt;/mirrors&gt;
+
+[...]
+&lt;profiles&gt;
+    &lt;profile&gt;
+        &lt;id&gt;nexus&lt;/id&gt;
+        &lt;!-- Enable snapshots for the built in central repo to direct --&gt;
+        &lt;!-- all requests to nexus via the mirror --&gt;
+        &lt;repositories&gt;
+            &lt;repository&gt;
+                &lt;id&gt;central&lt;/id&gt;
+                &lt;url&gt;http://central&lt;/url&gt;
+                &lt;releases&gt;
+                    &lt;enabled&gt;true&lt;/enabled&gt;
+                    &lt;updatePolicy&gt;always&lt;/updatePolicy&gt;
+                &lt;/releases&gt;
+                &lt;snapshots&gt;
+                    &lt;enabled&gt;true&lt;/enabled&gt;
+                    &lt;updatePolicy&gt;always&lt;/updatePolicy&gt;
+                &lt;/snapshots&gt;
+            &lt;/repository&gt;
+        &lt;/repositories&gt;
+        &lt;pluginRepositories&gt;
+            &lt;pluginRepository&gt;
+                &lt","Q: Jenkins upload artifact to nexus plugin not working with Nexus 3
+A: <p>This plugin doesn't support Nexus-3.x, We are working to provide capability uploading artifacts to Nexus-3.x</p>
+"
+P3-749193,"Question title: Razor Pages/ ASP.NET CORE Routing Issue on Deployed Site (404 Error)
+Tags: c#, asp.net, asp.net-core, .net-core, razor-pages
+Question body: When I deploy my site it changes the generated anchor link for certain items. On my local server the link turns out to be http://localhost:49377/Recipe/1 and it works when I click it. On my deployed server it shows thedeployedsserver.net/Home/Index/1?page=%2FRecipe . 
+
+It's this link in the Menu.cshtml that changes:
+
+<h3><a asp-page=""/Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a></h3>
+
+I think it's maybe some routing issue but I don't know what it is. I'm still looking through the documentation but hopefully, someone can help me or point me in the right direction.
+
+I have the following code in my Menu.cshtml
+
+@page
+@{
+ var recipes = await RecipesService.GetAllAsync();
+}
+@section Title {
+ <h2 class=""title"">My Favorite Recipes</h2>
+}
+
+<div class=""row recipes"">
+
+ @foreach (var recipe in recipes)
+ {
+ <div class=""recipe col-md-4 burgerBlackBoard"">
+ <img class=""img burgerImage"" src=""@recipe.GetInlineImageSrc()"" />
+ <h3><a asp-page=""/Recipe"" asp-route-id=""@recipe.Id"">@recipe.Name</a></h3>
+ </div>
+
+ }
+</div>
+
+This is my Recipe.cshtml page:
+
+@page ""{id}""
+@{
+ var id = long.Parse((string)RouteData.Values[""id""]);
+ var recipe = await RecipesService.FindAsync(id);
+
+ ViewData[""Title""] = recipe.Name;
+}
+
+ <div class=""row recipe burgerBlackBoard"">
+ <div class=""col-6 "">
+ <div class=""col-8 text-center"">
+ <span class=""description"">
+ @recipe.Description
+ </span>
+ </div>
+ <div class=""col-2 text-center"">
+ <img class=""img burgerImage"" src=""@recipe.GetInlineImageSrc()"" />
+ </div>
+ <hr />
+ </div>
+ <div class=""ingredients col-6"">
+ <h3 class=""text-center"">Ingredients</h3>
+ <ul>
+ @foreach (var ingredient in recipe.IngredientsList)
+ {
+ <li>@ingredient</li>
+ }
+ </ul>
+ </div>
+ </div>
+
+My startup.cs that holds my routing:
+
+public class Startup
+{
+ // This method gets called by the runtime. Use this method to add services to the container.
+ // For more information on how to configure your application, visit https://go.microsoft.com/fwlink/?LinkID=398940
+ public void ConfigureServices(IServiceCollection services)
+ {
+ services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+ services.AddMvc().AddRazorPagesOptions(options =>
+ {
+ options.Conventions.AuthorizeFolder(""/Admin"");
+ options.Conventions.AuthorizeFolder(""/Account"");
+ options.Conventions.AllowAnonymousToPage(""/Account/Login"");
+ }); //dependency injection
+ services.AddTransient<IRecipesService, RecipesService>();
+
+ }
+
+ // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
+ public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+ {
+ if (env.IsDevelopment())
+ {
+ app.UseDeveloperExceptionPage();
+ }
+
+ app.UseAuthentication();
+ app.UseStaticFiles();
+ app.UseMvcWithDefaultRoute();
+
+ }
+}","Q: Asp.net core 3.1 with Razor Pages redirects to the Index page instead of the intended page
+A: <p>First of all, make sure that the Index page is within the same controller as the OnGetAsync method.
+If not, I would recommend to use the <code>RedirectToAction(&quot;Action&quot;, &quot;Controller&quot;);</code>.</p>
+<p>I hope I helped somewhat.</p>
+","Q: Blazor page routing integration into existing razor page app
+A: <p>Try the work demo as below, you can refer to it:</p>
+<p><strong>Step One: Blazor support</strong></p>
+<p>First, you have to add Blazor support into your application. This support will allow you to render Blazor components from a Razor page.</p>
+<p>1.Startup.cs:</p>
+<p>Services.AddServerSideBlazor(); is needed in ConfigureServices and endpoints.MapBlazorHub(); in Configure:</p>
+<p>2._Layout.cshtml:</p>
+<p>Blazor’s JS-library is needed in order to enable server side Blazor. This can be added into _Layout.cshtml:</p>
+<pre><code>&lt;script src=&quot;_framework/blazor.server.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>3._Imports.razor:</p>
+<p>We also need a new file called _Imports.razor. This should be added into the Pages-folder._Imports.razor is used to set the using-statements for your Blazor components. We can start with the following:</p>
+<pre><code>@using System.Net.Http
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components.Web
+</code></pre>
+<p>4.Counter.razor:</p>
+<p>And that’s it.We now should have a working Blazor-support in our existing app. We can test this out by copy-pasting the classic Counter-component into our app:</p>
+<pre><code>@page &quot;/counter&quot;
+ 
+&lt;h1&gt;Counter&lt;/h1&gt;
+ 
+&lt;p&gt;Current count: @currentCount&lt;/p&gt;
+ 
+&lt;button class=&quot;btn btn-primary&quot; @onclick=&quot;IncrementCount&quot;&","Q: WebForms/ASP.NET MVC 3 application
+A: <p>As others have said, there's definitely something up with your route config.</p>
+
+<p>The routing engine does two things; it resolves a URL to a set of routevalues (which is what's happening when you type /Network/Create in your browser and it goes to the correction action) and it resolves a set of routevalues to a URL (which is what happens when you do URL generation like in an actionlink).  The routes are tested in order, and the first one that declares a match wins, which means you don't always have the same result both directions if you haven't set them up right.</p>
+
+<p>Recommend doing route testing w/ the <a href=""http://mvccontrib.codeplex.com/"" rel=""nofollow"">MVCContrib</a> route helpers, which may help you narrow down your problem.  Also, it's generally a bad practice (or at least unreliable) to rely on the ""ambient"" route values, as @Chad Moran suggested, if you choose oneof the more explicit overloads of ActionLink you may hve better results as well.</p>
+","Q: MVC on IIS6 - 'Home' links not working correctly
+A: <p>Why is <code>http://servername/JCIMS_Orange/Home.mvc</code> not correct? What were you expecting it to be?</p>
+
+<p><strong>Edit:</strong> The parameter defaults in your route definition are telling the system that Index is not needed in the route. You could try simply setting the action parameter default to an empty string. That should force the generated urls via <code>Html.ActionLink</code> to include the action name even for the Index action.</p>
+
+<pre><code>routes.MapRoute(
+        ""Default"",                                         // Route name
+        ""{controller}.mvc/{action}/{id}"",                  // URL with parameters
+        new { controller = ""Home"", action = """", id = """" }  // Parameter defaults
+    );
+</code></pre>
+
+<p>However, I don't think that's the best solution. If your images and css aren't working without the action name, then it sounds like you're not referencing the path correctly. Could you provide an example of one of your image links and maybe your css file link? Without seeing what they look like, I can suggest that they should start with ""/"".</p>
+
+<p>You'll want to fix those links so that when you're using a route url that contains an id parameter they will work for that instance also. (e.g. <code>http://servername/JCIMS_Orange/Products.mvc/Details/5</code>)</p>
+
+<p><strong>Edit 2:</strong> Because your site is contained in a subfolder, you need to include that subfolder in your image and css paths. Starting a relative URL with ""/"" means it's right after the server name. Using ""../"" means it's relative to the current path, which as you've seen doesn't work with the default MVC routing because for different actions your url has different numbers of","Q: href link to a view not working asp.net core 2
+A: <p>You are referencing the .cshtml File directly, I would recommend letting routing do the work:</p>
+
+<pre><code>&lt;a href=""~/Home/Contact""&gt;Contact&lt;/a&gt;
+</code></pre>
+
+<p>In MVC the .cshtml is typically not directly exposed.</p>
+"

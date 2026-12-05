@@ -1,0 +1,1203 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-636692,"Question title: Which syntax to use for better performance and resource utilisation
+Tags: java, android, performance, coding-style
+Question body: After reading several articles on how to fine-tuning my code, I found out that the way we are declaring objects and variables could drasticatly impact the performance of our application. This is more and more important as time constraint is now an integral part of some aspects of the Android platform (e.g. result must be provided within 5 sec for some operations).
+
+Now, I found the following code in one of my fragment class (perfectly functional):
+
+Activity myA = getActivity();
+if(myA instanceof MainActivity) {
+((MainActivity) myA).doNext();
+}
+
+Knowing that objects creation/destruction and ressources allocation are some of the factors contributing to drain-out the device’s batteries, I had in mind to rewrite my code to:
+
+if(getActivity() instanceof MainActivity) {
+((MainActivity ) getActivity()).doNext();
+}
+
+From a functional perspective, both codes are delivering the same results. However, what is the most suitable approach? I’m asking because I see pros and cons to both approach and I’m unable to find the appropriate way to evaluate the performance and I’m also not clear on which counters (memory usage, function' speed, used CPU cycles, etc) the evaluation should be performed.
+
+Thanks for your contribution in advance.","Q: Android: Passing same variable between 3 activities?
+A: <p>It really depends on your use case, but I'd generally recommend against static implementations (to include singletons, see <a href=""https://stackoverflow.com/questions/137975/what-is-so-bad-about-singletons"">What is so bad about singletons?</a>). They become hard to test adequately over time and can (in short) lead to many other problems depending on implementation.</p>
+
+<p>If it is a relatively simple object where state change is rare, only done in one Activity at a time, and/or irrelevant, implementing a <code>Parcelable</code> and passing that to each <code>Activity</code> via an <code>Intent</code> is probably best.</p>
+
+<p>If this is a complex object or an object that can change dynamically, the preferable solution would be to use a dependency injection platform (such as Koin if you're using  Kotlin) to instantiate the data and provide it as a dependency. Koin is pretty straight forward, a very basic implementation from the Koin website (and missing just a few lines to be complete):</p>
+
+<pre><code>// Injected by constructor
+class MyViewModel(val repo : MyRepository) : ViewModel()
+
+// declared ViewModel using the viewModel keyword
+val myModule : Module = module {
+  viewModel { MyViewModel(get()) } 
+  single { MyRepository() }
+}
+
+// Just get it
+class MyActivity() : AppCompatActivity() {
+
+  // lazy inject MyViewModel
+  val vm : MyViewModel by viewModel()
+}
+</code></pre>
+
+<p>In this case, your object would be something like <code>MyRepository()</code> in the example. You'd just have to add the <code>startKoin([list of modules])</code> from there. If you wanted <code>MyRepository()</code> in your <code>Activity</code> you'd include it like","Q: When to call activity context OR application context?
+A: <p><code>getApplicationContext()</code> is almost always wrong. <a href=""https://stackoverflow.com/questions/5228160/what-exactly-does-using-the-application-context-mean/5228494#5228494"">Ms. Hackborn</a> (among others) have been very explicit that you <em>only</em> use <code>getApplicationContext()</code> when you know <em>why</em> you are using <code>getApplicationContext()</code> and only when you <em>need</em> to use <code>getApplicationContext()</code>.</p>
+
+<p>To be blunt, ""some programmers"" use <code>getApplicationContext()</code> (or <code>getBaseContext()</code>, to a lesser extent) because their Java experience is limited. They implement an inner class (e.g., an <code>OnClickListener</code> for a <code>Button</code> in an <code>Activity</code>) and need a <code>Context</code>. Rather than using <code>MyActivity.this</code> to get at the outer class' <code>this</code>, they use <code>getApplicationContext()</code> or <code>getBaseContext()</code> to get a <code>Context</code> object.</p>
+
+<p>You <em>only</em> use <code>getApplicationContext()</code> when you <em>know</em> you need a <code>Context</code> for something that may live longer than any other likely <code>Context</code> you have at your disposal. Scenarios include:</p>
+
+<ul>
+<li><p>Use <code>getApplicationContext()</code> if you need something tied to a <code>Context</code> that itself will have global scope. I use <code>getApplicationContext()</code>, for example, in <code>","Q: Android/java - best practice for breaking up one large class full of calculations
+A: <p>I recommend using a MVVM architecture pattern.  You are doing a bunch of calculations on the main thread.  This is kotlin.  Something like:</p>
+<pre><code>class LightPulseViewModel: ViewModel() {
+
+    fun calculateBreathsDuration(duration: Int, startBreathsPerMinute: Int, goalBreathsPerMinute: Int): Int {
+      var value = 0
+      //do your work
+      return value
+    }
+
+    fun calculateAnimationTime(): Long {
+      var value = 0L
+      //do your work
+      return value
+    }
+
+
+}
+</code></pre>
+<p>Then in LightPulse:</p>
+<pre><code>public class LightPulse extends Activity {
+public LightPulse(){
+
+}
+
+LightPulseViewModel viewModel;
+
+@Override
+public void onCreate(Bundle savedInstanceState){
+    super.onCreate(savedInstanceState);
+
+    setContentView(R.layout.light_pulse);
+    viewModel = ViewModelProvider(this).get(LightPulseViewModel::class.java);
+
+    ///whereever you need to do calculations
+    Integer breathsduration = viewModel.calculateBreathsDuration(Integer.valueOf(intent.getStringExtra(&quot;duration&quot;).substring(0,2))*60000, 60000/intent.getIntExtra(&quot;startBPM&quot;, 0), 60000/intent.getIntExtra(&quot;goalBPM&quot;, 0))
+
+    //do the same for animation duration calculations here.  
+
+ }
+}
+</code></pre>
+<p>for more info on MVVM patterns:  <a href=""https://www.journaldev.com/20292/android-mvvm-design-pattern"" rel=""nofollow noreferrer"">https://www.journaldev.com/20292/android-mvvm-design-pattern</a></p>
+","Q: What's the best way to share data between activities?
+A: <blockquote>
+  <p>""However I want to share alot of
+  variables and some might be rather
+  large so I don't want to be creating
+  copies of them like above.""</p>
+</blockquote>
+
+<p>That doesn't make a copy (especially with <em>String</em>, but even objects are pass by value of the reference, not the object itself, and getter's like that are fine to use -- arguably better to use than other means because they are common and well understood). The older ""performance myths,"" such as not using getters and setters, still have some value, but <a href=""http://developer.android.com/guide/practices/design/performance.html"" rel=""noreferrer"">have also been updated in the docs</a>. </p>
+
+<p>But if you don't want to do that, you could also just make the variables public or protected in <em>GlobalState</em> and access them directly. And, you can make a static singleton as the <a href=""http://developer.android.com/reference/android/app/Application.html"" rel=""noreferrer"">Application object JavaDoc indicates</a>:</p>
+
+<blockquote>
+  <p>There is normally no need to subclass
+  Application. In most situation,
+  static singletons can provide the same
+  functionality in a more modular way.
+  If your singleton needs a global
+  context (for example to register
+  broadcast receivers), the function to
+  retrieve it can be given a Context
+  which internally uses
+  Context.getApplicationContext() when
+  first constructing the singleton.</p>
+</blockquote>
+
+<p>Using <em>Intent</em> data, as other answers here note is another way to pass data, but it's usually used for smaller data and simple types. You can pass larger/more complex data, but it's more involved than just using","Q: getApplication() and spanning Activities within a given Applications
+A: <blockquote>
+  <p>I'd like to share some data between them that is not suitable for intents or serialized data files. I know I can use the overall Application for this purpose, but I'm not fully understanding how it works.</p>
+</blockquote>
+
+<p>I'd just use static data members as a cache for your persistent store, rather than fussing around with <code>Application</code>. <code>Application</code> gives you little advantage over static data members and has one big cost: there can only be one <code>Application</code>, whereas you can organize your static data members/singletons however you like.</p>
+
+<blockquote>
+  <p>I would expect that once the app begins from a cold start, it first instantiates and initializes MyApplication (calling onCreate()) and then goes on to instantiate and start my activity (MyActivity) (which was marked with the intent android.intent.action.MAIN). The logs seem to bear this out.</p>
+</blockquote>
+
+<p>Correct.</p>
+
+<blockquote>
+  <p>But... if I try to set the following Activity-wide variable, it gets set to null: private final MyApplication THISAPP = (MyApplication)getApplication();</p>
+</blockquote>
+
+<p>Of course. The activity object has not yet been initialized. You are welcome to use initializers like this for constants or things you get from static methods (e.g., <code>Calendar.getInstance()</code>) or other constructors (e.g., <code>new ArrayList&lt;Foo&gt;()</code>). Do not call a superclass method an expect it to work at this point, since the constructor chain has not yet been called on the object being instantiated. This is just Java, nothing particular to Android.</p>
+"
+P3-308078,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Tags: android, c++, cmake, stl, android-ndk
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","Q: Possible to use a static library built from a different Android NDK?
+A: <p>For those interested, mixing NDKs doesn't seem to be an issue as long as you follow certain guidelines. Some of them are listed at <a href=""https://developer.android.com/ndk/guides/cpp-support"" rel=""nofollow noreferrer"">https://developer.android.com/ndk/guides/cpp-support</a>.</p>
+<p>Essentially, there is no problem if your project is 'C' based. However, if you are using C++, you must not use STL.</p>
+<p>I have managed to build part of my code with two NDKs and I am not seeing any link time or runtime errors.</p>
+","Q: How to correctly support different C++ STL's in Android Native Builds
+A: <p>First of all, there are very strong reasons to use the latest release of NDK. r20 at the time of writing this, and this luckily only has two STL variants supported: <strong>c++_shared</strong> and <strong>c++_static</strong>.</p>
+
+<p>The easiest way to organize your native libraries is to build them all with <strong>c++_shared</strong>.</p>
+
+<p>I understand that you have encountered some problems with this approach. Fixing these problems may be helpful in the long run, because these problems may be symptoms of some internal troubles in your code.</p>
+
+<p>But if you cannot, don't dispair. </p>
+
+<p>Your app can safely use different mative libraries, each built with its own STL, as long as it does not mix these native libs. If you have Java class <strong>A</strong> that has native methods in <strong>libA.so</strong> and class <strong>B</strong> with its own <strong>libB.so</strong>, and there are no calls from <strong>libA.so</strong> to <strong>libB.so</strong> or vice versa, you should not care which STL is used by <strong>libA.so</strong> and which - by <strong>libB.so</strong>.</p>
+
+<p>Furthermore, if you have native library libQ.so that calls C functions in libP.so, then you don't care whether <strong>libP</strong> or <strong>libQ</strong> use STL at all, or which STL each of them uses. But this is true if these C functions are not C++ functions in disguise. They should not pass C++ objects (including <strong>std::string</strong>). They should not receive or return pointers to C++ objects (","Q: Android std and stl support
+A: <p>From NDK r5's docs/CPLUSPLUS-SUPPORT.html:</p>
+
+<blockquote>
+  <p>By default, the headers and libraries for the minimal C++ runtime system
+  library (/system/lib/libstdc++.so) are used when building C++ sources.</p>
+  
+  <p>You can however select a different implementation by setting the variable
+  APP_STL to something else in your Application.mk, for example:</p>
+  
+  <p>APP_STL := stlport_static</p>
+  
+  <p>To select the static STLport implementation provided with this NDK.
+  Value APP_STL values are the following:</p>
+  
+  <p>system              -> Use the default minimal C++ runtime library.<br>
+     stlport_static      -> Use STLport built as a static library.<br>
+     stlport_shared      -> Use STLport built as a shared library.<br>
+     gnustl_static       -> Use GNU libstdc++ as a static library.<br></p>
+</blockquote>
+
+<p>Which NDK are you using? Have you tried compiling one of the sample applications that utilize the STL such as test-libstdc++?</p>
+","Q: Can I use C++ exceptions in JNI library on Android?
+A: <p>Yes you can use exceptions with </p>
+
+<pre><code>APP_STL := gnustl_static
+</code></pre>
+
+<p>or <code>gnustl_shared</code>. The doc uses kindof intimidating language but they only want you not to mix libraries that expect different STL implementations <strong>in your app</strong>. That's why the setting has <code>APP_</code> prefix, not <code>LOCAL_</code>.</p>
+
+<p>Dalvik VM fully supports any of the STL implementations listed in the doc.</p>
+
+<p>Usually you control both sides of your JNI, and can make sure that all native components are compiled for gnustl_shared. This is the preferred scenario. </p>
+
+<p>If your business is to provide a black box library that may be used by other people who could decide to also include other libraries, it's safer to choose <code>gnustl_static</code> to support C++ exceptions in your code. This way you don't depend on others' good will. You should be careful to design your API so that your native objects (<em>and especially exceptions</em>) never get exposed to other components.</p>
+","Q: Hiding symbols from gnustl_static when build with Android NDK
+A: <p>No, building with <code>-fvisibility=hidden</code> will not help with the problems created by linking multiple libraries to a static C++ runtime.</p>
+
+<p>Unless you are building <code>gnustl_static</code> yourself, the <code>-fvisibility=hidden</code> flag only applies to your native code which depends on <code>gnustl_static</code>. It won't change how the symbols are exported from <code>gnustl_static</code>. </p>
+
+<blockquote>
+  <p>In addition, if you link two shared libraries–or a shared library and
+  an executable– against the same static runtime, the final binary image
+  of each shared library includes a copy of the runtime's code. Having
+  multiple instances of runtime code is problematic because of
+  duplication of certain global variables that the runtime uses or
+  provides internally.</p>
+</blockquote>
+
+<p>However, linking against a static C++ runtime should work perfectly fine as long as you are only creating one shared library. </p>
+
+<blockquote>
+  <p>This problem does not apply to a project comprising a single shared
+  library. For example, you can link against stlport_static, and expect
+  your app to behave correctly. If your project requires several shared
+  library modules, we recommend that you use the shared library variant
+  of your C++ runtime.</p>
+</blockquote>
+"
+P3-661730,"Question title: Description of the relationship betwen the ieee and floatfixlib vhdl libraries in a Quartus project
+Tags: vhdl, fpga, quartus, ieee
+Question body: I'm starting out in learning FPGA programming using Altera's Quartus package.
+
+I have some legacy code that includes the following:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library floatfixlib;
+use floatfixlib.fixed_pkg.all; --this is the VHDL93 implementation of the VHDL08 fixed point code from http://www.eda-stds.org/fphdl/
+use work.ioarrays.all;
+
+Unfortunately the link in the comment is now dead. 
+
+Initially I had the following error:
+
+Error (10481): VHDL Use Clause error at myvhdlfile.vhd(8): design library ""floatfixlib"" does not contain primary unit ""fixed_pkg""
+
+After reading around I used this answer to attribute the relevant ieee library files (fixed_float_types_c.vhdl,fixed_pkg_c.vhdl,float_pkg_c.vhdl) to the ieee_proposed library and changed the code to this:
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use ieee.math_real.all;
+library ieee_proposed;
+use ieee_proposed.fixed_pkg.all;
+use work.ioarrays.all;
+
+which then appears to compile.
+
+However, I'm not certain that this is the correct approach and my understanding of the high level story behind the development of these libraries is lacking.
+
+Hence; Please describe the relationship between the ieee and floatfixlib vhdl libraries. A succinct description of the reason for their development, a brief timeline and their present status would be ideal.","Q: can't include float_pkg into project
+A: <p>I don't believe Quartus 7.2 supports float_pkg. In fact, as of 13.0, I believe support for float_pkg still hasn't been added yet. Your only option right now may be to download a backwards-compatible approximated version of the package and compile that in yourself.</p>
+","Q: Compiling *.vhdl into a library, using Altera Quartus II
+A: <p>Using Altera Quartus II GUI you can add the 'fixed_float_types_c.vhdl',
+'fixed_pkg_c.vhdl' and 'float_pkg_c.vhdl' files to the project through the
+""Project Navigator"" tab called ""Files"".  See figure below.</p>
+
+<p><img src=""https://i.sstatic.net/JjNpF.jpg"" alt=""enter image description here""></p>
+
+<p>When you add the files you can specify the target library under ""Properties"".
+See figure below.</p>
+
+<p><img src=""https://i.sstatic.net/CBlCG.jpg"" alt=""enter image description here""></p>
+
+<p>You can also modify the Quartus II settings ("".qsf"") file for the project, and
+add the lines:</p>
+
+<pre><code>set_global_assignment -name VHDL_FILE fixed_float_types_c.vhdl -library ieee_proposed
+set_global_assignment -name VHDL_FILE fixed_pkg_c.vhdl -library ieee_proposed
+set_global_assignment -name VHDL_FILE float_pkg_c.vhdl -library ieee_proposed
+</code></pre>
+
+<p>However, you may want to determine if compiling into the ""ieee_proposed"" library is required, and otherwise you can just compile them into the ""work"" library with other files.</p>
+","Q: compiler errors when compiling *.vhdl into a library - Altera Quartus II
+A: <p>I looked at:   <a href=""http://pastebin.com/TUtGax7M"" rel=""nofollow"">pastebin.com/TUtGax7M</a>  </p>
+
+<p>It looks like the packages compile and you are trying to compile your design and it is failing on a call to ""to_float"".  Without seeing the code, I can only guess.  The call to to_float needs to determine the range of the result either by passing it the object (first assignment below) or the indices of the result (second assignment below). </p>
+
+<pre><code>signal A_fp32 : float32 ;
+. . .
+
+-- Real and/or Integer Literal
+A_fp32 &lt;= to_float(6.5, A_fp32); -- size using A_fp32
+A_fp32 &lt;= to_float(6.5, 8, -32); -- pass indicies
+</code></pre>
+
+<p>I also see the call to divide failing.  Note that divide is on the bleeding edge of synthesis.  Vendors may or may not support divide.  Short story is you will probably need to submit a bug report against the divide and instead use their macro/wizard.  Note if they support a macro/wizard for divide, then they can do synthesis, it is just to their advantage to keep you using their vendor specific code as much as possible.  </p>
+","Q: Error : Library ""IEEE"" does not contain primary unit ""numeric_std_unsigned""
+A: <p>The installation folder of Quartus Prime 15.1 actually contains a file called <code>numeric_std_unsigned_vhdl2008.vhd</code> which defines the package  <code>numeric_std_unsigned</code> and its body. But, apparently the synthesizer does not support it.</p>
+<p>The <a href=""https://www.intel.com/content/dam/www/programmable/us/en/pdfs/literature/hb/qts/archives/qts-qps-handbook-15.1.1.pdf"" rel=""nofollow noreferrer"">Quartus Prime Standard Handbook v15.1.1</a>, Volume 1 gives in Section 16 under &quot;VHDL Synthesis Support&quot; -&gt; &quot;VHDL-2008 Support&quot; a link to <a href=""https://www.intel.com/content/www/us/en/programmable/quartushelp/13.0/mergedProjects/hdl/vhdl/vhdl_list_2008_vhdl_support.htm"" rel=""nofollow noreferrer"">this online help page</a>. At the time of writing this answer, the list of supported VHDL'08 features does <strong>not</strong> reference Section 16.8.5 of the VHDL'08 Standard which defines the package <code>numeric_std_unsigned</code>. There is also no reference to Appendix A.2.4.</p>
+<p>The following sub-section in the Quartus manual states further:</p>
+<blockquote>
+<p>The Quartus Prime software includes the standard IEEE libraries and several vendor-specific VHDL libraries.</p>
+<p>The IEEE library includes the standard VHDL packages std_logic_1164, numeric_std, numeric_bit, and math_real.</p>
+</blockquote>
+<p>Given that, you must revert back to using the <code>numeric","Q: Does Quartus II support line.all?
+A: <p>See <a href=""http://quartushelp.altera.com/14.0/mergedProjects/hdl/vhdl/vhdl_list_support.htm"" rel=""nofollow"">Quartus II VHDL Support</a>, Section 14 Predefined language environment, the table entry 14.3, Construct TEXTIO, the rightmost column VHDL 1993 Support:</p>
+
+<blockquote>
+  <p>Supported. File I/O cannot be synthesized; therefore, calls to TEXTIO
+  functions are ignored.</p>
+</blockquote>
+
+<p>If you can't use TEXTIO for synthesis you could imagine a pointer to a line buffer might not be of any use either.</p>
+
+<p>There's this issue of how you could write to a FILE from an FPGA. without any knowledge of the host operating system or specifying a physical interface.</p>
+
+<p>You can manage to synthesize the remainder of your design by surrounding unsupported constructs with translate off and translate on directives.  See <a href=""http://quartushelp.altera.com/14.0/mergedProjects/hdl/vhdl/vhdl_file_dir.htm"" rel=""nofollow"">VHDL Synthesis Attributes and Directives</a>.</p>
+"
+P3-597349,"Question title: How to select the first auto suggestion using Selenium and Java
+Tags: java, selenium-webdriver, xpath, css-selectors, autosuggest
+Question body: I am entering the name which is I want to search then it is displayed auto suggestion, but I am not able to select the first option from autosuggestion.
+
+This is eclipse oxygen with TestNG plugin
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");// This is working But after that option selection is not working
+
+driver.findElement(By.cssSelector("".list-group-item:first-child"")).click(); // Issue is here
+
+Html code:
+
+<li class=""list-group-item list-group-item-action py-3 tabindex fs-1-1 bg-offwhite"" id=""indexTab1"" href=""970-ABILIFY"" name=""ABILIFY - ARIPIPRAZOLE"">ABILIFY - ARIPIPRAZOLE</li>","Q: How to Select value from auto suggest dropdown in selenium
+A: <p><strong>Java</strong></p>
+
+<pre><code>driver.findElement(By.cssSelector(""#twotabsearchtextbox"")).sendKeys('computer')        
+driver.findElement(By.xpath(""//div[@id='suggestions']/div[.='computer keyboard']"")).click();   
+driver.findElement(By.cssSelector("".nav-search-submit input"").click()
+</code></pre>
+","Q: How to select the auto suggestion from the dynamic dropdown using Selenium and Java
+A: <p>To invoke click on the only <em>auto suggestion</em> <strong>English</strong> you need to induce <a href=""https://stackoverflow.com/questions/48989049/selenium-how-selenium-identifies-elements-visible-or-not-is-is-possible-that-i/48990165#48990165"">WebDriverWait</a> for the <code>elementToBeClickable()</code> and you can use either of the following <a href=""https://stackoverflow.com/questions/48369043/official-locator-strategies-for-the-webdriver/48376890#48376890"">Locator Strategies</a>:</p>
+<ul>
+<li><p><code>cssSelector</code>:</p>
+<pre><code>driver.get(&quot;https://demoqa.com/automation-practice-form&quot;);
+new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.cssSelector(&quot;input#subjectsInput&quot;))).sendKeys(&quot;English&quot;);
+new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.cssSelector(&quot;div.subjects-auto-complete__menu&quot;))).click();
+</code></pre>
+</li>
+<li><p><code>xpath</code>:</p>
+<pre><code>driver.get(&quot;https://demoqa.com/automation-practice-form&quot;);
+new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.xpath(&quot;//input[@id='subjectsInput']&quot;))).sendKeys(&quot;English&quot;);
+new WebDriverWait(driver, 20).until(ExpectedConditions.elementToBeClickable(By.xpath(&quot;//div[contains(@class, 'subjects-auto-complete__menu')]&quot;))).click();
+</code></pre>
+</li>
+<li><p>Browser Snapshot:</p>
+</li>
+</ul>
+<p><img src=""https://i.sstatic.net","Q: How to select a value from Auto suggestions using Selenium Python
+A: <p>Google search page contains a <code>&lt;div class=""gstl_0 sbdd_a""&gt;</code></p>
+
+<p>When you start typing into the search box, that div becomes populated with an <code>&lt;ul role=""listbox""&gt;</code>. The <code>&lt;li&gt;</code> in that list contain the 4 suggestions. Pick one, and call the .click() method.</p>
+","Q: Unable to select option from auto-complete list using Selenium
+A: <p>I don't think that using key events is correct way of handling the popup dropdown, I would rather recommend going for <a href=""https://www.seleniumhq.org/docs/04_webdriver_advanced.jsp#explicit-waits"" rel=""nofollow noreferrer"">Explicit Wait</a> like</p>
+
+<ol>
+<li>Type keys of the origin</li>
+<li>Wait until first suggestion appears</li>
+<li>Click the first suggestion</li>
+</ol>
+
+<p>Example code:</p>
+
+<pre><code>driver.get(""https://www.goibibo.com/"");
+driver.manage().window().maximize();
+driver.findElement(By.id(""gosuggest_inputSrc"")).sendKeys(""Mumbai"");
+new WebDriverWait(driver, 10).until(ExpectedConditions.presenceOfElementLocated(By.id(""react-autosuggest-1-suggestion--0""))).click();
+</code></pre>
+
+<p>More information: <a href=""https://experitest.com/selenium-testing/ajax_technology_selenium/"" rel=""nofollow noreferrer"">How to use Selenium to test web applications using AJAX technology</a></p>
+","Q: Test autocomplete with Selenium webdriver
+A: <p>I found a workaround about this. My problem was:</p>
+
+<ol>
+<li>Selenium inputted 'Mandaluyong' to an auto-suggest location field</li>
+<li>The auto-suggest field appears together with the matched option</li>
+<li>Then selenium left the auto-suggest drop-down open not selecting the matched option.</li>
+</ol>
+
+<p>What I did was:</p>
+
+<pre><code>        driver.findElement(By.name(""fromLocation"")).sendKeys(""Mandaluyong"");
+        driver.findElement(By.name(""fromLocation"")).sendKeys(Keys.TAB);
+</code></pre>
+
+<p>This is because on a manual test, when I try to press TAB key, two things were done by the system:</p>
+
+<ol>
+<li>Picks the matched option from the auto-suggest drop-down</li>
+<li>Closes the auto-suggest drop-down</li>
+</ol>
+"
+P3-408696,"Question title: Backwards compatibility on iOS 8 with an app that uses NETunnelProviderManager
+Tags: ios, ios8, vpn, networkextension
+Question body: I have an app that is currently works fine on iOS 8, and we are adding support for a device-level VPN via NETunnelProviderManager. The app with the VPN extension works fine with iOS 9 and 10, but now no longer installs in iOS 8 with the following error:
+
+[Error :appex bundle at /private/var/mobile/Library/Caches/com.apple.mobile.installd.staging/temp.tdt5DO/extracted/MYAPP.app/PlugIns/NetworkExtension.appex with id myapp.ID specifies a value (com.apple.networkextension.packet-tunnel) for the NSExtensionPointIdentifier key in the NSExtension dictionary in its Info.plist that does not correspond to a known extension point] 
+
+I was planning on checking the iOS version at runtime and just not calling these APIs, but because of this failure the app doesn't even get to runtime.
+
+Is there anyway I can get this to install and deal with it at runtime? It isn't really feasible for me to make a separate app just for iOS 8.
+
+While my app uses the VPN extension, it can do some things w/o it so I want to keep iOS 8 support going forward, at least for a little while.","Q: Xamarin iOS VPN app extension not starting packet tunnel provider class
+A: <p>Two issues.</p>
+<ol>
+<li><p>I still do not agree the value for key <strong>com.apple.developer.networking.networkextension</strong> is <strong>packet-tunnel</strong>. You cannot deploy to a real device with that value. Even you download provisional certificate from Apple developer website with which you are signing and open it in text editor though it is a binary file, it clearly states the value as <strong>packet-tunnel-provider</strong>, how come then <strong>packet-tunnel</strong> works is a mystery to me. <em>I lost 2 weeks for it.</em></p>
+</li>
+<li><p>As I mentioned I changed 'Action Sheet' extension to 'Network Extension', during the convert process I missed adding <strong>[Register]</strong> annotation on my <strong>PacketTunnelProvider</strong> class that I registered as the class supporting extension code. Probably NSDictionary nil error was related to it, not sure.</p>
+</li>
+</ol>
+<p>Now extension class is called, constructor and StartTunnel method is called and I can see logs in console app still not in 'Application Output', may be it will show logs for main app only.</p>
+","Q: Can't run app on device: iOS 9 frameworks won't codesign
+A: <p>Suggest you to follow these steps</p>
+
+<p>Exit your xcode,
+Clear the derived data folder,
+Open xcode,
+Do a clean of your project folder,
+re-execute the build on device</p>
+","Q: iOS8 extension unable to use AFNetworking library
+A: <p>quote from <a href=""https://github.com/AFNetworking/AFNetworking/pull/2589"" rel=""nofollow""> Guard for unsupported features of iOS 8 extensions #2589 </a></p>
+
+<blockquote>
+  <p>To fix this issue i had to put AF_APP_EXTENSIONS=1 as a preprocessor
+  macro for the Pods-hitta.se WatchKit Extension-AFNetworking target.
+  Adding #define AF_APP_EXTENSIONS to the prefix header didn't work,
+  neither did adding it as a preprocessor macro to the watch extension
+  target work.</p>
+</blockquote>
+
+<p>So click on Pods project in Project Navigator, then select Pods-{your-app-name-extension}-AFNetworking. Next go to <em>Build Settings</em> and find <em>Preproccessor Macros</em> where you add new line with ""AF_APP_EXTENSIONS=1""</p>
+
+<p>Also wrap it with <em>+#if !defined(AF_APP_EXTENSIONS)</em> at beginning. And end it <em>+#endif</em></p>
+
+<p>full example of wrapping: </p>
+
+<pre><code>- (void)updateNetworkActivityIndicatorVisibility {
++#if !defined(AF_APP_EXTENSIONS)
+     [[UIApplication sharedApplication] setNetworkActivityIndicatorVisible:[self isNetworkActivityIndicatorVisible]];
++#endif
+}
+</code></pre>
+","Q: Have iOS 9 project support iOS 8
+A: <p>Make sure that the device your testing on isn't updated to iOS9 if your application is set to launch targeted at iOS8.</p>
+
+<p>If you are using the simulators I don't think it should be a problem as the simulators I believe automatically change to what your development target is. However, if you are trying to run on you own device that is below the development target of your project you will get an error.</p>
+
+<p><strong>EDIT 1:</strong> I may have misunderstood your question. What do you mean your <em>""the project you made supports iOS9""?</em></p>
+
+<p><strong>EDIT 2:</strong>
+<em>The platform line in your Podfile should be set to the lowest supported version. In otherwords use this:
+platform :ios, '8.4'</em></p>
+","Q: Deployment target iOS 9.0 to 7.0
+A: <p><code>Stackview</code> and <code>CNContact</code> is not available with ios 7. so it will definitely give error. So, find alternate solutions for that or don't give support for ios 7. there is no requirement of ios 7 support because very few users using ios 7 which is negligible. hope this will help :)</p>
+"
+P3-992937,"Question title: Why is there no language support in C++ for all C++ standard library type traits?
+Tags: c++, c++11, standards, language-lawyer, std
+Question body: In C++ it is impossible to implement certain C++ standard library type traits without compiler intrinsics, using the C++ language only. Traits deal directly with C++ types. According to §17.6.1.3.2 freestanding implementations of the C++ standard library must implement <type_traits>. Doesn't this effectively mean that the C++ standard requires non-standard language extensions/compiler intrinsics from all compilers which support want to support freestanding C++ standard library implementations?
+
+Why were such type traits allowed into the standard without support in the core language?","Q: Which <type_traits> cannot be implemented without compiler hooks?
+A: <p>Per lastest <a href=""http://www.boost.org/doc/libs/1_55_0/libs/type_traits/doc/html/boost_typetraits/intrinsics.html"">boost documentation</a> which is also a bit old but I think it's valid still</p>
+
+<h2>Support for Compiler Intrinsics</h2>
+
+<p>There are some traits that can not be implemented within the current C++ language: to make these traits ""just work"" with user defined types, some kind of additional help from the compiler is required. Currently (April 2008) Visual C++ 8 and 9, GNU GCC 4.3 and MWCW 9 provide at least some of the the necessary intrinsics, and other compilers will no doubt follow in due course.</p>
+
+<p>The Following traits classes always need compiler support to do the right thing for all types (but all have safe fallback positions if this support is unavailable):</p>
+
+<pre><code>is_union
+is_pod
+has_trivial_constructor
+has_trivial_copy
+has_trivial_move_constructor
+has_trivial_assign
+has_trivial_move_assign
+has_trivial_destructor
+has_nothrow_constructor
+has_nothrow_copy
+has_nothrow_assign
+has_virtual_destructor
+</code></pre>
+
+<p>The following traits classes can't be portably implemented in the C++ language, although in practice, the implementations do in fact do the right thing on all the compilers we know about:</p>
+
+<pre><code>is_empty
+is_polymorphic
+</code></pre>
+
+<p>The following traits classes are dependent on one or more of the above:</p>
+
+<pre><code>is_class 
+</code></pre>
+","Q: Which <type_traits> cannot be implemented without compiler hooks?
+A: <p>I have written up a complete answer <a href=""https://github.com/Quuxplusone/from-scratch/blob/master/include/scratch/bits/type-traits/compiler-magic.md"" rel=""nofollow noreferrer"">here</a> — it's a work in progress, so I'm giving the authoritative hyperlink even though I'm cutting-and-pasting the text into this answer.</p>
+<p>Also see libc++'s former documentation page on <a href=""https://html-preview.github.io/?url=https://github.com/llvm/llvm-project/blob/f60ea691a94b3b4c28f2ff85a4520562f4110810/libcxx/www/type_traits_design.html"" rel=""nofollow noreferrer"">Type traits intrinsic design</a> (mirrored in Apple's old docs <a href=""https://raw.githack.com/apple-oss-distributions/clang/clang-700.0.72/src/projects/libcxx/www/type_traits_design.html"" rel=""nofollow noreferrer"">here</a>).</p>
+<h2>is_union</h2>
+<p><code>is_union</code> queries an attribute of the class that isn't exposed through any other means;
+in C++, anything you can do with a class or struct, you can also do with a union. This
+includes inheriting and taking member pointers.</p>
+<h2>is_aggregate, is_literal_type, is_pod, is_standard_layout, has_virtual_destructor</h2>
+<p>These traits query attributes of the class that aren't exposed through any other means.
+Essentially, a struct or class is a &quot;black box&quot;; the C++ language gives us no way to
+crack it open and examine its data members to find out if they're all POD types, or if
+any of them are <code>private</code>, or","Q: Support for Type Properties in g++
+A: <p>They're part of the standard library, so they're provided by libstdc++, not the compiler front-end, and there's support for most of  in libstdc++.</p>
+
+<p>The few that are missing were added late in the C++0x process by <a href=""http://open-std.org/jtc1/sc22/wg21/docs/papers/2010/n3142.html"" rel=""nofollow"">N3142</a> but libstdc++ still provides the older forms such as <code>has_trivial_default_constructor</code> instead of <code>is_trivially_default_constructible</code>.</p>
+
+<p>As for when, ""it depends"". See <a href=""http://gcc.gnu.org/ml/libstdc++/2012-08/msg00037.html"" rel=""nofollow"">http://gcc.gnu.org/ml/libstdc++/2012-08/msg00037.html</a> and the following replies.</p>
+","Q: At the current stage, why most of the modern C++ compilers only support limited C++0x features, while Clang/GCC supports all of them?
+A: <p>Because the changes on Visual seems to take time, like in GCC. GCC almost support everything.</p>
+
+<p>But also it is a question of priority. In fact GCC was full C++11 complete before CLang oficially (even if this was just because CLang was waiting for the official release date with everything ready).</p>
+
+<p>Visual takes more time because they also spend energy in making the IDE better. And they have less developers.</p>
+","Q: At the current stage, why most of the modern C++ compilers only support limited C++0x features, while Clang/GCC supports all of them?
+A: <blockquote>
+  <p>Why most of the modern C++ compilers only support limited C++0x features, while Clang supports all of them?</p>
+</blockquote>
+
+<p>clang was designed much later than most of the other major compilers, and was built in a way that makes it easier to support some of the modern features.  Many other compilers, such as MSVC and GCC, support many other targets than clang, and have a large legacy code base.  Changes to these compilers tends to come more slowly over time.</p>
+
+<blockquote>
+  <p>and found it is a difficult and tedious work to find alternative ways to make my code compatible with both Clang and Visual C++.</p>
+</blockquote>
+
+<p>In general, I've found that if you stick to the subset (in this case, write for Visual C++), then clang will typically support the code with no changes, provided you avoid the Microsoft language extensions.  Moving the other direction is often more challenging.</p>
+"
+P3-901074,"Question title: How to flag if closed app started from push notification using MvvmCross with custom app start
+Tags: c#, xamarin, push-notification, mvvmcross
+Question body: I'm developing a cellphone app for iOS and Android platforms using Xamarin and MvvmCross. I can receive push notifications while the app is in foreground and in background. 
+
+When the app is closed, I also receive the push notifications and when I click on them, the app starts but I know no way to distinguish if the app started because of user clicked on the app icon or because the push notification was clicked. I want to navigate to a concrete view model when the app was closed and is started by a push notification.
+
+I've found this article, which proposes a solution I didn't implement yet, that could solve the problem in platform dependant code (iOS):
+
+https://theconfuzedsourcecode.wordpress.com/2015/09/22/handling-push-notifications-in-xamarin-ios-when-app-is-closed/
+
+Also pointing this direction there's this answer in the xamarin forums:
+
+https://forums.xamarin.com/discussion/67698/ios-notifications-while-app-is-closed
+
+ If the user taps on the banner displayed, the >AppDelegate.FinishedLaunching method is called. The NSDictionary of >options passed in will contain >UIApplication.LaunchOptionsRemoteNotificationKey to let you know the >app was launched because of a push notification. You can check for this >and handle it accordingly for your app. i.e. Display an alert, navigate >to a page, etc.
+
+My question though is, how can I do that in the Core project shared by the different platforms? I've followed the steps shown at the end of this article in he MvvmCross documentation:
+
+https://www.mvvmcross.com/documentation/advanced/customizing-appstart
+
+So my code looks as follows:
+
+App.cs
+
+public class App : MvxApplication<object>
+{
+ public override void Initialize()
+ {
+ CreatableTypes().EndingWith(""Service"").AsInterfaces().RegisterAsLazySingleton();
+ Mvx.IoCProvider.LazyConstructAndRegisterSingleton<IAppStartSynchronizer, AppStartSynchronizer>();
+ Mvx.IoCProvider.RegisterSingleton(() => UserDialogs.Instance);
+
+ RegisterCustomAppStart<HaasSohnAppStart<AppSyncViewModel>>();
+ }
+
+ public override object Startup(object parameter)
+ {
+ //never reached
+ Console.WriteLine(""APP.CS STARTUP"");
+ return base.Startup(parameter); 
+ }
+}
+
+Custom AppStart
+
+public class HaasSohnAppStart<AppSyncViewModel> : MvxAppStart<AppSyncViewModel, object> where AppSyncViewModel : IMvxViewModel<object>
+{
+ public HaasSohnAppStart(IMvxApplication application, IMvxNavigationService navigationService) : base(application, navigationService){}
+
+ /// <summary>
+ /// Don't await the navigation to the first view model to be able to do async operations in the first <typeparamref name=""AppSyncViewModel""/>
+ /// see: https://nicksnettravels.builttoroam.com/post/2018/04/19/MvvmCross-Initialize-method-on-the-first-view-model.aspx
+ /// see: https://stackoverflow.com/questions/49865041/mvvmcross-app-wont-start-after-upgrading-to-version-6-0 
+ /// see: https://github.com/MvvmCross/MvvmCross/issues/2829
+ /// </summary>
+ /// <param name=""hint"">Hint.</param>
+ protected override Task NavigateToFirstViewModel(object hint)
+ {
+ //First of all configure app synchronously to have db connection, api urls, translations, etc configured
+ AppConfig.Initialize().GetAwaiter().GetResult();
+ NavigationService.Navigate<AppSyncViewModel, object>(hint);
+ return Task.CompletedTask;
+ }
+
+ protected override Task<object> ApplicationStartup(object hint = null)
+ {
+ //hint always null
+ Console.WriteLine($""APPSTART APPLICATION STARTUP HINT = {hint}"");
+ return base.ApplicationStartup(hint);
+ }
+}
+
+Extract of first view model
+
+public class AppSyncViewModel : BaseViewModel, IMvxViewModel<object>
+{
+ private IAppStartSynchronizer _appSyncrhronizer;
+ private INetworkAvailable _networkAvailable;
+ private MainController _mainController = MainController.Instance;
+ override public string Title => Strings[""AppSyncViewModel_Label_Title""];
+
+ public string SyncInfo { get; set; } = ""AppSyncViewModel_Label_SyncInProgress"".Translate();
+
+ private bool _comeFromPushNotification;
+ public AppSyncViewModel(IMvxNavigationService na …[truncated]","Q: iOS Lock event delegate?
+A: <p>Your app can receive some notifications but as shannoga said, there's no global notification for the screen.</p>
+<p>An iOS app can be in one of these states (<a href=""https://developer.apple.com/library/ios/documentation/iphone/conceptual/iphoneosprogrammingguide/ManagingYourApplicationsFlow/ManagingYourApplicationsFlow.html"" rel=""nofollow noreferrer"">from here</a>):</p>
+<blockquote>
+<p><strong>Not running</strong>
+The app has not been launched or was running but was
+terminated by the system.</p>
+<p><strong>Inactive</strong>
+The app is running in the
+foreground but is currently not receiving events. (It may be executing
+other code though.) An app usually stays in this state only briefly as
+it transitions to a different state.</p>
+<p><strong>Active</strong>
+The app is running in the foreground and is receiving events. This is
+the normal mode for foreground apps.</p>
+<p><strong>Background</strong>
+The app is in the
+background and executing code. Most apps enter this state briefly on
+their way to being suspended. However, an app that requests extra
+execution time may remain in this state for a period of time. In
+addition, an app being launched directly into the background enters
+this state instead of the inactive state. For information about how to
+execute code while in the background, see “Background Execution and
+Multitasking.”</p>
+<p><strong>Suspended</strong>
+The app is in the background but is not
+executing code. The system moves apps to this state automatically and
+does not notify them before doing so. While suspended, an app remains
+in memory but does not execute any code. When a low-memory condition
+occurs, the system may purge suspended apps without notice to make
+more space for the foreground app.</p>
+</blockquote","Q: Use a persistent notification to allow the user to return to running Android app
+A: <p>I like your original idea of creating a ""returnFromNotify"" activity better than your proposed workaround, as it <em>is</em> possible to detect if the ResumeActivity is at the bottom of the stack (and therefore the only activity in the stack).</p>
+
+<p>Here's how you can do it:</p>
+
+<p>Add your ResumeActivity to the manifest and specify the <a href=""http://developer.android.com/guide/topics/manifest/activity-element.html#nohist"">noHistory</a> attribute:</p>
+
+<pre><code>&lt;activity android:name="".ResumeActivity"" android:noHistory=""true"" /&gt;
+</code></pre>
+
+<p>Specifying noHistory will make sure this Activity won't stay in the stack as soon as it finishes. This way you know that only a currently running instance of the ResumeActivity will show up in the stack.</p>
+
+<p>In order to check the application stack, you'll also have to ask for the GET_TASKS permission:</p>
+
+<pre><code>&lt;uses-permission android:name=""android.permission.GET_TASKS"" /&gt;
+</code></pre>
+
+<p>Now you can use <a href=""http://developer.android.com/reference/android/app/ActivityManager.html#getRunningTasks%28int%29"">ActivityManager::getRunningTasks()</a> to determine if ResumeActivity is the only activity in the stack:</p>
+
+<pre><code>public class ResumeActivity extends Activity {
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        if(isOnlyActivityInStack()) { //check the application stack
+            //This activity is the only activity in the application stack, so we need to launch the main activity
+            Intent main = new Intent(this, MainActivity.class);
+            main.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(main);
+       ","Q: How to open VC on local notification when app is closed
+A: <p>When your app launches via LocalNotification your <code>UNUserNotificationCenterDelegate</code> method <code>userNotificationCenter didReceive response</code> will be called.</p>
+
+<p>So I would recommend you to present your notification on top of current view controller as like below approach.</p>
+
+<pre><code>//Add this extension in any of your class
+extension UIApplication {
+
+@objc class func topViewController(_ base: UIViewController?) -&gt; UIViewController? {
+
+    var baseController = base
+
+    if baseController == nil{
+
+        baseController = UIApplication.shared.keyWindow?.rootViewController
+    }
+
+    if let nav = baseController as? UINavigationController {
+        return topViewController(nav.visibleViewController)
+    }
+
+    if let tab = baseController as? UITabBarController {
+        if let selected = tab.selectedViewController {
+            return topViewController(selected)
+        }
+    }
+
+    return baseController
+}
+
+}
+
+//In your `userNotificationCenter didReceive response` method
+func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -&gt; Void) {
+
+
+    if response.actionIdentifier == ""YourIdentifier""{
+
+        let controllerToPresent = MyNotificationViewController(nibName: ""MyNotificationViewController"", bundle: nil)
+        controllerToPresent.notificationInfo = response.notification.request.content.userInfo
+
+        //If navigation flow needed, add controllerToPresent to nav controller
+        let navConroller = UINavigationController(rootViewController: controllerToPresent)
+        UIApplication.topViewController(nil)?.present(navConroller, animated: true, completion: nil)
+
+        //If navigation flow not needed, present directly
+        UIApplication.topViewController(nil)?.present(controllerToPresent, animated: true, completion: nil)
+    }
+
+    completionHandler()
+}
+</code></pre>
+","Q: Android: how to launch activity from notification when task is already running?
+A: <p>In your <code>PendingIntent</code> you did not use the flag you are asking about. This code:</p>
+
+<pre><code>private PendingIntent GetNotificationPendingIntent(Context context, int requestCode)
+{
+    var uiIntent = new Intent(context, typeof(MainView));
+    uiIntent.PutExtra(MainView.RECOMMENDED_TAG, true);
+
+    return PendingIntent.GetActivity(context, requestCode, uiIntent, PendingIntentFlags.UpdateCurrent);
+}
+</code></pre>
+
+<p>Also, you probably need to add <code>Intent.FLAG_ACTIVITY_REORDER_TO_FRONT</code>. You could also add <code>Intent.FLAG_ACTIVITY_CLEAR_TOP</code>. Something like this:</p>
+
+<pre><code>private PendingIntent GetNotificationPendingIntent(Context context, int requestCode)
+{
+    var uiIntent = new Intent(context, typeof(MainView));
+    uiIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+    uiIntent.PutExtra(MainView.RECOMMENDED_TAG, true);
+
+    return PendingIntent.GetActivity(context, requestCode, uiIntent, PendingIntentFlags.UpdateCurrent);
+}
+</code></pre>
+
+<p>Which flags you use depends on how you want the ""back"" button to work after the user launches the notification.</p>
+
+<p>The documentation says:</p>
+
+<blockquote>
+  <p>When the user leaves a task by pressing the Home button, the current activity is stopped and its task goes into the background. The system retains the state of every activity in the task. If the user later resumes the task by selecting the launcher icon that began the task, the task comes to the foreground and resumes the activity at the top of the stack.</p>
+</blockquote>
+
+<p>from this:</p>
+
+<p><a href=""http://developer.android.com/guide/components/tasks-and-back-stack.html"" rel=""nofollow"">http://developer.android.com","Q: Nativescript - How to bring app to foreground when notification is pressed
+A: <p>The code in the question above, actually works - and does bring the app to the foreground without restarting the app, preserving its state.</p>
+
+<p>The reason the app was restarting, even by clicking the Nativescript application app icon (manually) <strong>was related to the development environment.</strong></p>
+
+<ol>
+<li><p>This happened when I was running the app on a physical device while connected to my Mac running <code>tns run android --bundle</code>, or</p></li>
+<li><p>Running the app in an emulator (either by running <code>tns run android --bundle</code> or by launching the app directly from the app icon)</p></li>
+</ol>
+
+<p>Running the app on a physical device that is not connected to the nativescript development environment - showed the real behavior - and the app was brought to the foreground without restarting after clicking the notification.</p>
+
+<p><strong>More info with code examples:</strong></p>
+
+<p>I found that <strong>there's no need</strong> to launch the app by simulating an icon press using this code</p>
+
+<pre><code>const emulateLaunchByAppIconIntent = context.getPackageManager()
+   .getLaunchIntentForPackage(packageName)
+   .setPackage(null)
+   .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+
+const pendingIntent_emulated = PendingIntent.getActivity(context, 0, emulateLaunchByAppIconIntent, 0);
+</code></pre>
+
+<p>as <code>PendingIntent.FLAG_UPDATE_CURRENT</code> or <code>Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED</code> in the code below, is sufficient to bring app to the foreground without restarting after clicking the notification:</p>
+
+<pre><code>const open"
+P3-568891,"Question title: SignalR Max Connections
+Tags: azure-web-app-service, signalr-hub, signalr.client
+Question body: On a Azure WebApp Service, with selfhosted SignalR Hub (inside IIS) does someone know the maximum number of concurrent connections that the Hub can broadcast to without problems? Can someone suggest any trick to avoid disconnection of the clients?","Q: SignalR unavailable reasons
+A: <blockquote>
+  <p>What are the cases on which a client could not connect to the signalR?</p>
+</blockquote>
+
+<p>Network failure will do it. SignalR will attempt to reconnect due to a transient failure. Or your app being down. :-) </p>
+
+<blockquote>
+  <p>Is SignalR is trusted to support Real Time Applications?</p>
+</blockquote>
+
+<p>Yep. I'm currently working on an app that has around 3K continuously active users and we never have any widespread connectivity problems. In fact, I don't even recall seeing a support ticket related to SignalR connectivity.</p>
+
+<blockquote>
+  <p>To have a static (shared) array in the hub, will it affect the performance if the array is too big?</p>
+</blockquote>
+
+<p>Well, pursuant to available memory, you should be fine. Be careful with threading. If you are locking to access an array that is frequently updated, watch out for lock contention.</p>
+
+<blockquote>
+  <p>Since the user of the client app will connect to the ASP.NET app via web-service, then is there a cases where the client app can consume the web-service and can not connect to the SignalR?</p>
+</blockquote>
+
+<p>I can't envision a scenario. A proper SignalR implementation would be available if network connectivity is available. </p>
+
+<blockquote>
+  <p>Can SignalR keep alive for long time, since my app will be working
+  24/7?</p>
+</blockquote>
+
+<p>Yep. SignalR will attempt to reconnect due to transient network interruptions. You can also handle events on the client for disconnect to attempt to reconnect after SignalR gives up. </p>
+","Q: Troubleshooting the websocket limit in Azure, active connections
+A: <p>I suggest you define a variable to count the connections. If a web socket connection is opened, just increase the number of connections. If a web socket connection is closed, decrease the number of connections. Code below is for your reference.</p>
+
+<p><strong>Count the connections for ASP.NET SignalR.</strong></p>
+
+<pre><code>public class MyHub : Hub
+{
+    private int _connectionCount = 0;
+
+    public override Task OnConnected()
+    {
+        _connectionCount++;
+        return base.OnConnected();
+    }
+
+    public override Task OnReconnected()
+    {
+        _connectionCount++;
+        return base.OnReconnected();
+    }
+
+    public override Task OnDisconnected(bool stopCalled)
+    {
+        _connectionCount--;
+        return base.OnDisconnected(stopCalled);
+    }
+}
+</code></pre>
+
+<p><strong>Count the connections in traditional ASP.NET.</strong></p>
+
+<pre><code>public class WSChatController : ApiController
+{
+    private int _connectionCount = 0;
+
+    public HttpResponseMessage Get()
+    {
+        if (HttpContext.Current.IsWebSocketRequest)
+        {
+            HttpContext.Current.AcceptWebSocketRequest(ProcessWSChat);
+        }
+        return new HttpResponseMessage(HttpStatusCode.SwitchingProtocols);
+    }
+
+    private async Task ProcessWSChat(AspNetWebSocketContext context)
+    {
+        WebSocket socket = context.WebSocket;
+        while (true)
+        {
+            ArraySegment&lt;byte&gt; buffer = new ArraySegment&lt;byte&gt;(new byte[1024]);
+            WebSocketReceiveResult result = await socket.ReceiveAsync(
+                buffer, CancellationToken.None);
+            if (socket.State == WebSocketState.Open)
+            {
+                _connectionCount++;
+                //Process the request
+            }
+            else
+            {
+                _connectionCount--;
+                break;
+            }
+        }
+    }
+}
+</code></pre>
+","Q: Limits for websocket connections in azure
+A: <p>It makes sense that Azure Websites have a limit on concurrent connected users. 
+Are you really gonna need to support 10k of them ? it looks like you're gonna have to look elsewhere for hosting, because 10 instances of standard web sites is 3500 users max :-/</p>
+
+<p>If you're using ASP.NET with signalR, you may have more luck with <a href=""http://blogs.msdn.com/b/silverlining/archive/2012/06/27/windows-azure-websites-web-roles-and-vms-when-to-use-which.aspx"" rel=""nofollow"">Azure Web Roles</a> (the <a href=""http://www.asp.net/signalr/overview/signalr-20/performance-and-scaling/scaleout-with-windows-azure-service-bus"" rel=""nofollow"">service bus/signalr nuget package</a> makes it really easy to build scaling applications without worrying about sharing client states between your web role instances). </p>
+","Q: SignalR stays in the Connecting state when IIS doesn't respond to connect request
+A: <p>According to your description, I suggest you could try to write the codes to monitor the connection time, if the time has exceed the 30 seconds, you could directly stop connect to the signlar server and show a error message.</p>
+
+<p>Besides, the connection limit for the IIS is only happened on the windows10. If you used the windows server, there is no limit for the IIS connection. </p>
+","Q: SignalR freezing all subsequent http requests
+A: <p>The documentation states that you should be using IIS express on your dev machine, because of the limit on the amount of concurrent requests</p>
+
+<blockquote>
+  <p>When SignalR is hosted in IIS, the following versions are supported.
+  Note that if a client operating system is used, such as for
+  development (Windows 8 or Windows 7), full versions of IIS or Cassini
+  should not be used, since there will be a limit of 10 simultaneous
+  connections imposed, which will be reached very quickly since
+  connections are transient, frequently re-established, and are not
+  disposed immediately upon no longer being used. IIS Express should be
+  used on client operating system</p>
+</blockquote>
+
+<p>Same thing with Windows 10.</p>
+
+<p>taken from SignalR documentation here :
+<a href=""http://www.asp.net/signalr/overview/signalr-20/getting-started-with-signalr-20/supported-platforms"" rel=""nofollow"">http://www.asp.net/signalr/overview/signalr-20/getting-started-with-signalr-20/supported-platforms</a></p>
+"
+P3-413050,"Question title: /s/S in ANTLR parser rules
+Tags: java, regex, escaping, antlr, antlr4
+Question body: I want to write a parser rule to parse a valid String, my rule goes like this:
+
+STRING: '""' [\s\S]+ '""';
+
+But it gives me a warning saying invalid escape sequence \s. I tried other escape sequence like \t, \n... they are all fine.
+
+Can anyone tell me what's going on? \s\S is not supported? What alternatives can I find for parse a valid String?
+
+Thanks!","Q: Rule reference is not currently supported in a set in ANTLR4 Grammar
+A: <p>The <code>~</code> operator in ANTLR inverts a set of symbols (characters in the lexer, or tokens in the parser). Inside the set, you have a reference to the <code>LT</code> lexer rule, which is not currently supported in ANTLR 4. To resolve the problem, you need to inline the rule reference:</p>
+
+<pre><code>LineComment
+    :   '//' ~([\n\r\u2028\u2029])* -&gt; skip
+    ;
+</code></pre>
+","Q: Token return values in ANTLR 3 C
+A: <p>Not really any new information, just some details on what @bemace already mentioned.</p>
+
+<p>No, lexer rules cannot have return values. See <strong>4.3 Rules</strong> from <a href=""http://pragprog.com/titles/tpantlr/the-definitive-antlr-reference"" rel=""noreferrer"">The Definitive ANTLR reference</a>:</p>
+
+<hr>
+
+<blockquote>
+  <h2>Rule Arguments and Return Values</h2>
+  
+  <p>Just like function calls, ANTLR parser and tree parser rules can have
+  arguments and return values. ANTLR lexer rules cannot have return
+  values [...]</p>
+</blockquote>
+
+<hr>
+
+<p>There are two options:</p>
+
+<h2>Option 1</h2>
+
+<p>You can do the transforming to a <code>long</code> in the parser rule <code>number</code>:</p>
+
+<pre><code>number returns [long value]
+  :  INT {$value = Long.parseLong($INT.text);}
+  |  HEX {$value = Long.parseLong($HEX.text.substring(2), 16);}
+  ;
+</code></pre>
+
+<h2>Option 2</h2>
+
+<p>Or create your own token that has, say, a <code>toLong(): long</code> method:</p>
+
+<pre><code>import org.antlr.runtime.*;
+
+public class YourToken extends CommonToken {
+
+  public YourToken(CharStream input, int type, int channel, int start, int stop) {
+    super(input, type, channel, start, stop);
+  }
+
+  // your custom method
+  public long toLong() {
+    String text = super.getText();
+    int radix = text.startsWith(""0x"") ? 16 : 10;
+    if(radix == 16) text","Q: Parsing command-line arguments from a STRING in Clojure
+A: <p>This bugged me, so I got it working in ANTLR.  The grammar below should give you an idea of how to do it.  It includes rudimentary support for backslash escape sequences.</p>
+
+<p>Getting ANTLR working in Clojure is too much to write in this text box.  I wrote a <a href=""http://briancarper.net/blog/554/antlr-via-clojure"" rel=""nofollow noreferrer"">blog entry</a> about it though.</p>
+
+<pre><code>grammar Cmd;
+
+options {
+    output=AST;
+    ASTLabelType=CommonTree;
+}
+
+tokens {
+    DQ = '""';
+    SQ = '\'';
+    BS = '\\';
+}
+
+@lexer::members {
+    String strip(String s) {
+        return s.substring(1, s.length() - 1);
+    }
+}
+
+args: arg (sep! arg)* ;
+arg : BAREARG
+    | DQARG 
+    | SQARG
+    ;
+sep :   WS+ ;
+
+DQARG  : DQ (BS . | ~(BS | DQ))+ DQ
+        {setText( strip(getText()) );};
+SQARG  : SQ (BS . | ~(BS | SQ))+ SQ
+        {setText( strip(getText()) );} ;
+BAREARG: (BS . | ~(BS | WS | DQ | SQ))+ ;
+
+WS  :   ( ' ' | '\t' | '\r' | '\n');
+</code></pre>
+","Q: ANTLR4 match any not-matched sections into one single STRING token
+A: <p>Antlr does not support lookahead or lookbehind. It does support non-greedy wildcard matches, but only when the <code>.*</code> non-greedy wildcard is followed <em>in the rule</em> with the termination sequence (which, as you say, is also contained in the match, although you could push it back into the input stream).</p>
+
+<p>So <code>~[{}]*</code> is correct. But there's a little problem: lexer rules are (normally) always active. So that lexer rule will be active <em>inside the braces</em> as well, which means that it will swallow the entire contents between the braces (unless there are nested braces or braces inside quotes or some such, and that's even worse).</p>
+
+<p>So you need to define different lexical contents, called ""lexical modes"" in Antlr. There's a <a href=""http://media.pragprog.com/titles/tpantlr2/islands.pdf"" rel=""nofollow noreferrer"">publically viewable example</a> in the Antlr Definitive Reference, which shows a solution to a very similar problem: parsing HTML.</p>
+","Q: ANTLR parser and tree grammars for one simple language
+A: <p>The only thing I was going to suggest, besides introducing imaginary tokens to make sure your tree grammar produces a ""unique AST"" and simplifying the <code>expression</code> in the <em>tree</em>-grammar, which you both already did (again: well done!), is that you shouldn't use literal tokens inside your parser grammar. Especially not when they can possibly be matched by other lexer rule(s). For example, all your reserved words (like <code>for</code>, <code>while</code>, <code>end</code>, etc.) can also be matched by the lexer rule <code>IDENTIFIER</code>. It's better to create explicit tokens inside the lexer (and put these rules <em>before</em> the <code>IDENTIFIER</code> rule!):</p>
+
+<pre><code>...
+
+FOR   : 'for'; 
+WHILE : 'while'; 
+END   : 'end';
+
+...
+
+IDENTIFIER  
+  :  ('a'..'z'|'A'..'Z'|'_') ('a'..'z'|'A'..'Z'|'0'..'9'|'_')*
+  ;
+
+...
+</code></pre>
+
+<p>Ideally, the tree grammar does not contain any quoted tokens. AFAIK, you can't import grammar <code>X</code> inside a grammar <code>Y</code> properly: the literal tokens inside grammar <code>X</code> are then not available in grammar <code>Y</code>. And when you split your your combined grammar in a parser- and lexer grammar, these literal tokens are not allowed. With small grammars like your, these last remarks are of no concern to you (and you could leave your grammar ""as is""), but remember them when you create larger grammars.</p>
+
+<p>Best of luck!</p>
+
+"
+P3-113279,"Question title: Validate params in Rails
+Tags: ruby-on-rails, ruby
+Question body: In my Rails app I want to validate the filter and post_type params.
+
+Both are optional, but if they are present they must have a value and must have a value that matches one in an array of valid values.
+
+In my controller I have two methods for checking them:
+
+def validate_filter
+ if params.has_key?(:filter)
+ if params[:filter].present?
+ if ['popular', 'following', 'picks', 'promoted', 'first-posts'].include?(params[:filter])
+ return true
+ else
+ return false
+ end
+ else
+ return false
+ end
+ else
+ return true
+ end
+end
+
+def validate_post_type
+ if params.has_key?(:post_type)
+ if params[:post_type].present?
+ if ['discussions', 'snaps', 'code', 'links'].include?(params[:post_type])
+ return true
+ else
+ return false
+ end
+ else
+ return false
+ end
+ else
+ return true
+ end
+end
+
+And then in my main controller method I do:
+
+def index
+ raise ActionController::RoutingError.new('Not Found') unless validate_filter && validate_post_type
+ ...
+
+So this means post_type= and post_type=cam would return a 404 but post_type=snaps would return true.
+
+Is there a better way to validate that the params passed are valid but for both empty and if the key itself exists. Using just blank? and present? is not enough in this scenario.","Q: Rails 3 Select(dropdown menu) Verification
+A: <p>in your model do the following:</p>
+
+<pre><code>validate :my_validation_method
+
+def my_validation_method
+  if self.support_type == 'Yes'
+    errors.add(:support_type, ""You are crazy"")
+    return false
+  end
+end
+</code></pre>
+
+<p>Validate is a class method which needs to be given a validator method name.</p>
+
+<p>You can have several of them:</p>
+
+<pre><code>validate :my_validation_method
+validate :my_validation_method2
+</code></pre>
+","Q: rails 3 Validate presence based off boolean
+A: <p>Here is a one liner in newer rails syntax:</p>
+
+<pre><code>validates :name, presence: true, length: { maximum: 45 }, if: -&gt; (item) { item.draft? } 
+</code></pre>
+
+<p>Notice that there is a question mark after the draft attribute. Rails automatically create methods like <code>draft?</code> for all attributes on a model, and is basically a shortcut for <code>attr.present?</code>. When used with Boolean attributes, it suggests that the developer's intention is to check for true/false.</p>
+","Q: Ruby: Nils in an IF statement
+A: <p>You have many choices that will return the value of <code>params[:search][:tags_name_in]</code> or <code>nil</code> if <code>params[:search]</code> is <code>nil</code>.</p>
+
+<p>Clear but lengthy:</p>
+
+<pre><code>params[:search] &amp;&amp; params[:search][:tags_name_in]
+</code></pre>
+
+<p>Using <code>try</code> (from <code>active_support</code>):</p>
+
+<pre><code>params[:search].try(:[], :tags_name_in)
+</code></pre>
+
+<p>Using rescue:</p>
+
+<pre><code>params[:search][:tags_name_in] rescue nil
+</code></pre>
+
+<p>Using <code>fetch</code>:</p>
+
+<pre><code>params.fetch(:search, {})[:tags_name_in]
+</code></pre>
+
+<p>Note that <code>fetch</code> can sometime be used to avoid the <code>if</code> altogether, in particular if there is nothing to do when the param is not specified:</p>
+
+<pre><code>def deal_with_tags
+  MyModel.where :tags =&gt; params.fetch(:search){ return }[:tags_name_in]
+end
+</code></pre>
+","Q: Testing Rails model validations with RSpec, without testing AR itself
+A: <p>The functionalities of:</p>
+
+<ul>
+<li>Rails being able to validate the presence of an arbitrary value on your model</li>
+<li><code>errors</code> being added to an object for an attribute that is missing when a validation for it is configured</li>
+</ul>
+
+<p>are covered in the tests for Rails itself (specifically, in the <a href=""https://github.com/rails/rails/blob/master/activemodel/test/cases/validations/presence_validation_test.rb#L15"" rel=""nofollow"">ActiveModel tests</a>).</p>
+
+<p>That leaves needing to write the tests for the <em>config</em> that covers the business logic of <em>your</em> app eg validating the presence of the <em>specific</em> <code>name</code> attribute on your <em>specific</em> <code>User</code> class etc.  In my opinion, the matchers from the <a href=""https://github.com/thoughtbot/shoulda-matchers"" rel=""nofollow"">shoulda-matchers gem</a> should have you covered:</p>
+
+<pre><code>RSpec.describe User, type: :model do
+  subject(:user) { build(:user) } # assuming you're using FactoryGirl
+
+  describe 'validations' do
+    specify 'for name' do
+      expect(user).to validate_presence_of(:name).on(:create)
+      # NOTE: saving here is needed to test uniqueness amongst users in
+      # the database
+      user.save
+      expect(user).to validate_uniqueness_of(:name)
+    end
+
+    specify 'for password' do
+      expect(user).to validate_presence_of(:password)
+      expect(user).to allow_value('abcd').for(:password)
+      expect(user).to_not allow","Q: Rejecting extra url parameters from params hash in rails
+A: <p>Thanks for the suggestion Sergio, I ended up adding the following initialize method in my ApiRequest class which allows me to mass assign regardless of what is in the hash. If anyone uses this just make sure you ensure attributes are attr_protected if they need to be.</p>
+
+<pre><code>def initialize(params)
+    params.delete_if {|k| !self.respond_to? ""#{k}=""}
+    super
+end
+</code></pre>
+"

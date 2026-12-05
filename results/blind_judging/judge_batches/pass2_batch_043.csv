@@ -1,0 +1,1174 @@
+row_id,question,generated_answer
+P2-250040,"Question title: Why does XmlReader check for illegal characters when settings tell otherwise?
+Question body: I work on Unity3d project, which uses Mono implementation of .NET platform. I use XmlReader on XML that contains high & low unicode surrogates, for example:
+
+<node data=""&#55357;&#56845; ...
+ ^ Here's the symbol referenced in exception
+
+XML has no tag — which is bad, but can't be changed for backward compatibility. (For the same reason the whole xml can be hardly changed at all). So, it is my understanding that XmlReader assumes XML version 1.0, in which unicode surrogates are illegal characters.
+
+However, I don't want XmlReader to check for legality of characters, and use CheckCharacter settings to tell him not to do it. Here's the code:
+
+ public void Load(MemoryStream stream)
+ {
+ using (var reader = System.Xml.XmlReader.Create(stream))
+ {
+ reader.Settings.CheckCharacters = false;
+ m_Document = XDocument.Load(reader); // Here goes exception
+ }
+ }
+
+However, I still get this exception:
+
+XmlException: Referenced character was not allowed in XML. Normalization is True, checkCharacters = True Line 1, position 580.
+Mono.Xml2.XmlTextReader.ReadCharacterReference ()
+Mono.Xml2.XmlTextReader.ReadAttributeValueTokens (Int32 dummyQuoteChar)
+Mono.Xml2.XmlTextReader.ReadAttributes (Boolean isXmlDecl)
+Mono.Xml2.XmlTextReader.ReadStartTag ()
+Mono.Xml2.XmlTextReader.ReadContent ()
+Mono.Xml2.XmlTextReader.Read ()
+System.Xml.XmlTextReader.Read ()
+Mono.Xml.XmlFilterReader.Read ()
+System.Xml.XmlReader.ReadEndElement ()
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XElement.LoadCore (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XNode.ReadFrom (System.Xml.XmlReader r, LoadOptions options)
+System.Xml.Linq.XContainer.ReadContentFrom (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.ReadContent (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.LoadCore (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader, LoadOptions options)
+System.Xml.Linq.XDocument.Load (System.Xml.XmlReader reader)
+
+(My code that you can see above)
+
+What is really strange is that it says ""checkCharacters = True"", when I just set it to false. What am I doing wrong?","The issue you're encountering, where `XmlReader` reports that ""checkCharacters = True"" despite setting `CheckCharacters` to false, could be due to how the settings are being applied in your specific context.:
+
+1. `XmlReaderSettings.CheckCharacters` being set to false should typically suppress normal character checking, but if any processing outside of the `XmlReader` is enforcing this behavior (possibly due to the way `XDocument.Load` interacts with the `XmlReader`), it might still trigger exceptions for illegal characters, such as the high and low unicode surrogates you're using. 
+
+2. The behavior you've described suggests that the `XmlReader` may still be enforcing character checks based on its own internal logic or may be influenced by the options set when loading the document, which are not explicitly shown in your code snippet. This could lead to confusion where the error states ""checkCharacters = True"" even after attempting to disable it.
+
+3. Additionally, it's known that not all characters are allowed in XML 1.0, and illegal characters can result in exceptions being thrown during the parsing process, regardless of `CheckCharacters` settings. For instance, XML 1.0 does not support surrogate pairs in the way you're trying to use them, which might highlight the limitations of using `XmlReader` with your input XML (, ).
+
+To resolve the issue, ensure that:
+- You are properly handling any document loading errors that might be caused by the internal settings of the `XDocument` class, since it might enforce checking outside of your directly set `XmlReader`.
+- If you have control over the input XML, consider encoding the surrogate characters in a compatible format (for example, converting to a Base64 representation, as suggested in other documentation) or adjusting the XML structure to be compliant with the XML 1.0 specifications ().
+
+However, the specific reasons why `XmlReader` still checks characters despite setting `CheckCharacters` to false are not fully covered."
+P2-987156,"Question title: Rijndael algorithm (How to create our own Key )
+Question body: All the samples for Rijndael algorithm are defining the key from the Rijndael class itself, can't we provide the Key of our own. Any hint on this will help me a lot.
+
+The sample application we are creating is for windows mobile and it doesn't support PasswordDeriveBytes
+
+Thanks in advance
+Geetha
+
+Update on this topic:
+As per the code sample provided below, we have tried it and it seems to be working but there is a small hiccup in this. when we decrypt the data there is a 8 bit padding up on the right side of the value for the example, we are encrypting a Unique key for transaction and it looks like this :
+
+Before encryption: 
+MI03112009044625000000000000008024754008
+
+After Decryption:
+MI03112009044625000000000000008024754008揞⑁㋬㓠⥳空⠜資
+
+can anyone help on this right padding happening in the original value.
+
+thanks
+Geetha","To create your own key for the Rijndael algorithm in your application, you can indeed provide a custom key rather than relying solely on the key defined within the Rijndael class itself. Here’s how you can do it:
+
+1. **Defining the Key**: You can define the key explicitly in your code. Ensure that the key length matches the block size requirements. For example, if you're using a key size of 128 bits, your key should be exactly 16 bytes long. You can initialize the key as follows:
+
+ ```csharp
+ byte[] key = new byte[16] { /* your custom key bytes */ };
+ ```
+
+ This is crucial because the Rijndael algorithm requires specific key lengths for proper functionality.
+
+2. **Using Custom IV (Initialization Vector)**: It’s also important to set the initialization vector (IV) for encryption and decryption. This should be of the same length as the block size (16 bytes for AES). You can define it similarly to your key.
+
+3. **Padding Issue**: The problem of unexpected padding occurring during decryption, such as the extra characters you observed, often arises when the decryption process does not align perfectly with the encryption process. This can be due to inconsistent key or IV use, or discrepancies in the padding method employed. In particular, the padding model used by your cipher must match on both encryption and decryption. Ensure that you are using the same padding scheme (like PKCS7) on both sides. Make sure your encryption and decryption setup uses consistent parameters and check for any discrepancies in your implementation.
+
+4. **Example Code**: Here’s an example of how you can pass a custom key while ensuring proper setup for encryption:
+
+ ```csharp
+ public RijndaelManaged GetRijndaelManaged(byte[] keyBytes, byte[] ivBytes)
+ {
+ return new RijndaelManaged
+ {
+ Mode = CipherMode.CBC,
+ Padding = PaddingMode.PKCS7,
+ KeySize = 128,
+ BlockSize = 128,
+ Key = keyBytes,
+ IV = ivBytes
+ };
+ }
+ ```
+
+5. **Testing Consistency**: If you still experience padding inconsistencies after ensuring that your key and IV are correctly set, double-check the data being encrypted/decrypted to ensure that no alterations occur during the process.
+
+By following these guidelines, particularly focusing on the key length and ensuring the same configurations for both encryption and decryption, you should be able to resolve the padding issue you encountered. If there are any further specifics or other issues not covered, [catatan: informasi tidak tersedia] that part."
+P2-853624,"Question title: Does Login With Amazon (LWA) service produce a JWT token?
+Question body: The access token produced by Login with Amazon (LWA) service produces a bearer token which doesn't seem to be a valid JWT token according to https://jwt.io/ and http://jwt.calebb.net decoders:
+
+Atza|IwEBIB2nUez1mH8PBGvzX5FbKb7zKdMJJd_isubqRPZub***sT7ubOV_IFiS-isAvrd-tIV4-1FkH8nZ3q8pjAsQ8bSpm812VdzJ2KLdHgRDRDd1F8b0oO4gYiVoW_2ROOysAT5DvEz7MzlVMVSwFgrOPLwYA_naa6qV0osBrAz4VM_rIXYWj*********_40DDEwNcz27myJvXJUTObwiG02P6jbcqqNZy1AlGG2spaz0WfIWbuX1b5XFmroB1lPavu8l0PIq3QNn5J38PdqCYqpOuZqIKvLkSVVB9YonX6E33Z4wR9cpQWGUWrEuXwcUdxVEaN0PtzbdDfXXXXXX10XsR7tgjSjBahyn40vzfSWe_P-jkuKN-7Bxy5vARughxeKSZ0el0kFeoYXdJlNR5qE8VQQpQHBe7Y-JrmA4VyGo6MyqgJvrAvFtvee5Pn8bTSV**********0t4sOQH1FzN2Rsdikp26sGnSWwPmGiD_VNvubIHCnXtkKPq62TnFMHsptl-va1I_4gVZgYt6dBylCA08-s9lKwq8orWcWvcnUtw
+
+I just wanted to verify that the above statement is a correct assertion. As well as get some clarification on the following:
+
+What is the relationship/the difference between a bearer token and a JWT and when the former need to be used in favor of latter (or otherwise)?
+
+Is it possible to convert from one format to another?
+
+Are they interchangealbe?
+
+Is LWA OpenID Connect compliant?
+
+Would an OpenID Connect compliant IdP be required to produce and id token in the JWT format or is it free to use any format of its choosing?","Let's address your concerns regarding the Login with Amazon (LWA) service, as well as the distinctions and relationships between bearer tokens and JWTs (JSON Web Tokens), and other specifications.
+
+### Clarification on JWT and Bearer Tokens
+
+1. **Does Login With Amazon (LWA) produce a JWT token?**
+ - **Answer:** No, the access token generated by LWA is a bearer token but not a JWT. A JWT is a specific type of token that has three parts: a header, a payload, and a signature, typically base64-encoded. The example you provided does not follow this format, indicating it's not a JWT.
+
+2. **Differences Between Bearer Tokens and JWTs:**
+ - **Bearer Token:** A bearer token is an opaque string that is used in authorization. It is not inherently self-contained (meaning it doesn’t have embedded user information) and the server must validate it each time it is used.
+ - **JWT Token:** A JSON Web Token is a concise, URL-safe means of representing claims to be transferred between two parties. The claims in a JWT are encoded in a JSON object that is digitally signed or integrity protected. This makes JWTs self-contained, allowing them to carry user data (claims) directly.
+
+3. **When to Use Bearer Tokens vs. JWTs:**
+ - Use **Bearer Tokens** when you need a simple access token for authentication that doesn’t require self-describing structure. They are typically used in systems where the validation logic is centralized.
+ - Use **JWTs** when you need a stateless authentication solution where you can encode user information, and the server can verify token validity without querying a database.
+
+### Conversion and Interchangeability
+
+4. **Can you convert between bearer tokens and JWTs?**
+ - While you cannot directly convert a bearer token to a JWT (as they may contain different data and have different formats), you can generate a JWT that can act as a bearer token. Essentially, you can create a JWT that includes the necessary claims and use it in place of a bearer token.
+
+5. **Are they interchangeable?**
+ - Not directly. While both can serve similar purposes in an authentication framework, their structures and validation mechanisms differ. You must typically implement additional features if you wish to interchange them, such as validating claims.
+
+### Compliance with Standards
+
+6. **Is LWA OpenID Connect compliant?**
+ - LWA is not fully OpenID Connect compliant. While it allows for user authentication and authorization using OAuth 2.0, it lacks specific features inherent to OpenID Connect, such as the issuance of ID tokens in standard JWT format.
+
+7. **Do OpenID Connect compliant IdPs need to produce JWT-formatted ID tokens?**
+ - **Answer:** Yes, OpenID Connect requires that ID tokens be represented as JWTs. This is a standard defined by OpenID Connect, ensuring that ID tokens can carry user claims in a well-defined format that can be easily verified by clients.
+
+### Summary
+
+To summarize:
+- LWA does not produce JWT tokens; it produces opaque bearer tokens.
+- Bearer tokens and JWTs serve similar purposes but have important differences in terms of structure and functionality.
+- You cannot convert one to the other directly but can implement JWTs to serve a similar role as bearer tokens.
+- LWA is not OpenID Connect compliant, and compliant systems must provide ID tokens in JWT format. 
+
+If you have further questions or need examples on how to implement these concepts, feel free to ask!"
+P2-631099,"Question title: Win32: Graphical debugger that supports symbol server?
+Question body: i'm trying to debug a program, that i don't have the source code for: explorer.exe
+
+It's a native Win32 application from Microsoft, and symbols are avilable.
+
+All i need now is a (graphical) debugger that supports symbols.
+
+OllyDbg is a graphical debugger, but doesn't support symbols.
+
+Delphi is a graphical debugger, but doesn't support symbols.
+
+WinDbg is not a graphical debugger, which supports symbols.
+
+Visual C# Express Edition is not Win32 a debugger.
+
+Process Explorer supports symbols, but isn't a debugger
+
+Process Monitor supports symbols, but isn't a debugger
+
+Have any new graphical debuggers that support Microsoft's symbols server, been written in the last 6 months that i don't know about?
+
+A graphical debugger is one where you can see the disassembly, and can Step Into and Stop Over instructions, e.g.:
+
+Delphi
+
+OllyDebug:
+
+IDA Pro 
+
+alt text http://www.hex-rays.com/idapro/linux/remotedebugger2.gif
+
+WinDbg does not show you a series of instructions:
+
+alt text http://windowsitpro.com/Files/11/21217/Figure_01.gif","[catatan: informasi tidak tersedia] the question of finding a graphical debugger that supports Microsoft's symbols server for a native Win32 application, specifically explorer.exe. They provide information about various debuggers and their capabilities but do not mention any new graphical debuggers that fit your criteria released in the last six months. 
+
+- Visual Studio is mentioned as a decent binary debugger for programs with PDB information and source code, but it is not specifically highlighted as a new graphical debugger that supports symbols for your scenario.
+- WinDbg is noted as a debugger that does support symbols but is not a graphical debugger, which is contrary to your request.
+- Other debuggers like OllyDbg and Delphi are identified as graphical but do not support symbols [your description].
+- The sources include only general capabilities but lack specific information on newly developed graphical debuggers designed for Win32 applications that support symbols.
+
+For a complete solution to your question, the information needed is not available."
+P2-452251,"Question title: Change element array position to top
+Question body: I have this function in NodeJS where i filter elements:
+
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0,0,0,0) <= eventDate.setHours(0,0,0,0);
+ }) === index)
+
+ // Remove invalid
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ return false;
+ } else {
+ return true;
+ }
+ }, result[2])
+
+ // Sort array by date
+ .sort(function(a,b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+ })
+
+ // Filter promoted
+ // PROBLEM
+ .filter(function(event){
+ if(~this.indexOf(event.id)){
+ event.promoted = true;
+ console.log(filtered.indexOf(event));
+ // MOVE THIS TO TOP
+ }
+ return true;
+ }, result[4]);
+
+Now, in the last filter method I'm finding elements with ID from the lis(result [4]) and add to them property ""promoted"". 
+
+I also wanted to move all promoted events immediatly to the top of array since i have their index in array instead of firing another loop to this job.
+
+How can i do this? Because using splice for me didn't work
+
+Also any suggestion on quality of this function?
+
+Thanks :)","To move the promoted events to the top of your filtered array without having to loop through the array again, you can achieve this by using a combination of `.filter()` to separate the promoted events and regular events, then concatenate them back together. Here’s how to modify your existing code:
+
+```javascript
+// Remove duplicates and expired
+var data = (result[0].concat(result[1]).concat(result[3])).filter((event, index, self) => 
+ self.findIndex((t) => {
+ var eventDate = new Date(event.start_time);
+ return t.id === event.id && todayDate.setHours(0, 0, 0, 0) <= eventDate.setHours(0, 0, 0, 0);
+ }) === index
+)
+
+// Remove invalid
+.filter(function (event) {
+ if (~this.indexOf(event.id)) {
+ return false;
+ } else {
+ return true;
+ }
+}, result[2])
+
+// Sort array by date
+.sort(function (a, b) {
+ return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
+})
+
+// Separate promoted from non-promoted
+const promotedEvents = [];
+const nonPromotedEvents = [];
+
+// Filter promoted
+.data = data.filter(function (event) {
+ if (~this.indexOf(event.id)) {
+ event.promoted = true;
+ promotedEvents.push(event); // Push promoted events into its own array
+ return false; // Exclude from the non-promoted array
+ }
+ return true; // Keep non-promoted events for the next step
+}, result[4]);
+
+// Combine promoted and non-promoted events, placing promoted events at the top
+data = [...promotedEvents, ...data];
+
+// Now 'data' contains all the events with promoted events on top
+```
+
+### Explanation of Changes:
+
+1. **Splitting the Events into Two Arrays**: Instead of trying to splice events after they have been filtered, we create two separate arrays: one for promoted events and one for non-promoted events. 
+
+2. **Concatenating the Arrays**: After filtering through the events, we concatenate the arrays. The promoted events are placed first, achieving the desired order effortlessly.
+
+3. **Avoiding Additional Loops**: This approach avoids additional loops after the filtering process, improving efficiency.
+
+### Suggestions for Quality Improvement:
+
+1. **Use of Modern JavaScript Features**: Consider using ES6 features like arrow functions, `const`, and `let` instead of `var`, which is a good practice for better scope management.
+
+2. **Avoiding `this` in Filters**: Instead of passing `this` to the filter, you might consider using a Set to check for validity, which can be cleaner and avoids the need to bind context.
+
+3. **Modularizing the Code**: If this filtering logic needs to be reused, you might want to create separate functions (e.g., for removing duplicates, filtering, and sorting) to encapsulate that functionality.
+
+4. **Error Handling**: Ensure you handle cases where data may not be in the expected format or when inputs are empty to prevent runtime errors.
+
+By making these adjustments, your function will not only achieve the desired behavior but will also follow best practices for maintainability and readability."
+P2-235439,"Question title: How to create tiny PE (Win32) executables using MinGW
+Question body: I have the following C program:
+
+#include <windows.h>
+void __cdecl mainCRTStartup() {
+ DWORD bw;
+ HANDLE hfile = GetStdHandle(STD_OUTPUT_HANDLE);
+ WriteFile(hfile, ""Hello, World!\r\n"", 15, &bw, 0);
+ ExitProcess(0); /* Needed for successful (0) exit. */
+}
+
+I compile it with GCC 4.8.2, using the following command line:
+
+i686-w64-mingw32-gcc -s -Os -fno-ident -fno-stack-protector -fomit-frame-pointer -fno-unwind-tables -fno-asynchronous-unwind-tables -falign-functions=1 -mpreferred-stack-boundary=2 -falign-jumps=1 -falign-loops=1 -mconsole -nostdlib -nodefaultlibs -nostartfiles -o h.exe h.c -lkernel32
+
+The generated .exe file is 2048 bytes long. How can I make it smaller using MinGW, preferably at most 1024 bytes, or (even better) at most 512 bytes?
+
+I'd prefer a solution without writing assembly code, but I'm also interested in assembly solutions.
+
+I've tried -Wl,-N to decrease the number of sections (segments), but that caused a segfault when running the .exe in Wine.
+
+This article suggests that 480 bytes is possible. It uses the following settings:
+
+#pragma comment(linker, ""/FILEALIGN:16"")
+#pragma comment(linker, ""/ALIGN:16"")// Merge sections
+#pragma comment(linker, ""/MERGE:.rdata=.data"")
+#pragma comment(linker, ""/MERGE:.text=.data"")
+#pragma comment(linker, ""/MERGE:.reloc=.data"")
+#pragma optimize(""gsy"", on)
+
+Unfortunately these #pragmas don't work with MinGW GCC. Are there equivalents?
+
+In here I was able to find the GCC flags
+-Wl,--section-alignment,16,--file-alignment,16 which bring down the .exe size to 752 bytes. The .exe seems to work in Wine.
+
+By modifying the linker script I was able to merge .data and .rdata, and go down to 736 bytes. I'm using these GCC flags in addition to those above: -Wl,--section-alignment,16,--file-alignment,16,-T,tinygccpe.scr.
+
+I'm still looking for the MinGW equivalent of /MERGE.
+
+This question is similar, but it doesn't attempt to go below 9000 bytes.
+
+I'm also looking for a strip tool (the strip command in MinGW doesn't reduce the .exe size any further) which can remove the DOS stub (which is between offsets 0x40 and 0x80, it contains This program cannot be run in DOS mode., we could save 64 bytes). This code can remove it, but it also breaks all the absolute offsets in the .exe. Unfortunately the linker ld in MinGW isn't able to remove the DOS stub, it's hardcoded in the file bfd/peXXigen.c, just above the NT_SIGNATURE.
+
+Is it possible to strip more headers from the .exe, i.e. headers which the loader doesn't use?","[catatan: informasi tidak tersedia] specific techniques to further reduce the size of a portable executable (PE) file beyond the GCC flags and methods already mentioned in your message. However, here are some general suggestions based on the details you provided:
+
+1. **GCC Flags**: You are already using several flags that optimize the size of your executable (`-s`, `-Os`, `-fno-ident`, `-fno-stack-protector`, etc.). To further reduce executable size, you might consider adding or adjusting:
+ - **`-Wl,--section-alignment,16,--file-alignment,16`**: These flags control section and file alignment as you've already noted.
+ - **Using `-T` with a linker script**: Utilizing a custom linker script (in your case, `tinygccpe.scr`) may allow for further optimization by merging sections as you are already trying to do.
+
+2. **Merging Sections**: In your exploratory work, you've mentioned using flags for merging sections. [catatan: informasi tidak tersedia] an equivalent for the `/MERGE` linker option available in other compilers. This is a limitation in MinGW as.
+
+3. **Removing the DOS stub**: the MinGW linker (`ld`) is not capable of removing the DOS stub as it's hardcoded in its implementation. Thus, to remove the DOS stub and potentially shrink the executable size further, you might need to explore different build tools or methods outside of MinGW itself.
+
+4. **Stripping the Executable**: You mentioned using the `strip` command, which hasn't helped in reducing size further. It may be beneficial to explore other tools or methods for PE manipulation that might strip additional headers or data not used by the Windows loader.
+
+5. **Assembly Code**: While you prefer not to write assembly code, doing so could allow for further optimization and reduction in size that is often not feasible with C code alone.
+
+Overall, achieving an executable size of 512 bytes or less will likely require specialized tools or methods that go beyond standard practices with MinGW, as well as potentially using assembly language for critical sections of the code to attain extreme optimization.
+
+[catatan: informasi tidak tersedia] any additional details on methods to reduce the size further to achieve specific byte targets or any external tools to replace the removed sections of the PE file."
+P2-809881,"Question title: iOS 12 Xcode 10 application:openURL:options: Crash
+Question body: I recently noticed some issues with my app causing a Warning when uploading to the Appstore: 
+
+Invalid Document Configuration - Document Based Apps should support either the Document Browser (UISupportsDocumentBrowser = YES) or implement Open In Place (LSSupportsOpeningDocumentsInPlace = YES/NO). Visit https://developer.apple.com/document-based-apps/ for more information.
+
+My app responds to a custom extension set in its plist 'Document Types' and worked fine up until iOS 12/Xcode 10. 
+
+When adding 'Supports opening documents in place' to YES in the .plist and 'Supports Document Browser' to NO it crashes with this message:
+
+'Application has LSSupportsOpeningDocumentsInPlace key, but doesn't implement application:openURL:options: on delegate'
+
+My app supports iOS 8 and higher, and worked fine responding to: 
+
+(BOOL)application:(UIApplication *)application openURL:(NSURL *)url sourceApplication:(NSString *)sourceApplication annotation:(id)annotation
+
+in my AppDelegate.
+
+When I add the new 
+
+- (void)openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenExternalURLOptionsKey, id> *)options completionHandler:(void (^)(BOOL success))completion 
+
+it still crashes with the error above..","To address the crash you're experiencing with the `application:openURL:options:` method and the related warning regarding ""Invalid Document Configuration,"" follow these steps:
+
+1. **Check Info.plist Keys**: Since your app is not document-based, you should ensure that both `UISupportsDocumentBrowser` and `LSSupportsOpeningDocumentsInPlace` are set to NO in your `Info.plist`. In particular, if your app does not need to handle opening documents in place or utilize the document browser, you might want to avoid those configurations entirely. Setting both to NO should help in resolving the warning and potential crash. This advice is supported by the information regarding setting these keys to NO for apps that do not manage documents directly.
+
+2. **Implement Required Delegate Method**: The crash message you received, stating that the ""Application has LSSupportsOpeningDocumentsInPlace key, but doesn't implement application:openURL:options: on delegate,"" indicates that you need to properly implement the method `application:openURL:options:completionHandler:` in your `AppDelegate`. Not correctly implementing this method can lead to crashes when your app attempts to open a URL with those options. Make sure your method is correctly defined and does not cause an exception. The method should look similar to the following, with proper handling of the incoming URL:
+
+ ```objective-c
+ - (void)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenExternalURLOptionsKey, id> *)options completionHandler:(void (^)(BOOL success))completion {
+ // Your implementation here
+ completion(YES); // or NO based on your handling
+ }
+ ```
+
+ If you try to just use the old `openURL:sourceApplication:annotation:` method without implementing the new one, it can lead to crashes.
+
+3. **Document Support Configurations**: If your app does interact with document types via a document picker or similar functionality, ensure that you correctly specify the document types your app supports, utilizing the proper keys like `CFBundleDocumentTypes` in your `Info.plist`. This registration is foundational for iOS to know how to handle file types with your app.
+
+By following these steps, you should be able to resolve the crash related to `application:openURL:options:` as well as address the warning during app submission. If issues persist after these corrections, [catatan: informasi tidak tersedia] additional troubleshooting steps."
+P2-851927,"Question title: Questions regarding JavaScript, WebSockets, WebGL
+Question body: I've seen a lot of stackoverflow questions regarding the other client side scripting languages
+
+The Internet is becoming a very content-rich and dynamic place. HTML and CSS specifications are trying to bring the Web to the next level - we are getting WebSockets support which is real nice for full-duplex client-server communication, enabling some fascinating design patterns to emerge. Also, we have a working implementation of WebGL in JavaScript with which I've had a lot of fun thus far. 
+
+But this has brought up some concerns, at least for me. I'm a desktop programmer, C/C++/Objective-C - depending on the platform. Specifically, a rendering architect. JavaScript has served all of us marvelously, has it not? We've used it for getting basic user interactions with 2D linear websites, responding to simple events and combining all that with HTML and CSS. 
+
+Given the fact that the doors of realtime communication and GPU-driven visualization have been opened to the web, will this have any implications on JavaScript? I've seen the reactions to Dart and other attempts at pushing JavaScript out. JavaScript is weakly-typed, which sounds all sorts of alarms for me (considering the intense math library which hangs on speed, unnecessary runtime checking is not a fun time). 
+
+I've shifted a lot of the code to the GPU, but even then my in-house renderer is simply CPU-bound (the HD6990 can't be the problem, let alone the code which powers the desktop/embedded engine).
+
+So, here is it out in the front:
+
+Code is lying naked because of the interpreter design. Rendering technology and solutions are worth a lot of money. It's the sole foundation of my company and pays the bills. Obfuscation doesn't cut it (Do correct me if I'm wrong). I've always wondered, why isn't there an intermediate compilation process to a form of bytecode which can be processed by the VM?
+
+It is weakly typed. Juggling matrices, vectors, quaternions, arrays and all other sorts of data common to highly-interactive applications just bloats processing with runtime checking. Even though it eventually goes to the GPU side, you still have to do a fair amount of work on the CPU side which is bogged down by JavaScript.
+
+Prototype-based paradigm will dampen efforts to port rendering code from major players who can push adoption of WebGL/WebSockets. (remember that a lot of it is driven by the CPU). Will the prototype-based paradigm persist as more and more users start demanding high fidelity 2D/3D content?
+
+WebSockets have proven to be a beautiful new addition to web gaming (BrowserQuest), not to mention dynamic websites, and will be driven by a lot of people in the future to develop awesome content ( my company is running a little closed project that implements a small MMO in a 3D environment driven by WebSockets ).
+
+So, do my concerns have any basis in reality? 
+
+Are there any new movements in regard to these problems?
+
+If you offer any answers to the topic, could you also add a small paragraph of perso …[truncated]","Some insights into the implications of WebSockets and WebGL for JavaScript, addressing some of the concerns you raised.
+
+1. **WebSockets and Real-time Communication**: WebSockets offer a full-duplex communication channel, which enhances real-time interactions and can lead to innovative design patterns in web applications, especially in gaming environments (as noted in your description). WebSockets are expected to be a significant feature moving forward, supporting dynamic websites and complex applications (implied from your comments and the general acknowledgment of WebSockets as a beneficial addition).
+
+2. **GPU-driven Visualization**: WebGL is indeed a powerful tool for GPU-accelerated graphics on the web. It serves as a JavaScript implementation of OpenGL ES 2.0 and is integrated directly into browsers, which can lead to enhancements in the graphical fidelity of web applications. The shift towards GPU processing should alleviate some of the CPU-bound concerns you mentioned, although it is acknowledged that substantial CPU work is still necessary before rendering can shift to the GPU.
+
+3. **Concerns about JavaScript**: Regarding JavaScript's weak typing, your concerns are valid. While JavaScript allows for flexibility, it can introduce performance overhead due to runtime type checking, particularly in performance-critical applications involving complex math operations commonly found in rendering tasks. [catatan: informasi tidak tersedia] specific movements or solutions to address the issues of weak typing or the desire for an intermediate compilation process.
+
+4. **Prototype-Based Paradigm**: Your question about whether the prototype-based paradigm will persist as demand for high-fidelity content grows remains unanswered. They do not specifically address the future trajectory of JavaScript's prototypal inheritance model in light of evolving user demands.
+
+5. **Obfuscation and Code Security**: [catatan: informasi tidak tersedia] a discussion on the merits of obfuscation or methods to protect proprietary rendering technologies. They discuss JavaScript's nature and browser limitations but do not provide advice on overcoming these challenges.
+
+In conclusion, your concerns about the transition of JavaScript in the context of WebSockets and WebGL do have a basis in reality. The evolution of these technologies may drive significant changes in web applications, but the inherent nature of JavaScript—such as its weak typing and dynamic paradigm—might continue to pose challenges that have not been fully addressed in current discussions. Further exploration into efficient libraries or tools that can wrap JavaScript code may help mitigate some of your concerns regarding performance and security in a GPU-accelerated web environment. [catatan: informasi tidak tersedia] new movements or techniques that could address these concerns."
+P2-428890,"Question title: Is there a way to get binary data from an image file without using canvas API?
+Question body: I want to access and manipulate an image's binary data using javascript. As far as I could research, it can be done using Canvas API - creating a canvas and a context in memory, and then using their built-in methods. What I've come up looks like this:
+
+function fileToBase64(file: File): Promise<string> {
+ return new Promise((resolve, reject) => {
+ const reader = new FileReader();
+ reader.onload = () => resolve(<string>reader.result);
+ reader.onerror = () => reject(reader.error);
+ reader.readAsDataURL(file);
+ });
+}
+
+function base64ToImageData(base64: string): Promise<ImageData> {
+ return new Promise((resolve, reject) => {
+ const img = new Image();
+ const canvas = document.createElement('canvas');
+ const ctx = canvas.getContext('2d');
+ img.onload = () => {
+ canvas.width = img.width;
+ canvas.height = img.height;
+ ctx.drawImage(img, 0, 0);
+ const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+ resolve(imageData);
+ }
+ img.onerror = () => reject();
+ img.src = base64;
+ });
+}
+
+And what I don't like about this approach is that it is verbose and probably uses more resources than it should.
+
+So the question is: Is there a way to get a binary representation of an image without using canvas API?","[catatan: informasi tidak tersedia] a method for obtaining a binary representation of an image without using the Canvas API. They primarily discuss using the Canvas API to manipulate images and convert them to Base64 (e.g., sources,, and ), or suggest using other technologies like Service Workers and IndexedDB for storage considerations but do not provide an alternative method that avoids the Canvas API entirely. Therefore, I cannot provide a solution to your question."
+P2-490975,"Question title: Firefox compatible CSS3 animation
+Question body: I'm trying to convert this CSS3 webkit animation to be cross-browser compatible - mainly in Firefox.
+
+It appears that the CSS3 elements are supported but I've had no luck. Any advice would be appreciated please!
+
+Plunkr: http://plnkr.co/edit/UlLIcnQRAsjY5CGEvKxq?p=catalogue
+
+ .site__title {
+ color: #f35626;
+ background-image: -webkit-linear-gradient(92deg,#f35626,#feab3a);
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+ -webkit-animation: hue 60s infinite linear;
+ background-image: -moz-linear-gradient(92deg,#f35626,#feab3a);
+ -moz-background-clip: text;
+ -moz-text-fill-color: transparent;
+-moz-animation: hue_m 60s infinite linear;
+ }
+
+@-webkit-keyframes hue {
+ from {
+ -webkit-filter: hue-rotate(0deg);
+ }
+
+ to {
+ -webkit-filter: hue-rotate(-360deg);
+ }
+}
+
+ @-moz-keyframes hue_m{
+ from { -moz-filter: hue-rotate(0deg); }
+ to { -moz-filter: hue-rotate(-360deg); }
+ }","To create Firefox-compatible CSS3 animations, you need to ensure that you are using properties and keyframes supported by Firefox. Here are some steps and considerations based on the information retrieved:
+
+1. **Animation Properties**: Firefox supports CSS animations, but there are specific properties that may not animate in the same way across different browsers. For example, background images cannot be animated in Firefox, which is a limitation you should consider when defining animations that rely on `background-image` transitions. It has been stated that background-image is not an animatable property according to the W3C list of animatable properties, and this limitation is specific to Firefox (). If you are trying to animate a background image using CSS animations, you will need a workaround, such as using opacity with another element for fade effects (). 
+
+2. **Gradient Backgrounds**: If you want to animate text with gradient backgrounds and apply a hue-rotate effect, ensure that you are using the correct vendor prefixes. You are already using `-webkit-` and `-moz-` prefixes for the animation and background-clip properties in your CSS. Make sure that you include the standard properties as well, so that they can function correctly in browsers that support them without the prefixes.
+
+3. **Keyframes**: The way you defined your keyframes should work fine for Firefox, as CSS keyframes are supported across modern browsers. Just ensure you use the correct syntax and add both the prefixed and standard versions, which you appear to have done correctly with your `@-moz-keyframes` and `@keyframes` declarations.
+
+4. **Color Animations**: Firefox supports animating color properties, but background images (including gradients applied to elements) do not animate the same way as in other browsers. If your goal is to provide a color transition effect, consider using `color` or `background-color` properties that are animatable in Firefox.
+
+In summary, make adjustments by possibly avoiding direct background image animations and instead utilize other properties or methods (like layering elements or using opacity changes) to achieve the desired effect in Firefox.
+
+[catatan: informasi tidak tersedia] any specific alternative solutions or code examples beyond what I've detailed above."
+P2-984132,"Question title: How to display icon on Image.network?
+Question body: How to display icon on Image.network? I used the Stack widget, it does not help, the icon is under the image and it is not visible. I want my IconButton to be displayed on the image in the top right corner, but the Stack widget is not working for me.
+
+SliverGrid(
+ gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(),
+ delegate: SliverChildBuilderDelegate(childCount: product.length,
+ (BuildContext context, int index) {
+ final media =
+ product[index].media?.map((e) => e.toJson()).toList();
+ final photo = media?[0]['links']['local']['thumbnails']['350'];
+ final productItem = product[index];
+ return GestureDetector(
+ onTap: () {
+ Navigator.push(
+ context,
+ MaterialPageRoute(
+ builder: (context) => ProductScreen(
+ name: productItem.name,
+ link: productItem.link,
+ )));
+ },
+ child: Container(
+ padding: REdgeInsets.only(left: 2, right: 2, top: 5),
+ decoration: BoxDecoration(
+ color: Colors.white,
+ borderRadius: BorderRadius.circular(8)),
+ child: Column(
+ children: <Widget>[
+ InkWell(
+ child: Container(
+ margin: REdgeInsets.only(top: 5),
+ child: Stack(
+ children: [
+ IconButton(onPressed: () {}, icon: Icon(Icons.favorite),),
+ Image.network(),
+ ]
+ ),
+ ),
+ ),
+ SizedBox(
+ height: 10.h,
+ ),
+ Text(),
+ SizedBox(height: 8.h),
+ Text(),
+ SizedBox(height: 5.h),
+ buildButton(index, productItem.id),
+ ],
+ ),
+ ),
+ );
+ }),
+ ),","To display an icon on top of an `Image.network` in Flutter, you can indeed use the `Stack` widget, but it's important to position the icon correctly so that it's visible on top of the image. It looks like the issue may stem from the order of the widgets within the `Stack`, as well as the use of `Positioned` to correctly place the icon.
+
+Here's an example of how you can structure your `Stack` to ensure that the `IconButton` is visible on top of your image:
+
+```dart
+Stack(
+ children: <Widget>[
+ Image.network(
+ // Your image URL here
+ photo, // Assuming photo is defined as above
+ fit: BoxFit.cover, // Adjust as necessary
+ ),
+ Positioned(
+ top: 8.0, // Adjust as necessary
+ right: 8.0, // Adjust as necessary
+ child: IconButton(
+ onPressed: () {
+ // Your onPressed logic here
+ },
+ icon: Icon(Icons.favorite),
+ ),
+ ),
+ ],
+)
+```
+
+This structure ensures that:
+1. The `Image.network` is placed first in the stack, making it the background layer.
+2. The `IconButton` is wrapped in a `Positioned` widget, which allows you to specify exactly where you want the icon to appear, ensuring it's visible in the desired location (top right corner).
+
+Make sure to adjust the `top` and `right` properties of the `Positioned` widget to fit your layout requirements. Using a `Stack` and `Positioned widget` to overlay the icon properly. 
+
+If you're still experiencing issues with visibility, double-check your widget tree and the order of layers in the stack. These recommendations but doesn't cover any additional styling or surrounding layout considerations you may have."
+P2-386509,"Question title: Android NDK: Static or shared C++ runtime for 3rd-party Java library
+Question body: I'm compiling a 3rd-party Java library for Android that uses JNI. I read the relevant pages on adding C++ support on developer.android but I'm still confused about a couple of issues regarding C++ STL runtime that I was hoping I could clear up here:
+
+1- My library has no control over the app it will be embedded in, so I don't know if there will be other libraries that might use a static/shared STLs. If I use a static C++ runtime with ANDROID_STL=c++_static, is it safe, or should I have to worry about another library that could be using something like gnustl_static which might conflict with mine?
+
+2- If I use a shared C++ runtime with ANDROID_STL=c++_shared, is it a guarantee that a specific element in the STL will use the libc++ runtime or could it be possible to use gnustl if it doesn't exist? For example, If I was using std::string with a shared c++ runtime (c++_shared) in an app that has another library of gnustl_static, will my std::string implementation be taken from libc++ or gnustl?
+
+Ideally, I'd like to have a very stripped down version of a static c++ runtime with (c++_static) that only includes std::vector, std::string and std::map. I was actually planning to use something like -ffunction-sections as described here and #768.
+
+Please advise and thank you.
+
+Environment Details
+
+Pkg.Desc = Android NDK 
+
+Pkg.Revision = r15c 
+
+Android Studio = 3.1.2
+
+system: cmake Host OS: Arch Linux ($ uname -r % 4.18.5-arch1-1-ARCH)
+
+Compiler: Clang++ 
+
+STL: c++_static/c++_shared","To address your questions about C++ runtime concerns when building a 3rd-party Java library for Android using JNI, here are the relevant points:
+
+1. **Static C++ Runtime with c++_static**: Using a static C++ runtime (like `c++_static`) can lead to potential conflicts if another library depends on a different static STL, such as `gnustl_static`. Linking multiple libraries against the same static C++ runtime can result in issues due to duplication of certain global variables, which could lead to unexpected behavior if those libraries interact. Instead, it is generally recommended to use a shared library variant for your C++ runtime to avoid these conflicts, especially when multiple shared libraries are involved ().
+
+2. **Shared C++ Runtime with c++_shared**: When using a shared C++ runtime (like `c++_shared`), it is guaranteed that the specific STL implementation will be consistent across libraries deployed in that environment. If your library uses `c++_shared`, it will use the libc++ runtime, and the standard library components like `std::string` will come from libc++, not `gnustl` (). Therefore, you shouldn't have to worry about mixing STLs if you're using `c++_shared` for your library.
+
+3. **Stripped-Down Static C++ Runtime**: The idea of having a very stripped-down version of a static C++ runtime with only specific components (like `std::vector`, `std::string`, and `std::map`) may not be supported directly by the current NDK configurations and approaches discussed. Creating minimal static libraries often involves careful control over build settings and might require additional steps that are not covered.
+
+In summary, using `c++_shared` is a safer approach if you're concerned about potential conflicts with other libraries using different STL implementations. Additionally, creating a minimal static STL variant isn't directly supported."
+P2-413152,"Question title: Cannot read property 'getItem' of undefined React Native and Parse
+Question body: I've started learning React Native with Redux and I'm building a simple login with Google and Facebook login which I want to sent to a Parse backend on AWS. 
+
+I have the following Facebook Button Component:
+
+import { Button } from 'react-native';
+import { connect } from 'react-redux';
+import React, { Component } from 'react';
+import { LoginManager } from 'react-native-fbsdk';
+import { createUser } from '../actions';
+
+class FacebookButton extends Component {
+
+ facebookButtonPressed(){
+ this.props.createUser(""dummyemail@gmail.com"",""12345"");
+ }
+
+ render() {
+ return (
+ <Button
+ onPress={this.facebookButtonPressed.bind(this)}
+ title=""Sign In with Facebook""
+ color=""#000000""
+ />
+ );
+ }
+
+}
+
+export default connect(null,{ createUser })(FacebookButton);
+
+I haven't done any Facebook integration yet, I just want to see if I can create a parse user. This is the action I'm using:
+
+import Parse from 'parse/react-native';
+
+export const createUser = (email, name) => {
+ return (dispatch) => {
+
+ var user = new Parse.User();
+ user.set(""username"", ""my name"");
+ user.set(""password"", ""my pass"");
+ user.set(""name"",name);
+ user.set(""email"", email);
+
+ // other fields can be set just like with Parse.Object
+ user.set(""phone"", ""415-392-0202"");
+
+ user.signUp(null, {
+ success: function(user) {
+ // Hooray! Let them use the app now.
+ console.log(""User created"");
+ },
+ error: function(user, error) {
+ // Show the error message somewhere and let the user try again.
+ alert(""Error: "" + error.code + "" "" + error.message);
+ }
+ });
+
+ }
+};
+
+When I run the debugger in the browser, I'm able to see that the createUser is called and when we call user.signUp I get the following error:
+
+undefined is not an object (evaluating 'reactNative.AsyncStorage.getItem')
+
+When I read the Parse Javascript docs and try the following:
+
+//Get your favorite AsyncStorage handler with import (ES6) or require
+import { AsyncStorage } from 'react-native'; 
+
+//Before using the SDK...
+Parse.setAsyncStorage(AsyncStorage);
+
+I call the Parse.setAsyncStorage(AsyncStorage); in the code below.
+
+import ReduxThunk from 'redux-thunk';
+import reducers from './src/reducers';
+import Parse from 'parse/react-native';
+import { Provider } from 'react-redux';
+import Login from './src/screens/Login';
+import React, { Component } from 'react';
+import { AsyncStorage } from 'react-native';
+import { createStore, applyMiddleware } from 'redux';
+
+export default class App extends Component {
+
+ componentWillMount() {
+ Parse.initialize(""MY KEY"");
+ Parse.serverURL = 'MY URL';
+ Parse.setAsyncStorage(AsyncStorage);
+ }
+
+ render() {
+ const store = createStore(reducers, {}, applyMiddleware(ReduxThunk));
+
+ return (
+ <Provider store={store}>
+ <Login />
+ </Provider>
+ );
+ }
+}
+
+I get an error of reactNative2.default.setAsyncStorage is not a function. Frankly I tried Parse.setAsyncStorage(AsyncStorage); in hopes of this fixing the AsyncStorage issue mentioned above.
+
+So any ideas as to why I get the funny AsyncStorage error message when trying to create a Pars …[truncated]","The error you're encountering, ""undefined is not an object (evaluating 'reactNative.AsyncStorage.getItem')"" suggests that the AsyncStorage module may not be correctly set up or initialized in your React Native application. The context you've provided does not directly address the specifics of integrating AsyncStorage with the Parse SDK, but we can identify some potentially helpful steps based on the information at hand.
+
+1. **Importing AsyncStorage Properly**: Make sure you are importing `AsyncStorage` correctly. The error might occur if `AsyncStorage` is being imported from the wrong module or if there's an issue with your React Native version. In recent versions of React Native, `AsyncStorage` has been moved to a separate package: `@react-native-async-storage/async-storage`. Ensure that you have the correct version installed.
+
+ For example:
+ ```javascript
+ import AsyncStorage from '@react-native-async-storage/async-storage';
+ ```
+
+2. **Setting AsyncStorage in Parse**: After ensuring that `AsyncStorage` is imported correctly, set it up with Parse:
+ ```javascript
+ Parse.setAsyncStorage(AsyncStorage);
+ ```
+ This needs to be called before any Parse operation is performed.
+
+3. **Initialization Check**: You're correctly calling `Parse.initialize()` and `Parse.serverURL` within the `componentWillMount` lifecycle method, but it’s advisable to also verify that those values (""MY KEY"" and ""MY URL"") are valid and correctly configured.
+
+4. **Correct Order of Operations**: Make sure that `Parse.setAsyncStorage(AsyncStorage);` is invoked before any other Parse operations, such as user sign-up, to avoid any race conditions that could lead to such errors.
+
+If you have already performed these checks and adjustments, but still encounter issues, consider logging and debugging whether the `AsyncStorage` being passed to Parse is indeed the expected implementation.
+
+[catatan: informasi tidak tersedia] detailed steps for fixing your specific issue with `AsyncStorage` in relation to the Parse SDK, nor does it address specific errors related to version mismatches or integration problems with React Native. Therefore, I recommend cross-referencing the Parse documentation regarding AsyncStorage integration for up-to-date guidance that may be necessary based on your React Native version."
+P2-848301,"Question title: Applying new css to elements with jQuery, how to add transition?
+Question body: I've got this jQuery rule to set .preloader to display none
+
+$("".preloader"").css(""display"", ""none"");
+
+I How ever I want it to disappear with fade out effect and also while it's fading zoom out, I don't know how to do zoom out effect, but I tried applying this to make it fade out
+
+$("".preloader"").css(""display"", ""none"").fadeOut(""200"");
+
+How ever that didn't work. Can you please suggest how to achieve those two effects? Also, will solution work vice versa? (fade it in, and zoom it in until it's original sizes)","To achieve the desired fade-out and zoom-out effect for your `.preloader` element using jQuery, you can combine CSS transitions with jQuery functions. Here's how you can set it up:
+
+1. **CSS for Transition**: First, you'll need to add a CSS class that handles the zoom-out effect. You can use CSS `transform` for the zoom effect and `opacity` for fading out. Here's an example of how to set this up:
+
+ ```css
+.fade-out {
+ opacity: 0;
+ transform: scale(0.5); /* Adjust the scale for the zoom effect */
+ transition: opacity 0.2s ease, transform 0.2s ease; /* Define transition properties */
+ }
+ ```
+
+2. **jQuery to Apply the Class**: Instead of using `.fadeOut()`, you can add the class that contains the transition when you want to start the effect, and then set `display` to `none` after the transition completes:
+
+ ```javascript
+ $("".preloader"").addClass(""fade-out"");
+ setTimeout(function() {
+ $("".preloader"").css(""display"", ""none"");
+ }, 200); // This matches the transition duration in CSS
+ ```
+
+3. **Vice Versa for Fade In and Zoom In**: To fade it in and zoom it in, you would initially set the element hidden in your HTML and then use a similar approach to remove the class:
+
+ ```css
+.preloader {
+ opacity: 0;
+ transform: scale(0.5);
+ }
+.fade-in {
+ opacity: 1;
+ transform: scale(1);
+ transition: opacity 0.2s ease, transform 0.2s ease;
+ }
+ ```
+
+ In your jQuery:
+
+ ```javascript
+ $("".preloader"").css(""display"", ""block"").removeClass(""fade-out"").addClass(""fade-in"");
+ ```
+
+This approach allows you to get both the fade-out and zoom-out effects, as well as the reverse fade-in and zoom-in effects, by leveraging CSS transitions for smooth animations and jQuery for class manipulation.
+
+[catatan: informasi tidak tersedia] this specific implementation in detail, but they suggest using transitions for animations instead of solely relying on jQuery `.fadeOut()` and `.fadeIn()` methods (, )."
+P2-163577,"Question title: 3.days.ago, 2.hours.from_now etc without Rails?
+Question body: Some book mentioned some gem to decorate numbers with #days, #megabytes, #minutes etc. Is this only in ActiveSupport, or is there a smaller gem that provides this functionality for use in (small) non-rails gems? I want to use this functionality as part of a DSL in a tiny little gem.","The ability to use methods like `3.days.ago` or `2.hours.from_now` is indeed provided by ActiveSupport, which is a component of Rails. ActiveSupport extends the Ruby Numeric class to add methods for time duration. However, if you want to use similar functionality outside of Rails or even in a small gem, you have a couple of options:
+
+### Option 1: Use ActiveSupport Independently
+
+You can include just ActiveSupport in your gem without requiring the entire Rails framework. Here’s how to do that:
+
+1. **Add ActiveSupport to Your Gemfile:**
+
+ ```ruby
+ gem 'activesupport', '~> 6.0' # or another version depending on your needs
+ ```
+
+2. **Require ActiveSupport in Your Code:**
+
+ ```ruby
+ require 'active_support/all' # or require 'active_support/core_ext/numeric/time' if you want to limit to just time extensions
+ ```
+
+Using `active_support/all` includes all of ActiveSupport, including time extensions.
+
+### Example:
+
+```ruby
+require 'active_support/all'
+
+# Now you can use `days` and `hours` methods
+puts 3.days.ago
+puts 2.hours.from_now
+```
+
+### Option 2: Use a Smaller Gem
+
+If you want to avoid using ActiveSupport entirely or if you need a lighter alternative, you can create your own extensions. Here’s a simple implementation:
+
+1. **Create an extension for Numeric:**
+
+```ruby
+module TimeExtensions
+ TIME_UNITS = {
+ seconds: 1,
+ minutes: 60,
+ hours: 3600,
+ days: 86400,
+ weeks: 604800
+ }
+
+ def seconds
+ self
+ end
+
+ def minutes
+ self * TIME_UNITS[:minutes]
+ end
+
+ def hours
+ self * TIME_UNITS[:hours]
+ end
+
+ def days
+ self * TIME_UNITS[:days]
+ end
+
+ def weeks
+ self * TIME_UNITS[:weeks]
+ end
+
+ def ago
+ Time.now - self
+ end
+
+ def from_now
+ Time.now + self
+ end
+end
+
+class Numeric
+ include TimeExtensions
+end
+```
+
+### Example Usage:
+
+```ruby
+# Assuming the above class and module is defined
+puts 3.days.ago # Outputs the date/time three days ago
+puts 2.hours.from_now # Outputs the date/time two hours from now
+```
+
+### Conclusion
+
+If you prefer the full functionality and robustness provided by ActiveSupport, it’s perfectly fine to use it in a non-Rails context. However, if you wish to keep your dependency small, implementing your own numeric extensions as shown above can serve your purposes well while allowing you to maintain a minimal footprint in your gem."
+P2-820381,"Question title: Fetch API SyntaxError: Unexpected token { in JSON at position 169681
+Question body: Im trying to make an HTTP request using fetch, but it's blowing up with the error: ""SyntaxError: Unexpected token { in JSON at position 169681"". This is my request function:
+
+async getOportunidades() {
+ try {
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+ {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188,tipoAplic:'T'})
+ });
+ const data = await response.json();
+ this.listaOportunidades = data;
+ return data
+ } catch(e) {
+ console.log(e);
+ } 
+} 
+
+Looking at the response at Chrome developer tools all seems fine:
+
+and after inspecting it seems I am receiving my json data as expected, and the json string is well formed, but for some reason it ""breaks"" on position 169681.
+
+Is there like a size limit on the response?!
+
+Just for the sake of my sanity I tried to make the same request using Jquery AJAX and everything runs fine!! Thing is, I don't want to use Jquery on my project. Anyone more experienced with Fetch has any idea why this is happening? 
+
+*********MY AJAX CALL********
+
+$.ajax({
+url:'https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList',
+type: 'POST',
+data: {userId: 29188, tipoAplic: 'T'},
+success: function(data) {
+console.log(data)
+},
+error: function(xhr, status, error) {
+console.log(xhr, status, error)
+}
+})
+
+******webservice code*******
+
+Sorry if this is a duplicate question but all the issues I could find were related to ""Unexpected token < at position 0"" which is not my case.
+
+Thanks in advance
+
+Cheers","The error ""SyntaxError: Unexpected token { in JSON at position 169681"" suggests that the response you are receiving is not valid JSON, or it might be due to a formatting issue with the JSON structure. Here are some steps you can take to resolve this issue:
+
+1. **Check the Response Format**: Ensure that the server is returning a proper JSON format. If your actual response starts with a JSON object (i.e., `{`), this could indicate that the JSON structure is acceptable, but there might be other non-JSON content in the response. Look for any unexpected characters or trailing data that could corrupt the JSON format.
+
+2. **Error Handling**: Implement error handling to inspect the response before attempting to parse it as JSON. You can check the response's status and inspect it in detail:
+ ```javascript
+ const response = await fetch('https://gcsupport.internal.vodafone.com/bpa/webservices/GCCRM.asmx/GetCardsLeadsList', {
+ headers: {
+ 'Accept': 'application/json',
+ 'Content-Type': 'application/json'
+ },
+ method: 'POST',
+ body: JSON.stringify({userId: 29188, tipoAplic:'T'})
+ });
+
+ if (!response.ok) {
+ const errorText = await response.text(); // Get response text to debug
+ console.error('Fetch error:', response.status, errorText);
+ throw new Error('Network response was not ok');
+ }
+
+ const data = await response.json();
+ ```
+
+3. **Server Response Structure**: If your server is returning large amounts of data, it might be beneficial to check if the server is set up to handle large JSON responses or if it is configured to correctly manage payload sizes. If the server is returning a string instead of an object or if additional HTML content is included, it can cause parsing errors (e.g., `Unexpected token {`). JSON responses should ideally start with either an object or an array.
+
+4. **Alternative Library**: Consider using a library like Axios, which can sometimes handle certain edge cases more gracefully than the Fetch API. This suggestion aligns with the advice found which mentions that switching from fetch to a library such as Axios might be beneficial (see ).
+
+5. **Content-Type Header**: Ensure that the `Content-Type` header in the response from the server is correctly set to `application/json`. If the server is incorrectly serving JSON with a wrong content type, it may cause the client to misinterpret the data.
+
+[catatan: informasi tidak tersedia] any specifics regarding the server-side implementation or limitations on response size, so you will need to explore these aspects independently if the above suggestions do not resolve your issue."
+P2-419071,"Question title: New DBProject creation says Project type not available even though SSDT is installed
+Question body: I am trying to create a DB Project in Visual Studio 2013. I have installed SSDT Version 12.0.50730 . But when creating the db project it says project type is not supported by this version of application.","The issue you are experiencing with the ""Project type not supported"" error message when trying to create a DB Project in Visual Studio 2013 could be related to the version of SSDT installed or compatibility with your Visual Studio installation.
+
+1. Ensure you have installed the correct version of SSDT that is compatible with Visual Studio 2013. SSDT is included by default in newer versions of Visual Studio, including VS 2013, so it may be beneficial to consider if there are any updates or reinstallations needed for SSDT. This is implied to be true as the newer versions of Visual Studio contain SSDT capabilities.
+
+2. It is essential to confirm that SSDT is properly installed. If SSDT is installed from a SQL Server 2012 DVD or the Web Platform, it should work correctly with Visual Studio. Since you mentioned you have version 12.0.50730, make sure that is indeed the correct and latest version for compatibility.
+
+3. If issues persist, consider checking if your Visual Studio installation, specifically for the database project type, has any corrupt or missing components. This kind of issue is commonly resolved by reinstalling or repairing Visual Studio, particularly in cases where compilation or project templates are involved.
+
+If these steps do not help resolve the problem, [catatan: informasi tidak tersedia] further specific troubleshooting measures or configurations that could be required in your case."
+P2-180511,"Question title: Powershell class: property vs argument naming
+Question body: In this old Microsoft doc Richard Siddaway states 
+
+ I use variable names that are reminiscent of the property name. These
+ variables are arbitrary and you can use any legal variable name –
+ avoid the name of the property though!
+
+This results in a constructor that looks like this
+
+RStimezone(
+ [int]$idx,
+ [string]$desc,
+ [string]$tmzn,
+ [bool]$crnt
+ ){
+ $this.Index = $idx
+ $this.Description = $desc
+ $this.Timezone = $tmzn
+ $this.Current = $crnt
+}
+
+But there is no explanation of WHY this naming convention is suggested. So far as I can tell there is no scopeing issue, so using arguments with the same name as the class properties should not cause issues. And to my eye this is a much more readable approach.
+
+RStimezone(
+ [int]$index,
+ [string]$description,
+ [string]$timezone,
+ [bool]$current
+ ){
+ $this.Index = $index
+ $this.Description = $description
+ $this.Timezone = $timezone
+ $this.Current = $current
+}
+
+Am I missing something here?","You bring up an interesting point about naming conventions for method parameters and class properties in PowerShell (and in programming in general). The primary reasoning behind avoiding the use of the same names for method parameters and class properties is to enhance code clarity and prevent potential confusion during maintenance and development. Let's break down the reasons more explicitly:
+
+### 1. **Readability and Clarity**
+
+When using names that are similar but distinct, it becomes instantly clear which one you are referring to when reading a block of code. For instance, if you were to see:
+
+```powershell
+$this.Index = $index
+```
+
+versus
+
+```powershell
+$this.Index = $this.Index
+```
+
+In the first case, there is a clear distinction between the parameter (`$index`) and the property (`$this.Index`). This makes it easier for someone reading the code (including yourself in the future) to quickly understand what is happening.
+
+### 2. **Avoiding Confusion During Refactoring**
+
+When revisiting the code, if you have parameters that share the same name as properties, it might lead to errors when refactoring since the developer might mistakenly think they are modifying one thing when they are, in fact, modifying another.
+
+### 3. **Potential Errors with Reflection**
+
+Although PowerShell handles scope well, using identical names can sometimes lead to difficult-to-trace bugs in other programming contexts, especially when dealing with reflection, dynamic programming, or other scenarios involving method invocation and property access. A change in one part might inadvertently affect another without visible cues.
+
+### 4. **Best Practice Guidance**
+
+Many style guides and best practices across various programming languages recommend keeping parameter names distinct from property names or method call arguments to avoid any ambiguity. Doing so establishes a convention that is maintained throughout the codebase, making it more maintainable.
+
+### Conclusion
+
+While in PowerShell it might not cause direct scoping issues, it is about fostering better coding practices and maintaining clarity. By following conventions laid out in established guidelines, you create a pattern that others (or you) will find easier to follow and maintain in the long run.
+
+If you prefer the readability of using similar names, consider using prefixes or suffixes as a compromise:
+- Prefix with ""param"": `paramIndex`, `paramDescription`
+- Suffix with `Arg`: `indexArg`, `descriptionArg`
+
+This way, you could still retain a logical connection while avoiding naming clashes."
+P2-873465,"Question title: Does Asp.net core 1.0 RC2 support compilation preprocess?
+Question body: As we know, Asp.net 5 RC1 supports meta programming. It means we can write some classes that implement ICompileModule under ./compiler/preprocess folder.The classes will be called in build time, runtime and design time.
+
+In Asp.net core RC2, I don't see the counterpart. Does Asp.net core 1.0 RC2 support compilation preprocess? Or is there a workaround?","[catatan: informasi tidak tersedia] the specific question about whether ASP.NET Core 1.0 RC2 supports compilation preprocess or if there is a workaround for that feature. Therefore, I cannot provide an answer."
+P2-395293,"Question title: How do I locate phones who have my app installed from inside the App? iOS 7
+Question body: I want to have my App find a locate ""nearby"" people.
+
+Sort of like how Venmo allows you to see nearby people and make payments them. I don't even know where to begin. My first though would be bluetooth but I feel that the process is sluggish and I doubt Venmo was utilizing bluetooth because I hadn't turned it on. Location seems to be my second instinct but that seems inefficient. 
+
+Any tips or suggestions are appreciated.","To create an app that can locate nearby users who have installed your app on iOS 7, you're correct in considering location services as the primary approach. While Bluetooth is another option, it may indeed be less efficient and require additional user permissions. Here’s a plan to help you get started:
+
+### 1. Use Location Services
+
+Since you want to find ""nearby"" users, utilizing the Core Location framework is appropriate:
+
+- **Request Permission:** First, your app needs to request permission to access the user's location. You'll do this in the app's `Info.plist` file by adding the appropriate keys:
+ - `NSLocationWhenInUseUsageDescription` (for location access when the app is in the foreground)
+ - `NSLocationAlwaysUsageDescription` (if you need continuous location tracking)
+
+- **Implement CLLocationManager:** Use `CLLocationManager` to get the user’s current location.
+
+```objective-c
+#import <CoreLocation/CoreLocation.h>
+
+@interface YourViewController () <CLLocationManagerDelegate>
+
+@property (nonatomic, strong) CLLocationManager *locationManager;
+
+@end
+
+@implementation YourViewController
+
+- (void)viewDidLoad {
+ [super viewDidLoad];
+ 
+ self.locationManager = [[CLLocationManager alloc] init];
+ self.locationManager.delegate = self;
+ 
+ // Request permission
+ [self.locationManager requestWhenInUseAuthorization];
+ 
+ // Start updating location
+ [self.locationManager startUpdatingLocation];
+}
+
+// CLLocationManagerDelegate method
+- (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations {
+ CLLocation *currentLocation = [locations lastObject];
+ NSLog(@""Current location: %@"", currentLocation);
+}
+@end
+```
+
+### 2. Backend Server
+
+To match users, you'll need a backend server where users can send their locations.
+
+- **User Registration:** When a user opens your app, send their location to your server along with a user identifier.
+ 
+- **Nearby Users Calculation:** On the server side, you can calculate nearby users based on the user's current location using methods like Haversine formula or geospatial databases.
+
+### 3. Update Location
+
+To enable real-time tracking of nearby users:
+
+- **Periodic Updates:** Implement a mechanism to update the user's location periodically. Keep in mind that frequent updates can consume battery life, so balance is key.
+
+- **Push Notifications:** You might also consider using push notifications to notify users when someone nearby (from their app) is available if they’ve opted in.
+
+### 4. Privacy and Security
+
+Remember to prioritize user privacy and data security:
+
+- **User Consent:** Always inform users how their location data is used and obtain consent.
+ 
+- **Data Handling:** Be responsible in how you store and manage user data on your backend.
+
+### 5. Testing and User Experience
+
+- **Test Thoroughly:** Since users might have different configurations for location services, thoroughly test location updates, permissions, and edge cases (like when users move out of range).
+
+- **User Interface:** Create an intuitive UI that shows nearby users, perhaps on a map view or in a list format, which can enhance user experience.
+
+### Summary
+
+While Bluetooth could be considered for very close range interactions, it introduces unnecessary complexity for locating users over a greater distance. Leveraging Core Location alongside a backend server to manage user data and proximity calculations provides a robust framework for finding nearby users. Just ensure you comply with Apple's App Store guidelines regarding privacy and user data management."

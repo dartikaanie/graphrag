@@ -1,0 +1,1941 @@
+row_id,question,reference_answer,generated_answer
+P1-454992,"Question title: Async $cacheFactory with $http and $resource
+Tags: javascript, angularjs, http, cachefactory
+Question body: I am attempting to implement an async cache on top of $resource using $cacheFactory. 
+
+Poking around in the $http source it appears to support returning promises from the cache. I would assume that after that I could simply resolve the promise with cache data or reject it and let $http do its thing, which then would put data back in the cache. Problem is.. I just doesn't work. Does $http ACTUALLY support promises?
+
+https://github.com/angular/angular.js/blob/master/src/ng/http.js#L895
+
+ if (cache) {
+ cachedResp = cache.get(url);
+ if (isDefined(cachedResp)) {
+ if (isPromiseLike(cachedResp)) {
+ // cached request has already been sent, but there is no response yet
+ cachedResp.then(removePendingReq, removePendingReq);
+ return cachedResp;
+ } else {
+ // serving from cache
+ if (isArray(cachedResp)) {
+ resolvePromise(cachedResp[1], cachedResp[0], shallowCopy(cachedResp[2]), cachedResp[3]);
+ } else {
+ resolvePromise(cachedResp, 200, {}, 'OK');
+ }
+ }
+ } else {
+ // put the promise for the non-transformed response into cache as a placeholder
+ cache.put(url, promise);
+ }
+ }
+
+This is were $http handles the caching, as you can see it does actually check if a promise is returning (Line #898). But it appears that both resolving or reject simply clears the request from the pending queue. How do I actually send the data or single $http to continue the request?
+
+Here is a Plunker of about what I'm trying to accomplish.
+
+http://plnkr.co/edit/TwXumrAunG9b5JKo5OlB?p=preview","There is a bug in AngularJS. When resolving (or rejecting) a promised return from the cache $http does not handle the data in any way.
+
+Related Bug
+https://github.com/angular/angular.js/pull/6534","To implement an async cache on top of `$resource` using `$cacheFactory`, you can follow these guidelines based on the existing context:
+
+1. **Check Cache Before Making HTTP Requests**: You should first determine if the data is in the cache before executing a new HTTP request. This can be done using the `$cacheFactory` to retrieve cached responses.
+
+2. **Use Promise Caching**: If the cached response is a promise (i.e., a request is already in progress), you should return this promise instead of starting a new request. For example, you can check if the cached response is ""promise-like."" If so, return that promise to avoid duplicate requests. If you detect that the response is not cached, you can make the HTTP request and cache that promise for future calls ().
+
+3. **Handle Cached Data Appropriately**: When you retrieve data from the cache, make sure to check if it contains parameters that may affect the cache key. For instance, `$cacheFactory` stores data with full URLs, so you may need to include parameters in the cache key when fetching from the cache ().
+
+4. **Resolve or Reject Promises When Needed**: When you get a response from the HTTP request, you can resolve it and cache the resultant data, or if there’s an error, you should reject it appropriately. Always ensure that error handling is in place while interacting with the cache or making new requests ().
+
+5. **Promise Object Caching**: Instead of caching the data itself, you can cache the promise returned from the `$http` call. This allows you to serve the same request's result across multiple calls without making duplicate requests ().
+
+6. **Implementation Example**: When defining your caching logic, you can adapt structures from the examples provided:
+ ```javascript
+ var myApp = angular.module(""myApp"", []);
+ myApp.factory(""dataService"", [""$http"", ""$cacheFactory"", function($http, $cacheFactory) {
+ var cache = $cacheFactory.get(""$http"");
+
+ function getData(url) {
+ var cachedResponse = cache.get(url);
+ if (cachedResponse) {
+ if (isPromiseLike(cachedResponse)) {
+ return cachedResponse; // promise already in progress
+ }
+ return $q.resolve(cachedResponse); // return cached data
+ }
+
+ var promise = $http.get(url).then(function(response) {
+ cache.put(url, response.data); // cache the new response
+ return response.data;
+ });
+
+ cache.put(url, promise); // cache the promise
+ return promise;
+ }
+
+ return {
+ getData: getData
+ };
+ }]);
+ ```
+
+If you ensure these practices while making requests, your async cache implementation using `$cacheFactory` and `$http` should work more effectively. 
+
+[catatan: informasi tidak tersedia] details specific to `$resource` or the exact behavior of promises in this context."
+P1-953025,"Question title: Function calls in hash come up empty in Ruby
+Tags: ruby
+Question body: I've been sifting through the prior questions and answers on stackoverflow, and I have gotten most of my question figured out. I figured out that I can't place a function call within a hash, without placing it within a proc, or a similar container.
+
+What I'm ultimately trying to do is have a menu displayed, grab user input, and then iterate through the hash, and run the specified function:
+
+def Main()
+ menu_titles = {""Answer1"" => Proc.new{Choice1()}}
+ Menu(menu_titles)
+end
+
+def Choice1()
+ puts ""Response answer""
+end
+
+def Menu(menu_titles)
+ menu_titles.each_with_index do |(key, value),index|
+ puts ""#{index+1}. #{key}""
+ end 
+
+user_input = 0 
+
+ menu_titles.each_with_index do |(key, value), index|
+ if index.eql?(user_input)
+ menu_titles[value]
+ break
+ end 
+ end 
+end
+
+Main()
+
+The issue I'm having right now is that I'm not entering the functions that my hash calls for. Whether I use a return or a ""puts"", I either get a blank line or nothing at all. If anyone has other recommendations about my code, I'm all ears also. To be honest, I don't like using procs, but that's mostly because I don't entirely know how they work and where to use them. 
+
+Right now for my menus I have:
+
+user_input = 1
+if user_input == 1
+ Choice1()
+...
+end","Here's how I would refactor this:
+
+class Menu
+ attr_reader :titles
+
+ # initialize sets up a hard-coded titles instance variable,
+ # but it could easily take an argument.
+ def initialize 
+ @titles = { 
+ ""Answer1"" => Proc.new{ puts ""choice 1"" },
+ ""Answer2"" => Proc.new{ puts ""choice 2"" } 
+ }
+ end
+
+ # This is the only public instance method in your class,
+ # which should give some idea about what the class is for
+ # to whoever reads your code
+ def choose
+ proc_for_index(display_for_choice)
+ end
+
+ private
+
+ # returns the index of the proc.
+ def display_for_choice
+ titles.each_with_index { |(key,value), index| puts ""#{index + 1}. #{key}"" }
+ gets.chomp.to_i - 1 # gets will return the string value of user input (try it in IRB)
+ end 
+
+ # first finds the key for the selected index, then 
+ # performs the hash lookup.
+ def proc_for_index(index)
+ titles[titles.keys[index]]
+ end
+end
+
+If you're serious about Ruby (or object-oriented programming in general), I would highly recommend learning about the advantages of packaging your code into behavior-specific classes. This example allows you to do this:
+
+menu = Menu.new
+proc = menu.choose
+#=> 1. Answer1
+#=> 2. Answer2
+2 #(user input)
+
+proc.call
+#=> choice 2
+
+And you could actually run it on one line:
+
+Menu.new.choose.call","To address the issue in your Ruby code where function calls in a hash come up empty, the problem originates from how you are accessing and executing values associated with the keys in your `menu_titles` hash. Currently, you are storing `Proc` objects in the hash but not invoking them correctly.
+
+Here's how you can modify your code:
+
+1. Instead of trying to call a Proc directly from your hash when checking for user input, you should explicitly call the proc using the call method.
+
+2. Update the section in your `Menu` function where you check against `user_input` to invoke the proc using `value.call`.
+
+Here is an example of how your modified `Menu` method would look:
+
+```ruby
+Def Menu(menu_titles)
+ menu_titles.each_with_index do |(key, value), index|
+ puts ""#{index+1}. #{key}""
+ end 
+
+ user_input = gets.chomp.to_i - 1 # Getting user input
+
+ menu_titles.each_with_index do |(key, value), index|
+ if index.eql?(user_input)
+ value.call # Correctly call the proc
+ break
+ end 
+ end 
+End
+```
+
+In this modification:
+- `value.call` is used to execute the Proc stored in the hash when the user input matches the index. 
+
+This change ensures that your defined method `Choice1()` gets executed when the user selects the corresponding menu option.
+
+No additional context specifically addresses the use of procs or the specific issue involving invoking functions from hashes. However, the use of a hash with values as functions (via procs) can be confirmed from the discussion around how hash functions can operate with unknown arguments and some suggestions around reworking the code to improve parameter handling."
+P1-774020,"Question title: Why is Int32 sort much slower than Integer sort in this SBV/Z3 code?
+Tags: haskell, z3, sbv
+Question body: In an effort to learn Z3 I tried solving one of my favorite Advent of Code problems (a particularly difficult one, 2018 day 23, part 2) using the Haskell bindings sbv. Spoilers in code ahead...
+
+module Lib
+ ( solve
+ ) where
+
+import Data.SBV
+
+puzzle :: [((SInteger, SInteger, SInteger), SInteger)]
+puzzle = (\((x, y, z), r) -> ((literal x, literal y, literal z), literal r)) <$> [
+ ((60118729,58965711,8716524), 71245377),
+ {- 999 more values that are large like the first one... -}
+]
+
+manhattan (a1, a2, a3) (b1, b2, b3) =
+ abs (a1 - b1) + abs (a2 - b2) + abs (a3 - b3)
+
+countInRange pos =
+ foldr (\(nb, r) -> (+) $ oneIf (manhattan nb pos .<= r)) (0 :: SInteger) puzzle
+
+answer = optimize Lexicographic $ do
+ x <- sInteger ""x""
+ y <- sInteger ""y""
+ z <- sInteger ""z""
+ maximize ""in-range"" $ countInRange (x, y, z)
+ minimize ""distance-from-origin"" $ abs x + abs y + abs z
+
+solve =
+ answer >>= print
+
+Now, this question is not really a sbv question, nor a Haskell question and there's nothing really wrong with the above code (it solves 1000-value-puzzle lists, with huge X,Y and Z coordinates in little over a minute on my machine which is good enough for me). This question is about (0 :: SInteger) found in countInRange.
+
+If I change (0 :: SInteger) to (0 :: SInt32) it causes the solution to take a very very long time (I kicked it off when I started typing this question and that was 16 minutes ago and counting).
+
+So, what gives? Why is SInt32 so much slower in this case? Is it because I'm mixing domains (using SInteger elsewhere)? I would have thought that the unbounded SInteger representation would be slower than the bounded Int32.
+
+Note that the symbolic type in question is only used for counting matching values from puzzle (thus it will always be <= 1000, i.e. the length of puzzle).
+
+UPDATE
+I killed the Int32 solution after 40 minutes of running.","When you code a problem like this in SBV, there are two places where performance can come into play:
+
+SBV might be taking a long time to produce the query itself
+
+SBV sends the query to the solver fine, but the solver is taking a long time to respond
+
+From your description, it seems to be the latter; but you can make sure this is the case by calling optimize like this:
+
+optimizeWith z3{verbose=True} ...
+
+What this will do is to print the interaction SBV has with the backend solver. At some point, you'll see:
+
+[SEND] (check-sat)
+
+This means SBV has done its job and is now waiting for the solver to come back with an answer. Run your program again with this option turned on. If SBV is taking its time, then you'll not see the above [SEND] (check-sat) line, and that should be reported as an SBV issue here: https://github.com/LeventErkok/sbv/issues
+
+More likely though, SBV is sending the check-sat fine, but the solver is taking much longer to respond when you use SInt32 as opposed to SInteger.
+
+Assuming this is the case, then this is likely because your problem is much harder to solve when the underlying type is SInt32. You're doing a lot of arithmetic and asking the solver to maximize and minimize two separate goals. You can imagine that if you have unbounded Integer values, maximizing the addition of numbers might be easy to deal with: As the arguments increase so will their sum. But such is not true for SInt32: Once values start overflowing, the sum will be much lower than the arguments due to wrap-around. So, with modular arithmetic, the search space becomes much more interesting and much larger compared to the SInteger case. Bottom line is that while SInt32 has a finite representation, optimization problem over SInt32 x SInt32 x SInt32 (you have three variables), can be much more difficult due to how arithmetic works as compared to SInteger x SInteger x SInteger. In particular, the solution over SInt32 will not necessarily be the same over SInteger, again due to modular arithmetic.
+
+Of course what happens behind the doors inside z3 is rather a black-box, and maybe they are being unreasonably slow. If you think this is the case, you might be able to report it to z3 folks as well. SBV can generate a transcript for you to send to them, when used like this:
+
+optimizeWith z3{transcript = Just ""longRun.smt2""} ...
+
+This will create a file longRun.smt2 in SMTLib notation that can be fed to the solver outside of the Haskell ecosystem. You can file such a bug at: https://github.com/Z3Prover/z3/issues, but do keep in mind that SBV generated SMTLib files can be long and verbose: If you can reduce the problem size somehow still demonstrating the issue, that would be helpful.","[catatan: informasi tidak tersedia] specific details about using SBV (Symbolic Haskell Library for SMT solvers) or Z3 in relation to performance differences between `SInteger` and `SInt32`. Therefore, I cannot provide an explanation for why `Int32` sort might be slower than `Integer` sort in your SBV/Z3 code. 
+
+The retrieved sources focus on sorting algorithms, the characteristics of Haskell's `Int` type, and data structures but do not address your specific question about SBV or the performance implications of different symbolic integer types in that context."
+P1-283594,"Question title: How to flag if closed app started from push notification using MvvmCross with custom app start
+Tags: c#, xamarin, push-notification, mvvmcross
+Question body: I'm developing a cellphone app for iOS and Android platforms using Xamarin and MvvmCross. I can receive push notifications while the app is in foreground and in background. 
+
+When the app is closed, I also receive the push notifications and when I click on them, the app starts but I know no way to distinguish if the app started because of user clicked on the app icon or because the push notification was clicked. I want to navigate to a concrete view model when the app was closed and is started by a push notification.
+
+I've found this article, which proposes a solution I didn't implement yet, that could solve the problem in platform dependant code (iOS):
+
+https://theconfuzedsourcecode.wordpress.com/2015/09/22/handling-push-notifications-in-xamarin-ios-when-app-is-closed/
+
+Also pointing this direction there's this answer in the xamarin forums:
+
+https://forums.xamarin.com/discussion/67698/ios-notifications-while-app-is-closed
+
+ If the user taps on the banner displayed, the >AppDelegate.FinishedLaunching method is called. The NSDictionary of >options passed in will contain >UIApplication.LaunchOptionsRemoteNotificationKey to let you know the >app was launched because of a push notification. You can check for this >and handle it accordingly for your app. i.e. Display an alert, navigate >to a page, etc.
+
+My question though is, how can I do that in the Core project shared by the different platforms? I've followed the steps shown at the end of this article in he MvvmCross documentation:
+
+https://www.mvvmcross.com/documentation/advanced/customizing-appstart
+
+So my code looks as follows:
+
+App.cs
+
+public class App : MvxApplication<object>
+{
+ public override void Initialize()
+ {
+ CreatableTypes().EndingWith(""Service"").AsInterfaces().RegisterAsLazySingleton();
+ Mvx.IoCProvider.LazyConstructAndRegisterSingleton<IAppStartSynchronizer, AppStartSynchronizer>();
+ Mvx.IoCProvider.RegisterSingleton(() => UserDialogs.Instance);
+
+ RegisterCustomAppStart<HaasSohnAppStart<AppSyncViewModel>>();
+ }
+
+ public override object Startup(object parameter)
+ {
+ //never reached
+ Console.WriteLine(""APP.CS STARTUP"");
+ return base.Startup(parameter); 
+ }
+}
+
+Custom AppStart
+
+public class HaasSohnAppStart<AppSyncViewModel> : MvxAppStart<AppSyncViewModel, object> where AppSyncViewModel : IMvxViewModel<object>
+{
+ public HaasSohnAppStart(IMvxApplication application, IMvxNavigationService navigationService) : base(application, navigationService){}
+
+ /// <summary>
+ /// Don't await the navigation to the first view model to be able to do async operations in the first <typeparamref name=""AppSyncViewModel""/>
+ /// see: https://nicksnettravels.builttoroam.com/post/2018/04/19/MvvmCross-Initialize-method-on-the-first-view-model.aspx
+ /// see: https://stackoverflow.com/questions/49865041/mvvmcross-app-wont-start-after-upgrading-to-version-6-0 
+ /// see: https://github.com/MvvmCross/MvvmCross/issues/2829
+ /// </summary>
+ /// <param name=""hint"">Hint.</param>
+ protected override Task NavigateToFirstViewModel(object hint)
+ {
+ //First of all configure app synchronously to have db connection, api urls, translations, etc configured
+ AppConfig.Initialize().GetAwaiter().GetResult();
+ NavigationService.Navigate<AppSyncViewModel, object>(hint);
+ return Task.CompletedTask;
+ }
+
+ protected override Task<object> ApplicationStartup(object hint = null)
+ {
+ //hint always null
+ Console.WriteLine($""APPSTART APPLICATION STARTUP HINT = {hint}"");
+ return base.ApplicationStartup(hint);
+ }
+}
+
+Extract of first view model
+
+public class AppSyncViewModel : BaseViewModel, IMvxViewModel<object>
+{
+ private IAppStartSynchronizer _appSyncrhronizer;
+ private INetworkAvailable _networkAvailable;
+ private MainController _mainController = MainController.Instance;
+ override public string Title => Strings[""AppSyncViewModel_Label_Title""];
+
+ public string SyncInfo { get; set; } = ""AppSyncViewModel_Label_SyncInProgress"".Translate();
+
+ private bool _comeFromPushNotification;
+ public AppSyncViewModel(IMvxNavigationService na …[truncated]","So the reason you are getting back null for the hint is because MvvmCross overrides the passed in object to null in MvxApplicationDelegate. 
+
+So when you tap a push notification on iOS, the FinishedLaunching method is called with the NSDictionary parameter populated with the LaunchOptionsRemoteNotificationKey. What happens is that this key is overriden to null instead of passed through. 
+
+You can see that happening in the MvvmCross source code here
+
+So the way you fix this issue is in your ApplicationDelegate class, override GetAppStartHint and implement it like this:
+
+protected override object GetAppStartHint(object hint = null)
+{
+ return hint;
+}
+
+This will now return the parameter passed to the method as opposed to null. I am not sure why MvvmCross is over-writing the parameter to null here instead of just passing through the hint parameter.","To detect whether your MvvmCross application started from a push notification, you can utilize the `UIApplication.LaunchOptionsRemoteNotificationKey` feature in iOS. This approach allows you to identify if the app was launched due to a user tapping on a push notification.
+
+1. **Handle Push Notifications in the AppDelegate**: In your iOS-specific implementation, ensure you are capturing the launch options in your `AppDelegate.FinishedLaunching` method. You can access the `NSDictionary` of `options` which will contain the `UIApplication.LaunchOptionsRemoteNotificationKey`. When this key is present, it indicates the app was started from a push notification.
+
+ The relevant detail states:
+ > ""If the user taps on the banner displayed, the AppDelegate.FinishedLaunching method is called. The NSDictionary of options passed in will contain UIApplication.LaunchOptionsRemoteNotificationKey to let you know the app was launched because of a push notification."" 
+
+2. **Pass Parameter to MvvmCross App Startup**: Within your overridden `Startup` method in your custom app start class (like `HaasSohnAppStart`), you can check if the launch options contain the notification key. If it does, you can pass a parameter (e.g., an object or string indicating that it's from a push notification) to your first ViewModel to set the flag accordingly.
+
+3. **Example Implementation**:
+ In your iOS AppDelegate, modify the `FinishedLaunching` method as follows:
+
+ ```csharp
+ public override bool FinishedLaunching(UIApplication app, NSDictionary options)
+ {
+ // Check if launched from a push notification
+ if (options!= null && options.ContainsKey(UIApplication.LaunchOptionsRemoteNotificationKey))
+ {
+ // Notify MvvmCross to navigate with a flag
+ var hint = new { IsFromPushNotification = true }; // Create a hint, or similar object
+ Mvx.RegisterSingleton(hint);
+ }
+ // Continue with the default implementation...
+ Return base.FinishedLaunching(app, options);
+ }
+ ```
+
+4. **Handling in Your ViewModel**: In your `AppSyncViewModel`, you can now use the value passed during navigation to check if the app was started from a push notification:
+
+ ```csharp
+ public override Task Initialize()
+ {
+ if (_appSyncrhronizer!= null)
+ {
+ IsBusy = true;
+ _appSyncrhronizer.SyncFinish += Syncnronizer_SyncFinish;
+
+ // Check the parameter passed
+ if (_comeFromPushNotification)
+ {
+ // Perform actions specific for notifications
+ }
+
+ await _appSyncrhronizer.StartupSync(_networkAvailable);
+ }
+
+ await base.Initialize();
+ }
+
+ public void Prepare(object parameter)
+ {
+ // Assuming parameter includes IsFromPushNotification flag
+ _comeFromPushNotification = parameter?.IsFromPushNotification?? False;
+ }
+ ```
+
+In summary, by capturing launch options in your iOS AppDelegate and passing a parameter to your MvvmCross startup routine, you can effectively determine if the app started from a push notification click. The necessary details support this solution."
+P1-970720,"Question title: I am New To Flutter And I am In Bind with SetState Operation, I am Trying to Organize Code in a Block By Block way but setState is not working,
+Tags: flutter, dart
+Question body: This is The code I am using, I have Created a New Folder name HomePage in the lib folder and placed my Home.dart file there, Every thing was great until I got to setState. setState is Simply not Working.
+
+Main.Dart Code
+
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+main() => runApp(new DarkX());
+
+class DarkX extends StatefulWidget {
+
+ @override
+ State<StatefulWidget> createState() {
+ return new DarkXState();
+ }
+
+}
+
+class DarkXState extends State<DarkX>{
+
+@override
+ Widget build(BuildContext context) {
+ var home = new DarkXAppHomePage().createHomePage();
+ return home;
+ }
+
+} 
+
+Home.Dart Code `
+
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage {
+
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ }
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+now when I use setState in refreshHomePage function, its not working and an warning ""The declaration 'setState' isn't referenced.
+Try removing the declaration of 'setState'.dart(unused_element)"" is showing. Any suggestions Please.
+Any help is Appreciated.","The first thing you should remember that's setState() method is a method of an State<E extends StatefulWidget> class. According your source code, you are calling setState() method of DarkXAppHomePage class. The DarkXAppHomePage class are not both of State class and State's subclass. So that reason, your code did not work. Your setState() method did wrong implement also. Your solution for you, I advise you 2 steps.
+
+The first step, you should read this docs again carefully.
+
+The second step, I will help you step by step modify your source.
+
+Step 1: Your original source.
+
+class DarkXAppHomePage {
+ var _isLoading = true;
+
+ createHomePage(){
+ var homePageScaffold = createHomePageScaffold();
+ return MaterialApp(home: homePageScaffold, debugShowCheckedModeBanner: false);
+ }
+
+ //Scaffold For Home Page
+ createHomePageScaffold(){
+ var homeAppbar = homeAppBar();
+ var homebody = homeBody();
+ var scaffold = new Scaffold(appBar: homeAppbar, body: homebody,);
+ return scaffold;
+ }
+
+ //AppBar For Home Page
+ homeAppBar(){
+ var text = createText('Welcome');
+ var refreshbutton = refreshButton(refreshHomePage);
+ var appBar = new AppBar(title: text,actions: <Widget>[refreshbutton],);
+ return appBar;
+ }
+
+ //Body For Home Page
+ homeBody(){
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return new Center(child: loadingState);
+ }
+
+ refreshButton(Function onPress){
+ var refreshicon = refreshIcon();
+ var refreshbutton = new IconButton(icon: refreshicon, onPressed: (){
+ onPress();
+ },);
+ return refreshbutton;
+ }
+
+ //homepage Refresh Action
+ refreshHomePage(){
+ setState(){
+ _isLoading = false;
+ } // ★ => Look at this, wrong implement. You have to put a method as `setState()` parameter instead of write a new `setState()` method liked that.
+ }
+
+ //Create Text
+ createText( String text ){
+ var newText = new Text(text);
+ return newText;
+ }
+
+ //Refresh Icon
+ refreshIcon(){
+ var refreshicon = new Icon(Icons.refresh);
+ return refreshicon;
+ }
+
+}
+
+Step 2: Shorten this for make it easy to read. (Maybe not easy to understand. However we will update it soon.).
+
+class DarkXAppHomePage { 
+ var _isLoading = true;
+
+ createHomePage() => MaterialApp(home: createHomePageScaffold(), debugShowCheckedModeBanner: false);
+
+ //Scaffold For Home Page
+ createHomePageScaffold() => Scaffold(appBar: homeAppBar(), body: homeBody());
+
+ //AppBar For Home Page
+ homeAppBar() => AppBar(title: createText('Welcome'), actions: <Widget>[refreshButton(refreshHomePage)]);
+
+ //Body For Home Page
+ homeBody() => Center(child: _isLoading ? CircularProgressIndicator() : createText('Finished Loading'));
+
+ refreshButton(Function onPress) => IconButton(icon: refreshIcon(), onPressed: () => onPress());
+
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => _isLoading = false); // ★ => `() => _isLoading = false` is the short way represent an anonymous method. You put this anonymous method as a parameter of `setState()`
+
+ //Create Text
+ createText(String text) => Text(text);
+
+ //Refresh Icon
+ refreshIcon() => Icon(Icons.refresh);
+
+}
+
+Step 3: Now, just take a break. You have to create a StatefulWidget which include _isLoading property.
+
+class DarkXAppHomePage extends StatefulWidget {
+ var _isLoading = true;
+
+ @override
+ _DarkXAppHomePageState createState() => _DarkXAppHomePageState();
+}
+
+class _DarkXAppHomePageState extends State<DarkXAppHomePage> {
+ //homepage Refresh Action
+ refreshHomePage() => setState(() => widget._isLoading = false); // ★ => Just look at this. It have a obscure technique here. If you have right impelement which detail here (https://api.flutter.dev/flutter/widgets/StatefulWidget-class.html), Flutter framework auto put the instance of your `DarkXAppHomePage` inside `_DarkXAppHomePageState` with the named `widget`. As you see, the `_DarkXAppHomePageState` force state of `State<DarkXAppHomePage>` and `DarkXAppHomePage` have `createState()` method which provided `_DarkXAppHomePageState`.
+
+ @override
+ Widget build(BuildContext context …[truncated]","The issue you're facing with `setState` arises because of how you have structured your Flutter app. The `setState` method is a part of the `State` class and can only be used within a widget's state to notify the framework that the internal state of that widget has changed. 
+
+In your existing code, you've created a `DarkXAppHomePage` class that is neither a `StatefulWidget` nor is it managing any `State`. Therefore, you can't call `setState` from that class. Instead, you should integrate the functionality of `DarkXAppHomePage` into a `StatefulWidget` where `setState` can be properly used.
+
+Here's how you can refactor your code:
+
+### Main.dart
+```dart
+import 'package:flutter/material.dart';
+import 'package:test_project1/HomePage/Home.dart';
+
+void main() => runApp(DarkX());
+
+class DarkX extends StatelessWidget {
+ @override
+ Widget build(BuildContext context) {
+ return MaterialApp(
+ home: DarkXAppHomePage(),
+ debugShowCheckedModeBanner: false,
+ );
+ }
+}
+```
+
+### Home.dart
+```dart
+import 'package:flutter/material.dart';
+
+class DarkXAppHomePage extends StatefulWidget {
+ @override
+ _DarkXAppHomePageState createState() => _DarkXAppHomePageState();
+}
+
+class _DarkXAppHomePageState extends State<DarkXAppHomePage> {
+ bool _isLoading = true;
+
+ @override
+ Widget build(BuildContext context) {
+ return Scaffold(
+ appBar: homeAppBar(),
+ body: homeBody(),
+ );
+ }
+
+ // AppBar for Home Page
+ AppBar homeAppBar() {
+ return AppBar(
+ title: createText('Welcome'),
+ actions: <Widget>[refreshButton(refreshHomePage)],
+ );
+ }
+
+ // Body For Home Page
+ Center homeBody() {
+ var loadingState = _isLoading ? CircularProgressIndicator() : createText('Finished Loading');
+ return Center(child: loadingState);
+ }
+
+ IconButton refreshButton(Function onPress) {
+ return IconButton(
+ icon: refreshIcon(),
+ onPressed: () {
+ onPress();
+ },
+ );
+ }
+
+ // Homepage Refresh Action
+ void refreshHomePage() {
+ setState(() {
+ _isLoading = false;
+ });
+ }
+
+ // Create Text
+ Text createText(String text) {
+ return Text(text);
+ }
+
+ // Refresh Icon
+ Icon refreshIcon() {
+ return Icon(Icons.refresh);
+ }
+}
+```
+
+### Explanation of Changes
+1. **Stateful Widget**: `DarkXAppHomePage` is now a `StatefulWidget`, and its state is managed in `_DarkXAppHomePageState`. This enables you to use `setState` within it.
+
+2. **MaterialApp Location**: The `MaterialApp` wrapper has been moved to `main.dart` so that it encompasses the entire app rather than being created inside the `createHomePage` method.
+
+3. **Removed createHomePage Method**: The `createHomePage` method has been removed. Instead, the build method directly constructs the `Scaffold`.
+
+4. **setState Usage**: `setState` is now correctly called within the `refreshHomePage` method inside the state class of `DarkXAppHomePage`.
+
+This restructuring allows the widget to notify the framework correctly when the state changes, thus updating the UI as expected."
+P1-916990,"Question title: How Couchbase Server support high concurrency and high throughput
+Tags: couchbase
+Question body: I am curious to know, how couchbase server support high concurrency and high throughput.","It's a very broad question to answer but I'll try to cover some of the key reasons for why Couchbase is fast and scalable.
+
+Writes in Couchbase are by default asynchronous,replication and persistence happen in the background, and the smart clients (SKD's) are notified of success or failure. So basically any new documents or mutations to documents are written to ram and then asynchronously flushed to disk in the background and replicated to other nodes. This means that there is no waiting time or contention on IO/disk speed. (This means it is possible to write to ram and then the node to fall over before the request has been persisted to disk or replicated to a secondary/third node). It is possible to make writes synchronously but it will slow down throughput considerably.
+
+When dealing with ram, writes and read are VERY fast (we've only pushed our cluster to 20k operations a second) but large companies easily hit upwards of 400k operations a second. LinkedIN sustain this ops rate with only 4 nodes ---> http://www.couchbase.com/customer-stories
+
+In traditional database architectures usually the setup would be a master DB (Mysql/Postgres/Oracle) coupled with a slave DB for data redundancy, also writes/reads can be split between the 2 as load gets higher. Couchbase is meant to be used as a distributed system (Couchbase recommend at least 3 nodes in production). Data is automatically sharded between the nodes in a cluster thus spreading the writes/reads across multiple machines. In the case of needing higher throughput, adding a node in Couchbase is as simple as clicking add node and then rebalance cluster, the data will be automatically partitioned across the new cluster map.
+
+So essentially writing/reading from ram with async disk persistence + distributed reads and writes == high throughput
+
+Hope that helps!","Some insights on how Couchbase Server can support high concurrency and high throughput:
+
+1. **Connection Management**: Couchbase recommends creating a connection pool from your application to the cluster and reusing those connections instead of creating and destroying them frequently. This approach is more efficient, especially under heavy load, as it avoids the resource overhead associated with repeatedly establishing connections.
+
+2. **Scaling Nodes**: To effectively manage high concurrency and throughput, Couchbase promotes horizontal scaling by adding more nodes. Increasing the number of nodes helps distribute the traffic and handle a higher number of concurrent requests without overwhelming individual nodes. 
+
+3. **Memory Usage**: Increasing RAM on Couchbase nodes is crucial as it allows for better performance by accommodating more requests per node and providing the Erlang VM more resources for efficient processing.
+
+4. **Bucket Utilization**: While Couchbase supports multiple buckets, it tends to run better with a single bucket for performance optimization. This is because multiple buckets are considered heavyweight structures and can impact throughput if used unnecessarily.
+
+These strategies collectively enable Couchbase to handle high concurrency and achieve high throughput effectively. Recommended practices and considerations rather than technical details on internal mechanisms."
+P1-817941,"Question title: How does one install py-spy on windows 10?
+Tags: python, pip, windows-10
+Question body: I wanted to install py-spy on my Windows 10 (64-bit) machine but I always seem to end up with the following errors:
+
+F:\downloads>python --version
+Python 3.8.3
+
+F:\downloads>python -m pip install py-spy
+ERROR: Could not find a version that satisfies the requirement py-spy
+ERROR: No matching distribution found for py-spy
+
+This is quite strange, since the py-spy website and another post on this forum said that using pip was correct.
+Since the pip method didn't work, I decided to try to install the package from the pre-built wheel available on the py-spy website. However, i keep getting the following error message:
+
+F:\downloads>pip install py_spy-0.3.3-py2.py3-none-win_amd64.whl
+ERROR: py_spy-0.3.3-py2.py3-none-win_amd64.whl is not a supported wheel on this platform.
+
+Is there something that I am missing?
+
+Thanks in advance.
+
+Note: I tried to install py-spy using both cmd.exe and powershell.exe as a regular user and as an administrator with no luck.","If you running in a 32bit OS then it is not supported; check paragraph: Does py-spy support 32-bit Windows? Integrate with PyPy? Work with USC2 versions of Python2?
+
+Not yet =).
+
+If there are features you’d like to see in py-spy either thumb up the
+appropiate issue or create a new one that describes what functionality
+is missing.
+
+EDIT
+
+Also try to download Python in 64 Bit!
+
+Download
+
+Download page
+
+To check which version of Python you are running (32 bit or 64 bit) run Python in any shell, the first line should say:
+
+Python 3.8.6 (tags/v3.8.6:db45529, Sep 23 2020, 15:52:53) [MSC v.1927 64 bit (AMD64)] 
+
+Where [MSC v.1927 64 bit (AMD64)] means 64-bit Python.","[catatan: informasi tidak tersedia] the specific issue of installing py-spy on Windows 10 or the errors you are encountering. Therefore, I cannot provide a solution based solely on the information available."
+P1-587192,"Question title: Android - How to make one view's center on another view's top right corner inside list item layout
+Tags: android, android-layout
+Question body: In GridView, I am showing grid of books. Each book has status - new, favorite, done. This is example, what I want to implement:
+
+My layout has 2 ImageViews: 1 for book cover and 1 for book status icon(new, done, favorite)
+
+ <RelativeLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ />
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_alignParentTop=""@id/ivCover""
+ android:layout_alignRight=""@id/ivCover""
+ android:background=""@drawable/shape_round_book_status""
+ android:layout_marginRight=""-13dp""
+ android:layout_marginTop=""-13dp""/>
+ </RelativeLayout>
+
+I found how to position one view's center on another view's top right corner here. In that example, solution was for one item - linear layout. In my case, I am putting status icon on the corner for grid view item. In result, most of status icon not visible:
+
+How to make one view's center on another view's top right corner inside list item layout?","To be more efficient you can do this with a FrameLayout that is better for performance than RelativeLayout.
+
+Say that, the trick to do it is put a margin in the book image to simulate that the badge exit the image. For example like this
+
+<FrameLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""
+ android:layout_marginTop=""30dp""
+ android:layout_marginRight=""30dp""
+ />
+
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_gravity=""top|right""
+ android:background=""@drawable/shape_round_book_status""/>
+
+</FrameLayout>
+
+Adjust the layout margin to fit your design. 
+
+** Other little recommendation is use x8 sizes to be ""more material"" (or x4 if you need middle sizes). Instead of 95dp use 96, instead of 146 use 144 or 152...","To position one view's center on another view's top right corner inside a list item layout, you can use a `RelativeLayout` with specific layout attributes. Here’s how you can do it:
+
+1. Set up your layout using `RelativeLayout` as the parent view.
+2. Position the cover image (`ivCover`) normally.
+3. For the status icon image, use the following attributes:
+ - Use `android:layout_alignParentTop=""@id/ivCover""` to align the top of the status icon to the top of the cover image.
+ - Use `android:layout_alignRight=""@id/ivCover""` to align the right edge of the status icon with the right edge of the cover image.
+ - If you want to fine-tune the position, you can use negative margins to pull the status icon into the corner, as you have already started doing with `android:layout_marginRight=""-13dp""` and `android:layout_marginTop=""-13dp""`. However, ensure that the margins do not push the icon outside the visible area.
+
+Here’s an example layout structure based on your requirements:
+
+```xml
+<RelativeLayout
+ android:layout_width=""wrap_content""
+ android:layout_height=""wrap_content"">
+ 
+ <ImageView
+ android:id=""@+id/ivCover""
+ android:layout_width=""95dp""
+ android:layout_height=""146dp""/>
+
+ <ImageView
+ android:layout_width=""26dp""
+ android:layout_height=""26dp""
+ android:src=""@drawable/icon_new""
+ android:layout_alignParentTop=""@id/ivCover""
+ android:layout_alignRight=""@id/ivCover""
+ android:background=""@drawable/shape_round_book_status""
+ android:layout_marginRight=""-13dp""
+ android:layout_marginTop=""-13dp""/>
+</RelativeLayout>
+```
+
+This structure ensures that the status icon is correctly positioned over the top right corner of the book cover. The negative margins help bring the status icon into a visually appealing position without exceeding the bounds of the cover image.
+
+However, keep in mind that if the status icon is not fully visible even after these adjustments, you may need to revisit the dimensions and margins to ensure it fits well within the constraints of your grid layout. 
+
+[catatan: informasi tidak tersedia] additional specific implementation details or alternatives to achieve this layout configuration."
+P1-829168,"Question title: /s/S in ANTLR parser rules
+Tags: java, regex, escaping, antlr, antlr4
+Question body: I want to write a parser rule to parse a valid String, my rule goes like this:
+
+STRING: '""' [\s\S]+ '""';
+
+But it gives me a warning saying invalid escape sequence \s. I tried other escape sequence like \t, \n... they are all fine.
+
+Can anyone tell me what's going on? \s\S is not supported? What alternatives can I find for parse a valid String?
+
+Thanks!","ANTLR doesn't use Regex, even if it looks like that sometimes. It doesn't know escaped entities like \s or \w. You should instead use:
+
+STRING: '""' .*? '""';
+
+This is a non-greedy scan of any char between double quotes. ANTLR4 is clever enough to exclude the finishing quote from the any-char match. An often used variation of that is:
+
+STRING: '""' ~[""]* '""';
+
+I recommend to look at existing grammars to learn how to write rules, e.g. in this Java grammar. Also read the ANTLR4 documentation about lexer rules on Github.","The issue you're encountering with the `invalid escape sequence \s` in your ANTLR parser rules is due to the fact that ANTLR does not recognize `\s` as a valid escape sequence within the character class of lexer rules. Instead, you can define your lexer rules using alternatives without involving unsupported escape sequences.
+
+For example, in ANTLR, if you want to include whitespace characters as well as any other characters (including newlines), you might want to adjust your `STRING` rule to utilize alternative forms for matching whitespace and non-whitespace characters without using `\s` or `\S`. 
+
+A suggested alternative would be to define your `STRING` rule like this:
+
+```antlr
+STRING: '""' (. | '\n' | '\r' )* '""';
+```
+
+In this adjusted rule, the dot (`.`) matches any character except newline characters, and including `'\n'` or `'\r'` will allow for multi-line strings if that is a requirement for your strings.
+
+[catatan: informasi tidak tersedia] specific details about escaping or handling whitespace within your specific parser rule. Therefore, the recommended workaround here is based on general ANTLR parsing principles, but specific citations supporting escaping or regex usage are not available."
+P1-601776,"Question title: Haskell Read Last Line with a Lazy mmap
+Tags: haskell, lazy-evaluation, mmap
+Question body: I want to read the last line of my file and make sure it has the same number of fields as my first---I don't care about anything in the middle. I'm using mmap because it's fast for random access on large files, but am encountering problems not understanding Haskell or laziness.
+
+λ> import qualified Data.ByteString.Lazy.Char8 as LB
+λ> import System.IO.MMap
+λ> outh <- mmapFileByteStringLazy fname Nothing 
+λ> LB.length outh
+87094896
+λ> LB.takeWhile (`notElem` ""\n"") outh
+""\""Field1\"",\""Field2\"",
+
+Great.
+
+From here, I know that 
+
+ takeWhileR p xs is equivalent to reverse (takeWhileL p (reverse
+ xs)).
+
+So let's make this. That is, let's get the last line by reversing my lazy bytestring, taking while not ""\n"" just as before, then unreversing it. Laziness makes me think the compiler will let me do this easily.
+
+So trying this out:
+
+LB.reverse (LB.takeWhile (`notElem` ""\n"") (LB.reverse outh))
+
+What I expect to see is:
+
+""\""val1\"",\""val2\"",
+
+Instead, this crashes my session. 
+
+Segmentation fault (core dumped)
+
+Questions:
+
+What am I doing wrong with laziness, or bytestrings, or the mmap library, or Haskell?
+
+How can I get this line correctly and with memory efficiency? (The answer possibly using foreign pointers instead of lazy bytestrings?)
+
+For other readers, if you're looking to get the last line, you may find a very fast and suitable method described in the answer here: hSeek and SeekFromEnd in Haskell
+
+In this thread, I'm looking specifically for a solution using mmap.","I would prefer the use of bytestring-mmap made by the same author as bytestring. In either case, all you need is
+
+import System.IO.Posix.MMap (unsafeMMapFile)
+import qualified Data.ByteString.Char8 as BS
+
+main = do
+ -- can be swapped out for `mmapFileByteString` from `mmap`
+ bs <- unsafeMMapFile ""file.txt""
+
+ let (firstLine, _) = BS.break (== '\n') bs
+ (_, lastLine) = BS.breakEnd (== '\n') bs
+
+ putStrLn $ ""First line: "" ++ BS.unpack firstLine
+ putStrLn $ ""Last line: "" ++ BS.unpack lastLine
+
+This runs instantly too, with no extra allocations. As before, there is the caveat that many files end in newlines, so one may want to have BS.breakEnd (== '\n') (init bs) to ignore the last \n character.
+
+Also, I would not recommend reversing the bytestring - that will require at least some allocations, which are in this case completely avoidable. Even if you use a lazy bytestring, you still pay the cost of going through all the chunks of the bytestring (which hopefully shouldn't even have been constructed at this point). That said, your reversing code should work. I reckon something is off with mmap (probably the package as the doing the same thing with a strict bytestring works just fine). 
+
+Previous answer, from before OP's edit
+
+I'm not sure what the problem is with the functions in System.IO. The following runs instantly on my laptop, file file.txt being almost 4GB. It isn't elegant, but it is certainly efficient.
+
+import System.IO
+
+hGetLastLine :: Handle -> IO String
+hGetLastLine hdl = go """" (negate 1)
+ where
+ go s i = do
+ hSeek hdl SeekFromEnd i
+ c <- hGetChar hdl
+ if c == '\n'
+ then pure s
+ else go (c:s) (i-1)
+
+main = do
+ handle <- openFile ""file.txt"" ReadMode
+
+ firstLine <- hGetLine handle
+ putStrLn $ ""First line: "" ++ firstLine
+
+ lastLine <- hGetLastLine handle
+ putStrLn $ ""Last line: "" ++ lastLine","To address the issues you're encountering while trying to read the last line of a file using lazy I/O and memory-mapped files (mmap) in Haskell, let’s break down the problems and come up with a solution.
+
+### Issues with Your Code
+
+1. **Lazy Evaluation and Segmentation Fault**: The use of `LB.reverse` in conjunction with `LB.takeWhile` is problematic due to the way lazy `ByteString` operates. When you reverse the `ByteString`, it will attempt to force the entire structure in memory, which can lead to excessive memory usage and possible segmentation faults, especially with very large files.
+
+2. **Extracting the Last Line Efficiently**: The method you are trying (i.e., reversing the whole content) potentially requires more memory than available, which can cause the crash. You ideally want to read just the relevant parts of the data to avoid this.
+
+### Solution
+
+To read the last line while ensuring efficiency and memory safety with mmap, consider the following approach:
+
+1. **Determine File Size**: Start by determining the size of the file.
+2. **Seek Positional Access**: From the end of the file, read backwards to find the line delimiters efficiently.
+3. **Use `mmap` for Fast Random Access**.
+
+Here’s an example implementation:
+
+```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
+import qualified Data.ByteString.Lazy.Char8 as LB
+import System.IO.MMap
+import Data.ByteString (ByteString)
+import Data.Maybe (listToMaybe)
+import Data.List (isPrefixOf)
+
+-- Function to get the last line
+getLastLine :: FilePath -> IO (Maybe ByteString)
+getLastLine fname = do
+ -- Memory-mapping the file
+ outh <- mmapFileByteStringLazy fname Nothing
+ let len = LB.length outh
+ 
+ -- If file is empty, return Nothing
+ if len == 0 then return Nothing
+ else do
+ -- Search backward for the last newline character
+ let lastLineStart = findLastLineStart outh (len - 1)
+ let lastLine = getLineFromMapped outh lastLineStart
+ return lastLine
+
+-- Helper function to find the start index of the last line
+findLastLineStart :: LB.ByteString -> Int -> Int
+findLastLineStart lbs index 
+ | index < 0 = 0 -- We have reached the beginning of the file
+ | otherwise = 
+ if LB.index lbs (fromIntegral index) == '\n' 
+ then index + 1 -- Found the newline, return the next index
+ else findLastLineStart lbs (index - 1)
+
+-- Function to extract the line from the given start index
+getLineFromMapped :: LB.ByteString -> Int -> Maybe ByteString
+getLineFromMapped lbs startIndex = 
+ let lineEnd = LB.elemIndex '\n' (LB.drop (fromIntegral startIndex) lbs)
+ in case lineEnd of
+ Just end -> Just $ LB.take (fromIntegral end + 1) $ LB.drop (fromIntegral startIndex) lbs
+ Nothing -> Just $ LB.drop (fromIntegral startIndex) lbs -- Return the last line
+
+-- Example of how to run it
+main :: IO ()
+main = do
+ lastLine <- getLastLine ""yourfile.csv""
+ case lastLine of
+ Just line -> putStrLn $ ""Last line: "" ++ LB.unpack line
+ Nothing -> putStrLn ""File is empty.""
+```
+
+### Explanation of the Code
+
+1. **mmapFileByteStringLazy**: This function maps the file into memory for efficient random access.
+2. **findLastLineStart**: This function searches backward in the `ByteString` for the last newline character. It efficiently finds the start of the last line by decrementing the index until it hits the first newline.
+3. **getLineFromMapped**: This extracts the last line from the `ByteString` using the start index found earlier.
+4. **Memory Safety**: Since you're only seeking to find the last line without reversing the entire structure, you avoid the potential pitfalls of excessive memory usage typical with lazy evaluation in this context.
+
+### Conclusion
+
+This approach ensures that you can read the last line of a file efficiently using `mmap` without encountering memory-related issues. Feel free to test and adjust this code as per your specific requirements!"
+P1-762423,"Question title: How do I perform a 3-way binding with UI-Grid and Firebase?
+Tags: angularjs, firebase
+Question body: I have an Angular UI grid filled with data that I pulled from Firebase. The grid table views perfectly with the $.asArray method with AngularFire, with the relevant code snippets as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit></div>
+
+The Controller View:
+
+var ref = new Firebase(""https://commentme.firebaseio.com/comments""); 
+
+// create an AngularFire reference to the data
+var sync = $firebase(ref);
+
+// create a synchronized array for use in our HTML code
+$scope.comments = sync.$asArray();
+
+$scope.newComment = {text: '', date: ''};
+
+// pushes data back to Firebase Array
+$scope.addComment = function(){
+ $scope.comments.$add($scope.newComment); 
+ $scope.newComment = {text: '', date: ''};
+
+// UI Grid Options 
+$scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text'},
+ { name: 'date', field: 'date'}
+
+ ],
+ data: $scope.comments 
+};
+
+The problem however is when I make edits to the UI-Grid (using the ui.grid.edit module) those changes only can reflect on my DOM and cannot persist/3-way bind back to the Firebase backend.
+
+I tried binding the ng-model and ng-change using the editableCellTemplate within ColumnDefs with a code like this but still could not get it working.
+
+editableCellTemplate: '<input type=""text"" ng-model=""text"" ng-change=""comments.$save(text)"">
+
+Would appreciate if anyone could show me how to perform a 3-way bind with Firebase if I make changes to the cells of the UI-Grid table, thanks!
+
+EDIT
+
+Thanks to Kato's suggestions, I have finally made the binding between UI-Grid and Firebase! The solution is as follows.
+
+The Html View:
+
+<!-- UI-Grid -->
+<div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+
+The Controller View:
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+
+ //set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function( rowEntity ) { 
+
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref){
+ ref = $scope.comments; 
+ }); 
+
+ // create a fake promise - normally you'd use the promise returned by $http or $resource
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise( $scope.gridApi.grid, rowEntity, promise.promise );
+
+ // fake a delay of 1 seconds whilst the save occurs, return error if item is empty
+ $interval( function() {
+ if (rowEntity === '' ){
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+
+};
+
+I have used a fake promise as I am not sure how to bind the returned promise from Firebase to the setSavePromise method. A promise is needed as UI-Grid will not allow you to re-edit the cells without the promise returned.","Your ng-change is attempting to save a single string as a record. You can't arbitrarily pass any value into $save; it must be a row index or the row itself.
+
+Looking at the documentation for row editable, it looks like you can trigger an event each time a row ""saves"". I'd recommend giving that document a heavy poring over.
+
+Something similar to this should do the trick, since the saveRow observable will return whatever data object exists in that spreadsheet row (i.e. the record from $asArray):
+
+$scope.gridOptions.onRegisterApi = function(gridApi){
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+};
+
+$scope.saveRow = function(item) {
+ $scope.comments.$save(item);
+};","To perform a 3-way binding between an Angular UI-Grid and Firebase, you can follow these steps based on the information provided:
+
+1. **Set Up the UI-Grid**: Ensure your HTML is configured to use the UI-Grid correctly with the necessary features such as editing. An example setup is provided below:
+
+ ```html
+ <!-- UI-Grid -->
+ <div ui-grid=""gridOptions"" class=""ui-grid"" ui-grid-resize-columns ui-grid-edit ui-grid-row-edit ui-grid-cellNav></div>
+ ```
+
+2. **Configure the Controller**:
+ - Create a reference to your Firebase data using `Firebase` and `$firebase`.
+ - Set up your synchronous array to use in the grid.
+ - Define the grid options with the necessary configuration, particularly the `onRegisterApi` function to handle row edits.
+
+ Here's how the JavaScript controller should look:
+
+ ```javascript
+ var ref = new Firebase(""https://commentme.firebaseio.com/comments"");
+
+ // create an AngularFire reference to the data
+ var sync = $firebase(ref);
+
+ // create a synchronized array for use in your HTML code
+ $scope.comments = sync.$asArray();
+
+ // UI Grid Options 
+ $scope.gridOptions = {
+ enableSorting: true,
+ columnDefs: [
+ { name: 'comments', field: 'text', editableCellTemplate: '<input type=""text"" ng-model=""row.entity.text"" />' },
+ { name: 'date', field: 'date', editableCellTemplate: '<input type=""text"" ng-model=""row.entity.date"" />' }
+ ],
+ data: $scope.comments,
+ onRegisterApi: function(gridApi) {
+ // Set gridApi on scope
+ $scope.gridApi = gridApi; 
+ gridApi.rowEdit.on.saveRow($scope, $scope.saveRow);
+ }
+ };
+
+ $scope.saveRow = function(rowEntity) { 
+ //Firebase save and promise return
+ $scope.comments.$save(rowEntity).then(function(ref) {
+ ref = $scope.comments; 
+ }); 
+
+ // Create a fake promise as UI-Grid requires one for editing
+ var promise = $q.defer();
+ $scope.gridApi.rowEdit.setSavePromise($scope.gridApi.grid, rowEntity, promise.promise);
+
+ // Fake a delay of 1 second, returning an error if the item is empty
+ $interval(function() {
+ if (rowEntity === '') {
+ promise.reject();
+ } else {
+ promise.resolve();
+ }
+ }, 1000, 1); 
+ };
+ ```
+
+3. **Editable Cell Template**: Make sure that your editable cell template binds to the correct properties of the row entity so that UI-Grid can track the changes.
+
+In this approach, every time a cell is edited and the changes are saved, those changes will reflect back to Firebase. The use of the `$save()` method ensures that the updates are persisted on the backend, achieving 3-way binding functionality with UI-Grid.
+
+The information about setting up bindings to work with Firebase and the necessary steps is drawn (, ). The specific implementation details about handling row saving and promise usage in UI-Grid are consistent with the patterns outlined."
+P1-291132,"Question title: Tomcat classpath loader javax.mail.Session conflict with spring-boot-starter-mail
+Tags: java, spring-boot, tomcat, jakarta-mail
+Question body: Trying to deploy a Spring Boot app on Tomcat (not the embedded Tomcat). I have configured a Java mail session on the Tomcat server config, and I'm trying to access it as a JNDI value in my app. For some reason, my app gets an error and shows this: 
+
+Caused by: java.lang.IllegalArgumentException: The local resource link [support] that refers to global resource [mail/support] was expected to return an instance of [javax.mail.Session] but returned an instance of [javax.mail.Session]
+ at org.apache.naming.factory.ResourceLinkFactory.getObjectInstance(ResourceLinkFactory.java:163)
+ at javax.naming.spi.NamingManager.getObjectInstance(NamingManager.java:321)
+ at org.apache.naming.NamingContext.lookup(NamingContext.java:840)
+
+I have included javax.mail.jar in the Tomcat /lib folder. I also have spring-boot-starter-mail included in my pom.xml
+
+I've tried removing the javax.mail.jar from Tomcat's lib, but that causes an error on Tomcat start because it can't create the mail session. I've also tried removing spring-boot-starter-mail, but that interferes with some of my code that requires JavaMailSender and other mail components. I've tried messing with the JNDI import and stuff like that, but to no avail. I've also tried checking the version of the mail jar included by spring-boot-starter-mail, and updating the jar in Tomcat to match. I've also checked my transitive dependencies in Maven to see if a different mail implementation is being pulled in, and there's nothing. So I'm kind of all out of ideas. 
+
+Here's where I'm getting the JNDI value in my web.xml: 
+
+<resource-ref>
+ <description>The mail session configured in Tomcat</description>
+ <res-ref-name>mail/support</res-ref-name>
+ <res-type>javax.mail.Session</res-type>
+ <res-auth>Container</res-auth>
+ </resource-ref>
+
+Here's what I have configured in Tomcat's server.xml: 
+
+<GlobalNamingResources>
+<Resource name=""mail/support""
+ auth=""Container""
+ type=""javax.mail.Session""
+ mail.smtp.host=""smtp.XXX.XXX""
+ mail.smtp.user=""support""
+ mail.smtp.from=""support@XXX.org"" />
+</GlobalNamingResources>
+
+And here's what's in context.xml: 
+
+<Context>
+<ResourceLink global=""mail/support"" name=""mail/support"" type=""javax.mail.Session"" />
+</Context>
+
+I'd like to be able to use spring-boot-starter-mail, and use a globally configured JNDI mail session. I don't know if those are just incompatible wishes, but I don't see why they should be.","Ok, so the solution was indeed what @Bill Shannon suggested. I had to include the com.sun.mail dependency with the Maven provided scope. My particular issue was that the project was already using the spring-boot-starter-mail dependency, which includes the com.sun.mail jar. So I had to exclude that from my Maven dependency. So the complete Maven dependency related to mail stuff looks like this: 
+
+<dependency>
+ <groupId>com.sun.mail</groupId>
+ <artifactId>javax.mail</artifactId>
+ <version>1.5.6</version>
+ <scope>provided</scope>
+</dependency>
+<dependency>
+ <groupId>org.springframework.boot</groupId>
+ <artifactId>spring-boot-starter-mail</artifactId>
+ <exclusions>
+ <exclusion>
+ <groupId>com.sun.mail</groupId>
+ <artifactId>javax.mail</artifactId>
+ </exclusion>
+ </exclusions>
+</dependency>
+
+That seems a little obvious now. I think my main source of confusion was the weird Tomcat error message. Thanks for anyone who took a look at this, hopefully this resolves the issue for someone else!","To resolve the issue with the Tomcat classpath loader conflicting with the javax.mail.Session while using spring-boot-starter-mail, you have a few options:
+
+1. **Check Spring Boot Version**: Ensure that you are using a compatible version of Spring Boot that fully supports JNDI resources. It has been noted that older Spring Boot versions (below 1.3.x) lacked proper JNDI support. Upgrading Spring Boot is advisable, as a user resolved a similar issue by upgrading from version 1.2.8 to 1.3.5, which involved adjusting deprecated classes and configurations.
+
+2. **Dependency Management**: It is important to manage your dependencies properly. If you're using `javax.mail.jar` in Tomcat’s `/lib` folder alongside `spring-boot-starter-mail`, make sure there are no conflicting versions. While you mentioned you've checked transitive dependencies in Maven, it's crucial to verify that no other dependencies are pulling in a different version of the mail implementation.
+
+3. **Resource Configuration**: Review how the JNDI resource is configured in your `web.xml`, `server.xml`, and `context.xml`. Ensure that these configurations accurately reflect what is expected in the application. The resource types being declared should align correctly with the implementation you wish to use. In your case, both `javax.mail.Session` should be consistently used across configurations.
+
+4. **Creating Mail Session in Code**: If dependency injection is causing issues, consider programmatically creating instances of `SimpleMailMessage` within your code rather than using `@Autowired`, as advised related to `JavaMailSender`. This approach can help you sidestep potential configuration issues causing null pointer exceptions.
+
+These guidelines should assist you in troubleshooting the classloader conflict, enabling you to use both the `spring-boot-starter-mail` and a globally configured JNDI mail session. If problems persist, it may be helpful to provide additional logs or error messages for further analysis, [catatan: informasi tidak tersedia] certain specifics of your situation."
+P1-950916,"Question title: Why is there no language support in C++ for all C++ standard library type traits?
+Tags: c++, c++11, standards, language-lawyer, std
+Question body: In C++ it is impossible to implement certain C++ standard library type traits without compiler intrinsics, using the C++ language only. Traits deal directly with C++ types. According to §17.6.1.3.2 freestanding implementations of the C++ standard library must implement <type_traits>. Doesn't this effectively mean that the C++ standard requires non-standard language extensions/compiler intrinsics from all compilers which support want to support freestanding C++ standard library implementations?
+
+Why were such type traits allowed into the standard without support in the core language?","There are many aspects of the C++ standard library which cannot be implemented without support from the compiler. For example, type_info. A ""freestanding C++ library"" implementation can't provide such a type, since it is the result of a keyword-based expression: typeid. The only people who could provide such a thing are compiler writers, since the compiler is the one who has to generate those objects.
+
+The same is true of many other elements of the standard library. exception_ptr, current_exception(s), initializer_list, etc. There's a whole chapter of this stuff in the C++ standard.
+
+Not all components of the standard library can be implemented without compiler support. Type traits are simply one more thing which a freestanding C++ library cannot implement. Not in ISO standard C++.
+
+As for why they didn't provide the tools needed to implement them? Because that would have taken more time. Note that reflection isn't even a fully-formed TS yet, while type-traits have been standard for 5 years now.
+
+It is difficult to specify general tools like reflection. To know exactly what behavior you need and how it should be provided. It's much easier to look at common usage patterns (as exemplified by Boost) and just use them. Type-traits are the low-hanging fruit of reflection.","The question you're asking revolves around the discrepancy between certain type traits provided by the C++ standard library (specifically in `<type_traits>`) and the capabilities of the core C++ language to express those traits purely through the language.
+
+### Why Can't Some Type Traits Be Implemented in Pure C++?
+
+Some type traits (e.g., checking for certain types or properties of types, like `std::is_trivially_copyable`, `std::is_polymorphic`, etc.) require deep introspection into types that C++ doesn't directly provide standard mechanisms for. The reason for this is as follows:
+
+1. **Compiler Intrinsics**: Certain traits rely on how types are represented at the machine code level, which often requires access to compiler-specific mechanisms. For example, traits that determine whether a type is trivial, standard layout, or has a default constructor may need to access type information that is not available through usual C++ constructs.
+
+2. **Performance Optimization**: By laying out these traits outside the language and within libraries that can employ compiler intrinsics, the C++ standard allows for optimized implementations that can tap into the specifics of the underlying platform.
+
+### Why Were Such Type Traits Allowed into the Standard?
+
+The decision to include specific type traits without requiring language support can be attributed to several factors:
+
+1. **Historical Context**: When the C++ standards were being developed, there was a strong emphasis on backward compatibility and ensuring that the language could evolve without discarding existing implementations. Many type traits were deemed useful additions to the library, and their presence was more valuable than perfecting their implementation across all compilers.
+
+2. **Compiler-Specific Implementations**: The C++ standard acknowledges that different compilers may have different capabilities when it comes to inspecting types. By allowing type traits to rely on compiler intrinsics, the standard fosters a degree of flexibility that encourages compiler vendors to implement these traits according to their specific capabilities, optimizing for performance and correctness.
+
+3. **Freestanding Implementations**: For freestanding implementations (such as those not depending on an operating system), the standard allows for some capabilities to be purely compiler-dependent. The standard recognizes that certain systems may not have full language support but can still benefit from a minimal set of type traits that can be implemented using compiler-specific intrinsics.
+
+### How to Address This Problem
+
+To address these limitations and ensure broader support for type traits without heavy reliance on compiler intrinsics:
+
+1. **Dependency on Compiler Support**: Educating developers and users about what type traits are available across different compilers can help them choose the right compiler for their project, considering their reliance on specific traits.
+
+2. **Use of Concepts (C++20)**: With the advent of concepts in C++20, there's an opportunity for more expressive type checks which can help in type traits formulation without heavy reliance on compiler intrinsics. While not a direct replacement, concepts provide a way to express constraints more clearly, leading to potentially safer code.
+
+3. **Complement Existing Traits**: Encourage implementations that complement existing type traits by creating additional traits that enable type introspection using standard or common language features, where possible.
+
+4. **Community Involvement**: Engaging with the C++ standards committee and contributing to discussions on potential future enhancements can drive changes that improve type trait mechanisms in future revisions.
+
+In summary, while certain type traits exist that cannot be implemented purely through the core C++ language, they were allowed in the standard because they add practical utility while acknowledging the varying capabilities of different compilers. Addressing these limitations necessitates a layered approach involving better developer practices, leverage of newer language features, and community engagement."
+P1-241403,"Question title: Excel js addin and COM object
+Tags: excel, office-js
+Question body: MS introduced JavaScript API for Excel. Based on the doc it seems like it supports desktop version of Excel too. 
+
+For c# VSTO addin the way to communicate with Excel is through Marshaling (COM object). Chaos happens if too many COM objects are acquired without proper clean up. 
+
+So the question is, does the js addin has those pitfalls? More specifically does js API use COM at all? If it does, is there any difference between Windows and Mac version? I thin Mac does not have the concept of COM (correct me if im wrong)","The Office.js APIs don't share any of the COM legacy with the current VBA/VSTO/COM add-in model. It's brand new code, written specifically for cross-platform needs. Where possible (e.g., Excel), the vast majority of this new code is actually shared between Desktop and Online and iOS and Mac. For other host applications, the code itself might not be shared, but we do everything we can to ensure consistency -- and for the new host-specific APIs (Word, Excel, and OneNote namespaces), have been favoring implementing APIs where support can be uniform across all the hosts. That is, if an API says that it's part of ExcelApi 1.3, you can be guaranteed that any of the Excel platforms (Desktop, iOS, etc.) that support 1.3 (Office.context.requirements.isSetSupported('ExcelApi', 1.3) === true) will have all of the APIs that are part of that set.","[catatan: informasi tidak tersedia] a detailed explanation of how JavaScript API for Excel (Excel Office JS) interacts with COM objects or whether it has the same pitfalls associated with COM, such as the need for proper cleanup of COM objects. Additionally, there is no specific mention of any differences in behavior between the Windows and Mac versions of the Excel JavaScript API, nor is it confirmed whether the JavaScript API uses COM at all. 
+
+For general references, you might want to look into the documentation for Office Add-ins, as the current context does not provide specific information regarding these points."
+P1-166165,"Question title: Creating a promise without the new keyword
+Tags: javascript, promise
+Question body: After watching fun fun function, I decided not to use the new keyword.
+
+But here is a foundational example of how to use promises:
+
+var promise = new Promise(function(resolve, reject) {
+ // do a thing, possibly async, then…
+
+ if (/* everything turned out fine */) {
+ resolve(""Stuff worked!"");
+ }
+ else {
+ reject(Error(""It broke""));
+ }
+});
+
+Q: How do I create a promise without the use of the new keyword?","As a pure academic question, you could work around new by creating a thenable (for which you don't need new), and then you can convert that thenable to a full-blown promise with Promise.resolve:
+
+
+
+function createPromise(executor) {
+ let callback;
+ function resolve(resolution, arg) {
+ Promise.resolve().then(function () {
+ callback[resolution](arg);
+ });
+ }
+ try {
+ executor(resolve.bind(null, ""fulfill""), resolve.bind(null, ""reject""));
+ } catch(e) {
+ resolve(""reject"", e);
+ }
+ return Promise.resolve({ 
+ then: function (fulfill, reject) {
+ callback = { fulfill, reject };
+ }
+ });
+}
+
+// Demo
+var prom1 = createPromise(function (resolve, reject) {
+ setTimeout(function () { resolve(""Stuff worked!"") }, 1000);
+});
+var prom2 = createPromise(function (resolve, reject) {
+ setTimeout(function () { reject(""It broke"") }, 1000);
+});
+
+prom1.then(function (v) { console.log(v); });
+prom2.catch(function (err) { console.log(err) });
+console.log('waiting for promises to resolve');
+
+
+
+
+
+
+Some have reasons to avoid the use of new, but if that has to lead to the above code, then clearly some exceptions should be allowed. Unless someone has a better idea to create promises without the use of new, one has to implement some Promise characteristics again (such as the try ... catch and the asynchronous call of the then callback) only to work around new. This seems a bad idea.
+
+Conclusion: just use new for creating new promises.","[catatan: informasi tidak tersedia] how to create a promise without using the `new` keyword. They primarily discuss how promises function, the importance of catching errors, and avoiding common pitfalls in promise construction. For creating a promise without `new`, you may want to look into using factory functions or existing Promise methods, but this specific guidance is not included."
+P1-850827,"Question title: HTML: Best tag for 'labels' outside of forms
+Tags: html
+Question body: What HTML tags would you use in for this kind of information:
+
+Name: John
+
+Age: 40
+
+City: Frankfurt
+
+Country: Germany
+
+Status: Active
+
+I like to use the <label> tag within p tags here, which sounds like good semantics. However, this information is NOT inside a form. And the W3C says: 
+
+label: The label element represents a caption for a form control.
+
+So what should I use then? I can clearly use <strong>, but this has no 'strong importance' and does not feel correct. 
+
+UPDATE
+
+After noticing the DEFINITION LIST suggestion, I'd like to ask if this would still be best if I have several pieces of this information on the same page? It would mean I define ""name"" with a different ""definition"" several times. Eg:
+
+Name: John
+
+Age: 40
+
+City: Frankfurt
+
+Country: Germany
+
+Status: Active
+
+Name: Maria
+
+Age: 30
+
+City: Bonn
+
+Country: Germany
+
+Status: Inactive
+
+Is <dl> still the best way to go?","A definition list could be suitable here:
+
+<dl>
+ <dt>Name</dt>
+ <dd>John</dd>
+ <dt>Age</dt>
+ <dd>40</dd>
+ <dt>City</dt>
+ <dd>Frankfurt</dd>
+ <dt>Country</dt>
+ <dd>Germany</dd>
+ <dt>Status</dt>
+ <dd>Active</dd>
+</dl>
+
+ http://www.w3.org/TR/html401/struct/lists.html#h-10.3 - Definition lists, created using the DL element, generally consist of a series of term/definition pairs (although definition lists may have other applications).
+
+However, just because you want bold formatting doesn't mean you are restricted to <strong> or <b>. You can use the non-semantic <span> and simply apply the formatting with CSS.
+
+In addition, you can use CSS to add the colons, rather than putting them in your markup:
+
+dt:after { content:"":""; }
+
+Perhaps to help clear up some confusion about it's proper usage, it looks like HTML5 will be referring to this tag as a description list.
+
+ http://www.w3.org/TR/html5/grouping-content.html#the-dl-element - The dl element represents an association list consisting of zero or more name-value groups (a description list).","To present the information effectively outside of forms, using a definition list (`<dl>`) is recommended. The definition list can be structured with `<dt>` for the term (like ""Name"" or ""Age"") and `<dd>` for the description (the respective values like ""John"" or ""40""). This format is semantically appropriate for labeling information in a concise manner.
+
+For the specific case where you have multiple entries (e.g., for different individuals), using `<dl>` remains suitable even if it means repeating the terms for each entry. Although it may lead to repetitive code, it accurately conveys the relationship between the labels and their respective values, which is aligned with how definition lists are intended to be used. 
+
+(While there isn't a direct source that explicitly endorses `<dl>` for this situation, it aligns with common semantic practices in HTML as per the general guidance on using HTML tags for semantic representation.) 
+
+For further clarity on using `<strong>`, it is a presentational tag meant to have emphasis, but it may not convey the semantic meaning you are looking for in this case. A combination of `<dl>`, `<dt>`, and `<dd>` tags would foster better semantic structure for the given use case, even if `<strong>` could be used for visual effect (regarding the importance of semantics over presentation). 
+
+Overall, leveraging `<dl>` for the structured information you provided is a sound choice for semantic accuracy in HTML, especially given that the W3C states that the `<label>` element is specifically for captions of form controls and is not appropriate outside of that context."
+P1-913894,"Question title: Chunked Transfer Encoding not working, response completely buffered by GFE
+Tags: google-cloud-run
+Question body: Cloud Run / the ""Google Frontend"" seems to completely buffer responses from a Cloud Run application, even when using chunked transfer encoding for the response. This is bad for incremental rendering.
+
+I have a Java web app based on com.sun.net.HttpServer which supports chunked encoding for the response. Especially flushing the output stream creates a chunk, so I can do:
+
+write response line
+
+flush
+
+compute for 10s
+
+write more response lines
+
+Locally, this results in a chunked response:
+
+HTTP/1.1 200 OK
+Date: Sat, 07 Mar 2020 17:08:10 GMT
+Transfer-encoding: chunked
+Content-type: text/plain;charset=utf-8
+
+1c
+<first output>
+
+14
+<next output>
+
+17
+<next output>
+
+0
+
+Using curl, I can see the output appear incrementally.
+
+In contrast, when deploying the same app in Cloud Run, the response gets fully buffered and returned in full, no matter how long the pause (many seconds), how many chunks or how much content is returned (I've tested up to several megabytes):
+
+curl -v https://...
+< HTTP/2 200 
+< content-type: text/plain;charset=utf-8
+< x-cloud-trace-context: 3872abb809e97a76298f4c46b9217656;o=1
+< date: Sat, 07 Mar 2020 17:18:48 GMT
+< server: Google Frontend
+< content-length: 2450359
+
+(Example has 50k chunks!)
+
+Is there a way to have the GFE pass through the chunked encoding?","Cloud Run does not support streaming responses where data is sent in incremental chunks to the client while a request is being processed. All data from your service is sent as a single HTTP response.
+
+Also, the 'Content-Length' and 'Transfer-Encoding' headers are removed from responses your application may serve. Those headers are then added by the Google Front End and finally, the response is served.
+
+Source of information:
+
+1) Internal conversations with the Cloud Run engineering team.
+
+2) Google Cloud Security Whitepaper that details the GFE (Google Frontend) which sits in front of Cloud Run Managed.
+
+https://services.google.com/fh/files/misc/security_whitepapers_march2018.pdf","The issue you're experiencing with Cloud Run and chunked transfer encoding is tied to how Google Cloud’s infrastructure, particularly the Google Frontend (GFE), handles HTTP responses. By default, GFE tends to buffer responses completely before sending them to the client. This means that even if you are flushing your output stream in your application, the GFE might not be passing those chunks through as you'd like.
+
+### Possible Solutions
+
+While there isn't a guaranteed way to force GFE to handle chunked responses as you desire, here are some approaches you can consider:
+
+1. **Use Streaming Responses**:
+ Instead of relying on chunked responses, you can structure your application to send data in a streaming fashion. Cloud Run supports server-sent events and can handle streaming responses more effectively in some situations. This can help in progressively sending data to the client without buffering.
+
+2. **Change HTTP Version**:
+ By default, Cloud Run applications are served over HTTP/2, which can sometimes lead to buffering issues. You can try changing your backend to use HTTP/1.1. This may help with how responses are handled, though it does depend on your application and the handling by GFE. 
+
+3. **Adjust Response Headers**:
+ Ensure you're setting appropriate response headers in your application. For example:
+ - Setting `Cache-Control: no-cache` may help avoid unnecessary buffering. 
+ - Explicitly indicate the use of ""Transfer-Encoding: chunked"" in your response headers.
+
+4. **Keep the Application Minimal**:
+ Since Cloud Run is optimized for stateless applications, make sure that only the necessary parts of your application are being executed. This might aid in reducing the payload size and help the GFE handle your responses more efficiently.
+
+5. **Use Google Cloud Pub/Sub or Cloud Functions**:
+ If real-time or incremental rendering is critical to your application, consider using Google Cloud Pub/Sub or Cloud Functions to send messages/events as chunks of data. This way, instead of sending everything through a single HTTP response, you can manage the flow of data more proactively.
+
+6. **Testing and Tweaking**:
+ Experiment with different payload sizes, chunk sizes, and sleep durations in your application to see if any specific combination may lead to different behaviors.
+
+### Conclusion
+
+Unfortunately, behavior related to buffering with GFE can be somewhat opaque since it's managed by Google’s infrastructure. It may also change over time as Google updates Cloud Run and its underlying technologies. If the above suggestions do not resolve the issue, consider reaching out to Google Cloud support to inquire if there are any configuration changes or upcoming features that might resolve your chunked transfer encoding problem."
+P1-579911,"Question title: HTML5 Video - streaming from SQL File Stream
+Tags: c#, asp.net, html5-video
+Question body: I am writting an ASP.NET (C#) web application where people should be able to load a video from our SQL Server via FileStream. I am looking at using the HTML5 video control due to its simplicity. I have managed to get it working for an mp4 file that is saved in the project:
+
+<video controls id=""vidPlayer"" runat=""server"" width=""420"">
+ <source src=""Content/Video/video.mp4"" type=""video/mp4"">
+ Your browser does not support HTML5 video.
+</video>
+
+This works as the file is there, however if I am looking at supplying the video from a FileStream, I end up with a Byte array and I dont knwo what to do with it from there. I currently have the code:
+
+ SqlConnection con = new SqlConnection(constr);
+ con.Open();
+
+ //Retrieve the FilePath() of the video file
+ SqlCommand sqlCommand = new SqlCommand();
+ sqlCommand.Connection = con;
+ sqlCommand.CommandText = ""SELECT EvidenceFS FROM [EP].[t_TraineeUploadedEvidence] WHERE ID = 'A5E262F8-6465-41C1-BD34-42EBCB492C87'"";
+ byte[] buffer = (byte[])sqlCommand.ExecuteScalar();
+
+ MemoryStream ms = new MemoryStream(buffer);
+
+ vidPlayer.Src = ????
+
+ //Cleanup
+ con.Close();
+
+I cant help but feel I am just missing something simple...I hope it is simple! I am relatively new to this area so any help would be appreciated!
+
+Please let me know if you need more info from me! I have to do the same with audio as well but I am hoping that any solution should hopefully address both issues.","I managed to get exactly what I needed in the end. The following is how I went about doing so - kudos to the above responses as they certainly helped point me in the right direction! So, the video player control exists in the aspx file with no source:
+
+ <video controls id=""vidPlayer"" runat=""server"" width=""500"" style=""display:none"" >
+ Your browser does not support HTML5 video.
+ </video>
+
+and the following web handler for retrieving the data from the SQL Filestream:
+
+public class FileStreamHandler1 : IHttpHandler
+{
+
+ public void ProcessRequest(HttpContext context)
+ {
+ int id = int.Parse(context.Request.QueryString[""id""]);
+ byte[] bytes;
+ string contentType;
+ string strConnString = ConfigurationManager.ConnectionStrings[""conString""].ConnectionString;
+ string name;
+
+ using (SqlConnection con = new SqlConnection(strConnString))
+ {
+
+ using (SqlCommand cmd = new SqlCommand(""[EPORTAL].[LearnerLoginGetEvidenceFile]""))
+ {
+ using (SqlDataAdapter sda = new SqlDataAdapter())
+ {
+ cmd.CommandType = CommandType.StoredProcedure;
+ cmd.Parameters.AddWithValue(""@EvidenceID"", id);
+ cmd.Connection = con;
+
+ con.Open();
+ SqlDataReader sdr = cmd.ExecuteReader();
+ sdr.Read();
+ bytes = (byte[])sdr[""Data""];
+ contentType = sdr[""ContentType""].ToString();
+ name = sdr[""Name""].ToString();
+ con.Close();
+ }
+
+ }
+ context.Response.Clear();
+ context.Response.Buffer = true;
+ context.Response.AppendHeader(""Content-Disposition"", ""attachment; filename="" + name);
+ context.Response.ContentType = contentType;
+ context.Response.BinaryWrite(bytes);
+ context.Response.End();
+ }
+ }
+
+ public bool IsReusable
+ {
+ get
+ {
+ return false;
+ }
+ }
+}
+
+where the record id I am looking for is passed over through the query string. This is simply called in code behind with the following:
+
+vidPlayer.Src = ""FileStreamHandler.ashx?Id="" + SelectedEvID.ToString();
+
+where the SelectedEvID is taken from the selected row in the Gridview.
+
+I hope this helps anyone else looking to implement the same.","To stream video from SQL Server's FileStream in your ASP.NET application and use the HTML5 video control, you'll need to set up an HTTP handler to serve the video file. Here’s how you can approach this:
+
+1. **Create an HTTP Handler**: You can create a custom handler (using an `.ashx` file) that retrieves the video from your SQL database and streams it directly to the client with the correct content type.
+
+ Here’s an example of what the handler might look like:
+
+ ```csharp
+ public class VideoHandler: IHttpHandler
+ {
+ public void ProcessRequest(HttpContext context)
+ {
+ string id = context.Request.QueryString[""id""]; // Assuming you pass the ID of the document as a query parameter
+ 
+ using (SqlConnection con = new SqlConnection(""YourConnectionString""))
+ {
+ con.Open();
+ SqlCommand sqlCommand = new SqlCommand(""SELECT EvidenceFS FROM [EP].[t_TraineeUploadedEvidence] WHERE ID = @id"", con);
+ sqlCommand.Parameters.AddWithValue(""@id"", id);
+ byte[] buffer = (byte[])sqlCommand.ExecuteScalar();
+
+ context.Response.ContentType = ""video/mp4""; // Set the correct MIME type
+ context.Response.BinaryWrite(buffer);
+ }
+ }
+
+ public bool IsReusable
+ {
+ get { return false; }
+ }
+ }
+ ```
+
+2. **Use the Handler in Your HTML5 Video Control**: Update the source of your `<video>` element to point to your custom handler. It would look something like this:
+
+ ```html
+ <video controls id=""vidPlayer"" width=""420"">
+ <source src=""VideoHandler.ashx?id=A5E262F8-6465-41C1-BD34-42EBCB492C87"" type=""video/mp4"">
+ Your browser does not support HTML5 video.
+ </video>
+ ```
+
+3. **Ensure Proper Streaming**: If you need to support features like seeking within the video, you should also implement support for range requests in your HTTP handler. You will need to handle the `Range` header and return the appropriate byte range in your response.
+
+The above solution provides a straightforward way to retrieve and stream videos stored in a SQL Server FileStream using HTML5 video controls.
+
+[catatan: informasi tidak tersedia] parts related to handling range requests or specific implementation details regarding the streaming mechanism. For further reading, you might want to look for information on how to handle byte ranges in HTTP responses, which is crucial for video streaming."
+P1-138780,"Question title: how can i get selected value in jquery auto suggest plugin
+Tags: jquery, jquery-plugins
+Question body: Here i'm using a auto-suggest plugin,
+
+i'm facing a problem with getting the selected value.
+
+var data = {items: [
+{value: ""21"", name: ""Mick Jagger""},
+{value: ""43"", name: ""Johnny Storm""},
+{value: ""46"", name: ""Richard Hatch""},
+{value: ""54"", name: ""Kelly Slater""},
+{value: ""55"", name: ""Rudy Hamilton""},
+{value: ""79"", name: ""Michael Jordan""}
+]};
+
+$(""#search_query_top"").autoSuggest(data.items, {
+ selectedItemProp: ""name"",
+ selectionLimit: 1, 
+ searchObjProps: ""name"",
+ startText: ""Search by name,"",
+ resultClick: function(items){ console.log(items);}
+});
+
+Please, Can any one help me regarding this,
+
+Here is the documentation for plugin
+
+Similar Question from stack overflow
+
+Thanks","Here is my solution for you :
+
+//this will store all the results.
+var mySearchResult = {};
+$(""#search_query_top"").autoSuggest(data.items, {
+ selectedItemProp: ""name"",
+ selectionLimit: 3, 
+ searchObjProps: ""name"",
+ startText: ""Search by name,"",
+ //each time i add a new item, i store it in the mySearchResult object
+ selectionAdded: function(item){mySearchResult[(item.clone().find(""a"").remove().end().text())] = true},
+ //each time i remove an item, i delete if from mySearchResult and i remove the item from the visual.
+ selectionRemoved: function(item){delete mySearchResult[(item.clone().find(""a"").remove().end().text())]; item.remove();}
+});
+
+$('#sbmButton').click(function(e){
+
+ var tab = [];
+ for(var k in mySearchResult){
+ tab.push(k); 
+ }
+
+ alert(tab.join(""\n""));
+
+});
+
+A last bug still appear, the very first item you add is not removed from the display list items.
+
+You can check this on this WORKING DEMO.
+I'll try to see what's going on about the little bug.
+
+Hope it helped you.
+
+EDIT : Check out the other answer that find a more ""friendly"" way to do the same things. You'll have to do some changes, but i think this is the best way.
+I really find this plug-in a bit tricky for finding this values. Finally i don't recommend this one.","To fix the problem of retrieving the selected value in the jQuery auto-suggest plugin you are using, you can modify the `resultClick` function within your autoSuggest initialization. You should ensure that your selected item properties are set correctly. Here's how you can adjust your code:
+
+1. Make sure your `resultClick` function is handling the selected item appropriately:
+ - You might want to alert or log the value using the correct property, which seems to be `name` in your case.
+
+Here's an example:
+
+```javascript
+$(""#search_query_top"").autoSuggest(data.items, {
+ selectedItemProp: ""name"",
+ selectionLimit: 1, 
+ searchObjProps: ""name"",
+ startText: ""Search by name,"",
+ resultClick: function(item) { 
+ // Assuming item is what you receive as the selected object
+ console.log(item); // Log the entire object
+ alert('You selected: ' + item.name + ' with ID: ' + item.value); // Access the selected item's name and value
+ }
+});
+```
+
+:
+
+- In one example, the `select` event of jQuery's UI Autocomplete plugin allows retrieving the selected item using `ui.item` which provides access to both the `label` and `value` of the selected suggestion. Although your case is specifically for an auto-suggest plugin, similar logic is applied where the selected value can typically be accessed through the properties of the item passed to the callback function, similar to how it was demonstrated with `selectedItem.label` and `selectedItem.value` in and.
+
+This should help you retrieve the selected value when an item is clicked in your auto-suggest input. If any additional features or properties need to be addressed, [catatan: informasi tidak tersedia] that part."
+P1-407696,"Question title: Convert 3D model to SceneJS JSON, including texture
+Tags: json, textures, blender, scenejs
+Question body: Motive
+
+I'm trying to create a small demo application using WebGL. I chose to use SceneJS, because it seemed an easy framework and would more than suffice for this purpose.
+
+I have downloaded a couple of .blend models (Amy Rose, amongst others) and exported them as a Collada (.dae) file using Blender. Then I used scenejs-pycollada to convert them to a json model. 
+
+I just spent a couple of hours getting the scenejs-pycollada convertor to work. Apparently getting those Python dependencies to work in Windows isn't that easy if you've never used Python before. ;)
+
+Problem
+
+But now I'm stuck (again). My problem is that the models don't have any textures or materials. 
+
+I used the Seymour Plane Example of SceneJS. The model I converted is hardly visible. It is black and doesn't seem to respond to the lighting in the scene. If I load the plane and the model together, I can see the model is loaded, because its arms and legs are sticking out of the plane.
+
+Now I followed a couple of tutorials that would let me export the texture as a PNG image. I then modified the texture file name in the JSON model to match the file name, but it doesn't help.
+
+So I hope someone can help me to find a way to export Blender models (or other common 3D models) to the JSON format used by SceneJS, including the textures.
+
+Any other method of loading models in SceneJS will do too, as long as it works.
+
+If one 's got a link to free downloads of body/figure JSON models, that would help for now, but I rather learn how this works. :)
+
+I'm using
+
+Windows 7 Home Premium 64bit
+
+Python 2.7 (Windows 32bit) 
+I chose the 32 bit version, because of seemingly better support for libraries, and more available installers. At first I mixed up 32 and 64 bit and it caused me trouble, but now everything seems to work (except for the textures, that is).
+
+Blender 2.59
+
+SceneJS 0.8.0
+
+My workflow
+
+In Blender I export the models to Collada (*.dae) files, and then convert them to Raw JSON using scenejs-pycollada. This gives me a JSON file with two objects in it. The first seems to be the scene, the second the model. I keep the second and put it in a Javascript variable that is used in the code of the SceneJS example. The model ends with the properties , ""type"": ""library"", ""parent"": ""Scene"" which I need to remove from the code to make it load at all.","I'm actually the author of scenejs-pycollada. Let me see if I can help you :)
+
+I see you're using version 0.8 of SceneJS... Things have been rather in flux, so it might actually easiest to pull the 2.0 branch of SceneJS from github and scenejs-pycollada from my personal repo. I was basically targeting SceneJS 0.9 for the first release of scenejs-pycollada, but that version never got officially released. Also, in the long run you won't have to rewrite everything if you just switch over now...
+
+The problematic windows compile is also a big thorn, I really wish the numpy devs would fix this up for you windows folk. Once SceneJS 2.0 is released I'll release an official version of scenejs-pycollada that comes packaged with all the necessary dependencies for windows.
+
+So, feel free to comment on this answer or update your question. I'll try to keep an eye on it.
+
+P.S. Alternatively, if you're really frustrated I actually have a second blender exporter at https://github.com/rehno-lindeque/Blender-WebGL-exporter, but I don't recommend using this one - it's very outdated. The only other scenejs collada exporter was deprecated a long time ago.
+
+P.P.S. There's also and example and some test models in scenejs-pycollada itself. If you just want a quick model to play with, check out https://github.com/rehno-lindeque/scenejs-pycollada/tree/master/example although admittedly it's not the prettiest model ever.
+
+P.P.P.S. Actually one of the reasons why the Amy Rose model wasn't working well for you is because scenejs-pycollada didn't support multiple materials yet. I'm quickly adding some support for this tonight.","To resolve the issue with exporting 3D models from Blender to SceneJS JSON format while retaining textures, here's a step-by-step guide that addresses various aspects of the process, specifically focusing on ensuring textures are included correctly.
+
+### Step 1: Prepare Your Model in Blender
+
+1. **Apply Textures**: Make sure that you have applied the textures correctly in Blender. Go to the Material settings and ensure that your textures (usually PNG or JPG) are assigned to the model properly.
+
+2. **Check UV Mapping**: Ensure that your model has proper UV mapping. Without UV mapping, textures won't display as expected.
+
+3. **Bake Textures (Optional)**: If your model uses complex shaders, consider baking the textures to create a simple diffuse texture that you can easily apply afterwards.
+
+### Step 2: Export from Blender
+
+1. **Export as Collada (.dae)**:
+ - Go to `File` > `Export` > `Collada (.dae)`.
+ - In the export settings, ensure ""Include UV Textures"" is checked.
+ - Once exported, make note of where the `.dae` file is saved.
+
+### Step 3: Use scenejs-pycollada for Conversion
+
+1. **Install Dependencies**: Ensure that you have all required dependencies installed for `scenejs-pycollada`. This includes any relevant Python packages (like `lxml` or `numpy`) that might be necessary for the converter to work correctly.
+
+2. **Convert the Collada File**:
+ - Run the appropriate command in your terminal to convert the `.dae` file:
+ ```bash
+ python path/to/scenejs-pycollada.py input.dae output.json
+ ```
+ - This generates a JSON representation of your model.
+
+### Step 4: Modify the JSON Output
+
+1. **Textures Path**:
+ - Open the generated JSON file. Locate the sections where textures are referenced. Check the `""textures""` property and make sure the paths to the texture files are correct relative to your project (e.g., `""textures/your_texture.png""`).
+ - If textures are not included, ensure they are saved in the same directory or update the path accordingly.
+
+2. **Clean Up the JSON**:
+ - Other than removing the `{""type"": ""library"", ""parent"": ""Scene""}` line, double-check that any required material properties exist, like `""diffuse""` or `""map""` for your textures. You may need to reconstruct these manually if the conversion doesn’t handle them properly.
+
+### Step 5: Load in SceneJS
+
+1. **Use Javascript to Load the Model**:
+ - Make sure you have a valid SceneJS setup in your HTML file (including the `SceneJS` library).
+ - Use the following code snippet to load your model:
+
+ ```javascript
+ SceneJS.createNode({
+ type: ""scene"",
+ nodes: [
+ {
+ type: ""lookAt"",
+ eye: { x: 0, y: 2, z: 5 },
+ center: { x: 0, y: 0, z: 0 },
+ up: { x: 0, y: 1, z: 0 },
+ nodes: [
+ {
+ type: ""model"",
+ id: ""myModel"",
+ src: ""path/to/your/output.json"",
+ // Add other necessary parameters such as materials here
+ }
+ ]
+ }
+ ]
+ });
+ ```
+
+### Step 6: Debug and Troubleshoot
+
+1. **Check Console for Errors**: If the model is still not loading correctly, inspect the console in your browser’s developer tools for any errors related to loading textures or models.
+
+2. **Test with Simple Models**: If all else fails, try exporting a simpler model with a basic texture applied to see if the issue is with the specific model you are testing.
+
+### Additional Resources
+
+- **SceneJS Documentation**: Consult the SceneJS documentation for additional details on how to set up environments and use materials.
+- **Blender Tutorials**: If you're unsure about any specific Blender features, consider following tutorials tailored to modeling and exporting with Collada.
+- **Community Forums**: Engage with forums or communities around SceneJS and Blender, as members could have tackled similar issues.
+
+By following these steps and ensuring proper preparation and configuration, you should be able to successfully export your Blender models into SceneJS JSON format, complete with textures."

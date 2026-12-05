@@ -1,0 +1,1242 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-402733,"Question title: Multiple Inner Join from tables with millions of rows
+Tags: mysql
+Question body: I have a mysql database with multiple tables ""InnoDB"" with millions of row in it. Let say, The majority of interactions with tables are simple select/insert statements. But i have to make some Inner joints for statistics purpose.
+
+I have two servers with Master/Slave replication. Master is for write only and slave for read to separate the queries manually without using a loadbalancer like ProxySQL ... And it works fine for the simple queries.
+
+Servers specs :
+
+CPU : Intel Xeon E5-1630v3 - 4c/8t - 3.7 GHz/3.8 GHz 
+RAM : 64 GB ECC 2133 MHz
+Latency between the two servers is 1ms (measured)
+
+The problem is when i run the statistic module, i got like 99% of CPU usages and queries take a lot of time. Ex : 1 INNER JOIN take 2 or 3 sec (With indexes) but when i launch a lot of them, it can take up to 90 sec.
+
+Its clear to me that i have to add more servers and build an architecture around with a load balancer. but before i dive to this, can anyone suggest me a working solution for my situation please.
+
+Thanks in advance.","Q: MySQL Long First Query Time
+A: <p>The first time you perform a query after starting the server, nothing is cache, so the query needs to fetch stuff from disk.  All subsequent queries that access the same parts of the same tables will be much faster because of caching.  This is ""normal"".</p>
+
+<p>If you have the ""Query cache"" enable (it is probably enabled by default), then the second time you run <em>exactly</em> the same query, it will <em>instantly</em> find the result from the Query cache.  By ""exactly"" I mean that not so much as a blank space has changed.  Nearly all ""production"" servers are better off turning off the Query cache.</p>
+
+<p>innodb_buffer_pool_size should be about 70% of available RAM.  Changing the value won't affect a SELECT against a cold cache, but might help/hurt subsequent runs.  This does not seem to be relevant in your case, since the second run was quite fast.</p>
+
+<p>Please provide <code>EXPLAIN SELECT ...</code> so we can see how the optimizer decided to execute them.</p>
+
+<p><code>LIKE '%c:35∆%'</code> -- cannot use an index because of the leading wild card.</p>
+
+<p>What is <code>item_ids</code>?</p>
+
+<p><code>item_attribute</code> is an EAV schema pattern.  It sucks.  Both the queries are ugly, and scalability hurts.  It may help <em>some</em> to get rid of the <code>id</code> and make a compound PRIMARY KEY from a suitable combination of the other fields.  The hope is to use the PRIMARY KEY which is clustered with the data instead of having to bounce from the secondary key.  <a href=""http://mysql.rjweb.org/doc.php/e","Q: How should mysql be optimized/tuned for lots of writes and few reads (100:1). Read perf reqd
+A: <p>Indexes are going to slow the writes, but are necessary for read performance, so as few as you can get away with to support the reads.  Is your <a href=""http://dev.mysql.com/doc/refman/5.0/en/innodb-index-types.html"" rel=""nofollow noreferrer"">clustered index</a> going to cause a lot of slow down?</p>
+
+<p>Another possibility is to read from a separate database/table from your writes and opt for eventual consistency - that may not be possible in your case.</p>
+","Q: MySQL Tuning - Advice on actual conf
+A: <p>Rate Per Second=RPS - Suggestions to consider for your my.cnf [mysqld] section</p>
+
+<pre><code>general_log=0  # from 1 - turn ON, only WHEN NEEDED and turn OFF ASAP.
+read_rnd_buffer_size=256K  # from 8M to reduce handler_read_rnd_next RPS
+read_buffer_size=1M  # from 2M to conserve RAM
+innodb_lru_scan_depth=100  # from 1024 to reduce CPU cycles used every SECOND
+query_cache_type=0  # from 1 for OFF, since you are NOT using QC, conserve CPU
+thread_cache_size=256  # from 907 to reduce mgmt overhead for more reasonable size
+sort_buffer_size=2M  # from 64M to reduce per connection RAM requests
+join_buffer_size=6M  # from 64M to reduce per connection RAM requests
+table_open_cache=4000  # from 400 to reduce opened_tables RPS
+</code></pre>
+
+<p>your present innodb_buffer_pool_size at 18G is reasonable for your 12GB of data with room to support additional data before expanding will be needed.</p>
+
+<p>From OS command prompt, 
+ulimit -n 65536   would dynamically enable more Open Files</p>
+","Q: How should mysql be optimized/tuned for lots of writes and few reads (100:1). Read perf reqd
+A: <p>I think you need to consider partitioning. It's pretty much the only way to scale writes. MySQL has <a href=""http://dev.mysql.com/tech-resources/articles/performance-partitioning.html"" rel=""nofollow noreferrer"">native support</a> for this from 5.1 and onwards, but it's also quite possible to roll your own solution. The latter is much more complicated, so if possible I'd recommend using the built-in support. However, considering your excessive write load, it might not be enough. It's hard to give you more detailed advice without knowing how the data is structured, though.</p>
+","Q: MYSQL Slow Insertion and Update in Big Database
+A: <blockquote>
+  <p>query_cache_size = 1024M
+  query_cache_type = 1</p>
+</blockquote>
+
+<p>Those are <em>bad</em>.  Everytime you write something to a table, the Query cache needs to have all references to that table removed.  1G is <em>much</em> too big; 50M is what I recommend.  Also, unless you have demonstrated a need for the Query cache, I recommend turning it OFF.</p>
+
+<p>On the other hand, ""Query cache efficiency: 97.0% (3M cached / 3M selects)"" says that you are using the QC, and it is effective.  So perhaps you should leave it on, but shrink the size.</p>
+
+<p>As for loading -- Are you 'replacing' the table?  Or adding to a table.  If you are replacing, then load into a new table, then RENAME TABLE to put it into place.</p>
+
+<blockquote>
+  <p>tmp_table_size = 1G
+  max_heap_table_size = 512M</p>
+</blockquote>
+
+<p>These are dangerously high.  If multiple threads needed tmp tables at the same time, you could run out of RAM.  Put them back to the defaults.</p>
+
+<p>""Temporary tables created on disk: 28%"" cannot necessarily be improved by increasing those settings.  If there are TEXT or BLOB columns, tmp tables will go to disk.  If you like, show us SHOW CREATE TABLE and the naughty SELECTs.</p>
+
+<p>""Run OPTIMIZE TABLE to defragment tables for better performance"" -- That tool always says that.  It is almost always bogus advice.</p>
+
+<p>Are you loading only via LOAD DATA?  You also mentioned UPDATE; please elaborate.</p>
+
+<p>"""
+P3-545372,"Question title: Best way to structure a mysql+nodejs+express app
+Tags: javascript, mysql, node.js, module
+Question body: I use mysql (without sequelize) and generally create the connection in a module.export function which I then require from other files like so:
+
+var db;
+module.exports={
+getConnection = function (){return new Promise(function(resolve, reject){
+// db = mysql connection stuff
+resolve(db)
+});}, 
+//other database related operations similarly
+}
+
+Now, I want to separate everything for example, I want to have a userModel that will have a few database operations related to users which will just import the db connection and so on;
+But what is the optimal way of achieving this? Thanks.","Q: How to correctly write module in Node.JS?
+A: <p>No you didnt do it correclty. What you have done you have exported it as an default but you want to export named functions. You can do it like:</p>
+<pre><code>const mysql = require(&quot;mysql&quot;);
+
+let connection = mysql.createConnection({
+  host: &quot;81.19.215.6&quot;,
+  user: &quot;voltclou_site&quot;,
+  password: &quot;yogO{6,F@8WS&quot;,
+  database: process.env.database
+});
+
+connection.connect(function(err) {
+  if (err) {
+    console.error(&quot;[DATABASE] Error connecting: &quot; + err.stack);
+    return;
+  }
+  console.log(&quot;[DATABASE] Connected as id &quot; + connection.threadId);
+});
+
+async function runQuery(query, values) {
+  return new Promise((resolve, reject) =&gt; {
+    connection.query(query, values, function(error, results) {
+      if (error) return reject(error);
+      return resolve(results);
+    });
+  });
+}
+
+module.exports = {
+  connection,
+  runQuery
+};
+</code></pre>
+","Q: How to organize communication with database in Node.Js?
+A: <p>You can use npm modules for achieving the async task with MySQL.
+I recommended to choose <strong>sequilize</strong> or <strong>jm-ez-mysql</strong>. If you go with <strong>jm-ez-mysql</strong> then your code structure like</p>
+
+<p><strong>server.js</strong></p>
+
+<pre><code>require('./config/database.js');
+</code></pre>
+
+<p><strong>./config/database.js</strong></p>
+
+<pre><code>const sql = require('jm-ez-mysql');
+
+// Init DB Connection
+const connection = My.init({
+  host: process.env.DBHOST,
+  user: process.env.DBUSER,
+  password: process.env.DBPASSWORD,
+  database: process.env.DATABASE,
+  dateStrings: true,
+  charset: 'utf8mb4',
+  timezone: 'utc',
+  multipleStatements: true,
+});
+
+module.exports = {
+  connection,
+};
+</code></pre>
+
+<p>After that, you can use MySQL asynchronously. </p>
+
+<p><strong>./exercise.js</strong></p>
+
+<pre><code>const sql = require('jm-ez-mysql');
+
+const exerciseUtil = {};
+
+exerciseUtil.searchUserById = async (id) =&gt; {
+  try {
+    // table name, db fields, condition, values
+    const result = await sql.first('users', ['id, name, email'], 'id = ?', [id]);
+    return result; // Which return your result in object {}
+  } catch (err) {
+    console.log(err);
+    throw err;
+  }
+};
+
+module.exports = exerciseUtil;
+
+</code></pre>
+
+<p>I hope it helps.
+Happy Coding :)</p>
+","Q: What is the best way to handle nodejs database async functions
+A: <p>I would suggest using the second option, or rather a similar approach to the second option. I believe the code is much easier to read and simpler to maintain. You'll also end up with a fraction of the number of lines of code.</p>
+
+<p>It's also worth nothing that many database modules such as <a href=""https://www.npmjs.com/package/mysql2"" rel=""nofollow noreferrer"">mysql2</a> and <a href=""https://www.npmjs.com/package/mongodb"" rel=""nofollow noreferrer"">mongodb</a> return promises directly, so there's no need to create wrapper functions, that is you won't need to maintain a load of funcName1, funcName2.. etc.</p>
+
+<p>for example using mysql2:</p>
+
+<pre><code>const mysql = require('mysql2/promise');
+const connection = await mysql.createConnection({
+    host: 'localhost',
+    user: 'some_user',
+    password: '***',
+    database: 'test_db'
+});
+
+let [users] = await connection.query('select * from users');
+let [accounts] = await connection.query('select * from accounts');
+
+console.log( { users, accounts })
+</code></pre>
+
+<p>If you wish to create promisified wrapper functions for a generic db access proc, have a look at <a href=""https://nodejs.org/dist/latest-v8.x/docs/api/util.html#util_util_promisify_original"" rel=""nofollow noreferrer"">Util.promisify</a>, this allows you to cut down on boilerplate code.</p>
+
+<p>e.g.</p>
+
+<pre><code>const dbQuery = util.promisify(db.query);
+</code></pre>
+
+<p>Then you can use like</p>
+
+<pre><code>let result = await dbQuery(param1, param2...);
+</code></pre>
+
+<p>As","Q: Node.js MySQL model designing
+A: <p>What you are looking for is called an ORM (Object-relational mapping) <a href=""https://mongoosejs.com/"" rel=""nofollow noreferrer"">Mongoose</a> is one for MongoDB (Which is a NOSQL document oriented database)</p>
+<p>There are other ORMs for relational databases that work with Node.js, The most popular right now is <a href=""http://docs.sequelizejs.com/"" rel=""nofollow noreferrer"">Sequelize</a> which I have personally used and recommend.</p>
+<p>With Sequelize you can put your models in different files just like Mongoose however in order to load them on, you need to add them with a simple script inside your index.js</p>
+<p>Imagine the following Workspace:</p>
+<pre><code>--models/
+----User.js
+----Permissions.js
+--index.js
+</code></pre>
+<p>And your model definitions should be something like this:</p>
+<p>User.js</p>
+<pre><code>const UserModel = (sequelize, Sequelize) =&gt; {
+    const {INTEGER, STRING, FLOAT, BOOLEAN, DATE} = Sequelize
+    const User = sequelize.define('User', {
+        UserId: {type: INTEGER, primaryKey: true, autoIncrement: true},
+        Username: {type: STRING, primaryKey: true, allowNull: false},
+        Password: STRING
+    })
+    return User
+}
+
+module.exports = UserModel
+</code></pre>
+<p>Permissions.js</p>
+<pre><code>const PermissionsModel = (sequelize, Sequelize) =&gt; {
+    const {INTEGER, STRING, FLOAT, BOOLEAN, DATE} = Sequelize
+    const Permissions = sequelize.define('Permissions', {
+        Role: {type: STRING, allowNull: false},
+        ControllerAddress: {type: STRING, allowNull: false}
+    })
+    return Permissions
+}
+
+module.exports = PermissionsModel
+</code","Q: Return node.js sql result to other file
+A: <p>in the first file you should require your other file to be able to use its functions.
+and since it returns a promise you can use await to get the result.</p>
+<p>app.js</p>
+<pre><code>const express = require(&quot;express&quot;);
+const app = express();
+const path = require(&quot;path&quot;);
+const query = require(&quot;./db.js&quot;);
+const router = express.Router();
+
+var db=require(&quot;../node_js/db.js&quot;);
+
+
+app.set(&quot;view engine&quot;,&quot;pug&quot;);
+
+app.listen(3000, () =&gt; {
+  console.log(&quot;Application started and Listening on port 3000&quot;);
+});
+
+app.use(express.static(__dirname));
+
+app.get(&quot;/&quot;, async (req, res) =&gt; {
+  let sql_result=await query(&quot;SELECT * FROM test&quot;);  //here should i get my sql result
+  res.render(&quot;test&quot;,{title:&quot;Card&quot;,details:sql_result});
+});
+</code></pre>
+<p>and the db.js</p>
+<pre><code>module.exports = function query(sql){
+  return new Promise(function(resolve,reject){
+  var connection=db;
+  connection.query(sql,function(err,rows,fields){
+    if(err){
+      return reject(err);
+    }
+    resolve(rows[randomRow(0,rows.length)]);
+    });
+  });
+}
+</code></pre>
+"
+P3-535234,"Question title: What role do modules play in writing code that is less memory-intensive?
+Tags: vba
+Question body: At work, I'm venturing into the world of VBA to try to make a spreadsheet template, which will run a report when a command button is clicked.
+
+On several occasions I have encountered an ""Out of Memory"" run-time error, which has been easily fixed by jigging with the code using combinations of suggestions by other users on this site!
+
+However, I am now curious about how to make codes less memory-intensive. In particular, do modules help make code less memory-intensive and, if so, how should I use them effectively in this regard? For example, should I assign a Sub to each module or would that be overkill?","Q: Excel VBA code execution dramatically faster after breaking <ESC> and resuming or swapping to another application
+A: <p>The following will help you understand how writing to the Status Bar without a simple check can significantly slow your process down.</p>
+<p>Imagine you're running a loop, from 1 to 200,000. Your status bar needs to tell the user how far through the loop you are, just as a whole percentage - for example:</p>
+<blockquote>
+<p>Progress: 14%</p>
+</blockquote>
+<p>If you update the status bar every iteration of the loop, you write to the status bar 200,000 times.</p>
+<p>If you only update each time the value being written changes, you will only need to write it 101 times (0%, 1% - 100%).</p>
+<p>You can see the effect of this difference with the following:</p>
+<pre><code>Sub test_status_bar()
+
+    ' declare variables
+    Dim sb_start As Long, sb_end As Long, i As Long
+    
+    'set loop parameters
+    sb_start = 1
+    sb_end = 200000
+    
+    'start stopwatch
+    t = Now()
+    
+    'start loop
+    For i = 1 To sb_end
+    
+        'update status bar with percentage of loop complete
+        updatestatusbar &quot;Progress: &quot; &amp; Int(i / sb_end * 100) &amp; &quot;%&quot;
+        
+    Next
+    
+    'advise how long it took
+    Debug.Print &quot;First pass (purely writing to statusbar) took &quot; &amp; Format((Now() - t), &quot;hh:mm:ss&quot;)
+    
+    'start stopwatch
+    t = Now()
+    
+    'start loop
+    For i = 1 To sb_end
+    
+        'update status bar with percentage of loop complete","Q: Better way of coding a RAM in Verilog
+A: <p>Both forms are valid, depending on the type of pipelining you want.  I always recommend following the Xilinx RAM coding guidelines -- it's a good way to ensure that the code synthesizes into proper FGPA constructs.  </p>
+
+<p>For example, your example 1 would synthesize into into Xilinx BRAM (i.e., dedicated Block Ram), since it is synchronous read, and your example 2 would synthesize into Xilinx Distributed Ram (since it is asynchronous read).  </p>
+
+<p>See the coding guidelines in Xilinx document UG901 (Vivado Design Suite User Guide), in the RAM HDL Coding Techniques section.  It also has a good description of the difference between synchronous read and asynchronous read for RAMs.</p>
+","Q: How do i fix runtime error 7 Out of memory in an Excel macro
+A: <p>I 'm not sure this will solve the problem, but you could try this.<br />
+Omit the <code>For</code> loop and everything inside it. Replace it with this:</p>
+<pre><code>Range(&quot;A2&quot;) = WorksheetFunction.Concat(Range(&quot;A2:A&quot; &amp; lastRow))
+Range(&quot;A3:A&quot; &amp; lastRow).EntireRow.Delete
+</code></pre>
+<p>As far as I understand, this will produce the same result.
+I suggest that you tested it in <strong>a copy</strong> of your file though, not the original.</p>
+","Q: Macro Running Out Of Memory When Run Twice
+A: <p>There are a couple of tips to speed up your macro and make it use less memory (less selecting, copying pasting). For a start it would be better to loop through your sheets rather than one long script for every one.</p>
+
+<pre><code>Dim arrShts As Variant, arrSht As Variant
+arrShts = Array(""NCR's"", ""CR's"", ""PO's"")
+For Each arrSht In arrShts
+    Worksheets(arrSht).Activate
+    'rest of your code'
+Next arrSht
+</code></pre>
+
+<p>In the array add any other sheets you need to run the script on</p>
+
+<p>Declaring variables is recommended also:</p>
+
+<pre><code>Dim masterws As Worksheet
+Set masterws = Sheets(""Master Report"")
+
+masterws.Activate
+masterws.Range(""A1"").Formula = PartNumber
+</code></pre>
+
+<p>I haven't been able to do this 100% accurately, but you could limit your code  down to something like the following</p>
+
+<pre><code>Private Sub Worksheet_BeforeDoubleClick(ByVal Target As Range, Cancel As Boolean)
+Cancel = True
+Application.ScreenUpdating = False
+Application.EnableEvents = False
+Column = Target.Column
+Row = Target.Row
+
+PartNumber = Cells(Row, 2).Value 'capture target part number for filtering
+PartDesc = Cells(Row, 7).Value 'capture target part description
+PartNumberWildCard = ""*"" &amp; PartNumber &amp; ""*"" 'add wildcards to allow for additional terms
+
+Dim arrShts As Variant, arrSht As Variant, lastrw As Integer
+Dim masterws As Worksheet
+Set masterws = Sheets(""Master Report"")
+
+masterws.Cells.Clear 'clear old master report
+arrShts = Array(""NCR's"", ""","Q: VBA Run-time Error 7 Out of Memory
+A: <p>Thank you so much for your answers, I found the solution!</p>
+
+<p>Turns out an easy fix was to truncate some numbers as they were very large (15+ decimal digits), and now it pumps through like a charm.</p>
+
+<p>Thank you for your time!</p>
+
+<p><strong>UPATE:</strong></p>
+
+<p>Always make it a point to add <code>Option Explicit</code> in your code and declare your variables explicitly. You can follow these steps to configure, so the editor adds this line automatically. In this manner, you are aware and able to manage the variables, handle datatypes with respect to their memory allocations.</p>
+
+<blockquote>
+  <p>a. In the Visual Basic Editor, click on Tools and then click on Options.</p>
+  
+  <p>b. Check Require Variable Declaration.</p>
+</blockquote>
+
+<p>It would have been pretty nice for VBA compiler to through a bit more <em>expressive</em> error message (e.g. value too large) instead of plain old general <em>out of memory</em> for cases like this. Anyway following is the link explaining possible reasons causing this error.</p>
+
+<p><a href=""https://msdn.microsoft.com/en-us/library/office/gg264506.aspx"" rel=""nofollow"">More memory was required than is available, or a 64K segment boundary was encountered. This error has the following causes and solutions:</a></p>
+
+<blockquote>
+  <p>You have too many applications, documents, or source files open. Close
+  any unnecessary applications, documents, or source files that are
+  open.</p>
+  
+  <p>You have a module or procedure that's too large.</p>
+  
+  <p>Break large modules or procedures into smaller ones. This doesn't save memory, but"
+P3-962234,"Question title: Scaling Tigase XMPP server on Amazon EC2
+Tags: amazon-ec2, xmpp, tigase
+Question body: Does anyone have an experience running clustered Tigase XMPP servers on Amazon's EC2, primarily I wish to know about anything that might trip me up that is non-obvious. (For example apparently running Ejabberd on EC2 can cause issues due to Mnesia.)
+
+Or if you have any general advice to installing and running Tigase on Ubuntu.
+
+Extra information:
+
+The system I’m developing uses XMPP just to communicate (in near real-time) between a mobile app and the server(s). 
+
+The number of users will initially be small, but hopefully will grow. This is why the system needs to be scalable. Presumably for a just a few thousand users you wouldn’t need a cc1.4xlarge EC2 instance? (Otherwise this is going to be very expensive to run!)
+
+I plan on using a MySQL database hosted in Amazon RDS for the XMPP server database.
+
+I also plan on creating an external XMPP component written in Python, using SleekXMPP. It will be this external component that does all the ‘work’ of the server, as the application I’m making is quite different from instant messaging. For this part I have not worked out how to connect an external XMPP component written in Python to a Tigase server. The documentation seems to suggest that components are written specifically for Tigase - and not for a general XMPP server, using XEP-0114: Jabber Component Protocol, as I expected.
+
+With this extra information, if you can think of anything else I should know about I’d be glad to know.
+
+Thank you :)","Q: Openfire performance on EC2
+A: <p>There are several references to Openfire <a href=""http://community.igniterealtime.org/message/172145#172145"" rel=""nofollow"">handling those and larger numbers</a> of concurrent users on a single server.</p>
+
+<p>There is <a href=""http://www.igniterealtime.org/about/OpenfireScalability.pdf"" rel=""nofollow"">document on scalability</a> from 2007 that shows 50000 users supported on version 3.2.  The current release is 3.7.1.  Don't forget that that also means a much slower machine than anything you are likely to run on today.</p>
+
+<p>You also have to take into account what features of XMPP you will be using, but simple messaging should be able to easily handle the numbers you are referring to.</p>
+","Q: Recommended EC2 instance size for an Ejabberd cluster
+A: <p>eJabberd can use lots of memory but doesn't use a lot of CPU so memory is the biggest consideration.  It really depends how many connections you're talking about.  100k+ connections you will need a large instance at least.</p>
+
+<p>From <a href=""http://metajack.wordpress.com/2008/08/26/choosing-an-xmpp-server/"" rel=""noreferrer"">MetaJacks blog</a> (The creater of <a href=""http://strophe.im/"" rel=""noreferrer"">Strophe</a>, the Javascript XMPP library)  </p>
+
+<p>""For Chesspark, we use over a gig of RAM for a few hundred connections.  Jabber.org uses about 2.7GB of RAM for its 10k+ connections.""</p>
+
+<p>A large instance has 7.5GB of RAM, which isn't enough for 100k+ connections.  I'd say you're looking at a 2-3 server cluster of Large instances or a High Memory Instance.</p>
+
+<p>HVM is only really needed when you need hardware support that is not provided by the software virtual machine (e.g. Graphics card processing).  Not required for Memory or CPU.</p>
+","Q: XMPP server in Amazon EC2
+A: <p>To my knowledge there is no XMPP server with automatic clustering.You should be aware that automatic clustering with XMPP is extremely difficult because it is a connected protocol and it cannot be totally transparent, unless you only want to support HTTP (XMPP over BOSH).</p>
+
+<p>You will end up with question like: what do you do with running TCP/IP connection when you want to remove a node ? Do you want to migration session when adding a node ? What do you do with running TCP/IP connection.</p>
+
+<p>ejabberd has good clustering support however and it runs extremely well on EC2 and is very stable. This is your best bet.</p>
+
+<p>OpenFire to my knowledge is not an option with no real, largely available clustering support.</p>
+","Q: Should we choose XMPP or self-made server？
+A: <p>When building internet based systems you should always try and use standardised protocol's, that's why the IETF is there, to ensure interoperability.</p>
+
+<p>Despite the occasional comment that XMPP is difficult to use it's really not at all, it's simply streaming XML and therefore very extensible. Take a look at the list of libraries already available and I'm sure you'll be up and running with XMPP chat in just a few hours.</p>
+
+<p>On servers, my recommendation would be ejabberd for high traffic, Prosody for ease of use and Isode for a commercial solution.</p>
+
+<p>Another option is to use an XMPP hosting provider like ProcessOne, Cleartext for example.</p>
+","Q: Handling 5M concurrent sessions using ejabberd on AWS
+A: <p>ejabberd Business Edition has a different clustering mechanisms. It is not based on Mnesia replication. eBE even have a completely different back-end for session that do not rely on Mnesia at all. It is much more scalable, especially when you target system in terms of millions concurrent users and can indeed avoid this ""Mnesia overloaded"" issue.
+The more nodes you add in your cluster, the more overhead you will with internode trafic with Mnesia. There is a level at which adding new nodes will have no effect.</p>
+
+<p>The other benefit of eBE is that it comes with support from the developers that have built ejabberd. If something goes wrong at that scale, you need a lot of expertise to make the system still run fine (or even recover).</p>
+
+<p>And finally, as for the sizing and the tuning, it really depends the use case, what the client are doing, usage patterns, etc. You need to benchmark at that level to ensure that you can at least reach the volume you target (knowing that even the best scenarii will behave differently under load).</p>
+"
+P3-105930,"Question title: DateFormatter returning string with incorrect language
+Tags: ios, swift, iphone, nsdateformatter
+Question body: I'm trying to show a formatted date at my device's language but it keeps showing in English (even though the device is set to Portuguese).
+
+At my ViewController I created a date:
+
+let todaysDate: Date = Date()
+
+And I call this function (that it's an extension of Date):
+
+func getFullDate() -> String {
+ let dateFormatter = DateFormatter()
+ dateFormatter.dateFormat = ""dd MMMM yyyy""
+ dateFormatter.calendar = Calendar.current
+ dateFormatter.locale = Locale.current
+ return dateFormatter.string(from: self)
+}
+
+The output is always in English:
+
+08 March 2019
+
+I also checked if the Locale.current is correct in the terminal and I got:
+
+▿ en_BR (current)
+
+I don't want to define the language hardcoded because I want to support other languages, but it's not working. Could you please give me any tips on how to solve this?","Q: DateTime supported language for formatting?
+A: <p>You can use <a href=""http://msdn.microsoft.com/en-us/library/system.globalization.cultureinfo.getcultures.aspx"" rel=""nofollow""><code>CultureInfo.GetCultures</code></a> to get all supported cultures.</p>
+
+<pre><code>CultureInfo[] cultures = CultureInfo.GetCultures(CultureTypes.AllCultures &amp; ~CultureTypes.NeutralCultures);
+string allTranslatedJanuaries = 
+    string.Join(Environment.NewLine, cultures.Select(c =&gt;
+        String.Format(""{0}: {1}"", c.EnglishName, c.DateTimeFormat.GetMonthName(1))));
+</code></pre>
+
+<p>Here's a demo: <a href=""http://ideone.com/9CUjK"" rel=""nofollow"">http://ideone.com/9CUjK</a></p>
+
+<p>On my server 352 cultures are installed, upon ideone only 112.</p>
+","Q: Where is the correct place to do culture-specific date/currency formatting for asp.net mvc views?
+A: <p>If you want to support browser language put this in your web.config:</p>
+
+<pre><code>&lt;globalization culture=""auto"" /&gt;
+</code></pre>
+
+<p>And in your view:</p>
+
+<pre><code>&lt;%= Html.Encode(DateTime.Now.ToString()) %&gt;
+</code></pre>
+
+<p>ACCEPT-LANGUAGE request header will be used to set the culture and format the date accordingly.</p>
+","Q: What are some good ways to customize date/time display format for different localization
+A: <p>When you localize your app you usually create <code>strings.xml</code> files for each language your app shall support in <code>/src/main/res/</code>, where <code>values/</code> contains mostly english files and in <code>values-de</code> or <code>values-cn</code> german or chinese for instance. When you define a string resource with your format there, you can simply read that out and pass that format to your date formatter.</p>
+
+<p>With this, you can simply add new languages without changing any line in your code.</p>
+","Q: ASP.NET Core how do you format dates by a visitors localisation?
+A: <p>Seems you didn't add support cultures for <code>RequestLocalizationOptions</code>:</p>
+
+<pre><code>var supportedCultures = new[]
+{
+    new CultureInfo(""en-US""),
+    new CultureInfo(""fr""),
+    new CultureInfo(""en-GB""),
+    new CultureInfo(""zh-TW""),
+    // ...
+};
+
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(""en-GB""),
+    SupportedCultures = supportedCultures,
+    SupportedUICultures = supportedCultures
+});
+</code></pre>
+","Q: Unable to parse DateTime-string with AM/PM marker
+A: <h1><em>java.time</em></h1>
+<p>You can build a case-insensitive parser using <code>DateTimeFormatterBuilder</code>. Since a date-time parsing/formatting type (e.g. <code>DateTimeFormatter</code>, <code>SimpleDateFormat</code> etc.) is <code>Locale</code>-sensitive, you should always use a <code>Locale</code> with such a type. I've used <code>Locale.ENGLISH</code> because your date-time string has AM/PM marker in English.</p>
+<pre><code>import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.util.Locale;
+import java.util.stream.Stream;
+
+public class Main {
+    public static void main(String args[]) {
+        DateTimeFormatter dtf = new DateTimeFormatterBuilder()
+                                .parseCaseInsensitive()
+                                .appendPattern(&quot;M/d/uu H:m:s a&quot;)
+                                .toFormatter(Locale.ENGLISH);
+        
+        //Test
+        Stream.of(
+                &quot;9/1/10 11:34:35 AM&quot;,
+                &quot;9/1/10 11:34:35 am&quot;,
+                &quot;09/1/10 11:34:35 AM&quot;,
+                &quot;9/01/10 11:34:35 Am&quot;
+        ).forEach(s -&gt; System.out.println(LocalDateTime.parse(s, dtf)));;
+    }
+}
+</code></pre>
+<p><strong>Output:</strong></p>
+<pre><code>2010-09-01T11:34:35
+2010-09-01T11:34:35
+2010-09-01T11:34:35
+2010-09-01T11:34:"
+P3-372952,"Question title: In a list with two values seperated by a delimiter, accessing the second field in the second column
+Tags: python, list
+Question body: I have the following code, and would like the most efficient method of returning the subject, for any given teacher:
+
+Note: the list alldata holds the data in the format:
+
+['Mr Moose : Maths', 'Mr Goose: History', 'Mrs Marvin: Computing']
+
+in which 'Mr Moose: Maths' is the first element in the list. 
+I wish to get at Maths and History and Computing, for any given teacher that is searched for. 
+
+Code
+
+#Search for a teacher, and return the subject they teach
+""""""File contents
+Mr Moose : Maths
+Mr Goose: History
+Mrs Cook: English
+
+""""""
+
+alldata=[]
+col_num=0
+teacher_names=[]
+delimiter="":""
+
+def main():
+ with open(""teacherbook.txt"") as f:
+ for line in f.readlines():
+ alldata.append((line.strip()))
+ print(alldata)
+
+ print()
+ print()
+
+ for x in alldata: 
+ teacher_names.append(x.split(delimiter)[col_num].strip()) 
+
+ teacher=input(""Enter teacher you are looking for:"")
+ if teacher in teacher_names: 
+ print(""..and the subject they teach is:"",teacher_names[2])
+ else:
+ print(""No"")
+
+main()
+
+I'd be interested to know if this code could just be fixed by adding a simple line to where I have teacher_names[2] and/or any solution that is more elegant, i.e shows how to search a file directly for a given name (e.g. Mr Moose) and returns the next field (in this case Maths). The process here does seem arduous as opposed to what it would be using csv handling.","Q: Searching a List of strings in a SQL column?
+A: <p>You can use <code>like</code> operator.</p>
+
+<pre><code>select title from table_name where author like '%Harry,%' or author like '%,Harry%'
+</code></pre>
+
+<p>Above solution is to be assumed you want those comma separated list that contains 'Harry'. I would suggest below solution. Which will work same as <code>string_split</code> function in <strong>sql server</strong>.</p>
+
+<pre><code>select t.title 
+from table_name t, unnest(string_to_array(t.author , ',')) s(val)
+where trim(s.val) = 'Harry'
+</code></pre>
+
+<p>See <a href=""https://www.db-fiddle.com/#&amp;togetherjs=bzj4AGD4r5"" rel=""nofollow noreferrer"">dbFiddle</a>.</p>
+","Q: Python searching a dataset
+A: <p>Thank you for being honest and telling us that this is a homework question. StackOverflow discourages straight-up giving out answers to homework questions, but we can guide you towards the correct answer.</p>
+
+<p>With regards to ""amend the dataset for processing"": This implies that the data is not currently in a consistent format. The first thing you need to do is look at the data you've been given, and decide the best representation for the data.</p>
+
+<p>I'd recommend a columnar tab-delimited data file- this is easily created in Microsoft Excel by placing the data in a spreadsheet, and saving it as text. (Excel will complain that it will lose all the various things that make it a spreadsheet instead of a text file, but that's okay- you want a text file.) Save the updated file.</p>
+
+<p>Excel produced what's called a <em>tab-delimited text file</em>: a 2-dimensional grid of data (like the shape of a spreadsheet), represented with one row of data per line (rephrased, the <em>linebreak symbol</em> is used to separate rows of data, which text editors interpret as a command to start writing on a new line), and the tab character (written in Python within an escaped string as <code>\t</code>, but really a single character of its own) separating cells within each row. This is also known as <em>tab-separated values</em>, or TSV. Closely related is <em>comma-separated values</em>, or CSV, which is another option in Excel. CSV can also stand for <em>character-separated values</em>, which is the general term for any text file representing a grid of data by using some character (',' for comma-separated, '\t' for tab-separated) to separate records.</p>
+
+<p>CSVs are a very common file format","Q: Python searching a dataset
+A: <p>This is how I would go about it:</p>
+
+<pre><code>staff_details = [[""Prof. Liam Maguire"",""Head of School"",""Academic"",""MS127"",""75605"",""lp.maguire@ulster.ac.uk""],
+                 [""Prof. Martin McGinnity"",""Director of Intelligent Systems Research Centre"",""Academic"",""MS112"",""75616"",""tm.mcginnity@ulster.ac.uk""],
+                 [""Dr Laxmidhar Behera"",""Reader"",""Academic"",""MS107"",""75276"", ""l.behera@ulster.ac.uk""],
+                 [""Dr  Girijesh Prasad"",""Professor"",""Academic"",""MS137"",""75645"",""g.prasad@ulster.ac.uk""],
+                 [""Dr  Kevin Curran"",""Senior Lecturer"",""Academic"",""MS130"",""75565"",""kj.curran@ulster.ac.uk""],
+                 [""Mr Aiden McCaughey"",""Senior Lecturer"",""Academic"",""MG126"",""75131"",""a.mccaughey@ulster.ac.uk""],
+                 [""Dr Tom Lunney"",""Postgraduate Courses’ Co-ordinator (Senior Lecturer) "",""Academic"",""MG121D"",""75388"",""tf.lunney@ulster.ac.uk""],
+                 [""Dr Heather Sayers"",""Undergraduate Courses’ Co-ordinator (Senior Lecturer) "",""Academic"",""MG121C"",""75148"",""hm.sayers@ulster.ac.uk""],
+                 [""Dr  Liam Mc Daid"",""Senior Lecturer"",""Academic"",""MS016"",""75452"",""lj.mcdaid@ulster.ac.uk""],
+                 [""Mr Derek Woods"",""Senior Lecturer"",""Academic"",""MS134"",""75380"",""dn.woods@ulster.ac.uk""],
+                 [""Dr Ammar Belatreche"",""Lecturer"",""Academic"",""MS104"",""75185"",""a.belatreche@ulster.ac.uk""],
+                 [""Mr Michael Callaghan"",""L","Q: Python How to find a word but not exactly the same between two list?
+A: <p>Using <code>re.search</code></p>
+
+<p><strong>Ex:</strong></p>
+
+<pre><code>import re
+
+split_data = ['Java Programmer',
+              'Candidate must possess at least Bachelor Degree in Engineering (Computer/Telecommunication), Computer Science/Information Technology or equivalent.',
+              'similar job','Software Developer','Data Scientist']   
+related_str = ['related','recommended','similar']
+
+toSearch = re.compile(""("" + ""|"".join(related_str) + "")"")
+for i in split_data:
+    if toSearch.search(i):
+        print(i)
+
+#OR
+print([i for i in split_data if toSearch.search(i)])
+</code></pre>
+
+<p><strong>Output:</strong></p>
+
+<pre><code>similar job
+['similar job']
+</code></pre>
+",
+P3-332287,"Question title: Async $cacheFactory with $http and $resource
+Tags: javascript, angularjs, http, cachefactory
+Question body: I am attempting to implement an async cache on top of $resource using $cacheFactory. 
+
+Poking around in the $http source it appears to support returning promises from the cache. I would assume that after that I could simply resolve the promise with cache data or reject it and let $http do its thing, which then would put data back in the cache. Problem is.. I just doesn't work. Does $http ACTUALLY support promises?
+
+https://github.com/angular/angular.js/blob/master/src/ng/http.js#L895
+
+ if (cache) {
+ cachedResp = cache.get(url);
+ if (isDefined(cachedResp)) {
+ if (isPromiseLike(cachedResp)) {
+ // cached request has already been sent, but there is no response yet
+ cachedResp.then(removePendingReq, removePendingReq);
+ return cachedResp;
+ } else {
+ // serving from cache
+ if (isArray(cachedResp)) {
+ resolvePromise(cachedResp[1], cachedResp[0], shallowCopy(cachedResp[2]), cachedResp[3]);
+ } else {
+ resolvePromise(cachedResp, 200, {}, 'OK');
+ }
+ }
+ } else {
+ // put the promise for the non-transformed response into cache as a placeholder
+ cache.put(url, promise);
+ }
+ }
+
+This is were $http handles the caching, as you can see it does actually check if a promise is returning (Line #898). But it appears that both resolving or reject simply clears the request from the pending queue. How do I actually send the data or single $http to continue the request?
+
+Here is a Plunker of about what I'm trying to accomplish.
+
+http://plnkr.co/edit/TwXumrAunG9b5JKo5OlB?p=preview","Q: AngularJS how to caching request with $http and $cacheFactory
+A: <p>The problem was with the URL which you are passing to get the cache.</p>
+
+<p>This works.</p>
+
+<pre><code>myApp.factory(""sample"", [""$http"", ""$q"", ""$cacheFactory"", sample]);
+
+function sample($http, $q, $cacheFactory) {
+    function getData() {
+        var url = ""http://whatever ..."";
+
+        return $http.get(url, {
+            params: {
+                Id: 10
+            },
+            cache: true
+        })
+        .then(function(response) {
+            // trying to get the cached data
+            var cache = $cacheFactory.get(""$http"");
+            var data = cache.get(url+""?id=10""); // cacheFactory will store the cache data with full URL including params so your key should have the params
+            return response.data;
+        })
+        .catch(function(error) {
+            return $q.reject(error);
+        });
+    }
+
+    return {
+        getData: getData
+    };
+}
+</code></pre>
+
+<p>cacheFactory will store the cache data with full URL including params so your key should have the params.</p>
+
+<p><code>cache.get(url+""?id=10"");</code></p>
+","Q: Promise behavior with angular
+A: <p><code>.then</code> and <code>.catch</code> are the async ""equivalent"" of <code>try</code>/<code>catch</code>. When you <code>.catch</code> something, it means that you ""handled"" it. </p>
+
+<p>In <code>doAsyncCall</code> you are handling the ""exception"" (which is a promise rejection) and returning <code>errorData.data</code> as <code>data</code> to the next <code>.then</code>. If you want to ""re-throw"", then <code>return $q.reject(errorData.data)</code>.</p>
+
+<p>In <code>doAsyncCallDeferred</code> you are explicitly rejecting a promise.</p>
+
+<p>By way of example, the following are equivalent to their users:</p>
+
+<pre><code>function doAsyncCallDeferred() {
+    var deferred = $q.defer();
+    $http.get(""http://httpstat.us/500"")
+        .then(function(response){
+           deferred.resolve(response.data);
+        })
+        .catch(function(errorData) {
+           deferred.reject(errorData.data);
+        });
+    return deferred.promise;
+}
+
+function doAsyncCall() {
+    return $http
+             .get(""http://httpstat.us/500"")
+             .then(function(response){
+                return response.data;
+             })
+             .catch(function(errorData){
+                return $q.reject(errorData.data);
+             });
+
+}
+</code></pre>
+","Q: $http promise always returns original promise?
+A: <p>You don't need to create a <code>deferred</code> object.  Instead, you can just return the result from <code>$http.post</code>.  $http.post returns a promise that happens to have an extra two methods (success and failure).</p>
+
+<pre><code>function login(email, password) {
+  return $http.post('/api/auth', {
+    email: email,
+    password: password
+  })
+  .then(function (data) {
+    var newData = translateData(data);
+    //now the data will be passed to the next promise
+    return newData;
+  })
+  .catch(function (reason) {
+    /*do stuff with failure*/
+    //Now the rejection reason will be propagated to the next promise
+    return $q.reject(reason);
+  });
+}
+
+login()
+  //You should get your data here.
+  .then(function (data) { console.log(data); }) 
+  .catch(function (reason) { console.log(reason); });
+</code></pre>
+
+<p>You may be interested to read this <a href=""http://www.codeducky.org/promises-danger-angular-noop/"" rel=""nofollow"">blog post</a> which explains how to propagate data and rejection reasons through a promise chain.</p>
+","Q: $http promise always returns original promise?
+A: <p>I would have written it with the error response as 2nd callback of the 'then' method (my example below). This way the error callback will only get called if there is an error with that $http request.</p>
+
+<pre><code>function login (email, password) { 
+   var deferred = $q.defer();
+   $http.post('/api/auth', {
+     email: email,
+     password: password
+   })
+   .then(function (data) {
+     return deferred.resolve(data);
+   }, function (message) {
+     return deferred.reject(message);
+   });
+   return deferred.promise;
+}
+</code></pre>
+
+<p>The way you have done it - using catch() - means it will get called if anything goes wrong in a promise chain. Hence, catch() would most likely be used at the end of several promises. For example, Something like this</p>
+
+<pre><code>CustomerService.login(email, password)
+   .then(getUserData)
+   .then(setUpAccount)
+   .catch($log.error);
+</code></pre>
+
+<p><a href=""http://blog.xebia.com/2014/02/23/promises-and-design-patterns-in-angularjs/"" rel=""nofollow"">See this great post, which explains it far better than I did</a></p>
+
+<p>Also, check out the docs on <a href=""https://docs.angularjs.org/api/ng/service/$q"" rel=""nofollow"">promises</a>, the section on 'The Promise API'</p>
+","Q: Angular js interceptor that returns a cached response
+A: <p>To convert a rejected promise to a fulfilled promise <strong>return</strong> a value in the <code>onRejection</code> handler.</p>
+
+<p>Conversely, to convert a fulfilled promise to a rejected promise <strong>throw</strong> a value in the <code>onFulfilled</code> handler.</p>
+
+<p>For more information, see <a href=""https://stackoverflow.com/questions/34324153/angular-execution-order-with-q"">Angular execution order with <code>$q</code></a></p>
+"
+P3-839278,"Question title: Firefox compatible CSS3 animation
+Tags: css
+Question body: I'm trying to convert this CSS3 webkit animation to be cross-browser compatible - mainly in Firefox.
+
+It appears that the CSS3 elements are supported but I've had no luck. Any advice would be appreciated please!
+
+Plunkr: http://plnkr.co/edit/UlLIcnQRAsjY5CGEvKxq?p=catalogue
+
+ .site__title {
+ color: #f35626;
+ background-image: -webkit-linear-gradient(92deg,#f35626,#feab3a);
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+ -webkit-animation: hue 60s infinite linear;
+ background-image: -moz-linear-gradient(92deg,#f35626,#feab3a);
+ -moz-background-clip: text;
+ -moz-text-fill-color: transparent;
+-moz-animation: hue_m 60s infinite linear;
+ }
+
+@-webkit-keyframes hue {
+ from {
+ -webkit-filter: hue-rotate(0deg);
+ }
+
+ to {
+ -webkit-filter: hue-rotate(-360deg);
+ }
+}
+
+ @-moz-keyframes hue_m{
+ from { -moz-filter: hue-rotate(0deg); }
+ to { -moz-filter: hue-rotate(-360deg); }
+ }","Q: CSS3 animation is not working
+A: <p>CSS3 animations are not supported in IE9, which explains why it doesn't work in IE9. The same will apply for Safari,it may help to also give the versions of each browser. Please refer to this list of supported features: <a href=""http://caniuse.com/css-animation"" rel=""nofollow"">http://caniuse.com/css-animation</a></p>
+","Q: CSS3 animation is not working
+A: <p>While CSS3 animations are supported in IE9, SVG animations are not even supported in IE11 and it's hard to tell whether they will ever be. You probably have to either rely on animated HTML elements or use JavaScript which will not benefit from the hardware acceleration used to render CSS animations but still might be a viable solution.</p>
+
+<p>Another idea would be to prerender it and deploy it as a gif, either every time or only in IE.</p>
+
+<p>Source: <a href=""http://caniuse.com/#feat=svg-smil"" rel=""nofollow"">http://caniuse.com/#feat=svg-smil</a></p>
+","Q: CSS3 animation is not working
+A: <p>I would suggest using raphaeljs javascript library. It has great capability in animating svg. </p>
+
+<blockquote>
+  <p>Raphael currently supports Chrome 5.0+ Firefox 3.0+, Safari 3.0+,
+  Opera 9.5+ and Internet Explorer 6.0+</p>
+</blockquote>
+
+<p><a href=""http://raphaeljs.com/"" rel=""nofollow"">http://raphaeljs.com/</a></p>
+
+<p><a href=""http://raphaeljs.com/playground.html"" rel=""nofollow"">http://raphaeljs.com/playground.html</a> - quick preview.</p>
+","Q: background-image for firefox in CSS3 animations
+A: <p>If you're asking about the lack of cross-fade interpolation between different images, that's a very new addition to the spec that's not widely supported yet.</p>
+","Q: background-image for firefox in CSS3 animations
+A: <p>This is not working because Firefox does not support animations on background images. Background-image is not animatable. Chrome has its own implementation but you won't get it working Firefox. <a href=""https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_animated_properties"" rel=""nofollow"">https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_animated_properties</a></p>
+"
+P3-561030,"Question title: How can we close a toggle menu with an outside click
+Tags: javascript, html, css, navigation-drawer, nav
+Question body: I'm new to coding, I am have a made a decent looking website (https://garibpathshala.in/) with a toggle nav menu for mobiles.
+
+is there any way so that if we click outside the menu it'll close the menu.
+
+Please have a look at my code and help me :)
+
+HTML
+
+ <ul class=""header-nav-links"">
+ <li class=""active""><a href=""https://garibpathshala.in"">HOME</a></li>
+ <li><a href=""#projects_section"">PROJECTS</a></li>
+ <li><a href=""#meet_the_team_section"">TEAM</a></li>
+ <li><a href=""#about_us_section"">ABOUT</a></li>
+ <li><a href=""https://gallery.garibpathshala.in"">GALLERY</a></li>
+ <li><a href=""https://contact.garibpathshala.in"">CONTACT</a></li>
+ <li><a href=""https://donate.garibpathshala.in"">DONATE</a></li>
+ <li><a href=""https://join.garibpathshala.in"">JOIN US</a></li>
+ </ul>
+ 
+ <div class=""burger"">
+ <div line1></div>
+ <div line2></div>
+ <div line3></div>
+ </div>
+
+JS
+
+const burger = document.querySelector("".burger"");
+const navLinks = document.querySelector("".header-nav-links"");
+const links = document.querySelectorAll("".header-nav-links li"");
+
+//Toggle Nav
+burger.addEventListener(""click"", () => {
+ navLinks.classList.toggle(""open"");
+
+//Animate Links
+links.forEach((link, index) => {
+ if (link.style.animation) {
+ link.style.animation = """"
+ }else{
+ link.style.animation = `navLinkFade 0.5s ease forwards ${index / 7+0.2}s`;
+ }
+});
+});
+
+Here is a screenshot of the nav menu","Q: Close toggle menu after clicking outside of it and on a link
+A: <p>The simplest way is to add an Event Listener in the whole document and use the conditional to see where you are clicking. Here's a Codepen with this logic: <a href=""https://codepen.io/alac1984/pen/RwNVKOe"" rel=""nofollow noreferrer"">https://codepen.io/alac1984/pen/RwNVKOe</a></p>
+
+<p>HTML:</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;meta name=""viewport"" content=""width=device-width, initial-scale=1""&gt;
+&lt;link rel=""stylesheet"" href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css""&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;!-- Simulate a smartphone / tablet --&gt;
+&lt;div class=""mobile-container""&gt;
+
+&lt;!-- Top Navigation Menu --&gt;
+&lt;div class=""topnav""&gt;
+  &lt;a href=""#home"" class=""active""&gt;Logo&lt;/a&gt;
+  &lt;div id=""myLinks""&gt;
+    &lt;a href=""#news""&gt;News&lt;/a&gt;
+    &lt;a href=""#contact""&gt;Contact&lt;/a&gt;
+    &lt;a href=""#about""&gt;About&lt;/a&gt;
+  &lt;/div&gt;
+  &lt;a href=""#"" class=""icon"" id=""myButton""&gt;
+    &lt;i id=""itag"" class=""fa fa-bars""&gt;&lt;/i&gt;
+  &lt;/a&gt;
+&lt;/div&gt;
+
+&lt;div style=""padding-left:16px""&gt;
+  &lt;h3&gt;Vertical Mobile Navbar&lt;/h3&gt;
+  &lt","Q: How to close menu by clicking outside the div JavaScript/Jquery
+A: <p>You can use bind to the <code>click</code> event on body and then check that the event path does not include the nav menu:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>(function() {
+            var hamburger = {
+                navToggle: document.querySelector('.nav-toggle'),
+                nav: document.querySelector('nav'),
+
+                open: function (e) {
+                    e.preventDefault();
+                    this.navToggle.classList.add('expanded');
+                    this.nav.classList.add('expanded');
+                },
+                close: function (e) {
+                    e.preventDefault();
+                    this.navToggle.classList.remove('expanded');
+                    this.nav.classList.remove('expanded');
+                }
+            };
+
+            hamburger.navToggle.addEventListener('click', function (e) {
+                if (hamburger.nav.classList.contains('expanded')) {
+                  hamburger.close(e);
+                } else {
+                  hamburger.open(e);
+                }
+            });
+            
+            hamburger.nav.addEventListener('click', function (e) {
+                hamburger.open(e);
+            });
+            
+                        
+           document.addEventListener('click', function (e) {
+                if (e.path.indexOf(hamburger.navToggle) &lt; 0 &amp;&amp; e.path.indexOf(hamburger.nav) &lt; 0) {
+                  hamburger.close(e);
+                }
+            });
+
+    }());</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><code>.nav2 {
+    -webkit-transition: left 0.5s ease;
+    -moz-transition: left 0.5s ease;
+    -ms-transition: left 0.5s ease;
+    -o-transition: left 0.5s ease;
+    transition: left 0.5s ease;
+","Q: Click anywhere outside of menu to close menu
+A: <p>You can try this one. The one that you were missing is <code>stopPropagation()</code></p>
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>jQuery(document).ready(function($){
+    $('.btn-open-menu').click(function (e) {
+    e.stopPropagation();
+        $('header').addClass('open');
+     $('html').addClass('open');
+      $('html, body').addClass('noscroll');
+
+    });
+
+    $('.link-menu').click(function () {
+        $('header').removeClass('open');
+      $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+    $('.btn-close-menu').click(function (e) {
+     e.stopPropagation();
+        $('header').removeClass('open');
+     $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+  
+      $('.btn-open-menu2').click(function () {
+        $('header').addClass('open');
+     $('html').addClass('open');
+        $('html, body').addClass('noscroll');
+    });
+
+    $('.link-menu').click(function () {
+        $('header').removeClass('open');
+      $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+    $('.btn-close-menu2').click(function () {
+        $('header').removeClass('open');
+     $('html').removeClass('open');
+      $('html, body').removeClass('noscroll');
+      
+    });
+
+    $(document).click(function() {
+      $('header').removeClass('open');
+     $('html').removeClass('open');
+     $('html, body').removeClass('noscroll');
+});
+
+});</code></pre>
+<pre class=""snippet-code-css lang-css prettyprint-override""><","Q: Click outside nav to close
+A: <p>The code works fine, there are only two minor tweaks to make it work completely:</p>
+
+<ol>
+<li><p>Attach the <code>click</code> event listener to the <code>document</code> and not to the <code>body</code>.</p>
+
+<pre><code>$(document).on(""click"", function() {
+   $('#navwrapper').removeClass('is-visible');
+}); 
+</code></pre>
+
+<p>Right now you only have one element (<code>#cd-nav</code>) in the <code>body</code>, and it has <code>position:absolute</code>; That means that it is taken out of the regular flow of the document, ""emptying"" the <code>body</code>, that will have a height of 0 and you will never be able to click on it. So attach the event handler to the <code>document</code> instead of the <code>body</code>. </p>
+
+<p>Note: This many not be necessary on the real page, as I guess that you will have more content that will occupy the window, but it applies for the demo that you posted in the question.</p></li>
+<li><p>Stop propagation of events when the element that opens the menu is clicked.</p>
+
+<pre><code>$('.cd-nav-trigger').on('click', function(e){
+    e.preventDefault();
+    e.stopPropagation();
+</code></pre>
+
+<p>The click event will bubble to the <code>body</code> and the <code>document</code>, so even if the trigger displays it, then the event will bubble up and the <code>click</code> event handler of the document will hide it. You want to stop the propagation to avoid that.</p></li>
+</ol>
+
+<hr>
+
+<p>You can see it working in this code (find the changes by looking for the comment <","Q: Sidebar nav - click outside of side nav that closes the sidebar
+A: <p>Put this code inside the <code>hamburger_cross()</code> function block</p>
+
+<pre><code>// on document click...
+$(document).on(""click"",function() {
+    // If mobile nav is open...
+    if (isClosed === true) {
+        // Close
+        overlay.hide();
+        trigger.removeClass('is-open').addClass('is-closed');
+        isClosed = false;
+    }
+});
+</code></pre>
+
+<p>I haven't tested this, but as far as I can see it should work as expected.</p>
+"
+P3-810361,"Question title: H5Screate_simple throws exception: dims rank is invalid
+Tags: hdf5
+Question body: I just started experimenting with HDF5 to see if I can use it in a new project. I'm getting the following exception from a call to H5Screate_simple: dims rank is invalid.
+
+I'm developing in Eclipse with Scala with Maven on OS X. I'm using this example to build my test. Here is the failing snippet:
+
+def failTest() {
+ val rank: Int = 2
+ val dimSizes = Array[Long](1, 1)
+ val maxDimSizes = Array[Long](1, 1)
+
+ val dataSpaceID = H5.H5Screate_simple(rank, dimSizes, maxDimSizes)
+}
+
+Searching for the error message I found the code that throws the exception here, see line 81. This indicates the length of the dimSizes array does not match the value of rank, but in the snippet above the both are obviously 2. I wondered if this could be some problem with the Array object in Scala (though I've never had problem passing arrays to java functions before). So I wrote a test snippet in Java ...
+
+public static void failTest() throws Exception {
+ int rank = 2;
+ long[] dims = { 1, 1 };
+ long[] mdims = { 1, 1 };
+
+ long dataSpaceID = H5.H5Screate_simple(rank, dims, mdims);
+
+}
+
+I get the same exception. It all seems pretty straight forward, but I can't see any problem. Can anyone help on this?","Q: Spark UDF has a runtime crash
+A: <p>You have some mismatches on versions, although it's 3.3.0 you are giving as an example <a href=""https://github.com/apache/spark/blame/7d7afb06f682c10f3900eb8adeab9fad6d49cb24/sql/api/src/main/scala/org/apache/spark/sql/catalyst/encoders/AgnosticEncoder.scala#L41"" rel=""nofollow noreferrer"">AgnosticEncoder</a> was introduced in 3.4.  That function <a href=""https://github.com/apache/spark/blame/7d7afb06f682c10f3900eb8adeab9fad6d49cb24/sql/api/src/main/scala/org/apache/spark/sql/catalyst/ScalaReflection.scala#L230"" rel=""nofollow noreferrer"">encoderForWithRowEncoderSupport</a> is introduced in 3.5.</p>
+<p>It suggests that you are using DBR 13 or 14 - you must <a href=""https://docs.databricks.com/en/release-notes/runtime/index.html"" rel=""nofollow noreferrer"">match the build version</a> of OSS spark with the base runtime version of the Databricks Runtime - 3.3.0 (you should use  3.3.2) is compatible with 12.2 LTS.</p>
+<p>As to why I mention DBR 13 (should be 3.4.x), Databricks often backports (or front runs) functionality from higher spark versions, in this case Databricks/Spark &quot;connect&quot; which introduces AgnosticEncoders.</p>
+","Q: HDF5 Real attribute writing in Fortran
+A: <p>A <a href=""https://stackoverflow.com/help/mcve"">Minimal, Complete, and Verifiable</a> example (MCVE) would help both yourself (to spot your mistake) and us to figure out what you are really doing.</p>
+
+<p>So in saying that, here's one. Please note there is <strong>no error checking</strong>, this is bad, bad, bad.</p>
+
+<pre><code>program fa
+
+    use hdf5
+
+    implicit none
+
+    character(len=8), parameter :: filename = ""test.h5""
+
+    integer(hid_t) :: file_id
+    integer(hid_t) :: attr_id
+    integer(hid_t) :: aspace_id
+    integer(size_t), dimension(1) :: adims = (/0/)
+
+    integer     :: ierr
+    real        :: re
+
+    re = 20.0
+
+    call h5open_f(ierr)
+    call h5fcreate_f(trim(filename), H5F_ACC_TRUNC_F, file_id, ierr)
+    call h5screate_f(H5S_SCALAR_F, aspace_id, ierr)
+    call h5acreate_f(file_id, 'Reynolds number', H5T_NATIVE_REAL, &amp;
+                     aspace_id, attr_id, ierr)
+    call h5awrite_f(attr_id, H5T_NATIVE_REAL, re, adims, ierr)
+    call h5aclose_f(attr_id, ierr)
+    call h5sclose_f(aspace_id, ierr)
+    call h5fclose_f(file_id, ierr)
+    call h5close_f(ierr)
+
+end program fa
+</code></pre>
+
+<p>If you compile, run then dump the file:</p>
+
+<pre><code>$ h5fc -o fa fa.f90
+$ ./fa
+$ h5dump test.h5
+","Q: HDFS API throws error when try to fetch data from it
+A: <p>1) ""how to check which method is not supported by current version of hadoop ""
+Programatically, you can catch the java.lang.NoSuchMethodError.
+So if you suspect that a method may not be implemented in the in the sofware you are using, surround the call in a try/catch and in catch do what you intend to do when this happens. </p>
+
+<p>2) ""how to migrate to correct version to get this working with best way without ruining my current configurations?"" Just check the hadoop API documentation for different versions, one after the other, and use the version you need. I have been there, Hadoop changes a lot (maybe not so much as Spark, but still), and this is the only solution. </p>
+
+<p>One piece of advice, once you find the version you need, stick to it. Future versions may come with supplementary feature implemented, but unless you really need something from a newer version, don't upgrade. (lesson learned the hard way). </p>
+","Q: HDFS API throws error when try to fetch data from it
+A: <p>1)As suggested by <strong>Matei Florescu</strong> in below answer, I have used try..catch to find which method is not supported by current version. <strong>Thanks Matei</strong>.</p>
+
+<p>2)For 2nd problem, I just changed the jar file versions to match with my hadoop system configuration(without changing it). I followed below steps:</p>
+
+<ol>
+<li>Check the hadoop version by typing <code>hadoop -version</code> in terminal or you can check it manually by browsing your HadoopRootDir(in my case usr/local/hadoop) where you can find jar files with version.</li>
+<li>Change the maven hadoop dependency version by editing in pom.xml file.In my case it was hadoop-hdfs,hadoop-yarn &amp; hadoop-mapred with version 2.7.2 which have changed to 1.2.1.</li>
+<li>Download and refactor all dependencies. In my case I was not able to download dependency by maven so I just downloaded one jar file i.e. <a href=""http://www.java2s.com/Code/Jar/h/Downloadhadoopcore112jar.htm"" rel=""nofollow noreferrer"">hadoop-core.jar</a> which covers everything for my version(1.2.1)</li>
+<li><p>I have removed all entries from pom.xml and added only one for hadoop-core.
+Here is my final pom.xml:</p>
+
+<p><code>&lt;?xml version=""1.0"" encoding=""UTF-8""?&gt;
+&lt;project xmlns=""http://maven.apache.org/POM/4.0.0"" 
+xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" 
+xsi:schemaLocation=""http://maven","Q: Creating a 3D array in C++ using passed in parameters
+A: <p>Do it like this:</p>
+
+<pre><code>    std::vector&lt;int&gt; array;
+
+    array.resize(Nx*Ny*Nz);
+
+    array[z*Ny*Nx + y*Nx + x] = value
+</code></pre>
+
+<p>It's nice to have the array[z][y][x] syntax, but supporting it is more trouble than it is worth.</p>
+"

@@ -1,0 +1,987 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-391156,"Question title: Hibernate Transactions and Concurrency Using attachDirty (saveOrUpdate)
+Tags: spring, spring-boot, hibernate, concurrency
+Question body: I have the following case where attachDirty saveOrUpdate() always tries to persist the entities when the transactional annotated method is called in burst.
+
+Is there a way to avoid this primary key constraint violation exception? I thought that saveOrUpdate() would persist if the entity is not yet created and update it otherwise.
+
+I used this ..orUpdate() instead of persist() as a way to handle these bursts.
+
+There is no data corruption actually. Because the first saveOrUpdate() does save 1 record for each entity as desired. The other persists are rejected by the database because of the primary key constraint violation.
+
+I researched about optimistic and pessimistic locking. I understood that these work after fetching an already existing record. Here the entities are new, not existing.
+
+How to approach this in a better way?","Q: detached entity on flush
+A: <p>Hibernate uses <code>FlushMode.AUTO</code> as the default and this is why you observe this behavior.</p>
+
+<p>Basically when <code>FlushMode.AUTO</code> is set, Hibernate will check if any entity state in the session is dirty prior to executing any query operation.  If dirty state is detected, it may opt to flush the state so that those changes will be reflected in the query results.  </p>
+
+<p>As a side note, Hibernate does have some optimizations to avoid always flushing should the query you're executing not have any dirty entity state which would influence the results</p>
+
+<p>You can disable this behavior by changing the flush mode type to <code>COMMIT</code>.  This basically will cause Hibernate not to flush any database changes until the transaction commits.  This may have some undesired side affects based on your usage, so be forewarned.</p>
+
+<p>If it's possible, I would suggest leaving the <code>FlushMode</code> alone unless absolutely necessary and optimize your repository code such that you gather all entity state from the database prior to persisting or merging entities if you can.</p>
+","Q: optimistic locking failed; nested exception is org.hibernate.StaleObjectStateException when persisting a record with Spring Data's CrudRepository
+A: <p>The JPA spec said that<br/>
+<code>The following types are supported for version properties: int, Integer, short, Short, long, Long, java.sql.Timestamp.</code></p>
+
+<p>There may be problem when you use java.util.Date type.</p>
+","Q: optimistic locking failed; nested exception is org.hibernate.StaleObjectStateException when persisting a record with Spring Data's CrudRepository
+A: <p>@Version annotation can also be used for Date Fields if your JPA provider supports that .But You would have to map the date field with @Temporal annotation too as below</p>
+
+<pre><code>@javax.persistence.Version
+@Temporal(TemporalType.TIMESTAMP)
+private Date updateTime;
+</code></pre>
+
+<p>For more details please visit below link</p>
+
+<p><a href=""http://www.byteslounge.com/tutorials/jpa-entity-versioning-version-and-optimistic-locking"" rel=""nofollow"">http://www.byteslounge.com/tutorials/jpa-entity-versioning-version-and-optimistic-locking</a></p>
+","Q: How to Prevent save to Database in Hibernate on transaction commit?
+A: <p>If the database not supported by Hibernate maybe the best solution is to throws hibernate and just using spring + jdbc template, so you have full control on it.</p>
+","Q: Force exception on non-transactional writes with Spring JPA Hibernate
+A: <p>It’s a try if a validating TransactionManager does the trick:
+<a href=""https://info.michael-simons.eu/2018/09/25/validate-nested-transaction-settings-with-spring-and-spring-boot/"" rel=""nofollow noreferrer"">https://info.michael-simons.eu/2018/09/25/validate-nested-transaction-settings-with-spring-and-spring-boot/</a></p>
+
+<pre><code>import org.springframework.boot.autoconfigure.transaction.PlatformTransactionManagerCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+
+@Configuration
+class TransactionManagerConfiguration {
+
+    @Bean
+    public PlatformTransactionManagerCustomizer&lt;AbstractPlatformTransactionManager&gt; transactionManagementConfigurer() {
+        return (AbstractPlatformTransactionManager transactionManager) -&gt; transactionManager
+            .setValidateExistingTransaction(true);
+    }
+}
+</code></pre>
+"
+P3-485991,"Question title: How to set up IIS 7 application pool identity correctly?
+Tags: c#, asp.net, asp.net-mvc-3, iis-7, ninject
+Question body: Having deployed my website to IIS7.5 I found one strange behaviour: when application pool identity is left to be ApplicationPoolIdentity by default (as recommended in IIS Application Pool Identities), Ninject seems to be ignored, as I get the following error, while creating the very first controller:
+
+ System.InvalidOperationException: An error occurred when trying to
+ create a controller of type
+ '..MainController'. Make sure
+ that the controller has a parameterless public constructor. --->
+ System.DirectoryServices.DirectoryServicesCOMException: An operations
+ error occurred.
+
+I tried to grant FullAccess to IIS AppPool\<MySiteAppPool> to the folder, containing the site (including all subfolders and files), but this did not change anything.
+
+However, when I set the application pool identity to any domain account (even a simple one, without administrative privilages, as well as without any access to the folder with the site), it works normally.
+
+Ninject is installed according to Setting up an MVC3 application tutorial through the NuGet package.
+
+I am not sure, if it's relevant, the site is supposed to work in a domain intranet with windows authentication.
+
+So, the only problem seems to be with the application pool identity. As far as I am eager to use the recommended way, I'd love to have the ApplicationPoolIdentity, not a domain account.
+
+What can this be connected with? Is it possible to mix all these together?
+
+Here is an SO thread with a similar issue: ASP.NET MVC 4 + Ninject MVC 3 = No parameterless constructor defined for this object. However no suitable answer there at all either.
+
+As a deleted comment suggested, I tried using NetworkSerive as the identity. And it worked properly. However, I guess this is not much better, than a non-privileged domain account.
+
+EDIT
+
+Suddenly found another dependency: the application pool identity is used for the windows authentication on sql server, though I expected the client-side user's credentials to be used there.
+
+Based on comments
+
+Agree that a remote sql server can be accessed with the authenticated credentials via impersonation.
+
+However it is still not clear what the problem is with ApplicationPoolIdentity and Ninject.
+
+The article mentiond at the very top of this question made me suppose that this could be caused by the fact, that virtual account has no user profile. This aspect remains unclear to me, as one can still enable IIS to load the user profile with the LoadUserProfile attribute. I can't get, what is IIS going to load, if there is no profile for the virtual account?
+
+It is said there:
+
+ IIS doesn't load the Windows user profile, but certain applications
+ might take advantage of it anyway to store temporary data. SQL Express
+ is an example of an application that does this. However, a user
+ profile has to be created to store temporary data in either the
+ profile directory or in the registry hive. The user profile for the
+ NETWORKSERVICE account was created by the system and was always
+ available. However, with the switch to unique Application Pool
+ identities, no user profile is created by the system. Only the
+ standard Application Pools (DefaultAppPool and Classic .NET AppPool)
+ have user profiles on disk. No user profile is created if the
+ Administrator creates a new Application Pool.
+
+ 
+ However, if you want, you can configure IIS Application Pools to load
+ the user profile by setting the ""LoadUserProfile"" attribute to ""true"".
+
+I found the following thread on serverfault.com:
+
+How can I assign active directory permission to the default app pool identity
+
+There it is also stated that app pool identity is unable to work as a network service, in particular, query the AD.","Q: IIS application using application pool identity loses primary token?
+A: <p>Through Microsoft Support I found out that we ran into the issue described in <a href=""http://support.microsoft.com/kb/2545850"" rel=""noreferrer"">Microsoft Knowledge Base article KB2545850</a>.  This only occurs when ApplicationPoolIdentity is used.  It occurs very easily, namely, after the machine account password is changed (which by default happens automatically every 30 days), and then IIS is restarted (e.g., through <code>iisreset</code>).  Note that the problem goes away after a reboot, according to Microsoft and our observations.</p>
+
+<p>According to Microsoft it is not possible to check if your Windows/IIS has gotten into this state.</p>
+
+<p>Microsoft has a hotfix attached to this KB article.  There is no indication when that hotfix will be rolled into an official delivery, and the hotfix is already 10 months old.  In our specific case, we decided to switch to NetworkService instead.</p>
+","Q: Which Identity option in IIS' Application Pool is considered best
+A: <blockquote>
+<p>ApplicationPoolIdentity uses a concept called <a href=""https://technet.microsoft.com/en-us/library/dd548356.aspx"" rel=""nofollow noreferrer"">Virtual Accounts</a>
+and is implemented to have App Pool isolation. <a href=""http://adopenstatic.com/cs/blogs/ken/archive/2008/01/29/15759.aspx"" rel=""nofollow noreferrer"">This</a> blog explains
+in detail about that.</p>
+</blockquote>
+<p>ApplicationPoolIdentity is the recommended approach to have proper isolation between each website/application pool in IIS 7 and onwards, so you can have code or files running for one website or app which can't be accessed by anyone else.</p>
+<p>But for your scenario where you need to access a resource on another server, when you use ApplicationPoolIdentity it uses the Machine identity only always. So the best approach is to use managed service account</p>
+<blockquote>
+<p>Managed Service Accounts are a great way to manage Services
+that need network access.  Let Windows take care of passwords and SPNs
+for you</p>
+</blockquote>
+<p>Please find more information <a href=""https://technet.microsoft.com/en-us/library/dd548356.aspx"" rel=""nofollow noreferrer"">here</a>, <a href=""https://weblogs.asp.net/owscott/managed-service-accounts-msa-and-virtual-accounts"" rel=""nofollow noreferrer"">here</a></p>
+<p>But this has problem as only one managed service account can be assigned to one Server. Even with Application Pool identity, it will be using the $machineaccount to access network resources.</p>
+<p>If you have to isolate network resources for each website/application, then your only way is to create the separate User Account for each website and manage that.</p>
+<p>Hope this helps!</p","Q: Access Denied in IIS 7.5 MVC application
+A: <p>You need to provide a service account to your ApplicationPool Identity that has the appropriate level of access. When you're using the Studio, it uses your user account for access so it's almost a given. When the application is installed onto IIS it uses the lowest possible level of access available, and that simply isn't enough. It isn't recommended that you open it wide up, but establishing a limited access service account for this specific purpose will allow the application to function without having to compromise system or personal accounts.</p>
+",,
+P3-455542,"Question title: Creating thousands of records in Rails
+Tags: ruby, database, optimization, activerecord, ruby-on-rails-3
+Question body: Let me set the stage: My application deals with gift cards. When we create cards they have to have a unique string that the user can use to redeem it with. So when someone orders our gift cards, like a retailer, we need to make a lot of new card objects and store them in the DB.
+
+With that in mind, I'm trying to see how quickly I can have my application generate 100,000 Cards. Database expert, I am not, so I need someone to explain this little phenomena: When I create 1000 Cards, it takes 5 seconds. When I create 100,000 cards it should take 500 seconds right?
+
+Now I know what you're wanting to see, the card creation method I'm using, because the first assumption would be that it's getting slower because it's checking the uniqueness of a bunch of cards, more as it goes along. But I can show you my rake task
+
+desc ""Creates cards for a retailer""
+task :order_cards, [:number_of_cards, :value, :retailer_name] => :environment do |t, args|
+ t = Time.now
+ puts ""Searching for retailer""
+ @retailer = Retailer.find_by_name(args[:retailer_name])
+ puts ""Retailer found""
+ puts ""Generating codes""
+ value = args[:value].to_i
+ number_of_cards = args[:number_of_cards].to_i
+ codes = []
+ top_off_codes(codes, number_of_cards)
+ while codes != codes.uniq
+ codes.uniq!
+ top_off_codes(codes, number_of_cards)
+ end
+ stored_codes = Card.all.collect do |c|
+ c.code
+ end
+ while codes != (codes - stored_codes)
+ codes -= stored_codes
+ top_off_codes(codes, number_of_cards)
+ end
+ puts ""Codes are unique and generated""
+ puts ""Creating bundle""
+ @bundle = @retailer.bundles.create!(:value => value)
+ puts ""Bundle created""
+ puts ""Creating cards""
+ @bundle.transaction do
+ codes.each do |code|
+ @bundle.cards.create!(:code => code)
+ end
+ end
+ puts ""Cards generated in #{Time.now - t}s""
+end
+
+def top_off_codes(codes, intended_number)
+ (intended_number - codes.size).times do
+ codes << ReadableRandom.get(CODE_LENGTH)
+ end
+end
+
+I'm using a gem called readable_random for the unique code. So if you read through all of that code, you'll see that it does all of it's uniqueness testing before it ever starts creating cards. It also writes status updates to the screen while it's running, and it always sits for a while at creating. Meanwhile it flies through the uniqueness tests. So my question to the stackoverflow community is: Why is my database slowing down as I add more cards? Why is this not a linear function in regards to time per card? I'm sure the answer is simple and I'm just a moron who knows nothing about data storage. And if anyone has any suggestions, how would you optimize this method, and how fast do you think you could get it to create 100,000 cards?
+
+(When I plotted out my times on a graph and did a quick curve fit to get my line formula, I calculated how long it would take to create 100,000 cards with my current code and it says 5.5 hours. That maybe completely wrong, I'm not sure. But if it stays on the line I curve fitted, it would be right around there.)","Q: rails find_or_create_by is slow when database contains 100k records
+A: <p><code>find_or_create_by</code> is nothing but simply <code>where</code> query with <code>limit 1</code> and if result is <code>NULL</code> it will fire <code>insert</code> query to return new object.</p>
+
+<p>If you have added indexing properly to columns then it will be faster as much as it is supposed to be.</p>
+
+<p>But for large database you described, I will suggest you to run such operations in background using <a href=""https://github.com/mperham/sidekiq"" rel=""nofollow noreferrer"">sidekiq</a>  </p>
+","Q: Rails model optimization
+A: <p>I think, you should use rails active_record query interface. you can use method find_or_create method for this: It will make your queries faster. change your method like this, and check the time difference: </p>
+
+<pre><code>def make_recipient_lists(numbers,options)
+    rejected_numbers = []
+    account = self.user.account
+
+    #caching recipients
+    current_recipients = self.recipients
+
+    numbers.each do |num|
+      self.recipients.find_or_create_by(number: num, account_id: account.id)      
+    end
+end
+</code></pre>
+
+<p>Hope it will help. Thanks.</p>
+","Q: rails large amount of data in single insert activerecord gave out
+A: <p>I found a solution:</p>
+
+<p>Inspired by Piemesons's suggestion, I chopped up the values to be included in one single insert into into groups of 10,000. so therefore having n/10000 .ceil many inserts. </p>
+
+<p>And it worked!</p>
+
+<p>It's still speedy and I am still not sure what configuration limitation was and is still preventing me to do a single insert with that size. if anyone knows, please do offer it as a comment so we can all learn from this. </p>
+
+<p>Best,</p>
+","Q: Memory exceeds in rails app in production (Deployed on Heroku)
+A: <p>Instead of returning all the 13k+ items at once you can return it in a batch. That way you won't be consuming as much RAM. I would suggest you to return the records in batches of 1000 using the function ""find_each"". You can check <a href=""http://api.rubyonrails.org/classes/ActiveRecord/Batches.html"" rel=""nofollow noreferrer"">this</a> link.</p>
+","Q: Algorithm for matching collection items in python
+A: <p>If you had many more cards then I'd suggest you put your data in a trie that can be searched efficiently.  So instead of having to check, say, red gems over and over again, you stop at each possible number of red gems and then look through the rest of the conditions from there.</p>
+<p>It isn't hard to write that code, and it would run just fine for 12 cards.  But my bet is that for just a dozen cards and 5 colors of gems, it would run much more slowly than a brute force approach.  Particularly if brute force was micro-optimized through using something like <code>numpy</code> or running under PyPy.</p>
+"
+P3-845661,"Question title: How can I use Twilio queues without agents having to dial in?
+Tags: twilio
+Question body: I'd like to have a support queue and a sales queue that call an available agent when there's someone in the queue. The way queue functionality is described in the Twilio docs, it seems that the only way to connect an agent and a caller is to have the agent call into the queue. Well, that's no good for a queue that would be empty for most of the time -- how would they know when to dial in?
+
+Is there a way for an agent to be called and then connected to the queue when someone is waiting?","Q: Twilio connecting an agent to a call in a queue
+A: <p>So, after some more research, I have this working now. Since I already started a bounty, I'll update with the answer that worked for me...</p>
+
+<p>My <code>javascript</code> ""Connect Agent to Call"" button should NOT have been calling my own endpoint to connect. Here's what it changed to:</p>
+
+<pre><code>Twilio.Device.connect({ To: 'Support', From: 'Agent' });
+</code></pre>
+
+<p>Then, that routes the call back through my ""Call"" controller, where I had to add this logic:</p>
+
+<pre><code>else if (to == ""Support"" &amp;&amp; from == ""Agent"")
+                {
+                    response.Say(""Connecting you to the first caller"");
+                    var queueDial = new Dial().Queue(""Support"");
+                    response.Append(queueDial);
+                }
+</code></pre>
+
+<p>That immediately connected me to my personal cell phone that was in the support queue.</p>
+
+<p>By the way, in order to have the button call the <strong>client</strong> Support, I had to save my ""Twiml App"" name to Support.</p>
+","Q: How to make Twilio Queue Automation Forward
+A: <p>It looks like you are trying to perform actions for both your caller and an agent within the one TwiML response, and that will not work.</p>
+<p>When you <a href=""https://www.twilio.com/docs/voice/twiml/enqueue"" rel=""nofollow noreferrer""><code>&lt;Enqueue&gt;</code></a> a caller, no following TwiML will execute until you dequeue the caller with a <code>&lt;Leave&gt;</code>.</p>
+<p>It looks like you want to dial an agent, allow them to screen the call and then connect them to the caller in the queue. To do this, you would start by <a href=""https://www.twilio.com/docs/voice/api/call-resource"" rel=""nofollow noreferrer"">creating a call to your agent using the REST API</a>. With that call you would provide a URL that will be requested when that agent connects. In the response to that URL you should say the message to them, then <a href=""https://www.twilio.com/docs/voice/twiml/dial"" rel=""nofollow noreferrer""><code>&lt;Dial&gt;</code></a> the <a href=""https://www.twilio.com/docs/voice/twiml/queue"" rel=""nofollow noreferrer""><code>&lt;Queue&gt;</code></a>. Something like this:</p>
+<pre class=""lang-py prettyprint-override""><code>import os
+from twilio.rest import Client
+
+account_sid = os.environ['TWILIO_ACCOUNT_SID']
+auth_token = os.environ['TWILIO_AUTH_TOKEN']
+client = Client(account_sid, auth_token)
+
+def call(request):
+  twiml_response = VoiceResponse()
+  twiml_response.say('hello')
+  twiml_response.enqueue('support', wait_url='https://brass-dragonfly","Q: Twilio Call routing
+A: <p>Twilio developer evangelist here.</p>
+
+<p>This is a feature we call ""click to call"". We actually recommend that the flow is the other way around, that you dial your customer support rep first, then they will be waiting on the phone when your customer answers.</p>
+
+<p>We actually have a full in depth tutorial on building a click to call system including example code. I don't know what language you're building in, but your previous SO activity suggests maybe Ruby? So, check out the <a href=""https://www.twilio.com/docs/tutorials/walkthrough/call-tracking/ruby/rails"" rel=""nofollow noreferrer"">Click to Call in Ruby on Rails tutorial</a>. If I'm wrong then just check out the <a href=""https://www.twilio.com/docs/tutorials?filter-product=voice"" rel=""nofollow noreferrer"">tutorials section</a> and pick your favourite language.</p>
+
+<p>Let me know if this helps at all!</p>
+","Q: How best to signal dequeue caller that call is now bridged with Twilio?
+A: <p>Twilio Developer Evangelist here,</p>
+
+<p>It looks like the problem you're having could be solved by adding in some more <a href=""https://www.twilio.com/docs/api/twiml?utm_source=stackoverflow&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Twiml verbs</a> to alert the caller. You can do this with the <a href=""https://www.twilio.com/docs/api/twiml/say&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Say</a> command by having a robot voice read text over the phone line, or by using the <a href=""https://www.twilio.com/docs/api/twiml/play&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Play</a> command to play a prerecorded sound. </p>
+
+<p>An example of this using some raw Twiml could look like:</p>
+
+<pre><code>&lt;Response&gt;
+    &lt;Say&gt;You are now being bridged to a caller&lt;/Say&gt;
+    &lt;Dial&gt;
+        &lt;Queue url=""about_to_connect.xml""&gt;support&lt;/Queue&gt;
+    &lt;/Dial&gt;
+&lt;/Response&gt;
+</code></pre>
+
+<p>If you need any more help with the Queue verb, you can check out our <a href=""https://www.twilio.com/docs/howto/callqueue&amp;utm_medium=june2015&amp;utm_campaign=stackathon"" rel=""nofollow"">Call Queue How-To</a>, which includes example code and Twiml.</p>
+","Q: Twilio – hanging up when the voicebox answers
+A: <p>For <a href=""https://www.twilio.com/docs/voice/api/call-resource#create-a-call-resource"" rel=""nofollow noreferrer"">outbound-api calls</a>, you can look at timeout parameter, which determines how long to ring the dialed party (before they answer) until cancelling the call attempt.</p>
+
+<p>For Answering Machines, you would use <a href=""https://support.twilio.com/hc/en-us/articles/223132567-Can-Twilio-tell-whether-a-call-was-answered-by-a-human-or-machine-"" rel=""nofollow noreferrer"">Answering Machine Detection (AMD) or Human Detection</a> (prompting for positive user input when the call is answered).</p>
+"
+P3-642987,"Question title: Is there a rule to know which CMake variables are settable with -D?
+Tags: cmake, cmakelists-options, cmake-language
+Question body: I'm learning CMake and am trying to get my head around the settable variables.
+
+I've heard CMake described as a stateful class, whose ""member variables"" you manipulate using the various commands in CMakeLists.txt (sorry, I cannot remember where I heard/read this description).
+
+From the CMake man-page:
+
+-L[A][H]
+
+List non-advanced cached variables.
+
+List CACHE variables will run CMake and list all the variables from the CMake CACHE that are not marked as INTERNAL or ADVANCED. This will effectively display current CMake settings, which can then be changed with -D option. Changing some of the variables may result in more variables being created. If A is specified, then it will display also advanced variables. If H is specified, it will also display help for each variable.
+
+So my understanding is that cmake -L[A][H] lists the CMake variables that are settable with -D arguments to make:
+
+$ cmake -LA -B build 2>/dev/null
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/user/dev/learning-cmake/lesson_23/build
+-- Cache values
+CMAKE_ADDR2LINE:FILEPATH=/usr/bin/addr2line
+CMAKE_AR:FILEPATH=/usr/bin/ar
+CMAKE_BUILD_TYPE:STRING=
+CMAKE_COLOR_MAKEFILE:BOOL=ON
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/c++
+CMAKE_CXX_COMPILER_AR:FILEPATH=/usr/bin/gcc-ar-11
+CMAKE_CXX_COMPILER_RANLIB:FILEPATH=/usr/bin/gcc-ranlib-11
+CMAKE_CXX_FLAGS:STRING=
+CMAKE_CXX_FLAGS_DEBUG:STRING=-g
+CMAKE_CXX_FLAGS_MINSIZEREL:STRING=-Os -DNDEBUG
+CMAKE_CXX_FLAGS_RELEASE:STRING=-O3 -DNDEBUG
+CMAKE_CXX_FLAGS_RELWITHDEBINFO:STRING=-O2 -g -DNDEBUG
+CMAKE_DLLTOOL:FILEPATH=CMAKE_DLLTOOL-NOTFOUND
+CMAKE_EXE_LINKER_FLAGS:STRING=
+CMAKE_EXE_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_EXE_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_EXE_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_EXPORT_COMPILE_COMMANDS:BOOL=
+CMAKE_INSTALL_PREFIX:PATH=/usr/local
+CMAKE_LINKER:FILEPATH=/usr/bin/ld
+CMAKE_MAKE_PROGRAM:FILEPATH=/usr/bin/gmake
+CMAKE_MODULE_LINKER_FLAGS:STRING=
+CMAKE_MODULE_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_MODULE_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_MODULE_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_MODULE_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_NM:FILEPATH=/usr/bin/nm
+CMAKE_OBJCOPY:FILEPATH=/usr/bin/objcopy
+CMAKE_OBJDUMP:FILEPATH=/usr/bin/objdump
+CMAKE_RANLIB:FILEPATH=/usr/bin/ranlib
+CMAKE_READELF:FILEPATH=/usr/bin/readelf
+CMAKE_SHARED_LINKER_FLAGS:STRING=
+CMAKE_SHARED_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_SHARED_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_SKIP_INSTALL_RPATH:BOOL=NO
+CMAKE_SKIP_RPATH:BOOL=NO
+CMAKE_STATIC_LINKER_FLAGS:STRING=
+CMAKE_STATIC_LINKER_FLAGS_DEBUG:STRING=
+CMAKE_STATIC_LINKER_FLAGS_MINSIZEREL:STRING=
+CMAKE_STATIC_LINKER_FLAGS_RELEASE:STRING=
+CMAKE_STATIC_LINKER_FLAGS_RELWITHDEBINFO:STRING=
+CMAKE_STRIP:FILEPATH=/usr/bin/strip
+CMAKE_VERBOSE_MAKEFILE:BOOL=FALSE
+
+So, for example, I could change the C++ compiler flags from the command-line with something along the lines of cmake -DCMAKE_CXX_FLAGS=....
+
+Now, I recently learned about the variable CMAKE_RUNTIME_OUTPUT_DIRECTORY, which is documented (here) but does not show up in the list of command line-settable variables.
+
+My learning material states that CMAKE_RUNTIME_OUTPUT_DIRECTORY is used as a convenience to place all compiled binaries (e.g. executables and shared libraries) in the same directory, which is done on Windows to place shared libraries in the same directory as their dependent executable, to avoid the need to set %PATH% so that the executable looks in necessary directories for its needed shared libraries.
+
+Looking at the list of command line-settable variables, it's not clear to me why CMAKE_RUNTIME_OUTPUT_DIRECTORY shouldn't be in that list (as opposed to some variables like CMAKE_CURRENT_SOURCE_DIR, which seems obviously a should-not-be-user-manipulated).
+
+My question is: is there a rule of thumb/heuristic/etc. by which one can intuit which variables are command line-settable (and why)? I'm try …[truncated]","Q: CMake C compiler identification fails
+A: <p>Thanks to everyone who replied!</p>
+<p>As @Florian suggested, the compiler could be forced by setting the variables</p>
+<pre><code>SET(CMAKE_C_COMPILER_WORKS TRUE CACHE INTERNAL &quot;&quot;)
+SET(CMAKE_CXX_COMPILER_WORKS TRUE CACHE INTERNAL &quot;&quot;)
+</code></pre>
+<p>However, I also noticed that the above variables are <strong>unset</strong> without the following:</p>
+<pre><code>SET(CMAKE_C_COMPILER_FORCED TRUE CACHE INTERNAL &quot;&quot;)
+SET(CMAKE_CXX_COMPILER_FORCED TRUE CACHE INTERNAL &quot;&quot;)
+</code></pre>
+<p>Finally, another pair of variables needed to be set to prevent an attempt to identify the compiler:</p>
+<pre><code>SET(CMAKE_C_COMPILER_ID_RUN TRUE CACHE INTERNAL &quot;&quot;)
+SET(CMAKE_CXX_COMPILER_ID_RUN TRUE CACHE INTERNAL &quot;&quot;)
+</code></pre>
+<p>However, it should be noted what Brad King remarks <a href=""https://gitlab.kitware.com/cmake/cmake/-/issues/19539"" rel=""noreferrer"">in this ticket</a>:</p>
+<blockquote>
+<p>Those toolchain files are setting internal CMake variables like</p>
+<pre><code>set(CMAKE_C_COMPILER_ID_RUN TRUE)
+set(CMAKE_C_COMPILER_FORCED TRUE)
+set(CMAKE_C_COMPILER_WORKS TRUE)
+</code></pre>
+<p>That is not supported because it causes CMake to skip its internal
+checks that are used to populate other internal settings.  <strong>Any
+toolchain file that does that is taking responsibility for updating to
+set other internal variables as they are added.</strong></p>
+</blockquote>
+","Q: The cmake quandary
+A: <blockquote>
+  <p>How is cmake meant to be used?</p>
+</blockquote>
+
+<p>The typical cmake usage matches the old autotools usage:</p>
+
+<pre><code>$ cmake /path/to/src #replaces /path/to/src/configure
+$ make
+$ make install
+</code></pre>
+
+<p>Some targets changed (e.g., <code>make check</code> vs <code>make test</code>), and cmake doesn't provide all the same standard targets (e.g., <code>make distclean</code>), but the usage I have above is what most developers will do (and since cmake re-runs itself, it's really just the second step most of the time).</p>
+
+<p>If your <code>CMakeLists.txt</code> doesn't support this workflow, you should have a very good reason.  Most tooling will assume a workflow like this, so you're severely limiting yourself.</p>
+
+<blockquote>
+  <p>What is a standard, what is a courtesy, and what is none of those?</p>
+</blockquote>
+
+<p>Outside of the above, cmake is pretty much the wild west.  Things are becoming more standardized thanks to better documentation and training, but it's far from perfect.</p>
+
+<p>A well-behaved cmake project should export its targets (lots of questions and answers on Stack Overflow about this) and propagate flags and dependencies.  This makes it far easier for dependent projects to consume exported targets, and luckily it's easy to do.</p>
+
+<blockquote>
+  <p>How can I tell that something is a feature, an archaic backwards compatibility, or both?</p>
+</blockquote>
+
+<p>There's nothing I'm aware of that makes these distinctions.  In general, newer methods leverage the <code>target_*</code> functions instead of the global ones (e.g., <code","Q: Modifying variables in cmake-gui
+A: <p>Yes. It is equivalent.</p>
+
+<p>Note that <a href=""https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html"" rel=""nofollow"">CMAKE_BUILD_TYPE</a> only works for single-configuration generators like Unix Makefiles. Generators like Visual Studio generate multi-configuration projects and the choice of the one being compiled is done in the IDE.</p>
+
+<p><strong>EDIT:</strong> As stated in comments, and unlike what I suggested below, <code>CMAKE_BUILD_TYPE</code> is not an advanced variable, and effectively needs to be added in the GUI.</p>
+
+<p>Not sure, but <code>CMAKE_BUILD_TYPE</code> may already exists as an advanced option: check the ""Advanced"" checkbox in the GUI to show all the variables.</p>
+","Q: Does CMake has QMake's .qmake.conf alternative (automatically included file from parent directory) or other means to achieve similar result?
+A: <p>In CMake you can achieve similar result somewhat differently:</p>
+<p>(regarding &quot;useful variables&quot; management)</p>
+<p>CMake knows about 3 &quot;types of variables&quot;:</p>
+<ul>
+<li>vars with directory scope; directory scope variables behave in such a way that if you define them in some folder, they will automatically be visible in all subfolders. In brief, if you define some var in <em>root CMakeLists.txt</em>, it will be visible <em>in all project subfolders</em>. Example of defining &quot;directory scope variable&quot;:</li>
+</ul>
+<pre><code># outside any function
+set(MY_USEFUL_VAR SOME_VALUE)
+</code></pre>
+<ul>
+<li>vars with function scope; function scope variables are variables defined within the function. They are visible in the current function scope and all scopes initiated from it. Example of function scope variable:</li>
+</ul>
+<pre><code>function(my_function)
+  # note that the definition is within the function
+  set(MY_LOCAL_VAR SOME_VALUE)
+  # rest of the function body...
+endfunction()
+</code></pre>
+<ul>
+<li>cache variables may be considered as &quot;global variables&quot;, and those are also stored within <code>CMakeCache.txt</code> file within the root build folder. Cache variables are defined as follows (adding a new string variable):</li>
+</ul>
+<pre><code>set (MY_CACHE_VAR &quot;this is some string value&quot; CACHE STRING &quot;explanation of MY_VAR&quot;)
+</code></pre>
+<p>Also, as already suggested within the comments, you can place variables definitions into the various &quot;include files","Q: Managing CMake variables
+A: <p>This is a big post and I may not get to answering all of it in one shot. But, I will start at the top and try to answer what I come across. It seems like any understanding will get you farther than you are. Who knows, maybe I'll even answer the real question.</p>
+
+<p>Q1) ""Nowhere in the CMakeLists.txt file is the variable bioreader_common_LIBS defined ""</p>
+
+<p>A1) 
+    SET(bioreader_common_LIBS ${bioreader_common_LIBS} QtCore QtScript .... )
+ is defining bioreader_common_LIBS. What the set call is doing is saying, ""Set bioreader_common_LIBS to whatever it's currently defined as ( note the syntx ${ .. } which gives you the value of the variable. ) plus what ever follow, e.g. the Qt libs. You can see how that same type of line is used lowe in your file, that is appending to the current value of bioreader_common_LIBS</p>
+
+<p>Q2) bioreader_common_LIBS defined and its not contained in the cache.
+A2) To add it to the cache, the set call would look like .. 
+    set(bioreader_common_LIBS ${bioreader_common_LIBS} lib1 lib2 CACHE STRING """")</p>
+
+<p>Q3 A3) The 'Useful CMake variables' are set by CMake when appropriate and and won't exist in your CMakeLists.txt necessarily, unless you are setting them to something you need. Id you want to see the value of any variable, try, e.g.
+    message( ""var_name: ${var_name}"" )
+to see the value of var_name. Those messages will print when you configure the project.</p>
+
+<p>Q4) The rest ...
+A4) One thing to remember is, every"
+P3-508844,"Question title: Some RDD actions failing with Java IllegalArgumentException
+Tags: scala, apache-spark
+Question body: For some reason when executing some (but not all) RDD actions on any kind of RDD a Java IllegalArgumentException: Unsupported class file major version x is thrown. The strange thing is this only affects some actions (e.g. collect, take, first, etc) but NOT others (e.g. sample, takeOrdered, etc). Any thoughts on what's wrong?
+
+The version of Spark installed is 2.4.3 and I have upgraded JDK/JRE from 11 to 12 in case that was the issue. 
+
+Welcome to
+ ____ __
+ / __/__ ___ _____/ /__
+ _\ \/ _ \/ _ `/ __/ '_/
+ /___/ .__/\_,_/_/ /_/\_\ version 2.4.3
+ /_/
+
+Using Scala version 2.11.12 (OpenJDK 64-Bit Server VM, Java 12.0.1)
+
+Previous version was throwing ""Unsupported class file major version 55"", now with the upgraded version it's the same but version 56 instead (so upgrade clearly successful, but not resolved issue).
+
+Here is the output of a very simple RDD creation showing that the RDD is working for some actions:
+
+val seqNum = sc.parallelize(0 to 1000)
+seqNum: org.apache.spark.rdd.RDD[Int] = ParallelCollectionRDD[37] at 
+parallelize at <console>:24
+
+seqNum.count
+res30: Long = 1001
+
+seqNum.sample(false, 0.01).foreach(println)
+355
+385
+392
+402
+505
+569
+585
+
+So the RDD is created and working as it should. Here is what happens when using the exact same RDD with the take action though:
+
+seqNum.take(10).foreach(println)
+java.lang.IllegalArgumentException: Unsupported class file major version 56
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:166)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:148)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:136)
+ at org.apache.xbean.asm6.ClassReader.<init>(ClassReader.java:237)
+ at org.apache.spark.util.ClosureCleaner$.getClassReader(ClosureCleaner.scala:49)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:517)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3$$anonfun$visitMethodInsn$2.apply(ClosureCleaner.scala:500)
+ at scala.collection.TraversableLike$WithFilter$$anonfun$foreach$1.apply(TraversableLike.scala:733)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashMap$$anon$1$$anonfun$foreach$2.apply(HashMap.scala:134)
+ at scala.collection.mutable.HashTable$class.foreachEntry(HashTable.scala:236)
+ at scala.collection.mutable.HashMap.foreachEntry(HashMap.scala:40)
+ at scala.collection.mutable.HashMap$$anon$1.foreach(HashMap.scala:134)
+ at scala.collection.TraversableLike$WithFilter.foreach(TraversableLike.scala:732)
+ at org.apache.spark.util.FieldAccessFinder$$anon$3.visitMethodInsn(ClosureCleaner.scala:500)
+ at org.apache.xbean.asm6.ClassReader.readCode(ClassReader.java:2175)
+ at org.apache.xbean.asm6.ClassReader.readMethod(ClassReader.java:1238)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:631)
+ at org.apache.xbean.asm6.ClassReader.accept(ClassReader.java:355)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:307)
+ at org.apache.spark.util.ClosureCleaner$$anonfun$org$apache$spark$util$ClosureCleaner$$clean$14.apply(ClosureCleaner.scala:306)
+ at scala.collection.immutable.List.foreach(List.scala:392)
+ at org.apache.spark.util.ClosureCleaner$.org$apache$spark$util$ClosureCleaner$$clean(ClosureCleaner.scala:306)
+ at org.apache.spark.util.ClosureCleaner$.clean(ClosureCleaner.scala:162)
+ at org.apache.spark.SparkContext.clean(SparkContext.scala:2326)
+ at org.apache.spark.SparkContext.runJob(SparkContext.scala:2100)
+ at org.apache.spark.rdd.RDD$$anonfun$take$1.apply(RDD.scala:1364)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:151)
+ at org.apache.spark.rdd.RDDOperationScope$.withScope(RDDOperationScope.scala:112)
+ at org.apache.spark.rdd.RDD.withScope(RDD.scala:363)
+ at org.apache.spark.rdd.RDD.take(RDD.scala:1337)
+ ... 49 elided</code>
+
+Since the RDD is created properly and some actions work, I would have expected …[truncated]","Q: Spark for Java 11
+A: <p>From <a href=""https://spark.apache.org/docs/3.0.0/#downloading"" rel=""noreferrer"">Spark 3 documentation</a>:</p>
+<blockquote>
+<p>Spark runs on Java 8/11, Scala 2.12, Python 2.7+/3.4+ and R 3.1+. Java 8 prior to version 8u92 support is deprecated as of Spark 3.0.0. Python 2 and Python 3 prior to version 3.6 support is deprecated as of Spark 3.0.0. R prior to version 3.4 support is deprecated as of Spark 3.0.0. For the Scala API, Spark 3.0.0 uses Scala 2.12. You will need to use a compatible Scala version (2.12.x).</p>
+</blockquote>
+<p>So Spark 3.x works with Java11, Spark 2.x does not as pointed out in <a href=""https://stackoverflow.com/questions/49961991/java-lang-illegalargumentexception-at-org-apache-xbean-asm5-classreader-initu"">this answer</a>.</p>
+","Q: Dataframe.rdd.count throws No applicable constructor/method found for actual parameters when using case class with List
+A: <p>Looks like a bug :)
+You did nothing wrong. Looks like <code>List</code> somewhere converted to <code>Seq</code> and code generator can't find required constructor.
+Your code works with spark 2.2.0 though, so it got fixed.</p>
+
+<p>If you want to use spark 2.1.0 you can try to change your implementation to</p>
+
+<pre><code>import org.apache.spark.sql.{Dataset, SparkSession}
+
+case class Simple(str: String)
+
+case class WithSeq(list: Seq[String])
+
+object RddCountFailOnCaseClassWithList {
+
+  def main(args: Array[String]): Unit = {
+    val spark = SparkSession.builder.appName(""WhyLikeThis"").master(""local[2]"").enableHiveSupport.getOrCreate
+    import spark.implicits._
+    val df1: Dataset[Simple] = {
+      spark.sqlContext.createDataFrame[Simple](List(Simple(""1""))).as[Simple]
+    }
+    df1.show()
+    println(df1.rdd.count())
+
+    val df2: Dataset[WithSeq] = spark.sqlContext.createDataFrame[WithSeq](List(WithSeq(List(""1"")))).as[WithSeq]
+    df2.show()
+    //hooray, it works! :)
+    println(df2.rdd.count())
+  }
+}
+</code></pre>
+","Q: JRE 1.7 and Spark version 2.6.0. having exception java.lang.UnsupportedClassVersionError: spark/Route : Unsupported major.minor version 52.0
+A: <p>you are using JRE 1.7 with spark version 2.6.0, you need to use Java 8 
+you can find below the version of the JRE the class file is compatible with this:</p>
+
+<pre><code>Java SE 9 = 53,
+Java SE 8 = 52,
+Java SE 7 = 51,
+Java SE 6.0 = 50,
+Java SE 5.0 = 49,
+</code></pre>
+
+<p>for more you can refer below stackoverflow link Question By : ERJAN and Answer by : Many java Experts.</p>
+
+<p><a href=""https://stackoverflow.com/questions/10382929/how-to-fix-java-lang-unsupportedclassversionerror-unsupported-major-minor-versi"">How to fix java.lang.UnsupportedClassVersionError: Unsupported major.minor version</a></p>
+","Q: Getting ""Unsupported major.minor version 52.0"" exception while using Spark Web Application framework
+A: <p>You are using Java files, compiled with Java 8 (version 52.0) and a JRE which does not support it (so Java &lt; version 8)</p>
+","Q: org/apache/spark/network/util/ByteUnit : Unsupported major.minor version 52.0
+A: <p>UnsupportedClassVersionError is thrown when your JDK version is lower than the .class files in your Java application.</p>
+<p>The issue is because of Java version mismatch. If you look at the <a href=""https://en.wikipedia.org/wiki/Java_class_file"" rel=""nofollow noreferrer"">Wikipedia Java Class Reference</a> you can see that the new version of your application requires Java 8:</p>
+<ul>
+<li>J2SE 17 = 61</li>
+<li>J2SE 16 = 60</li>
+<li>J2SE 15 = 59</li>
+<li>J2SE 14 = 58</li>
+<li>J2SE 13 = 57</li>
+<li>J2SE 12 = 56</li>
+<li>J2SE 11 = 55</li>
+<li>J2SE 10 = 54</li>
+<li>J2SE 9 = 53</li>
+<li><strong>J2SE 8 = 52</strong></li>
+<li>J2SE 7 = 51</li>
+<li>J2SE 6.0 = 50</li>
+<li>J2SE 5.0 = 49</li>
+<li>JDK 1.4 = 48</li>
+<li>JDK 1.3 = 47</li>
+<li>JDK 1.2 = 46</li>
+<li>JDK 1.1 = 45</li>
+</ul>
+<p>If you have Java 8 and you are still getting this error, you should change the content of your JAVA_HOME environment variable.</p>
+<p>If you still get this error, you should take a look at this <a href=""https://stackoverflow.com/questions/36863599/how-to-specify-which-java-version-to-use-in"
+P3-107630,"Question title: Return resultset from oracle 11g stored procedure using classic asp
+Tags: stored-procedures, asp-classic, oracle11g
+Question body: We recently upgraded from Oracle 10g to 11g and now the microsoft provider MSDAORA.1 won't work. I've changed to using the OraOLEDB.Oracle provider but now one of my stored procedures that is returning a resultset isn't going to work either.
+
+Old Call:
+ strSQL = ""{call SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?,{resultset 100, lss_media_cd, lss_page_num})}""
+
+So I've been trying to change it to return parameter values but I keep getting the following error: Error: -2147217900 - ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PLS-00306: wrong number or types of arguments in call to 'GET_CATALOG_XXX' ORA-06550: line 1, column 7: PL/SQL: Statement ignored
+
+I'm guessing that it's because of the data type of my output parameters but can't seem to find the right type to use. 
+
+Here is the code I'm using:
+
+dim con, rst1, prm1, prm2, prm3, prm4
+
+set cmCmd = Server.CreateObject(""ADODB.Command"")
+set con = Server.CreateObject(""ADODB.Connection"")
+Set Rst1 = Server.CreateObject(""ADODB.Recordset"")
+
+Con.Provider = ""OraOLEDB.Oracle""
+Con.ConnectionString = ""Data Source=XXXXXX;Password=XXXXXX;User ID=XXXXX;Persist Security Info=True""
+Con.Open
+
+cmCmd.ActiveConnection = Con
+cmCmd.CommandType = adCmdText
+
+Set Prm1 = cmCmd.CreateParameter(""PRODUCT_ID"", adVarChar, adParamInput, 20, strTempProductID)
+cmCmd.Parameters.Append Prm1 
+
+Set Prm2 = cmCmd.CreateParameter(""LSS_MEDIA_XX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm2 
+
+Set Prm3 = cmCmd.CreateParameter(""LSS_PAGE_XXX"", adVarWChar, adParamOutput, 100) 
+cmCmd.Parameters.Append Prm3 
+
+strSql = ""{ CALL SYSADM.lss_pkg_catalog_pages.get_catalog_pages(?, ?, ?) }"" 
+
+cmCmd.CommandText = strSql
+cmCmd.Execute 
+
+I have other straight SQL and other stored procedure calls that return data just fine it's just this one stored procedure that isn't working properly.
+
+Edit:
+I was asked about the type declaration inside the Oracle stored procedure: 
+
+TYPE t_lss_media_XXX is TABLE of ps_lss_cat_XXXX.lss_XXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+TYPE t_lss_page_XXX is TABLE of ps_lss_cat_XXXX.lss_XXXX%TYPE
+ INDEX BY BINARY_INTEGER;
+
+If there is more information necessary from the store procedure let me know and I can post it.
+
+Any suggestions would be greatly appreciated.
+
+Thanks Robert","Q: Error: Parameter Type is not supported in ADODB code of classic ASP
+A: <p><strong>Update:</strong> - Apparently after a bit of research <em>(as I don't work with Oracle)</em> ADODB doesn't support <code>adVariant</code> <em>(which is <code>12</code>)</em> and you should use <code>adVarChar</code> <em>(which is <code>200</code>)</em> instead.</p>
+<p>See <a href=""https://stackoverflow.com/a/37116598/692942"">A: Classic ASP calling Oracle stored procedure with OraOleadb Driver</a></p>
+<p>Leaving the rest of the answer below as it's probably still relevant once this issue is fixed.</p>
+<hr />
+<p>The cause is of that particular error is usually a mismatch of data type once the ADODB talks to the provider defined by the connection.</p>
+<p>Just looking at the procedure definition in Oracle in comparison to your <code>ADODB.Command</code> object I can see that the <code>p_return</code> parameter appears to be incorrect. I talk about this in a <a href=""https://stackoverflow.com/a/43226393/692942"">previous answer</a> to a <a href=""https://stackoverflow.com/q/43214270/692942"">similar question</a>.</p>
+<p>According to <a href=""http://www.carlprothman.net/Technology/DataTypeMapping/tabid/97/Default.aspx"" rel=""nofollow noreferrer"">Data Type Mapping</a> <em>(a great resource for Data Type Mapping in ADO)</em> <code>adInteger</code> <em>(which is <code>3</code>)</em> maps to <code>Int</code> in Oracle not <code>Number</code>. Instead,","Q: Classic ASP calling Oracle stored procedure with OraOleadb Driver
+A: <p>According <a href=""https://msdn.microsoft.com/en-us/library/ms675318%28v=vs.85%29.aspx"" rel=""nofollow"">this page</a>, parameter type <code>adVariant</code> (i.e. 12) is not supported by ADO.</p>
+
+<p>You should use constants in order to make your code more readable, e.g. </p>
+
+<pre><code>Const adUseClient = 3
+Const adOpenStatic = 3
+Const adCmdText = 1
+Const adCmdStoredProc = 4
+
+Const adVarChar = 200 
+Const adNumeric = 131 
+Const adChar = 129
+Const adBigInt = 20 
+Const adInteger = 3
+
+Const adParamInput = 1
+Const adParamOutput = 2
+Const adParamInputOutput = 3
+Const adParamReturnValue = 4
+
+cmd.Parameters.Append cmd.CreateParameter(""theAccountId"", adVarChar, adParamInput, , Request.Form (""aid""))
+cmd.Parameters.Append cmd.CreateParameter(""theAwardId"", adNumeric, adParamInput, , award_id)
+cmd.Parameters.Append cmd.CreateParameter(""theDueDate"", adVarChar, adParamInput, 100, theDueDt)
+cmd.Parameters.Append cmd.CreateParameter(""theSubmittedDate"", adVarChar, adParamInput, 100, theSubmittedDt)
+cmd.Parameters.Append cmd.CreateParameter(""theReportDescription"", adVarChar, adParamInput, 100, theReportDesc)
+cmd.Parameters.Append cmd.CreateParameter(""theFormId"", adVarChar, adParamInput, 100, theFrmId)
+cmd.Parameters.Append cmd.CreateParameter(""theReturnCode"", adNumeric, adParamOutput)
+</code></pre>
+
+<p>Maybe try this one:</p>
+
+<pre><code>cmd.CommandType = adCmdText
+cmd.CommandText","Q: PLSQL_V2_COMPATIBILITY Compatibility
+A: <p>For the example you've shown, you just need to change the return type (for this function; potentially OUT parameter types for others) from:</p>
+
+<pre><code>    RETURN   t_standardurlstype;
+</code></pre>
+
+<p>to either:</p>
+
+<pre><code>    RETURN   t_standardurlstype%type;
+</code></pre>
+
+<p>or more simply:</p>
+
+<pre><code>    RETURN   t_standardurl_tbl;
+</code></pre>
+
+<p>Your are currently trying to return the variable <code>t_standardurlstype</code>, which is an <em>instance</em> of the <code>t_standardurl_tbl</code> type. With the <a href=""http://docs.oracle.com/cd/E11882_01/server.112/e40402/initparams199.htm"" rel=""nofollow"">PLSQL_V2_COMPATIBILITY setting</a> it's allowing the type to be inferred from the variable, but you can't do that any more. You may not actually be using the variable anywhere else - if not you can remove its declaration, if you use the second form above.</p>
+
+<p>So yes, you will need to make code changes, but only to how return and OUT parameters are declared, in both the package specification and body. You can continue to use a record as an OUT parameter, it just needs to be declared correctly.</p>
+
+<p>There are other implications of that setting though. See My Oracle Support note 47354.1 for details, but summarising what that says, you also need to watch out for these changed behaviours, as PL/SQL now:</p>
+
+<ul>
+<li><p>correctly enforces the read-only semantics of IN parameters and does not let index table methods modify index tables passed in as IN parameters.</p></li>
+<li><p>does not permit OUT parameters to be","Q: Why doesn't this PL/SQL procedure work?
+A: <p>There's no problem with passing a number to <code>DBMS_OUTPUT.PUT_LINE</code>.  Oracle will silently convert other built-in types to <code>VARCHAR2</code> using the default format.  You only need to use <code>TO_CHAR</code> if you want to control the format used -- which is often a good idea, but not generally necessary.</p>
+
+<p>One possibility, though, is that you are not seeing the output because you have not enabled it.  If you are running your test in SQLPlus, make sure you <code>SET SERVEROUTPUT ON</code> before running code that includes DBMS_OUTPUT calls.  If you are using some other client, consult its documentation for the proper way to enable DBMS_OUTPUT.  (You can of course test if it's enabled by adding another call to output a string literal.)</p>
+
+<p>There's nothing inherently wrong with the technique you're using to populate the out parameter.  However, it's not necessary to return two columns from the cursor; your <code>select *</code> could simply be <code>select CODSDP</code>.  You seem to be under the misconception that any column referenced in the predicates has to be in the select list, but that's not the case.  In your innermost query, the select list does not need to include <code>NRONIP</code> or <code>CODTIPOMOV</code>, because they are not referenced in the outer blocks; the WHERE clause in that query can reference any column in the table, regardless of whether it is in the select list.</p>
+
+<p>So, my first guess is that you simply don't have server output enabled.  The only other possibility I can think of right now is that you're running your query and the procedure in two different sessions,","Q: Oracle PL/SQL, Database Link, and Heterogeneous Services Fails: ORA-02070: database MSAccessODBC64bit does not support TO_NUMBER in this context
+A: <p>The error indicates that this comparison --</p>
+
+<pre><code>staff_number = my_record_position
+</code></pre>
+
+<p>-- is comparing disparate data types, which leads to an automatic attempt by the querying DBMS to convert one or both to data types which <em>may</em> be compared.  For instance, you cannot directly compare a <code>CHAR</code> to a <code>NUMBER</code>; one must be <code>CAST</code> to the other -- which the <code>TO_NUMBER</code> suggests is happening.</p>
+
+<p><code>TO_NUMBER</code> is an Oracle-specific function, which Access doesn't support.  You can probably get around this by adding a couple of <code>CAST</code>s to your query, e.g. --</p>
+
+<pre><code>CAST (staff_number AS INT) = CAST (my_record_position AS INT)
+</code></pre>
+
+<p>This adds a bit of unnecessary overhead if either is already an <code>INT</code>, but that may not matter for your use.</p>
+"
+P3-489742,"Question title: How can I reliably determine if a browser supports mouse-over events?
+Tags: javascript, mobile, browser, browser-feature-detection
+Question body: In the past, the best method to check for the presence of a mouse was to look for touch event support. However, desktop Chrome now supports touch events, making this test misfire.
+
+Is there a way to test directly for mouseover event support, rather than inferring it based on the presence of touch events?
+
+Resolution: Here is the code that worked, based on the answer from AshleysBrain.
+
+jQuery(function()
+{
+ // Has mouse
+ jQuery(""body"").one(""mousemove"", function(e)
+ {
+ attachMouseEvents();
+ });
+
+ // Has touchscreen
+ jQuery(""body"").one(""touchstart"", function(e)
+ {
+ // Unbind the mouse detector, as this will fire on some touch devices. Touchstart should always fire first.
+ jQuery(""body"").unbind(""mousemove"");
+
+ attachTouchEvents();
+ });
+});","Q: Detecting mouse support
+A: <p>Theoretically, you should be able to test if it has touch support, then take the reverse. I could be wrong, but as far as I know, browsers that don't support touch events will support mouse events, and vice versa, as the difference between these two is usually mobile vs. regular browsers.</p>
+
+<p>EDIT: Another possibility might be using onmousemove in the same way you use ontouchmove to detect touch capability. However, I'm not sure if mobile browsers would register onmousemove.</p>
+","Q: How do I detect whether a browser supports mouseover events?
+A: <pre><code>var supportsTouch = (typeof Touch == ""object"");
+</code></pre>
+
+<p>Just detect if it's a touch device and then do your special stuff.
+This is the simplest approach since most touch devices emulate mouse events but no mouse driven device emulates touch events.</p>
+
+<p><strong>Update:</strong> Considering how many devices there are now a days and <a href=""https://stackoverflow.com/users/141338/johan"">Johan</a>'s comments I'd recommend simply using <a href=""http://modernizr.com"" rel=""nofollow noreferrer"">Modernizr</a>.</p>
+","Q: How to detect if a device has mouse support?
+A: <pre><code>var clickHandler = (isMouseEventSupported('click') ? 'click' : 'touchstart');
+
+function isMouseEventSupported(eventName) {
+    var element = document.createElement('div');
+    eventName = 'on' + eventName;
+    var isSupported = (eventName in element);
+    if (!isSupported) {
+       element.setAttribute(eventName, 'return;');
+       isSupported = typeof element[eventName] == 'function';
+    }
+    element = null;
+    return isSupported;
+}
+</code></pre>
+
+<p>This is code from a friend/coworker of mine and he based it off of: <a href=""http://perfectionkills.com/detecting-event-support-without-browser-sniffing/"" rel=""nofollow"">http://perfectionkills.com/detecting-event-support-without-browser-sniffing/</a></p>
+","Q: Detecting browser capabilities and selective events for mouse and touch
+A: <p>var support_touch = (typeof Touch == ""object"");</p>
+","Q: Detecting that the browser has no mouse and is touch-only
+A: <p>It is generally a better idea to detect if the mouseover function is supported rather than detecting the OS/browser type. You can do that simply by the following:</p>
+
+<pre><code>if (element.mouseover) {
+    //Supports the mouseover event
+}
+</code></pre>
+
+<p>Be sure that you <strong>don't</strong> do the following:</p>
+
+<pre><code>if (element.mouseover()) {
+    // Supports the mouseover event
+}
+</code></pre>
+
+<p>The latter would actually call the method, rather than check for its existence.</p>
+
+<p>You can read up more here:
+<a href=""http://www.quirksmode.org/js/support.html"" rel=""nofollow noreferrer"">http://www.quirksmode.org/js/support.html</a></p>
+"
+P3-989025,"Question title: opengl es 2.0 texture loading
+Tags: android, opengl-es, textures
+Question body: I am making a OpenGL ES 2.0 android carousel. I have a ""for"" function that in each iteration calls ""drawSquares"" function that draws squares in a circle. That is done by changing the modelMatrix every time a new square is drawn. (For drawing the squares I use the same vertex and fragment shader)
+
+I need to apply textures on the squares, but for every square to have a different texture. I can't seem to be able to do this. I tried changing the value of the handle for the texture data right before the call drawSquare. 
+
+mTextureDataHandle = TextureHelper.loadTexture(context, item.getTexture()); 
+
+But every square has the same texture. 
+
+Can some suggest something, or tell me the best way to implement this. I am reading about opengl es 2.0 for about two months now, but still fill that there are many things I don't understand. Please help, i would deeply appreciate every advice. Thank u!!!","Q: Problem applying texture to square in OpenGL
+A: <p>If you work with OpenGL|ES also take a look if the glDrawTexImage-Extension is supported (well - it should, it's a core-extension and required, but you never know...)</p>
+
+<p>It won't help you with your problem directly (e.g. you have to enable texturing as well), but glDrawTexImage is a hell lot more efficient than polygon rendering. And it needs less code to write as well.</p>
+","Q: Android - open gl es 1.1 - drawing efficiency
+A: <p>As far as I know, once a texture has been loaded via texImage2D, binding a texture is simply a matter of pointing the native OpenGL library to the correct preloaded texture, so performance wise, it shouldn't be costly.</p>
+
+<p>However, you raise a good option which you should probably consider regardless of performance issues.</p>
+
+<p>Normally, the textures you need don't <em>have</em> to be in power of two dimensions, but are set to that size anyway because of the requirements of OpenGL. This often results in a very wasteful memory allocation. Utilising ""sprite sheets"" as you put it can help save the time &amp; memory of loading multiple bitmaps into textures which are usually larger than the parts you'll be rendering anyway.</p>
+
+<p>For this reason, I would recommend using sprite sheets anyway, simply because it saves calls to texImage2D (which are quite costly), and potentially saves memory as well. If you properly manage the texture coordinates when switching between objects you want to render, this is the method I would recommend.</p>
+","Q: How can I load bufferedImage as opengl texture?
+A: <p>As suggested in <a href=""https://www.programcreek.com/java-api-examples/?class=org.lwjgl.opengl.GL11&amp;method=glTexImage2D"" rel=""nofollow noreferrer""><code>Java Code Examples for org.lwjgl.opengl.GL11.glTexImage2D()</code></a> (Example 5) you have to copy the data to a <code>ByteBuffer</code> in loops:</p>
+
+<pre class=""lang-java prettyprint-override""><code>public static long loadTexture(String img) throws IOException{
+
+    File imgPath = new File(img);
+    BufferedImage image = ImageIO.read(imgPath);
+
+    int[] pixels = new int[image.getWidth() * image.getHeight()];
+    image.getRGB(0, 0, image.getWidth(), image.getHeight(), pixels, 0, image.getWidth());
+    ByteBuffer buffer = ByteBuffer.allocateDirect(image.getWidth() * image.getHeight() * 4);
+
+    for(int h = 0; h &lt; image.getHeight(); h++) {
+        for(int w = 0; w &lt; image.getWidth(); w++) {
+            int pixel = pixels[h * image.getWidth() + w];
+
+            buffer.put((byte) ((pixel &gt;&gt; 16) &amp; 0xFF));
+            buffer.put((byte) ((pixel &gt;&gt; 8) &amp; 0xFF));
+            buffer.put((byte) (pixel &amp; 0xFF));
+            buffer.put((byte) ((pixel &gt;&gt; 24) &amp; 0xFF));
+        }
+    }
+
+    buffer.flip();
+
+    int id = glGenTextures();
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+","Q: What android devices don't support draw_texture?
+A: <p>I don't know an example of Android device lacking the draw_texture extension, but it is highly likely that such devices actually exists in minimal amounts. It's definitely not worthed to dedicate effort in supporting them, but on the other hand it is nearly trivial to switch between drawTex and quads, especially if your code supports rotated sprites.</p>
+","Q: Most efficient way of creating large textures at runtime in OpenGL ES for Android
+A: <p>I haven't dealt with the specific problem you've faced, but I've found texture pools to be immensely useful in OpenGL in terms of getting efficient results without having to put much thought into it.</p>
+
+<p>In my case the problem was that I can't use the same texture for an input to a deferred shader as the texture used to output the results. Yet I often wanted to do just that:</p>
+
+<pre><code>// Make the texture blurry.
+blur(texture);
+</code></pre>
+
+<p>Yet instead I was having to create 11 different textures with varying resolutions and having to swap between them as inputs and outputs for horizontal/vertical blur shaders with FBOs to get a decent-looking blur. I never liked GPU programming very much because some of the most complex state management I've ever encountered was often there. It felt incredibly wrong that I needed to go to the drawing board just to figure out how to minimize the number of textures allocated due to this fundamental requirement that texture inputs for shaders cannot also be used as texture outputs.</p>
+
+<p>So I created a texture pool and OMG, it simplified things so much! It made it so I could just create temporary texture objects left and right and not worry about it because the destroying the texture object doesn't actually call <code>glDeleteTextures</code>, it simply returns them to the pool. So I was able to finally be able to just do:</p>
+
+<pre><code>blur(texture);
+</code></pre>
+
+<p>... as I wanted all along. And for some funny reason, when I started using the pool more and more, it sped up frame rates. I guess even with all the thought I put into minimizing the number of textures being allocated, I was still allocating more than I needed in ways the pool eliminated (note that the actual real-world example does a whole lot more than blurs including"
+P3-562571,"Question title: What's wrong with this e-mail validator expression?
+Tags: regex, validation
+Question body: A contact form on a website rejected an email address I've been using for years. I assumed it was because my TLD is .Email, so I put the real address in the body and put Wrong.Address@Nowhere.com in the field. Still claimed invalid. Made it all lower case. Still claimed invalid. Removed the period. Still rejected. Examined their source code, but it looks to me like it should have accepted everything I tried except the first (which has five characters in the TLD).
+
+
+
+<input id='Textbox-2'
+ data-sf-role=""text-field-input""
+ type=""email""
+ name=""TextFieldController_0""
+ placeholder=""Email""
+ value=""""
+ pattern=\A[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\z
+ class=""form-control"" />
+
+
+
+
+
+
+(I added the line breaks to save y'all from lots of horizontal scrolling). Why is the pattern failing? Could it be the failure to surround it with quote marks?","Q: How could ""Beach2018!"" be a valid email address for input type ""email""?
+A: <p>I found an old iPad 2 (<a href=""https://support.apple.com/en-us/HT201471"" rel=""nofollow noreferrer"">Model A1395</a>) running iOS 9.1, and tested the form using Google Chrome (which probably uses the same engine as Safari):</p>
+
+<p>There seemed to be no validation for the <code>type=email</code> field.</p>
+
+<p>P.S. When I opened Safari and Googled ""what is my usergent"", it said Safari/601.1.  I don't know how to compare that to Safari 3-4 listed in <a href=""https://www.caniuse.com/#search=email"" rel=""nofollow noreferrer"">https://www.caniuse.com/#search=email</a>.</p>
+","Q: Email validation using javascript/Jquery
+A: <p>I would suggest you do some research on this.  Email addresses cannot, repeat <strong>CANNOT</strong> easily be verified by regular expressions.</p>
+
+<p>If you are looking to just validate the address portion user@host.domain that is doable. But validating ""Foo Bar"" &lt;foo@bar.baz&gt; is not easily verifiable.</p>
+
+<p>I would suggest looking at the RFCs with regard to SMTP specifically with regard to addressing to possibly craft a regular expression that will do what you want.</p>
+","Q: Email validation using javascript/Jquery
+A: <p>Lots of answers but here's my 2 pence: there is no one regex that will validate all emails correctly with a zero false positive rate. Yes there is the RFC spec, and yes there is a (very long &amp; nasty) regex to match it, but this still wont cover everything: some email systems support email addresses that do not comply with this. </p>
+
+<p>Any of the shorter/simpler regexes suggested here will work for 95 - 99% of email addresses, but not everything. And even if an email address <em>is</em> of a valid format, you still don't know it's actually a real address. Even sending a test message to that address doesn't help: many email servers will silently drop incoming emails for non-existent addresses. So really there is no point in checking format validity: you still have no idea if the address is good or not.</p>
+
+<p><strong>So the only e-mail validation I recommend is checking for the ""@"" character</strong>. That <em>must</em> be in every address. Is very simple, will reject total garbage, e.g bot rubbish, and will ensure that no legitimate addresses are rejected. </p>
+
+<p><strong>Tl;dr: It's pointless to check for format validity as regexes are insufficient and you don't know if a valid format address is good or not anyway. Just check for the ""@"" character.</strong></p>
+","Q: Validate Form not working - form and validation
+A: <p>The <code>click</code> handler does not work because you bind it to the HTML element with the id <code>submit</code> - <code>$(&quot;#submit&quot;)</code>.</p>
+<p>In the provided HTML you're using a class <code>submit</code>, not the id.</p>
+<pre><code>&lt;button type=&quot;text&quot; class=&quot;submit&quot;&gt;submit&lt;/button&gt;
+
+</code></pre>
+<p>To make a handler work change this line:</p>
+<pre class=""lang-js prettyprint-override""><code>$(&quot;#submit&quot;).click(function(){
+</code></pre>
+<p>to this one</p>
+<pre><code>$(&quot;.submit&quot;).click(function(){
+</code></pre>
+<hr />
+<p>Another option is to use id instead of class in the HTML</p>
+<pre><code>&lt;button type=&quot;text&quot; id=&quot;submit&quot;&gt;submit&lt;/button&gt;
+</code></pre>
+<hr />
+<blockquote>
+<p>any suggestions to make in javascript section or maybe i can delete this section and write another better one ....</p>
+</blockquote>
+<p>If you are a beginner, it's completely ok to have it like this. If you want to make it a bit cleaner <em>(since you're using jQuery)</em>, I'd suggest you take a look at the plugin like - <a href=""https://github.com/jquery-validation/jquery-validation"" rel=""nofollow noreferrer"">jquery-validation</a></p>
+","Q: Best practices for email address validation (including the + in gmail addresses)
+A: <p>If you need to validate emails via regexp, then <a href=""https://www.rfc-editor.org/rfc/rfc2822#section-3.4.1"" rel=""nofollow noreferrer"">read the standard</a> or at least <a href=""http://www.regular-expressions.info/email.html"" rel=""nofollow noreferrer"">this article</a>.</p>
+<p>The standard suggests to use this regexp:</p>
+<pre><code>(?:[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&amp;'*+/=?^_`{|}~-]+)*|&quot;(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*&quot;)@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x"

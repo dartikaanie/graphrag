@@ -1,0 +1,1045 @@
+row_id,question,chunk_1,chunk_2,chunk_3,chunk_4,chunk_5
+P3-145169,"Question title: Reading BIG5 encoded data using XmlReader on Windows Phone
+Tags: c#, xml, windows-phone-7, character-encoding, big5
+Question body: I am trying to get a XML content from here link. Then get the content of ""item"" element to display on screen. It's kind of RSS Reader on WP7. The issue were when I examine the content, the bytes seems have been modified (translated) with different encoding way, which should be using BIG5 but it is not. However, the native browser does show those BIG5 encoded characters though. Don't know how they get it.
+
+I tried this
+
+using (XmlReader reader = XmlReader.Create(URL) //URL to a XML file on Internet
+while (reader.Read()) // iterate through the document
+ switch (reader.NodeType) 
+ case XmlNodeType.Text: 
+ string s = reader.Value; // The string displayed as garbage
+
+And I tried to use the EncodingGenerator as suggested by Jesse, but that didn't work as it doesn't support multibyte encodings.","Q: Does XMLRead.Create(new StringReader) provide capability to read non-unicode (BIG5)?
+A: <p>Windows Phone SDK doesn't support BIG5 encoding, but if you need it, just go ahead and generate the encoding class with the <a href=""http://www.hardcodet.net/2010/03/silverlight-text-encoding-class-generator"" rel=""nofollow"">Silverlight Encoding Generator</a>.</p>
+","Q: Switch from current encoding to specified encoding not supported when opening XML in browser
+A: <p>A string, conceptually at least, doesn't have an encoding. It's just a sequence of unicode characters. That said, a string in memory is essentially UTF-16, hence <code>StringWriter</code> returns that from its <code>Encoding</code> property.</p>
+
+<p>What you need is a writer that specifies the encoding <em>you</em> want:</p>
+
+<pre><code>var doc = new XDocument(new XElement(""root""));
+
+byte[] bytes;
+
+var isoEncoding = Encoding.GetEncoding(""ISO-8859-1"");
+
+var settings = new XmlWriterSettings
+{
+    Indent = true,
+    Encoding = isoEncoding
+};
+
+using (var ms = new MemoryStream())
+{
+    using (var writer = XmlWriter.Create(ms, settings))
+    {
+        doc.Save(writer);
+    }
+    bytes = ms.ToArray();
+}
+</code></pre>
+
+<p>This will give you the binary data encoded using ISO-8859-1, and as a consequence the declaration will specify that encoding.</p>
+
+<p>You can convert this back to a string:</p>
+
+<pre><code>var text = isoEncoding.GetString(bytes);
+</code></pre>
+
+<p>But note that this is no longer encoded in ISO-8859-1, it's just a string again. You could very easily encode it using something else and your declaration would be incorrect.</p>
+
+<p>If you're sure you want this as an intermediate string, then I'd suggest you use <a href=""https://stackoverflow.com/a/1564727/1320845"">the approach in this answer</a>.</p>
+","Q: XmlDocument.Load() method fails to decode € (euro)
+A: <p>If I remember correctly the <code>XmlDocument.Load(string)</code> method always assumes UTF-8, regardless of the XML encoding.</p>
+
+<p>You would have to create a <code>StreamReader</code> with the correct encoding and use that as the parameter.</p>
+
+<pre><code>xmlDoc.Load(new StreamReader(
+                     File.Open(""file.xml""), 
+                     Encoding.GetEncoding(""iso-8859-15""))); 
+</code></pre>
+
+<p><strong>EDIT:</strong></p>
+
+<p>I just stumbled across <a href=""http://support.microsoft.com/kb/308061/en-us"" rel=""nofollow"">KB308061</a> from Microsoft. There's an interesting passage:</p>
+
+<blockquote>
+  <p>Specify the encoding declaration in
+  the XML declaration section of the XML
+  document. For example, the following
+  declaration indicates that the
+  document is in UTF-16 Unicode encoding
+  format:</p>
+
+<pre><code>&lt;?xml version=""1.0"" encoding=""UTF-16""?&gt;
+</code></pre>
+  
+  <p><em><strong>Note that this declaration only
+  specifies the encoding format of an
+  XML document and does not modify or
+  control the actual encoding format of
+  the data</em></strong>.</p>
+</blockquote>
+","Q: How to change encoding of read RSS XML in C#
+A: <p>Apparently the .NET framework used in WP7 doesn't support other encodings than <code>UTF-8</code> and <code>ISO-8859-1</code>. What you could do, is to generate your own encoding implementation using <a href=""http://www.hardcodet.net/2010/03/silverlight-text-encoding-class-generator"" rel=""nofollow"">this tool</a>.</p>
+
+<p>Then you read the stream with a detour via a <code>StreamReader</code> using the custom encoding:</p>
+
+<pre><code>using ( StreamReader sReader = new StreamReader(e.Result, new CustomEncoding()) )
+using ( XmlReader xReader = XmlReader.Create(sReader) ) 
+{ 
+    //...
+}
+</code></pre>
+","Q: decode string encoded in utf-8 format in android
+A: <p>You could use the String constructor with the charset parameter: </p>
+
+<pre><code>try
+{
+    final String s = new String(nodevalue.getBytes(), ""UTF-8"");
+}
+catch (UnsupportedEncodingException e)
+{
+    Log.e(""utf8"", ""conversion"", e);
+}
+</code></pre>
+
+<p>Also, since you get the data from an xml document, and I assume it is encoded UTF-8, probably the problem is in parsing it. </p>
+
+<p>You should use <code>InputStream</code>/<code>InputSource</code> instead of a <code>XMLReader</code> implementation, because it comes with the encoding. So if you're getting this data from a http response, you could either use both <code>InputStream</code> and <code>InputSource</code></p>
+
+<pre><code>try
+{
+    HttpEntity entity = response.getEntity();
+    final InputStream in = entity.getContent();
+    final SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
+    final XmlHandler handler = new XmlHandler();
+    Reader reader = new InputStreamReader(in, ""UTF-8"");
+    InputSource is = new InputSource(reader);
+    is.setEncoding(""UTF-8"");
+    parser.parse(is, handler);
+    //TODO: get the data from your handler
+}
+catch (final Exception e)
+{
+    Log.e(""ParseError"", ""Error parsing xml"", e);
+}
+</code></pre>
+
+<p>or just the <code>InputStream</code>:</p>
+
+<pre><code>try
+{
+    HttpEntity entity = response.getEntity();
+    final InputStream in = entity.getContent();
+    final SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
+    final XmlHandler handler = new XmlHandler();
+    parser.parse(in, handler);
+    //TODO: get the data from your handler
+}
+catch (final"
+P3-877415,"Question title: cannot build with compatibility above 20
+Tags: cuda, compatibility
+Question body: I am using vs2010, cuda6.5. When I specify 
+
+compute_20,sm_20
+
+in project Properties -> CUDA C/C++ ->Device, the code builds with no problem.
+However, when I designate two more compatibility like following:
+
+compute_20,sm_20
+compute_35,sm_35
+compute_52,sm_52
+
+The build fails, and gives following error message:
+
+1>C:\Program Files (x86)\MSBuild\Microsoft.Cpp\v4.0\BuildCustomizations\CUDA 6.5.targets(593,9): error MSB3721: The command """"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\bin\nvcc.exe"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" -gencode=arch=compute_35,code=\""sm_35,compute_35\"" -gencode=arch=compute_52,code=\""sm_52,compute_52\"" -gencode=arch=compute_20,code=\""sm_20,compute_20\"" --use-local-env --cl-version 2010 -ccbin ""C:\Program Files (x86)\Microsoft Visual Studio 10.0\VC\bin\x86_amd64"" -IC:\FAWKESBASE\Release\INC -IC:\FAWKESBASE\Release\INC -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" -I""C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v6.5\include"" --keep-dir x64\Release -maxrregcount=0 --machine 64 --compile -cudart static -D_WINDLL -D_MBCS -Xcompiler ""/EHsc /W3 /nologo /O2 /Zi /MD "" -o x64\Release\FilterSino.cu.obj ""D:\SW_ImageChan_64Slice\RecCWinLibAxial64\FilterSino.cu"""" exited with code 1.
+1>
+
+I tried 35 and 52, both failed. It seems as long as the compatibility is higher than 20, it fails. Anyone has a pointer? Thanks a lot.
+
+UPDATE:
+
+Looks like it says:
+
+nvcc fatal : Unsupported gpu architecture 'compute_52'
+
+So can I support 52 at this time? Is this a vs2010 problem or a cuda6.5 problem? I have a card that is compatible with 52, that is why I added this option in my build.","Q: CUDA compatibility with Visual Studio 2022 version 17.10
+A: <p>There are version requirements on both sides. For background info, see <a href=""https://devblogs.microsoft.com/cppblog/msvc-toolset-minor-version-number-14-40-in-vs-2022-v17-10/"" rel=""noreferrer"">MSVC Toolset Minor Version Number 14.40 in VS 2022 v17.10</a>, aka &quot;we ran out of digits&quot;.</p>
+<ul>
+<li>CUDA 12.4 was the first version to recognize and support MSVC 19.40 (aka VS 2022 17.10).
+<ul>
+<li>Note: It was definitely CUDA 12.4, not CUDA 12.5, that started allowing this.</li>
+<li>CUDA 12.3 and older versions rejected MSVC 19.40. The <code>nvcc</code> compiler option <code>--allow-unsupported-compiler</code> can be used as an escape hatch.</li>
+</ul>
+</li>
+<li>MSVC 19.40 requires CUDA 12.4 or newer. Older versions will be rejected with error STL1002: &quot;Unexpected compiler version, expected CUDA 12.4 or newer.&quot;
+<ul>
+<li>There's an escape hatch: Define <code>_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH</code> project-wide.</li>
+<li>This requirement was increased by <a href=""https://github.com/microsoft/STL/pull/4475"" rel=""noreferrer"">microsoft/STL#4475</a>.</li>
+</ul>
+</li>
+</ul>
+<p>Note that when you activate these escape hatches, you're using a configuration that hasn't been tested by CUDA and MSVC, but things will probably work (as long as your CUDA version isn't <em>","Q: NVIDIA CUDA SDK Examples Compilation Unsupported Architecture 'compute_20'
+A: <p>I believe compute_20 is targeting Fermi hardware, which you do not have.  Also, Cuda 2.3 doesn't support Fermi features or compute_20.  Try using compute_13 instead.</p>
+","Q: nvcc fatal : Unsupported gpu architecture 'compute_20' while cuda9.0 is installed
+A: <p>Modification of the file gromacs-5.1.2/cmake/gmxManageNvccConfig.cmake can solve your problem (lines 184 to 227):</p>
+
+<pre><code># First add flags that trigger SASS (binary) code generation for physical arch
+if(CUDA_VERSION VERSION_LESS ""9.00"") # &lt; 9.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_20,code=sm_20"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""4.2"") # &gt;= 4.2
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_30,code=sm_30"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""5.0"") # &gt;= 5.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_35,code=sm_35"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""6.5"") # &gt;= 6.5
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_37,code=sm_37"")
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_50,code=sm_50"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""7.0"") # &gt;= 7.0
+    list (APPEND GMX_CUDA_NVCC_GENCODE_FLAGS ""-gencode;arch=compute_52,code=sm_52"")
+endif()
+if(NOT CUDA_VERSION VERSION_LESS ""8.0"") # &gt;= 8.0
+","Q: Cuda Unsupported gpu architecture Eclipse Nsight
+A: <p>The <strong>arch</strong> command specifies a <strong>virtual</strong> architecture that will be used to generate the intermediate ptx.</p>
+
+<p>The <strong>code</strong> command specifies the <strong>real</strong> architecture for which the code will be generated, either real executable code or PTX real-architecture-specific code.</p>
+
+<p><code>compute_21</code> <strong>doesn't exist</strong> as a virtual architecture in both of them. If you want code for the real 21 architecture use <code>arch=compute_20,code=sm_21</code></p>
+
+<hr>
+
+<p>So it's a configuration problem; try with the <em>Nsight import wizard for CUDA samples</em> (source: <a href=""https://devtalk.nvidia.com/default/topic/490324/issue-with-gencode-and-compute_21-results-in-unsupported-gpu-architecture/"" rel=""nofollow"">https://devtalk.nvidia.com/default/topic/490324/issue-with-gencode-and-compute_21-results-in-unsupported-gpu-architecture/</a>) and see if the problem persists.</p>
+","Q: Unsupported gpu architecture compute_30 on a CUDA 5 capable gpu
+A: <p>Support for <code>compute_30</code> has been removed for <a href=""https://docs.nvidia.com/cuda/archive/10.2/pdf/CUDA_Toolkit_Release_Notes.pdf"" rel=""noreferrer"">versions after CUDA 10.2</a>. So if you are using nvcc make sure to use this flag to target the correct architecture in the build system for darknet</p>
+<pre><code>-gencode=arch=compute_50,code=sm_50
+</code></pre>
+<p>You may also need to use this one to avoid a warning of <strong>architectures are deprecated</strong>.</p>
+<pre><code>-Wno-deprecated-gpu-targets 
+</code></pre>
+"
+P3-707903,"Question title: how can i get selected value in jquery auto suggest plugin
+Tags: jquery, jquery-plugins
+Question body: Here i'm using a auto-suggest plugin,
+
+i'm facing a problem with getting the selected value.
+
+var data = {items: [
+{value: ""21"", name: ""Mick Jagger""},
+{value: ""43"", name: ""Johnny Storm""},
+{value: ""46"", name: ""Richard Hatch""},
+{value: ""54"", name: ""Kelly Slater""},
+{value: ""55"", name: ""Rudy Hamilton""},
+{value: ""79"", name: ""Michael Jordan""}
+]};
+
+$(""#search_query_top"").autoSuggest(data.items, {
+ selectedItemProp: ""name"",
+ selectionLimit: 1, 
+ searchObjProps: ""name"",
+ startText: ""Search by name,"",
+ resultClick: function(items){ console.log(items);}
+});
+
+Please, Can any one help me regarding this,
+
+Here is the documentation for plugin
+
+Similar Question from stack overflow
+
+Thanks","Q: Drew Wilson's autocomplete help!
+A: <p>Yeah, it is not documented well.<br>
+But if you look at the ""<strong>jquery.autoSuggest.js</strong>"" you can find the answer. There he's given some default options like this:  </p>
+
+<pre><code>var defaults = { 
+            asHtmlID: false,
+            startText: ""Enter Name Here"",
+            emptyText: ""No Results Found"",
+            preFill: {},
+            ... 
+            ...  
+</code></pre>
+
+<p>Here ""<strong>asHtmlID</strong>"" property is set to false by default. if you provide any name  while initiating autosuggest then you can easily get values from it.  </p>
+
+<p>for example,</p>
+
+<pre><code>$(function(){
+  $(""#txt"").autoSuggest(data.items, {selectedItemProp: ""name"", searchObjProps: ""name"", startText: """", keyDelay: 50, minChars: 1,asHtmlID: ""username"" });    
+</code></pre>
+
+<p>for the above example if you alert like,  </p>
+
+<pre><code>alert($(""#as-values-username"").val());  
+</code></pre>
+
+<p>you'll get the value. Hope it'll help some users in future..</p>
+","Q: How to refactor my autocomplete application
+A: <p>Looks <strong>GREAT</strong> to me, however...</p>
+
+<pre><code>var data = ['Bob', 'Aria', 'Smith', 'Jack', 'Cethy', 'Brad', 'Jony', 'Dan', 'Ashley', 'Janice'];
+var suggestionArray = [];
+/* Caching these two element nodes speeds things up a bit.. */
+var search_element = document.getElementById('search');
+var suggestion_element = document.getElementById('suggest');
+
+var search = function(){
+    var searchTerm  = search_element.value;
+    // concise falsey, TRUE IF `searchTerm` == 0 || undefined || """"
+    if(!searchTerm){
+        return false;
+    }
+    console.log('You are searching for ' + searchTerm);
+}
+
+/* 
+    plurize because contains multiple values,
+    optionally can just do `suggestionArray.length = 0` equivalent
+*/
+var clearSuggestions = function() {
+    suggestionArray = [];
+}
+
+var addListenersToChild = function(){
+    suggestion_element.addEventListener('click', function(event){
+        var searchTerm = event.target.textContent;
+        search_element.value = searchTerm;
+        clearSuggestions();
+        showSuggestion();
+    }, false)
+}
+
+var showSuggestion = function(){
+    suggestion_element.innerHTML = """";
+    /* implicit casting/coersion - IF length == 0 (false) ELSE (true) */
+    if(suggestionArray.length){
+        /* reuse this `node` variable */
+        var node;
+        suggestionArray.forEach(function(suggestTerm){
+            node = document.createElement('li');
+            node.textContent = suggestTerm;
+            /*
+                too verbose/unnecessary in my opinion
+
+            var textnode = document.createTextNode(suggestTerm);
+            node.appendChild(textnode);
+            */
+            suggestion_element.appendChild(node);
+        });
+        addListenersToChild();
+    }
+}
+
+
+var formSuggestionArray = function(dataTerm){
+    /* you can use a native `Set` for","Q: jQuery autocomplete (devbridge) lookupFilter to search multiple attributes
+A: <p>Can you try with below code:</p>
+
+<pre><code>$(function() {
+
+var fruits = [
+   { value: 'Apple',id: '123',  data: 'Apple' },
+   { value: 'Pear', id: '543',   data: 'Pear' },
+   { value: 'Carrot', id: '123', data: 'Carrot' },
+   { value: 'Cherry', id: '234', data: 'Cherry' },
+   { value: 'Banana', id: '543', data: 'Banana' },
+   { value: 'Radish', id: '3423', data: 'Radish' }
+];
+
+  $(""#autocomplete"").autocomplete({
+        lookup: fruits,
+        onSelect: function (suggestion) {
+          alert('You selected: ' + suggestion.value + ', ' + suggestion.data);
+        },
+        lookupFilter: function (suggestion, query, queryLowerCase) {
+            return suggestion.value.toLowerCase().indexOf(queryLowerCase) &lt; -1 || suggestion.id.toLowerCase().indexOf(queryLowerCase) &lt; -1; //checking with both id as well as value
+        }
+  });
+});
+</code></pre>
+
+<p>Note: I couldn't able to test this code but i believe it should work for you.</p>
+","Q: jQuery autocomplete (devbridge) lookupFilter to search multiple attributes
+A: <p>lookupFilter: <code>function (suggestion, query, queryLowerCase) {}</code> filter function for local lookups. By default it does partial string match (case insensitive).</p>
+
+<p>Code:</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>var fruits = [{value: 'Apple',id: '123',data: 'Apple'}, {value: 'Pear',id: '543',data: 'Pear'}, {value: 'Carrot',id: '123',data: 'Carrot'}, {value: 'Cherry',id: '234',data: 'Cherry'}, {value: 'Banana',id: '543',data: 'Banana'}, {value: 'Radish',id: '3423',data: 'Radish'}];
+
+$('#autocomplete').autocomplete({
+    lookup: fruits,
+    onSelect: function(suggestion) {
+        console.log('You selected: ' + suggestion.value + ', ' + suggestion.data);
+    },
+    lookupFilter: function(suggestion, query, queryLowerCase) {
+        var id = suggestion.id,
+            value = suggestion.value.toLowerCase();
+        return id.indexOf(query) === 0 || value.indexOf(queryLowerCase) === 0;
+    }
+});</code></pre>
+<pre class=""snippet-code-html lang-html prettyprint-override""><code>&lt;script src=""https://ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js""&gt;&lt;/script&gt;
+&lt;script src=""https://cdnjs.cloudflare.com/ajax/libs/jquery.devbridge-autocomplete/1.2.26/jquery.autocomplete.min.js""&gt;&lt;/script&gt;
+
+&lt;","Q: jQuery autocomplete (devbridge) lookupFilter to search multiple attributes
+A: <p>There are 2 problems with the previous answers I'd like to correct.</p>
+<ul>
+<li><p><a href=""https://stackoverflow.com/users/1932552/yosvel-quintero-arguelles"">Yosvel</a>'s solution only returns Strings starting exaclty with the query. Meaning, searching for &quot;App&quot; returns &quot;Apple&quot;, but searching for &quot;ple&quot;, doesn't return &quot;Apple&quot;, which should be the default behaviour of <code>devbridge-autocomplete</code> we want to keep <em>(if not desired otherwise)</em>.</p>
+</li>
+<li><p><a href=""https://stackoverflow.com/users/1321167/vijayp"">vijayP</a>'s answer doesn't return, what we are searching. The <code>less-than</code>-oprator <code>&lt;</code> has to be turned around to a <code>greater-than</code>-operator <code>&gt;</code>, because wa want to return items where <code>.indexOf(query)</code> returned a value greater than -1, meaning the query has been found somewehere in either <code>id</code>, or <code>value</code>.</p>
+</li>
+</ul>
+<p>Thank you for helping me! Here's the correct solution:</p>
+<pre><code>var fruits = [
+   { value: 'Apple',id: '123',  data: 'Apple' },
+   { value: 'Pear', id: '543',   data: 'Pear' },
+   { value: 'Carrot', id: '123', data: 'Carrot' },
+   { value: 'Cherry', id: '234', data: 'Cherry' },
+   { value: 'Ban"
+P3-600864,"Question title: Excel js addin and COM object
+Tags: excel, office-js
+Question body: MS introduced JavaScript API for Excel. Based on the doc it seems like it supports desktop version of Excel too. 
+
+For c# VSTO addin the way to communicate with Excel is through Marshaling (COM object). Chaos happens if too many COM objects are acquired without proper clean up. 
+
+So the question is, does the js addin has those pitfalls? More specifically does js API use COM at all? If it does, is there any difference between Windows and Mac version? I thin Mac does not have the concept of COM (correct me if im wrong)","Q: Office Add-in with method that requires Excel JS API 1.9 runs on Office 2016. How is this possible?
+A: <p>Builds 16.0.13426.XXXXX is actually a Monthly Subscription build. At the time of this writing is actually the latest publicly available Office version in Production. Hence 1.9 will be supported along with the copyFrom API.</p>
+","Q: VSTO in .NET Core
+A: <p>COM interop requires IDispatch in order to allow late binding to COM objects, which is for Windows only and obviously not a component that satisfies .NET Core's cross-platform compatibility.  So .NET Core cannot integrate with Interop assemblies without this support for IDispatch.</p>
+","Q: Web Addin Support in comparison with VSTO/COM based Extensions for PowerPoint
+A: <p>Most of what you are requesting cannot yet be done in a PowerPoint Web Add-in. But you can so some of it; for example, ""connect to other data sources through a URI"". I recommend that you look through the Develop section of the documentation.
+<a href=""https://i.sstatic.net/hqTnX.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/hqTnX.png"" alt=""enter image description here""></a></p>
+","Q: is vsto still supported for windows desktop applications
+A: <p>Yes, VSTO is very much supported in Office 2016, 2019, 2021 and Office 365 (click-to-run). It is a fairly mature technology, so there isn't much new development going on, but it is still supported.</p>
+","Q: is vsto still supported for windows desktop applications
+A: <blockquote>
+<p>addin works fine for office 2013 , when we tried to add it to office 365 , 2019 and 2021 it failed</p>
+</blockquote>
+<p>VSTO add-ins are supported in all these Office versions.</p>
+<p>First of all, whether an installer is used or not, you need to check prerequisites whether all required components were included to the package. See <a href=""https://learn.microsoft.com/en-us/visualstudio/vsto/deploying-a-vsto-solution-by-using-windows-installer?view=vs-2022"" rel=""nofollow noreferrer"">Deploying a VSTO Solution Using Windows Installer</a> for more information how to set up a windows installer for VSTO add-ins.</p>
+<p>Be sure that VSTO (COM) add-ins are not going to die in near future. Office web add-ins (<code>OfficeJS</code>) don't provide so many features, parity between platforms these days, so VSTO add-ins are valid and provide a rich extensibility model for developers.</p>
+<p>So, I'd suggest troubleshooting the add-in on the problematic machine. Microsoft Office applications can disable VSTO Add-ins that behave unexpectedly. If an application does not load your VSTO add-in, the application might have hard disabled or soft disabled your VSTO Add-in.</p>
+<p>Hard disabling can occur when a VSTO add-in causes the application to close unexpectedly. It might also occur on your development computer if you stop the debugger while the <code>Startup</code> event handler in your VSTO Add-in is executing.</p>
+<p>Soft disabling can occur when a VSTO add-in produces an error that does not cause the application to unexpectedly close. For example, an application might soft disable a VSTO add-in if"
+P3-103572,"Question title: Liquibase resolves/interpolates environment variables in SQL files
+Tags: liquibase
+Question body: I have an SQL file like this with a variable:
+
+INSERT INTO ATABLE VALUES ('${MY_VAR}');
+
+I set on my shell
+
+export MY_VAR=ABC
+
+Now I run liquibase.sh to apply my SQL to the DB.
+I can see that in my database it contains the value 'ABC'.
+
+I can see from the documentation that this mechanism is supported 1 2, but documentation states it should only do this for variables starting with 'LIQUIBASE_'. Why is it still doing it for my variable?
+
+I am asking because we are seeing this replacmenent of environment variable in an inconsistent manor. It happens for some variables but others not and i would like to understand what is expected from liquibase product side. Should it replace random variables that do not start with the LIQUIBASE_ prefix or not?
+
+Using liquibase: org.liquibase:liquibase-core=4.20.0","Q: tagDatabase and include SQL syntax for LiquiBase?
+A: <p>I checked current version of formatted sql parser (<a href=""https://github.com/liquibase/liquibase/blob/master/liquibase-core/src/main/java/liquibase/parser/core/formattedsql/FormattedSqlChangeLogParser.java"" rel=""nofollow"">https://github.com/liquibase/liquibase/blob/master/liquibase-core/src/main/java/liquibase/parser/core/formattedsql/FormattedSqlChangeLogParser.java</a>) and see nothing related to tagDatabase and include. So I would expect that it is not supported. 'tagDatabase' could be implemented with an update of databasechanbgelog table, and I think that there is no such easy implementation of 'include'.</p>
+","Q: Handle sqlplus substitution variables (&&vars) in Liquibase
+A: <p><a href=""https://docs.liquibase.com/concepts/basic/changelog-property-substitution.html"" rel=""nofollow noreferrer"">https://docs.liquibase.com/concepts/basic/changelog-property-substitution.html</a></p>
+<p>does not support sql changelog property substitution.   you would have to migrate to (xml, yaml, json)</p>
+","Q: node: managing SQL files with variable replacement
+A: <p>Apologies if my assumption is incorrect, but the quotes around <code>'${val1}'</code> suggest you're planning to use string substitution rather than parameterized queries. <strong>Don't do that.</strong> :-) Never use string substitution to put values into SQL queries. Let me introduce you to <a href=""https://bobby-tables.com/"" rel=""nofollow noreferrer"">my friend Bobby</a>:</p>
+
+<p><a href=""https://i.sstatic.net/ffFjS.png"" rel=""nofollow noreferrer""><img src=""https://i.sstatic.net/ffFjS.png"" alt=""enter image description here""></a></p>
+
+<p>Use parameterized queries instead.</p>
+
+<p>For instance, you might use a format very much like you have, just without any quotes around <code>${val1}</code>:</p>
+
+<pre><code>select col1, col2, col3
+from   my_table
+where  col1 = ${val1}
+and    col2 between ${val2} and ${val3}
+</code></pre>
+
+<p>Then your code could convert that into a query appropriate to your DB API. Many of them use <code>?</code> placeholders, so for instance (here I'm using <code>node-mysql2</code> as the DB API, but the specific API isn't the point):</p>
+
+<pre><code>const rexParam = /(?&lt;!\$)\$\{([^}]+)\}/g;
+function doQuery(sql, params) {
+    return new Promise((resolve, reject) =&gt; {
+        const values = [];
+        const preppedSql = sql.replace(rexParam, (_, paramName) =&gt; {
+            const value = params[paramName];
+            if (value === undefined) { // Or do an `in` check","Q: Using modifySql in liquibase formatted sql
+A: <p>There is an improvement ticket in liquibase jira that Nathan Voxland (creator of liquibase) created: <a href=""https://liquibase.jira.com/browse/CORE-1431"" rel=""nofollow noreferrer"">https://liquibase.jira.com/browse/CORE-1431</a> </p>
+
+<p>Unfortunately it does not have a fixVersion (as of now) which (I guess) means it is not yet planed to be implemented. But the description also states that there is support for changelog parameters in formatted SQLs:</p>
+
+<blockquote>
+  <p>There is support currently for changelog parameters in formatted SQL but modifySql would be more convenient at times.</p>
+</blockquote>
+
+<p>Maybe you can achieve what you're looking for with changelog parameters?</p>
+","Q: Liquibase importing sql files for mysql fails on multiple statements
+A: <p>I would expected that you'd be using a <a href=""http://www.liquibase.org/documentation/changes/sql_file.html"" rel=""nofollow"">sql_file</a> refactoring to import a SQL file. It supports a ""splitStatements"" attribute that would solve your issue without the need to make changes to your JDBC settings.</p>
+
+<p>The <a href=""http://www.liquibase.org/documentation/include.html"" rel=""nofollow"">include</a> statement is normally used to import liquibase changelogs....  Have you adapted your files to be  <a href=""http://www.liquibase.org/documentation/sql_format.html"" rel=""nofollow"">formatted SQL changelogs</a>? It would be well worth trying this out, I've included an example file:</p>
+
+<h1>Example</h1>
+
+<h2>scottTiger.sql</h2>
+
+<pre><code>--liquibase formatted sql
+
+--changeset mark:1
+CREATE TABLE BONUS (ENAME VARCHAR(10) NOT NULL, JOB VARCHAR(9) NOT NULL, SAL DECIMAL(7, 2), COMM DECIMAL(7, 2));
+ALTER TABLE BONUS ADD CONSTRAINT BONUS_PK PRIMARY KEY (ENAME, JOB);
+--rollback DROP TABLE BONUS;
+
+--changeset mark:2
+CREATE TABLE DEPARTMENT (DEPTNO INT NOT NULL, NAME VARCHAR(14), LOCATION VARCHAR(13), CONSTRAINT DEPT_PK PRIMARY KEY (DEPTNO));
+--rollback DROP TABLE DEPARTMENT;
+
+
+--changeset mark:3
+CREATE TABLE EMPLOYEE (EMPNO INT NOT NULL, NAME VARCHAR(10), JOB VARCHAR(9), BOSS INT, HIREDATE VARCHAR(12), SALARY DECIMAL(7, 2), COMM DECIMAL(7, 2), DEPTNO INT, CONSTRAINT EMP_PK PRIMARY KEY (EMPNO));
+ALTER TABLE PUBLIC"
+P3-607867,"Question title: Async $cacheFactory with $http and $resource
+Tags: javascript, angularjs, http, cachefactory
+Question body: I am attempting to implement an async cache on top of $resource using $cacheFactory. 
+
+Poking around in the $http source it appears to support returning promises from the cache. I would assume that after that I could simply resolve the promise with cache data or reject it and let $http do its thing, which then would put data back in the cache. Problem is.. I just doesn't work. Does $http ACTUALLY support promises?
+
+https://github.com/angular/angular.js/blob/master/src/ng/http.js#L895
+
+ if (cache) {
+ cachedResp = cache.get(url);
+ if (isDefined(cachedResp)) {
+ if (isPromiseLike(cachedResp)) {
+ // cached request has already been sent, but there is no response yet
+ cachedResp.then(removePendingReq, removePendingReq);
+ return cachedResp;
+ } else {
+ // serving from cache
+ if (isArray(cachedResp)) {
+ resolvePromise(cachedResp[1], cachedResp[0], shallowCopy(cachedResp[2]), cachedResp[3]);
+ } else {
+ resolvePromise(cachedResp, 200, {}, 'OK');
+ }
+ }
+ } else {
+ // put the promise for the non-transformed response into cache as a placeholder
+ cache.put(url, promise);
+ }
+ }
+
+This is were $http handles the caching, as you can see it does actually check if a promise is returning (Line #898). But it appears that both resolving or reject simply clears the request from the pending queue. How do I actually send the data or single $http to continue the request?
+
+Here is a Plunker of about what I'm trying to accomplish.
+
+http://plnkr.co/edit/TwXumrAunG9b5JKo5OlB?p=preview","Q: Angular promises: get data from buffer if available
+A: <p>Why dont you enable cache instead of handling the buffer manually.</p>
+
+<pre><code>   $http.get('/some/url/',{ cache: true})
+   .success(function(data) { 
+           deferred.resolve(data);
+   })
+   .error(function(data) {
+           deferred.reject();
+   });
+</code></pre>
+","Q: Angular js interceptor that returns a cached response
+A: <p>I managed to make it work like this: </p>
+
+<pre><code>'responseError' : function(rejection) {
+    if (rejection.status == -1) {
+      // get the data from apiCache
+      var deferred = $q.defer();
+
+      apiCache.getApiCache(rejection.config.url, function(err, data) {
+        if (err || !data) {
+          return deferred.reject(rejection);
+        }
+        rejection.data = data;
+        rejection.status = 200;
+        deferred.resolve(rejection);
+        console.log(""Resolve promise with "", rejection);
+      })
+
+      return deferred.promise;
+    }
+    return $q.reject(rejection);
+ }
+</code></pre>
+
+<p>So i made a new promise and modified the rejection I got with the new data from the cache. </p>
+","Q: AngularJS how to caching request with $http and $cacheFactory
+A: <p>The problem was with the URL which you are passing to get the cache.</p>
+
+<p>This works.</p>
+
+<pre><code>myApp.factory(""sample"", [""$http"", ""$q"", ""$cacheFactory"", sample]);
+
+function sample($http, $q, $cacheFactory) {
+    function getData() {
+        var url = ""http://whatever ..."";
+
+        return $http.get(url, {
+            params: {
+                Id: 10
+            },
+            cache: true
+        })
+        .then(function(response) {
+            // trying to get the cached data
+            var cache = $cacheFactory.get(""$http"");
+            var data = cache.get(url+""?id=10""); // cacheFactory will store the cache data with full URL including params so your key should have the params
+            return response.data;
+        })
+        .catch(function(error) {
+            return $q.reject(error);
+        });
+    }
+
+    return {
+        getData: getData
+    };
+}
+</code></pre>
+
+<p>cacheFactory will store the cache data with full URL including params so your key should have the params.</p>
+
+<p><code>cache.get(url+""?id=10"");</code></p>
+","Q: $timeout guarantees when implementing a cache service in angular js
+A: <p>With what you are trying to do, one important thing is not to create a redundant deferred promise object when you already have objects that returns a promise, ex:- <code>$http</code> and <code>$timeout</code>. You could do:-</p>
+
+<pre><code> var get_content=function(link){
+      return $http.get(link)
+       .then(function (response) {
+            cache.put(link, response.data);
+            return response.data;
+        }, function(response){
+            return $q.reject(response.data);
+        });
+
+    };
+
+ return {
+
+      getObject : function(objectId) {
+          //If object is in the cache
+          if (cache.contains(objectId)){
+            return $q.when(cache.get(objectId))
+          }
+          return get_content(objectId);
+       }
+</code></pre>
+
+<p>Or even better instead of placing the data in the cache you could put the promise itself onto the cache.</p>
+
+<pre><code>   getObject : function(objectId) {
+     if (cache.contains(objectId)){
+        return cache.get(objectId);
+     }
+
+     var promise = $http.get(objectId)
+       .then(function (response) {
+            //Incase you have any condition to look at the response and decide if this is a failure then invalidate it here form the cache.
+            return response.data;
+        }, function(response){
+            cache.remove(objectId); //Remove it
+            return $q.reject(""Rejection reason"");
+        });
+       }
+      cache.put(objectId, promise);
+     return promise;
+</code></pre>
+","Q: Caching a promise object in AngularJS service
+A: <p>This design design pattern will <strong>cache</strong> whatever is returned the first time it runs , and return the <em>cached</em> thing every time it's called again.</p>
+
+<p><div class=""snippet"" data-lang=""js"" data-hide=""false"" data-console=""true"" data-babel=""false"">
+<div class=""snippet-code"">
+<pre class=""snippet-code-js lang-js prettyprint-override""><code>const asyncTask = (cache =&gt; {
+  return function(){
+    // when called first time, put the promise in the ""cache"" variable
+    if( !cache ){
+        cache = new Promise(function(resolve, reject){
+            setTimeout(() =&gt; {
+                resolve('foo');
+            }, 2000);
+        });
+    }
+    return cache;
+  }
+})();
+
+asyncTask().then(console.log);
+asyncTask().then(console.log);</code></pre>
+</div>
+</div>
+</p>
+
+<h2>Explanation:</h2>
+
+<p>Simply wrap your function with another self-invoking function which returns a function (your original async function), and the purpose of wrapper function is to provide encapsulating scope for a local variable <code>cache</code>, so that local variable is only accessible within the returned function of the wrapper function and has the exact same value every time <code>asyncTask</code> is called (other than the very first time)</p>
+"
+P3-437683,"Question title: How to select the first auto suggestion using Selenium and Java
+Tags: java, selenium-webdriver, xpath, css-selectors, autosuggest
+Question body: I am entering the name which is I want to search then it is displayed auto suggestion, but I am not able to select the first option from autosuggestion.
+
+This is eclipse oxygen with TestNG plugin
+
+driver.findElement(By.className(""searchfilter"")).sendKeys(""Abilify"");// This is working But after that option selection is not working
+
+driver.findElement(By.cssSelector("".list-group-item:first-child"")).click(); // Issue is here
+
+Html code:
+
+<li class=""list-group-item list-group-item-action py-3 tabindex fs-1-1 bg-offwhite"" id=""indexTab1"" href=""970-ABILIFY"" name=""ABILIFY - ARIPIPRAZOLE"">ABILIFY - ARIPIPRAZOLE</li>","Q: How to select drop down option in Selenium webdriver?
+A: <p>You are getting this error because you have imported a different <code>Select</code> class.</p>
+
+<p>Please remove below statement from your imports and it would work fine:-</p>
+
+<pre><code>import org.openqa.jetty.html.Select; // This one you have to remove
+</code></pre>
+
+<p>To work with <code>Select WebElement</code> you need to <code>import</code> the <code>Select</code> from <code>Selenium</code></p>
+
+<pre><code>import org.openqa.selenium.support.ui.Select; // This one you have to use
+</code></pre>
+
+<p>Hope it helps!</p>
+","Q: How to select a value from Auto suggestions using Selenium Python
+A: <p>Google search page contains a <code>&lt;div class=""gstl_0 sbdd_a""&gt;</code></p>
+
+<p>When you start typing into the search box, that div becomes populated with an <code>&lt;ul role=""listbox""&gt;</code>. The <code>&lt;li&gt;</code> in that list contain the 4 suggestions. Pick one, and call the .click() method.</p>
+","Q: Unable to select value from autocomplete textbox
+A: <p>I would wait for the drop down to appear before clicking on the desired item:</p>
+
+<pre class=""lang-java prettyprint-override""><code>WebDriver driver= new ChromeDriver();
+WebDriverWait wait = new WebDriverWait(driver, 20);
+
+driver.get(""http://talentrack.in/register"");
+
+driver.findElement(By.id(""location"")).sendKeys(""mum"");
+wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath(
+        ""id('showsuggestion')//li[.='mumbai']""))).click();
+</code></pre>
+","Q: How to find the auto suggestion on google search with Xpath
+A: <p>Try this:</p>
+<pre><code>List&lt;WebElement&gt; options = new WebDriverWait(driver, 10).until(ExpectedConditions.numberOfElementsToBeMoreThan(By.xpath(&quot;//ul[@role='listbox']//li/descendant::span&quot;), 0));
+
+    System.out.println(&quot;no. of suggestions:&quot;+options.size());
+    
+    for(int i=0;i&lt;options.size();i++) {
+        
+        System.out.println(options.get(i).getText());
+    }
+</code></pre>
+","Q: Unable to locate element using xpath from Auto suggest dropdown
+A: <p>I don't know about your locators, as I can not see any element with id 'engagement code'. I yo can provide more coverage of HTML, then it will be easier to answer. 
+I would suggest to use Firefox plugin Firebug to inspect elements and Firepath to validate your xpath.
+I have tried Google page autosuggestion box. Giving the code snippet below, See if this can help you.</p>
+
+<pre><code> WebElement searchBox= driver.findElement(By.xpath(""//input[@id='lst-ib']""));
+    System.out.println(""searchBox.isDisplayed(): ""+searchBox.isDisplayed());
+    searchBox.sendKeys(""Seleni"");
+
+    System.out.println(""search value: ""+searchBox.getAttribute(""value""));
+    WebDriverWait wait = new WebDriverWait(driver, 10);
+    wait.until(ExpectedConditions.presenceOfElementLocated(By.xpath(""//div[@class='sbqs_c']"")));
+
+    List&lt;WebElement&gt; autoTextList = driver.findElements(By.xpath(""//div[@class='sbqs_c']""));
+
+    System.out.println(""List size: ""+autoTextList.size());
+    for(WebElement listItem : autoTextList){
+        System.out.println(""List item: ""+listItem.getText());
+        if(listItem.getText().equals(""selenium webdriver"")) {
+            listItem.click();
+            break;
+        }
+    }
+</code></pre>
+"
+P3-926840,"Question title: Multicast datagrams filtered when routed back to the origin
+Tags: udp, ip, multicast
+Question body: I have two applications running on the same Linux host. Each application joins the same multicast group, but each choose to use different NIC. Note that both NICs are managed in the same subnet and static configuration.
+
++------+ +------+
+| APP1 | | APP2 |
++------+ +------+
+ |eth0| |eth1|
+ +----+ +----+
+ | |
+ | +--------+ |
+ |--> | Router |<--|
+ +--------+
+
+eth0 - 192.168.0.10/24,
+eth1 - 192.168.0.11/24
+
+The problem is that the packets that leave the host from one NIC and come back to the other seem to be filtered out somewhere, possibly the IP stack. The things is that Wireshark records received packets, but they never turn-up on the socket.
+
+The network statistics does not show any record of RX dropped packets or any errors whatsoever.
+
+I just want to understand why the Linux IP stack rejects/filters UDP packets from 'itself'. Is it possible to go around this problem somehow?
+
+Also, I don't want to use the same NIC for both applications because one of the them receives a high load of UDP traffic, so enabling LOOPBACK option I would like to avoid.","Q: Redhat Enterprise Linux 6 Multicast Feed
+A: <p>First off, it's worth checking that RHEL 6 has multicast support enabled at the kernel level. (it probably does but I don't have RHEL 6 available to check)
+Make sure that the /proc/net/igmp file exists.</p>
+
+<p>Also check that the multicast address range is routed to the interface that you're expecting. If this is incorrect you can have some interesting symptoms where you receive multicast only while tcpdump is (promiscuously) sniffing packets. This can also be the case if your NIC doesn't properly support multicast. Some older NICs may also need to be set to promiscuous mode to receive any multicast, regardless of the multicast setting shown in ifconfig.</p>
+
+<p>Another thing to do is to check the contents of the /proc/net/igmp file while your test application is running.
+The /proc/net/igmp file will contain a list of all of the multicast group addresses that the server is actively receiving. If there is an entry in the ""Group"" column that corresponds to the multicast group address that the test application is meant to be receiving (in your case 238.6.6.36 and 238.230.230.100) then the IP_ADD_MEMBERSHIP (or IP_ADD_SOURCE_MEMBERSHIP) socket options have probably been called correctly, and on the correct NIC. Note that the Group column lists the multicast group addresses in hex and backwards - so 238.6.6.36 will be listed as 240606EE.</p>
+
+<p>Your situation may be more complicated if you have a multicast router (eg. Xorp, igmpproxy) running on the same machine on which you're running the test application.
+If this is the case you should also investigate the /proc/net/ip_mr_vif and /proc/net/ip_mr_cache files to ensure that there are appropriate entries.</","Q: IPv4 link-local multicast not transmitted over multiple network interfaces
+A: <p>Using NIO fixes the problem, so my guess is that there's maybe a bug in the Java runtime?</p>
+<p>i.e. this works:</p>
+<pre><code>for (Enumeration ifcs = NetworkInterface.getNetworkInterfaces() ; ifcs.hasMoreElements() ; ) {
+    NetworkInterface ifc = (NetworkInterface)ifcs.nextElement();
+        if (ifc.supportsMulticast()) {
+        for (Enumeration addrs = ifc.getInetAddresses() ; addrs.hasMoreElements() ; ) {
+            InetAddress addr = (InetAddress)addrs.nextElement();
+            if (addr instanceof Inet4Address) {
+                DatagramChannel dc = DatagramChannel.open(StandardProtocolFamily.INET).setOption(StandardSocketOptions.IP_MULTICAST_IF, ifc);
+                DatagramSocket sock = dc.socket();
+                sock.send(new DatagramPacket(Discoverer.ECHO_REQUEST, Discoverer.ECHO_REQUEST.length, Daemon.SKT_MCAST));
+            }
+        }
+    }
+}
+</code></pre>
+","Q: Sending packets through a virtual interface whose subnet is also same as subnet of another interface
+A: <p>From the looks of it you have at least two problems here and depending on the solution you choose other issues may arise. </p>
+
+<p>Problem one, Overlapping subnets: The absolute 100% correct way to resolve this is to change the subnets so they don't overlap. I can't stress enough how important this is in your situation. If these computer on 192.168.2.5 - 192.168.2.15 are suppose to be connected to the same network as eth0 then you need to reconsider your setup as this would never work because you will create a networking loop or bad routes. </p>
+
+<p>In the first situation where 192.168.2.5 - 192.168.2.15 and 192.168.2.15 aren't physically connected in any way and if someone above you says you can't do this you can try creating a NAT on eth1 so that your system sees the subnet on a different network. But this can make understanding the routes confusing and may interfere with multicast traffic. </p>
+
+<p>After this is done run a tracerroute to ensure traffic is passing correctly. If not please provide the output and the route you expect it to take along with the current setup. </p>
+
+<p>If multicasting doesn't work still then I recommend to create another question for it. </p>
+","Q: Using Linux, how to specify which ethernet interface data is transmitted on
+A: <p>No offense intended, but the answer about using bind() is quite wrong. bind() will control the source IP address placed within the packet IP header. It does not control which interface will be used to send the packet: the kernel's routing table will be consulted to determine which interface has the lowest cost to reach a particular destination. (*see note)</p>
+
+<p>Instead, you should use an <code>SO_BINDTODEVICE</code> sockopt. This does two things:
+<UL>
+<LI>Packets will always egress from the interface you specified, regardless of what the kernel routing tables says.</LI>
+<LI>Only packets arriving on the specified interface will be handed to the socket. Packets arriving on other interfaces will not.</LI>
+</UL></p>
+
+<p>If you have multiple interfaces you want to switch between, I'd suggest creating one socket per interface. Because you'll also only receive packets to the interface you've bound to, you'll need to add all of these sockets to your <code>select()</code>/<code>poll()</code>/whatever you use.</p>
+
+<pre><code>#include &lt;net/if.h&gt;
+
+struct ifreq ifr;
+
+memset(&amp;ifr, 0, sizeof(ifr));
+strncpy(ifr.ifr_name, ""eth1"", sizeof(ifr.ifr_name));
+if (setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE,
+            (void *)&amp;ifr, sizeof(ifr)) &lt; 0) {
+    perror(""SO_BINDTODEVICE failed"");
+}
+</code></pre>
+
+<p>(*note)
+<code>Bind()</code> to an interface IP address can lead to confusing but nonetheless correct behavior. For example if you <code>bind()</code> to the IP address for eth1, but the routing table sends the packet out eth","Q: Need some help interpreting tcpdump output
+A: <p>check from the port number, It seems that LINE1, LINE2 and LINE5 belong to one session while LINE2 and LINE4 is in another session.</p>
+
+<p>Instead using tcpdump for packet analysis, I highly suggest you to capture packets with tcpdump, and analyze the result with wireshark tool.</p>
+
+<p>EDIT：
+For the simulator stream, it mess up. Since the 10.0.0.1 -> 10.0.0.2's packets's sequence numbers is not completely, so I think maybe there some packet did not be captured and the timing is not show the real status. so you can ignore it.</p>
+
+<p>For the real stream, it is okay. For syn packet, ack reply = seq +1; for content sending, ack = seq + len. The stream actually show this to us.</p>
+"
+P3-676452,"Question title: Scriban Template Engine Multi loop Supports
+Tags: c#, .net, .net-core, template-engine, scriban
+Question body: I am trying to use Scriban Template Engine for multiple loop support.
+For Example
+
+string bodyTextSub = ""{{ for service in services }} ServiceName: {{ service }} {{ end }}"" +
+ ""{{ for subservice in subServiceList }} SubServiceName: {{ subservice }} {{ end }}"";
+List<string> subServiceList = new List<string>
+ {
+ ""PingSubService"",
+ ""UrlSubService""
+ };
+ Dictionary<string, List<string>> serviceDictionary = new Dictionary<string, List<string>>()
+ {
+ {""emailContent"", subServiceList},
+ {""mailContent"", subServiceList}
+ };
+
+ var template2 = Template.Parse(bodyTextSub);
+ var result2 = template2.Render(new { services = serviceDictionary });
+ Console.WriteLine(result2.ToString());
+
+I am getting the output like
+
+ServiceName: {key: emailContent, value: [PingSubService, UrlSubService]}
+
+I want that based on the key we should loop in the subservices but it is not happening.
+Can anyone help me in this ?
+
+My second question does Scriban Template Engine Supports nested looping ?
+Thanks in Advance","Q: How to bring togther 3 array of data into an iterable array?
+A: <p>Try the below solution. <code>forkJoin</code> will produce an array of the three response i.e <code>Affaire[][]</code>, all you need to do is to <code>flat()</code> them as one dimensional array</p>
+
+<pre><code>forkJoin(
+this.serviceAffaire.getAffairesByServiceAndOperateurAleas(this.servEnCours, this.opeEnCours),
+this.serviceAffaire.getAffairesByServiceAndOperateur(this.servEnCours, this.opeEnCours),
+this.serviceAffaire.getAffairesByServiceAndOperateurUrgent(this.servEnCours, this.opeEnCours))
+.pipe(map(arr=&gt;[...arr[0],...arr[1],...arr[2]])).subscribe(console.log)
+</code></pre>
+","Q: Azure ARM template for Service bus with Topics with many Subscriptions
+A: <p>I have managed to get it working while using the most simple topics/subscription structure and using a nested loop with sub-deployments. An important factor in this is that you use an internal scope for the sub deployment, and pass the topic you want to create the subscriptions for as parameter to the sub-deployment.</p>
+<pre><code>{
+    &quot;$schema&quot;: &quot;https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#&quot;,
+    &quot;contentVersion&quot;: &quot;1.0.0.0&quot;,
+    &quot;parameters&quot;: {
+
+        // Since we don't want to create complex ARM structure, we use the most basic variable structure
+        // to define the topics and subscriptions.
+        // The complexity is in the ARM template.
+        &quot;topics&quot;: {
+            &quot;type&quot;: &quot;array&quot;,
+            &quot;defaultValue&quot;:
+            [
+                {
+                    &quot;name&quot;: &quot;articles&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                },
+                {
+                    &quot;name&quot;: &quot;customers&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                },
+                {
+                    &quot;name&quot;: &quot;orders&quot;,
+                    &quot;subscriptions&quot;: [
+                        &quot;diagnostics&quot;,
+                        &quot;orders&quot;
+                    ]
+                }
+            ]
+        }
+    },
+    &quot;variables&quot;: {
+        &quot;baseName&quot;: &quot;[resourceGroup().name]&quot;","Q: ServiceStack.Text StackOverflowException with Parent/Children circular references
+A: <p>No. Circular references don't work. Even in your first example (<code>Simple_ServiceStack</code>) for the serialization I get:</p>
+
+<blockquote>
+  <p>{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":2,""Parent"":{""Text"":""Foo"",""Child"":{""Number"":","Q: Foreach loop for Terraform?
+A: <p>You can do this using <code>for_each</code>. When using <code>for_each</code> on a <code>map</code>, the key will be <code>each.key</code> and the value will be <code>each.value</code>:</p>
+<pre><code>##array
+locals = {
+  teams = {
+    &quot;processor*&quot;     = &quot;slack-alert-testing-mytest&quot;
+    &quot;purge-service*&quot; = &quot;slack-alert-testing-test&quot;
+    &quot;sync-service*&quot;  = &quot;slack-alert-testing-friend&quot;
+   }
+}
+
+
+
+
+## Alert
+
+resource &quot;datadog_monitor&quot; &quot;test&quot; {
+  for_each = local.teams
+  name = &quot;[kubernetes] Monitor Kubernetes Failed Pods in Namespaces&quot;
+  type = &quot;query alert&quot;
+  query = &quot;min(last_10m):default_zero(sum:kubernetes_state.pod.status_phase{kube_cluster_name:*prod* AND pod_phase NOT IN (running , succeeded) AND namespace:${each.key}} by ###{kube_cluster_name,kube_namespace}) &gt;= 1&quot;
+  message = &lt;&lt;EOF
+More than one pod has not been in the succeeded or running state for more than ten minutes ({{kube_cluster_name.name}} cluster). 
+${each.value}
+EOF
+}
+</code></pre>
+","Q: Guava Iterables concat implementation does not work with new Iterable API methods added in Java 8?
+A: <p>You need the following dependency:</p>
+
+<p><a href=""https://github.com/FasterXML/jackson-datatype-guava"" rel=""nofollow"">This adds support for Guava specific datatypes.</a></p>
+
+<pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;com.fasterxml.jackson.datatype&lt;/groupId&gt;
+    &lt;artifactId&gt;jackson-datatype-guava&lt;/artifactId&gt;
+    &lt;version&gt;2.6.2&lt;/version&gt;
+&lt;/dependency&gt;
+</code></pre>
+
+<p>You probably will need the <a href=""https://github.com/FasterXML/jackson-datatype-jdk8"" rel=""nofollow"">JDK8 datatypes</a> as well at some point.</p>
+"
+P3-313284,"Question title: Should I use my open-source hosting platform's domain name for my packages?
+Tags: java, package
+Question body: I'm currently in the process of moving my project from Google Code to Github. When I initially created my project I used com.googlecode.* for my package names. Now I'm moving to Github so switching my packages to com.github.* seems appropriate.
+
+However, others have pointed out to me that having to change my packages each time I move hosting platforms (which could change a lot given all the recent hosting fads) could be a problem. They suggest I should use my own domain name, but I'm sceptical about this approach: domain names can expire and the overheads for maintaining a domain name, although not arduous, aren't minimal either.
+
+What are the pros and cons to following approaches:
+
+Keeping the packages as-is (com.googlecode.*) even though it's misleading?
+
+Move to com.github.* as planned even though I might to switch?
+
+Pay to register my own domain name for stability, despite the additional overhead?
+
+Borrow a friends domain name?
+
+Even though the domain name package naming convention is just a convention, I know the central Maven repository won't let you upload under domain name packages unless you can demonstrate you've registered the DNS entry, so it is important.","Q: Where to host an Open Source Project: CodePlex, Google Code, SourceForge?
+A: <p>Since Github is growing quite fast and seems to be the most prominent among the projects I see these days. It would get my vote.</p>
+
+<p>But I think one doesn't have to mean you can't use the other. I see many projects that use Github for the source and Google Code for the docs. And besides that a Sourceforge link to it aswell.</p>
+
+<p>It doesn't really matter what you use as a primary host, but I would recommend you add your projects on the other sites aswell so it's easy to find it.</p>
+","Q: Can I host my Office Add-Ins on GitHub?
+A: <p>You are using your project repository as a web server to serve the content of a web application. Even if it may work, I would not recommend this even for a pure static website because it is not made for that. Github proposes a website hosting that looks more or less what you want to achieve: a simple and seamless deployment from your repository. It is called <a href=""https://pages.github.com/"" rel=""nofollow"">github pages</a>.</p>
+
+<p>But I would not recommend to host your application on github pages. Here my arguments</p>
+
+<ul>
+<li><p>You are using github domain not yours. If you want to move your app somewhere else your are stuck because your manifest is listed on Office Store or on your client Office. At the best you will end up with a redirect.</p></li>
+<li><p>You will not be able to use a custom domain name because https (for custom domain name) is not supported by github pages.</p></li>
+<li><p>With github pages your are very restricted when it comes to tuning some server parameters (ETag, Cache Control)</p></li>
+</ul>
+
+<p>I used to host my company jekyll generated ""static"" and public website on github pages and I have been very disappointed, see <a href=""http://benoitpatra.com/2016/02/12/hosting-jekyll-generated-site-on-azure-web-app-using-teamcity-automated-deployment/"" rel=""nofollow"">my blog post</a></p>
+
+<p>Last but not least, even if most of Microsoft samples for web add-ins show web apps with no server logic its rarely the case for real life web add-ins. I recommend you to put some logic server side even for a Single Page Application.</p>
+
+<p>From your profile, you seem to be an ASP.NET enthusiast, why not hosting it on","Q: Google code or GitHub for project hosting?
+A: <p>AFAIK Google code is yet to support git natively. At least as far as I can tell by the comments on the <a href=""http://code.google.com/p/support/issues/detail?id=2454"" rel=""nofollow noreferrer"">ticket</a> open for this. </p>
+
+<p>So if you are using or would like to use Git then Github will be naturally more suitable. </p>
+
+<p>On the other hand if you are using SVN and would like to continue to then Google code might be a more natural fit. </p>
+
+<p>I have found Github projects easier to set up and get going but that is fairly subjective. Some of my friends also claim that Github's support/ecosystem is better than Google's. </p>
+","Q: one CNAME file for 2 distinct domains. gh-pages X namecheap
+A: <p>The <code>CNAME</code> file of Github Pages only support 1 CNAME. (<a href=""https://help.github.com/articles/about-supported-custom-domains/"" rel=""nofollow"">https://help.github.com/articles/about-supported-custom-domains/</a>)</p>
+
+<p>What I would recommend doing is picking one domain to be the primary. Since <code>de</code> is a country specific TLD and <code>com</code> is generic, I would choose <code>com</code>.</p>
+
+<p>To allow your domain to be hosted at <code>www.swopular.com</code> and redirect <code>swopular.com</code> to the <code>www</code> subdomain, the <code>CNAME</code> file of Github Pages should only include <code>www.swopular.com</code>. The DNS records associated with it should be the ones that you mentioned,</p>
+
+<pre><code>- A record for @ pointing to 192.30.252.153
+- A record for @ pointing to 192.30.252.154
+- CNAME record for www pointing to your username.github.io (username should be replaced with your actual GitHub account username):
+</code></pre>
+
+<p>The server side should take care of adding the additional extension to the <code>CNAME</code> record, only include the <code>[username].github.io</code> in the <code>CNAME</code> record</p>
+
+<p>For the <code>de</code> domain, I would recommend using Namecheap's HTTP redirect service. (<a href=""https://www.namecheap.com/support/knowledgebase/article.aspx/385/77/how-do-i-set-up-a-url-redirect-for-a-domain"" rel=""nofollow"">https://www.namecheap.com/support/k","Q: Which package name should I use for open source java library?
+A: <p>The usual recommendation is to prefix your package with the name of a domain you own in reverse order: <code>com.mydomain.mypackage</code>. Since you own the domain, the chances of name collisions are reduced.</p>
+
+<p>Also, a better choice for the package name is something that reflects the functionality of the package, rather than your own name. What will you use when you want to release your second (and perhaps totally unrelated) library?</p>
+"
