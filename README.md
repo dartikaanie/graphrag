@@ -3,7 +3,7 @@
 Tesis: pengembangan framework GraphRAG berbasis pengetahuan komunitas Stack Overflow (dataset SORD) untuk mengurangi halusinasi LLM.
 Dokumen ini adalah **peta**: tahap penelitian → folder/skrip → output → laporan. Semua perintah dijalankan dari akar repo kecuali disebutkan lain.
 
-> Dokumen pendukung: alur kode rinci per kondisi `docs/code_flow/CODE_FLOW.md` · matriks run resmi `docs/OFFICIAL_RUN_MATRIX.md` · parameter beku `docs/FROZEN_PARAMETERS.md` · log pekerjaan `docs/README.md` · status implementasi `docs/IMPLEMENTATION_STATUS.md`.
+> Dokumen pendukung: alur kode rinci per kondisi `docs/code_flow/CODE_FLOW.md` · matriks run resmi `docs/OFFICIAL_RUN_MATRIX.md` · parameter beku `docs/FROZEN_PARAMETERS.md` · log pekerjaan `docs/README.md` · status implementasi `IMPLEMENTATION_STATUS.md` (root).
 
 ## 1. Ringkasan pipeline
 
