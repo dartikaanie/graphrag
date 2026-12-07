@@ -1,0 +1,1 @@
+../../docs/JUDGE_V2_DIAGNOSIS.md

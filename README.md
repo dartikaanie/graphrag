@@ -5,11 +5,27 @@ Dokumen ini adalah **peta**: tahap penelitian → folder/skrip → output → la
 
 > Dokumen pendukung: alur kode rinci per kondisi `docs/code_flow/CODE_FLOW.md` · matriks run resmi `docs/OFFICIAL_RUN_MATRIX.md` · parameter beku `docs/FROZEN_PARAMETERS.md` · log pekerjaan `docs/README.md` · status implementasi `IMPLEMENTATION_STATUS.md` (root).
 
+## 0. Struktur per kategori (mulai dari sini)
+
+Repo dibagi menjadi empat tahap penelitian dan satu alat bantu. Folder kategori berisi **README dan symlink** ke lokasi asli; code tidak dipindah, sehingga import, path, dan provenance run tetap berlaku.
+
+| Folder | Isi | README |
+|---|---|---|
+| `01_preparation/` | data mentah, pembersihan, konstruksi KG, trust, infrastruktur, sampling, leakage | [01_preparation/README.md](01_preparation/README.md) |
+| `02_implementasi/` | Kondisi A, B (B-vec, B-Acc), C (C-Acc, C-Acc+Vote), modul bersama, eksperimen eksploratif | [02_implementasi/README.md](02_implementasi/README.md) |
+| `03_evaluasi/` | LLM-as-Judge (panel-v2, judge-v2.3), metrik utama, konsistensi dan validasi judge | [03_evaluasi/README.md](03_evaluasi/README.md) |
+| `04_report/` | hasil semua run, analisis, bahan Bab 5, verifikasi angka, lampiran | [04_report/README.md](04_report/README.md) |
+| `05_dashboard/` | backend dan frontend (terpisah, tidak diperlukan untuk reproduksi) | [05_dashboard/README.md](05_dashboard/README.md) |
+
+**Kondisi D (LightRAG) tidak termasuk tesis** (`docs/AMENDMENT21_DRAFT_D_REMOVED.md`). Code-nya tetap di `llm/d_lightrag/` karena masih diimpor.
+
+Tabel di bawah adalah peta rinci per langkah dengan lokasi asli file.
+
 ## 1. Ringkasan pipeline
 
 ```
-00_datasource ─► 01_data_cleaning ─► Neo4j KG + FAISS ─► llm/{a,b,c,d}  ─► llm/evaluation ─► results/ ─► laporan Bab 5
- (SORD mentah)   (skrip 1–14)        (graf, trust)       (4 kondisi)      (judge panel)      (angka)     + lampiran
+00_datasource ─► 01_data_cleaning ─► Neo4j KG + FAISS ─► llm/{a,b,c}    ─► llm/evaluation ─► results/ ─► laporan Bab 5
+ (SORD mentah)   (skrip 1–14)        (graf, trust)       (3 kondisi)      (judge panel)      (angka)     + lampiran
                                                                               │
                                                                               └─► llm_validation/ (validasi judge)
 ```
@@ -31,7 +47,7 @@ Dokumen ini adalah **peta**: tahap penelitian → folder/skrip → output → la
 | 10 | Kondisi **B** — RAG biasa (FAISS) | `llm/b_rag/b_condition_b_rag.py`, indeks via `build_kg_answer_index.py`, korpus `kg_corpus.py` | CLI | `llm/b_rag/results/` | idem |
 | 11 | Kondisi **C** — GraphRAG (anchor → traversal → ekspansi, trust-weighted) | `llm/c_graphrag/c_graphrag.py`, parameter `official_params.json`, `c_v2_params.json` | CLI | `llm/c_graphrag/results/` | `docs/DECISION_C_SCORING.md` |
 | 12 | Pemilihan α (stage 1/2, devlarge) | `llm/c_graphrag/stage1_sweep.py`, `stage2_candidates.py`, `stage2_report.py`; `llm/evaluation/devlarge_alpha_stage1.py` | CLI | `results/devlarge_alpha_stage1/`, `results/c_v5_devlarge_*` | `docs/DEVLARGE_ALPHA_SELECTION.md`, `docs/STAGE2_RESULT_AND_RUNTIME_NOTE.md` |
-| 13 | Kondisi **D** — LightRAG (dual-level) | `llm/d_lightrag/d_lightrag.py` | CLI | `llm/d_lightrag/results/` | `docs/OFFICIAL_RUN_MATRIX.md` |
+| 13 | ~~Kondisi D — LightRAG~~ (di luar cakupan tesis, Amendment 21 draft) | `llm/d_lightrag/d_lightrag.py` | CLI | `llm/d_lightrag/results/` | `docs/OFFICIAL_RUN_MATRIX.md` |
 | 14 | Pencatatan run, provenance, cost | `llm/run_registry.py`, `manifest.py`, `provenance_lookup.py`, `cost_projection.py`, `official_run_matrix.py` | — | `results/run_registry.json`, `results/cost_projection.md` | `docs/OFFICIAL_RUN_MATRIX.md` |
 | 15 | **LLM-as-Judge** (panel 3 model, prompt judge-v2.3) | `llm/evaluation/judge_panel.py`, `judge_panel_config.py`, `judge_prompt_v2_3.py`, `llm_judge_hallucination_v2_*.py`, `judge_blinding.py` | `python llm/evaluation/judge_panel.py ...` | `llm/evaluation/results/panel_*.jsonl`, `results/main_cells_panel/` | `docs/judge_prompts_panel-v2_judge-v2.3.md`, `docs/JUDGE_REVISION_LOG.md`, `lampiran/judge_prompts_verbatim.md` |
 | 16 | Judge Claude (subset) | `llm/evaluation/build_claude_judge_inputs.py`, `ingest_claude_judge.py`, `compare_claude_partial.py`; data di `claude_judge/` | skrip | `results/sensitivity_claude/` | `claude_judge/` |
@@ -77,7 +93,7 @@ Run yang memanggil LLM berbayar hanya dijalankan atas keputusan eksplisit penuli
 
 ## 5. Catatan penting untuk pembaca/penguji
 
-- **Konfigurasi C.** `docs/OFFICIAL_RUN_MATRIX.md` mendefinisikan C resmi (alpha_primary = 0,5, retrieval v4). `results/bab5_common.py` memakai C retrieval v5, α = 0,25 (sel post-hoc R10). Periksa `docs/DECISION_C_SCORING.md` dan `results/run_registry.json` untuk status final tiap sel sebelum menyebut angka tertentu.
+- **Konfigurasi C.** C yang dilaporkan adalah **C-Acc** (= run C-v2, retrieval v5, α = 0,25, direklasifikasi pada Amendment 20) dan **C-Acc+Vote**. C-primary (retrieval v4, α = 0,5) di `docs/OFFICIAL_RUN_MATRIX.md` adalah desain resmi sebelumnya dan kini termasuk eksperimen tambahan.
 - `run.py` memanggil C dengan retrieval `v3` secara default; versi lain dijalankan langsung dengan `--c-retrieval-version`.
 - Versi lama prompt dan judge (`judge_prompt_v1`, `v2_1`, `v2_2`, `llm_judge_hallucination_*`) tetap ada karena masih diimpor; versi final adalah **judge-v2.3**.
 - `results/_archive/`, `results/archive/`, `logs/_archive/`, dan `results_old*` berisi hasil sebelum run resmi.

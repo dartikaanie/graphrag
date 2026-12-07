@@ -1,0 +1,1 @@
+../../docs/summary_b_vs_c_trust_comparison.md
