@@ -48,5 +48,4 @@ Tiap file `.jsonl` disertai `.manifest.json` (konfigurasi dan provenance) dan `.
 
 ## Catatan
 
-- `llm/b_rag/results/` dan `claude_judge/` masih diabaikan oleh git (`.gitignore`), jadi `kondisi_b/` dan `judge_claude/` hanya terisi di komputer lokal.
 - `results/bab5_common.py` memakai C-v2 sebagai C, sedangkan perbandingan utama memakai C-Acc. Samakan sebelum Bab 5 final.
