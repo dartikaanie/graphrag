@@ -681,15 +681,17 @@ export function useRunResultDetail(runId: string, questionId: number | string) {
  * archived on 2026-10-19 are never listed by default. */
 export function useHistory(
   condition: string | undefined, page: number, pageSize: number, showSuperseded = false, includeArchive = false, showDev = false,
+  officialOnly = false,
 ) {
   return useQuery({
-    queryKey: ['history', condition, page, pageSize, showSuperseded, includeArchive, showDev],
+    queryKey: ['history', condition, page, pageSize, showSuperseded, includeArchive, showDev, officialOnly],
     queryFn: () =>
       apiGet<HistoryListResponse>('/api/history', {
         condition, page, page_size: pageSize,
         ...(showSuperseded ? { show_superseded: 'true' } : {}),
         ...(includeArchive ? { include_archive: 'true' } : {}),
         ...(showDev ? { show_dev: 'true' } : {}),
+        ...(officialOnly ? { official_only: 'true' } : {}),
       }),
     placeholderData: (prev) => prev,
   })

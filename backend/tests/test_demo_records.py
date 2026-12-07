@@ -63,3 +63,29 @@ def test_compare_baseline_and_diff():
     assert out["baseline"] == "C-Acc+Vote|official|" and base["diff"] is None
     assert same["diff"]["ctx_identical_order"] and same["diff"]["same_answer"] and same["ctx_in_baseline"] == [True] * 5
     assert a["diff"]["ctx_shared"] == 0 and a["diff"]["ctx_dropped"] == 5 and a["ctx_in_baseline"] == []
+
+
+def test_custom_question_helpers():
+    from app.demo import runner
+    assert runner.custom_tags("Python, pandas  dataframe") == "<python><pandas><dataframe>"
+    assert runner.custom_body_html("a <b>\nline2\n\npara2") == "<p>a &lt;b&gt;<br>line2</p><p>para2</p>"
+    qid = runner.new_custom_id()
+    assert runner.is_custom_id(qid) and not runner.is_custom_id(38118194)
+
+
+def test_custom_question_metrics():
+    from app.demo.evaluation import _metrics_for
+    assert _metrics_for({}, ["ansrel"]) == ["halluc", "ansrel"]
+    assert _metrics_for({"custom_question": True}, ["halluc", "ansrel", "ctxrel"]) == ["ansrel", "ctxrel"]
+    with pytest.raises(ValueError):
+        _metrics_for({"custom_question": True}, ["halluc"])
+
+
+def test_run_body_requires_exactly_one_question_source():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    assert c.post("/api/demo/run", json={"condition": "A"}).status_code == 400
+    assert c.post("/api/demo/run", json={"condition": "A", "question_id": 38118194,
+                                         "custom": {"title": "How do I sort a dict by value?"}}).status_code == 400
+    assert c.post("/api/demo/run", json={"condition": "A", "custom": {"title": "short"}}).status_code == 422

@@ -150,8 +150,14 @@ const PARAM_ROWS: ParamRow[] = [
   },
 ]
 
+// B variants are told apart only by retrieval (B-vec / B-Acc / B-Acc+Vote): shown next to the condition.
+function bVariant(run: RunState): string {
+  const v = run.condition === 'B' ? (run.params as { variant?: string | null }).variant : null
+  return v ? ` · ${v}` : ''
+}
+
 function columnLabel(run: RunState): string {
-  return `Condition ${run.condition}${v2Suffix(run.condition, run.params.c_retrieval_version, run.params.binary_trust, run.params.vote_trust)} (${run.run_id})`
+  return `Condition ${run.condition}${v2Suffix(run.condition, run.params.c_retrieval_version, run.params.binary_trust, run.params.vote_trust)}${bVariant(run)} (${run.run_id})`
 }
 
 interface ConsistencyBanner {
@@ -216,7 +222,7 @@ function buildComparisonMarkdown(
     '# Run Comparison',
     '',
     `Generated: ${new Date().toISOString()}`,
-    `Runs compared: ${runs.map((r) => `${r.condition}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)} (${r.run_id})`).join(', ')}`,
+    `Runs compared: ${runs.map((r) => `${r.condition}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}{bVariant(r)} (${r.run_id})`).join(', ')}`,
     '',
     ...(banner ? [`**Sample consistency**: ${banner.text}`, ''] : []),
     '## Parameters',
@@ -228,7 +234,7 @@ function buildComparisonMarkdown(
     mdTable(metricHeader, metricRows),
     '',
     ...panelEvaluationMarkdown(
-      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}` : id },
+      panelEvaluation, runs.map((r) => r.run_id), (id) => { const r = runs.find((x) => x.run_id === id); return r ? `${r.run_label ?? id}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}{bVariant(r)}` : id },
       common, mode,
     ),
   ]
@@ -437,7 +443,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Parameter</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}{bVariant(r)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -470,7 +476,7 @@ export function HistoryComparePage() {
                   <th className="text-left font-medium text-text-secondary px-4 py-2.5">Metric</th>
                   {runs.map((r) => (
                     <th key={r.run_id} className="text-left font-medium text-text-secondary px-4 py-2.5">
-                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}
+                      Condition {r.condition}{v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}{bVariant(r)}
                       <div className="text-xs font-normal text-text-muted">{r.run_id}</div>
                     </th>
                   ))}
@@ -508,7 +514,7 @@ export function HistoryComparePage() {
           {tab !== 'parameters' && tab !== 'metrics' && (
             <CompareMetricPanel
               metric={tab} runs={runs} panel={panelEvaluation} common={commonRate} mode={shownMode}
-              runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}`]))}
+              runNames={Object.fromEntries(runs.map((r) => [r.run_id, `${r.run_label ?? `Condition ${r.condition}`}${v2Suffix(r.condition, r.params.c_retrieval_version, r.params.binary_trust, r.params.vote_trust)}{bVariant(r)}`]))}
               before={tab === 'hallucination' ? (
                 <>
           <div className="flex flex-wrap items-center gap-3 mb-4" data-testid="denominator-toggle">

@@ -135,6 +135,8 @@ def _row(r: dict, preset: ConditionPreset, source: str, demo_run_id: str | None,
         "condition": preset.key, "source": source, "demo_run_id": demo_run_id,
         "question_id": int(r["question_id"]), "title": r.get("title"), "tags": r.get("tags"),
         "has_valid_citation": r.get("has_valid_citation"), "n_context_items": len(r.get("retrieved_context") or []),
+        "custom_question": bool(r.get("custom_question")),
+        "stages": sorted({_stage_of(it) for it in r.get("retrieved_context") or []}),
         "total_latency_sec": r.get("total_latency_sec"), "retrieval_latency_sec": r.get("retrieval_latency_sec"),
         "finished_at": r.get("answer_finished_at_utc"),
         "panel_label": panel.get("panel_label") if panel else None,
@@ -201,9 +203,12 @@ def normalise(r: dict, preset: ConditionPreset, source: str, path: Path, demo_ru
         "condition": preset.key, "condition_label": preset.label, "description": preset.description,
         "source": source, "demo_run_id": demo_run_id, "file": str(path.relative_to(REPO_ROOT)),
         "run_id": r.get("run_id"), "config_hash": r.get("config_hash"), "config": cfg,
+        "custom_question": bool(r.get("custom_question")),
         "question": {"id": int(r["question_id"]), "title": r.get("title"), "tags": r.get("tags"),
-                     "body_html": question_body_html(int(r["question_id"])), "n_tokens": r.get("n_tokens"),
-                     "ground_truth_html": r.get("ground_truth_answer"),
+                     "body_html": (r.get("question_body_html") if r.get("custom_question")
+                                   else question_body_html(int(r["question_id"]))),
+                     "n_tokens": r.get("n_tokens"),
+                     "ground_truth_html": None if r.get("custom_question") else r.get("ground_truth_answer"),
                      "accepted_answer_id": r.get("accepted_answer_id")},
         "anchors": r.get("anchor_question_ids") or [],
         "context_groups": groups,
@@ -221,7 +226,7 @@ def normalise(r: dict, preset: ConditionPreset, source: str, path: Path, demo_ru
         "citations": {"has_citation": r.get("has_citation"), "cited_source_ids": r.get("cited_source_ids"),
                       "has_valid_citation": r.get("has_valid_citation"),
                       "valid_cited_source_ids": r.get("valid_cited_source_ids")},
-        "metrics": {"cosine_similarity": r.get("cosine_similarity"),
+        "metrics": {"cosine_similarity": None if r.get("custom_question") else r.get("cosine_similarity"),
                     "retrieval_latency_sec": r.get("retrieval_latency_sec"),
                     "generation_latency_sec": r.get("generation_latency_sec"),
                     "total_latency_sec": r.get("total_latency_sec"),
@@ -421,7 +426,27 @@ def summary(condition_key: str) -> dict:
             "hr_pct": pct(h, n - a - u), "fr_pct": pct(h + a, n - u), "abstain_pct": pct(a, n),
             "citation_valid_pct": pct(cit, len(gen)) if preset.engine_condition != "A" else None,
             "mean_total_latency_sec": round(sum(lat) / len(lat), 2) if lat else None,
-            "mean_retrieval_latency_sec": round(sum(ret) / len(ret), 2) if ret else None}
+            "mean_retrieval_latency_sec": round(sum(ret) / len(ret), 2) if ret else None,
+            "mean_generation_latency_sec": (round(sum(g) / len(g), 2) if (g := [r["generation_latency_sec"] for r in gen
+                                            if r.get("generation_latency_sec") is not None]) else None),
+            "mean_prompt_tokens": (round(sum(t) / len(t)) if (t := [(r.get("usage_full") or {}).get("prompt_tokens")
+                                   for r in gen if (r.get("usage_full") or {}).get("prompt_tokens")]) else None),
+            "per_judge_hr_pct": _per_judge_hr(condition_key),
+            **secondary_summary(condition_key)}
+
+
+def _per_judge_hr(condition_key: str) -> dict[str, float | None]:
+    """HR of each judge alone over its own labels: hallucinated / (N - ABSTAIN)."""
+    preset = get_preset(condition_key)
+    out = {}
+    recs = [r for r in read_jsonl(OFFICIAL_JUDGE[condition_key]["halluc"]) if _hash_of(r.get("source_file")) == preset.config_hash
+            and _usable(r)]
+    for j in JUDGE_IDS:
+        labs = [r["label"] for r in recs if r.get("judge_id") == j]
+        h = sum(1 for lab in labs if lab in ("HALUSINASI_PENUH", "HALUSINASI_SEBAGIAN"))
+        a = sum(1 for lab in labs if lab == "ABSTAIN")
+        out[j] = pct(h, len(labs) - a)
+    return out
 
 
 # ---------------------------------------------------------------- comparison of records of one question
@@ -471,6 +496,12 @@ def compare_records(question_id: int, refs: list[str]) -> dict:
             "halluc_panel": ev["halluc"]["panel"],
             "halluc_judges": {k: v["label"] for k, v in ev["halluc"]["judges"].items()},
             "faithfulness": {k: v["faithfulness"] for k, v in ev["halluc"]["judges"].items()},
+            "citation_support": {k: v["citation_support"] for k, v in ev["halluc"]["judges"].items()},
+            "ansrel_judges": {k: v["label"] for k, v in ev["ansrel"]["judges"].items()},
+            "ctxrel_labels": {lab: sum(1 for i in ev["ctxrel"]["items"] if i["panel"].get("panel_label") == lab)
+                              for lab in ("RELEVANT", "PARTIAL", "IRRELEVANT")},
+            "ctxrel_n_scored": ev["ctxrel"]["n_scored"], "n_context_items": len(items),
+            "custom_question": rec.get("custom_question", False), "run_id": rec["run_id"],
             "ansrel_panel": ev["ansrel"]["panel"], "ctxrel_mean": ev["ctxrel"]["mean_score"],
             "_ctx": [(it["answer_id"], it["text_hash"]) for it in items],
         })
@@ -493,3 +524,51 @@ def compare_records(question_id: int, refs: list[str]) -> dict:
         del c["_ctx"]
     q = get_record(cols[0]["condition"], question_id, cols[0]["source"], cols[0]["demo_run_id"])["question"]
     return {"question_id": int(question_id), "question": q, "baseline": base["ref"], "columns": cols}
+
+
+def _panel_key_hash(key) -> str | None:
+    return _hash_of(key[0]) if isinstance(key, list) and key else None
+
+
+@lru_cache(maxsize=1)
+def _ctxrel_panel_index() -> dict[tuple, dict]:
+    idx: dict[tuple, dict] = {}
+    for path in CTXREL_FILES:
+        for p in read_jsonl(_panel_path(path)):
+            k = p.get("key")
+            if isinstance(k, list) and len(k) == 3:
+                idx[(int(k[0]), int(k[1]), k[2])] = p
+    return idx
+
+
+def secondary_summary(condition_key: str) -> dict:
+    """Answer relevance = mean panel score over the run's answers; context relevance = mean panel score over the
+    retrieved items (every item of every record, as in main_cells_report.md), plus the label shares."""
+    preset = get_preset(condition_key)
+    ans = [p for p in read_jsonl(_panel_path(OFFICIAL_JUDGE[condition_key]["ansrel"]))
+           if _panel_key_hash(p.get("key")) == preset.config_hash and p.get("panel_score") is not None]
+    out: dict[str, Any] = {
+        "ansrel_mean": round(sum(p["panel_score"] for p in ans) / len(ans), 4) if ans else None,
+        "ansrel_labels": {lab: sum(1 for p in ans if p["panel_label"] == lab)
+                          for lab in ("MENJAWAB", "MENJAWAB_SEBAGIAN", "TIDAK_MENJAWAB")} if ans else None,
+        "ctxrel_mean": None, "ctxrel_labels": None, "questions_with_relevant_pct": None, "mean_context_items": None,
+    }
+    if preset.engine_condition == "A":
+        return out
+    idx = _ctxrel_panel_index()
+    scores, labels, q_rel, n_ctx = [], {"RELEVANT": 0, "PARTIAL": 0, "IRRELEVANT": 0}, 0, []
+    gen = read_jsonl(official_path(preset))
+    for r in gen:
+        qid, any_rel = int(r["question_id"]), False
+        n_ctx.append(len(r.get("retrieved_context") or []))
+        for it in r.get("retrieved_context") or []:
+            p = idx.get((qid, int(it["answer_id"]), text_hash(it.get("chunk_text") or "")))
+            if p and p.get("panel_score") is not None:
+                scores.append(p["panel_score"])
+                labels[p["panel_label"]] = labels.get(p["panel_label"], 0) + 1
+                any_rel = any_rel or p["panel_label"] == "RELEVANT"
+        q_rel += any_rel
+    out.update(ctxrel_mean=round(sum(scores) / len(scores), 4) if scores else None, ctxrel_labels=labels,
+               questions_with_relevant_pct=pct(q_rel, len(gen)),
+               mean_context_items=round(sum(n_ctx) / len(n_ctx), 2) if n_ctx else None)
+    return out

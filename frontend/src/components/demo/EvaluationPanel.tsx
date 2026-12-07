@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useDemoJob, useDemoJudges, useEvalPlan, useStartEvaluation } from '@/api/demo'
+import { useConsistencyItem, useDemoJob, useDemoJudges, useEvalPlan, useStartEvaluation } from '@/api/demo'
 import type { DemoRecord, EvalMetric, EvalPlan, JudgeView } from '@/types/demo'
 import { Collapsible, ErrorBox, LabelBadge, Spinner } from './ui'
 import { cx, fmtNum, fmtUsd } from '@/lib/demoFormat'
@@ -67,16 +67,18 @@ function Results({ record }: { record: DemoRecord }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4 rounded-md bg-bg p-3">
-        <div>
-          <div className="text-[11px] uppercase tracking-wide text-text-muted">Label halusinasi (panel)</div>
-          <LabelBadge label={h.panel.panel_label} size="lg" />
-        </div>
-        <div className="text-xs text-text-secondary">
-          {h.panel.n_judges} judge · {h.panel.rule}
-          {h.panel.n_judges > 0 && !h.panel.is_thesis_panel && (
-            <div className="mt-0.5 text-amber-700">Bukan konfigurasi panel tesis (3 judge).</div>
-          )}
-        </div>
+        {h.panel.n_judges > 0 && (
+          <>
+            <div>
+              <div className="text-[11px] uppercase tracking-wide text-text-muted">Label halusinasi (panel)</div>
+              <LabelBadge label={h.panel.panel_label} size="lg" />
+            </div>
+            <div className="text-xs text-text-secondary">
+              {h.panel.n_judges} judge · {h.panel.rule}
+              {!h.panel.is_thesis_panel && <div className="mt-0.5 text-amber-700">Bukan konfigurasi panel tesis (3 judge).</div>}
+            </div>
+          </>
+        )}
         {ev.ansrel.panel.panel_label && (
           <div>
             <div className="text-[11px] uppercase tracking-wide text-text-muted">Answer relevance</div>
@@ -112,18 +114,56 @@ function Results({ record }: { record: DemoRecord }) {
   )
 }
 
+function ConsistencyBlock({ record }: { record: DemoRecord }) {
+  const q = useConsistencyItem(record.condition, record.question.id, record.source === 'official')
+  if (!q.data || q.data.rows.length < 2) return null
+  const judges = ['llama', 'deepseek', 'qwen3-235b']
+  return (
+    <div className="rounded-md border border-border p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-text-primary">Konsistensi 3 penilaian</span>
+        <span className={cx('rounded px-1.5 py-0.5 text-[11px] font-medium', q.data.stable ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700')}>
+          {q.data.stable ? 'label panel stabil di 3 penilaian' : 'label panel berubah antar penilaian'}
+        </span>
+      </div>
+      <table className="w-full text-xs">
+        <thead className="text-left text-text-muted">
+          <tr>
+            <th className="py-1">Penilaian</th>
+            {judges.map((j) => <th key={j} className="py-1">{j}</th>)}
+            <th className="py-1">Panel</th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.data.rows.map((r) => (
+            <tr key={r.penilaian} className="border-t border-border">
+              <td className="py-1.5">ke-{r.penilaian}{r.penilaian === 1 ? ' (resmi)' : ''}</td>
+              {judges.map((j) => <td key={j} className="py-1.5"><LabelBadge label={r.judges[j] ?? null} /></td>)}
+              <td className="py-1.5"><LabelBadge label={r.panel} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export function EvaluationPanel({ record }: { record: DemoRecord }) {
   const qc = useQueryClient()
   const judgesQ = useDemoJudges()
   const [sel, setSel] = useState<string[]>(['llama', 'deepseek', 'qwen3-235b'])
-  const [metrics, setMetrics] = useState<EvalMetric[]>(['halluc'])
+  const custom = !!record.custom_question
+  const [metrics, setMetrics] = useState<EvalMetric[]>(custom ? (record.condition === 'A' ? ['ansrel'] : ['ansrel', 'ctxrel']) : ['halluc'])
   const [plan, setPlan] = useState<EvalPlan | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
   const planM = useEvalPlan()
   const startM = useStartEvaluation()
   const job = useDemoJob(jobId)
 
-  const evaluated = Object.keys(record.evaluation.halluc.judges).length > 0
+  const evaluated =
+    Object.keys(record.evaluation.halluc.judges).length > 0 ||
+    Object.keys(record.evaluation.ansrel.judges).length > 0 ||
+    record.evaluation.ctxrel.n_scored > 0
   const canEvaluate = record.source === 'demo'
   const running = !!job.data && !['completed', 'failed', 'cancelled'].includes(job.data.status)
 
@@ -140,6 +180,7 @@ export function EvaluationPanel({ record }: { record: DemoRecord }) {
   return (
     <div className="space-y-4">
       {evaluated ? <Results record={record} /> : <p className="text-sm text-text-muted">Record ini belum dievaluasi.</p>}
+      {record.source === 'official' && <ConsistencyBlock record={record} />}
 
       {canEvaluate ? (
         <div className="rounded-md border border-border p-3">
@@ -163,7 +204,11 @@ export function EvaluationPanel({ record }: { record: DemoRecord }) {
             <div>
               <div className="mb-1 text-xs text-text-muted">Metrik</div>
               {(['halluc', 'ansrel', 'ctxrel'] as EvalMetric[]).map((m) => (
-                <label key={m} className={cx('flex items-center gap-2 py-0.5 text-sm', m === 'ctxrel' && record.condition === 'A' && 'opacity-40')}>
+                <label
+                  key={m}
+                  className={cx('flex items-center gap-2 py-0.5 text-sm', ((m === 'ctxrel' && record.condition === 'A') || (m === 'halluc' && custom)) && 'opacity-40')}
+                  title={m === 'halluc' && custom ? 'butuh accepted answer sebagai acuan' : undefined}
+                >
                   <input
                     type="checkbox"
                     disabled={m === 'halluc' || (m === 'ctxrel' && record.condition === 'A')}
@@ -171,6 +216,7 @@ export function EvaluationPanel({ record }: { record: DemoRecord }) {
                     onChange={() => { setMetrics((s) => toggle(s, m)); setPlan(null) }}
                   />
                   {METRIC_TEXT[m]}
+                  {m === 'halluc' && custom && <span className="text-[10px] text-text-muted">(tidak tersedia: tanpa acuan)</span>}
                 </label>
               ))}
             </div>
@@ -178,7 +224,7 @@ export function EvaluationPanel({ record }: { record: DemoRecord }) {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={!sel.length || planM.isPending || running}
+              disabled={!sel.length || !metrics.length || planM.isPending || running}
               onClick={async () => setPlan(await planM.mutateAsync(body))}
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
             >

@@ -85,6 +85,46 @@ def question_row(engine_condition: str, question_id: int):
     return row, sample_check
 
 
+CUSTOM_ID_BASE = 900_000_000_000   # synthetic ids of user-written questions: far above any Stack Overflow id
+
+
+def is_custom_id(question_id: int) -> bool:
+    return int(question_id) >= CUSTOM_ID_BASE
+
+
+def new_custom_id() -> int:
+    import random
+    import time
+    return CUSTOM_ID_BASE + int(time.time()) * 1000 + random.randint(0, 999)
+
+
+def custom_body_html(body: str) -> str:
+    """Plain text from the user -> the paragraph HTML a Stack Overflow body has (escaped)."""
+    import html
+    paras = [p.strip() for p in (body or "").split("\n\n") if p.strip()]
+    return "".join(f"<p>{html.escape(p).replace(chr(10), '<br>')}</p>" for p in paras)
+
+
+def custom_tags(tags: str) -> str:
+    """"python, pandas" or "python pandas" -> "<python><pandas>" (the Stack Overflow tag format)."""
+    import re
+    parts = [t.strip().lower() for t in re.split(r"[,\s<>]+", tags or "") if t.strip()]
+    return "".join(f"<{t}>" for t in parts)
+
+
+def custom_question_row(engine_condition: str, question_id: int, title: str, body: str, tags: str):
+    """One-row sample_df for a user-written question, with the columns process_sample reads. No accepted answer:
+    AcceptedAnswerId 0 (excludes nothing) and an empty ground truth (cosine to it is meaningless and not shown)."""
+    import pandas as pd
+
+    cond = _module_for(engine_condition)
+    df = pd.DataFrame([{"Id": int(question_id), "Title": title.strip(), "Body": custom_body_html(body),
+                        "Tags": custom_tags(tags), "AcceptedAnswerId": 0, "ViewCount": 0, "Score": 0}])
+    df = cond.filter_by_token_limit(df, limit=10**9)  # only to compute n_tokens, never to exclude
+    df["AcceptedAnswerBody"] = ""
+    return df.reset_index(drop=True)
+
+
 # ---------------------------------------------------------------- config
 
 def build_config(preset: ConditionPreset) -> dict:
@@ -127,17 +167,25 @@ def output_path_for(preset: ConditionPreset, question_id: int, run_id: str) -> P
     return DEMO_DIR / safe / f"{safe}_q{question_id}_{run_id}.jsonl"
 
 
-def start(condition_key: str, question_id: int) -> str:
-    """Validates, registers the job and returns its run_id; the caller runs execute() in a thread."""
+def start(condition_key: str, question_id: int | None = None, custom: dict | None = None) -> str:
+    """Validates, registers the job and returns its run_id; the caller runs execute() in a thread.
+    Either a test-set question_id, or custom = {title, body, tags} (a user-written question)."""
     preset = get_preset(condition_key)
-    if int(question_id) not in set(test_question_ids()):
-        raise DemoError(f"question {question_id} is not in the 384-question test sample")
-    return run_registry.create_run(preset.engine_condition, "single",
-                                   {"demo": True, "condition_key": preset.key, "question_id": int(question_id),
-                                    "mode": "single"})
+    params: dict[str, Any] = {"demo": True, "condition_key": preset.key, "mode": "single"}
+    if custom:
+        title = (custom.get("title") or "").strip()
+        if len(title) < 10:
+            raise DemoError("judul pertanyaan minimal 10 karakter")
+        params.update(custom_question={"title": title, "body": custom.get("body") or "", "tags": custom.get("tags") or ""},
+                      question_id=new_custom_id())
+    else:
+        if question_id is None or int(question_id) not in set(test_question_ids()):
+            raise DemoError(f"question {question_id} is not in the 384-question test sample")
+        params["question_id"] = int(question_id)
+    return run_registry.create_run(preset.engine_condition, "single", params)
 
 
-def execute(run_id: str, condition_key: str, question_id: int) -> None:
+def execute(run_id: str, condition_key: str, question_id: int | None = None) -> None:
     """Runs one question under the heavy-run lock shared with the rest of the dashboard."""
     preset = get_preset(condition_key)
     eng.settings_service.apply_to_environment()
@@ -146,14 +194,24 @@ def execute(run_id: str, condition_key: str, question_id: int) -> None:
         if run_registry.is_cancelled(run_id):
             run_registry.update_run(run_id, status="cancelled", finished_at=_now())
             return
-        _execute_locked(run_id, preset, int(question_id))
+        params = (run_registry.get_run(run_id) or {}).get("params") or {}
+        _execute_locked(run_id, preset, int(params.get("question_id") or question_id), params.get("custom_question"))
+
+
+def _mark_custom(path: Path, body_html: str) -> None:
+    """Adds custom_question / question_body_html to the record of a user-written question (the demo file only)."""
+    recs = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    for r in recs:
+        r["custom_question"] = True
+        r["question_body_html"] = body_html
+    path.write_text("".join(json.dumps(r, default=str) + "\n" for r in recs), encoding="utf-8")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _execute_locked(run_id: str, preset: ConditionPreset, question_id: int) -> None:
+def _execute_locked(run_id: str, preset: ConditionPreset, question_id: int, custom: dict | None = None) -> None:
     started = datetime.now(timezone.utc)
     run_registry.update_run(run_id, status="running", started_at=started.isoformat())
     cond = _module_for(preset.engine_condition)
@@ -171,7 +229,11 @@ def _execute_locked(run_id: str, preset: ConditionPreset, question_id: int) -> N
         config_hash = eng._compute_config_hash(config)
         if config_hash != preset.config_hash:
             raise DemoError(f"{preset.key}: config_hash {config_hash} != official {preset.config_hash}")
-        sample_df, _ = question_row(preset.engine_condition, question_id)
+        if custom:
+            sample_df = custom_question_row(preset.engine_condition, question_id, custom["title"], custom["body"],
+                                            custom["tags"])
+        else:
+            sample_df, _ = question_row(preset.engine_condition, question_id)
         out = output_path_for(preset, question_id, run_id)
         out.parent.mkdir(parents=True, exist_ok=True)
         run_registry.update_run(run_id, output_path=str(out), progress={"current": 0, "total": 1})
@@ -223,6 +285,8 @@ def _execute_locked(run_id: str, preset: ConditionPreset, question_id: int) -> N
                 leakage=eng._leakage_context(LEAKAGE_MODE), expansion_require_answer=p["expansion_require_answer"],
                 kg_index=kg_index, **_c_trust_flags(p), **common)
 
+        if custom and results and out.exists():
+            _mark_custom(out, sample_df.loc[0, "Body"])
         cancelled = run_registry.is_cancelled(run_id)
         status = "cancelled" if cancelled else ("completed" if results else "failed")
         run_registry.update_run(run_id, status=status, finished_at=_now(),

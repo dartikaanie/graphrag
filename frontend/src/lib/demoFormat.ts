@@ -17,3 +17,12 @@ export function fmtPct(v: number | null | undefined) {
 export function fmtUsd(v: number | null | undefined) {
   return v === null || v === undefined ? '—' : `$${v < 0.01 ? v.toFixed(5) : v.toFixed(4)}`
 }
+
+// Categorical slots 1-5 of the dataviz reference palette, validated (light): fixed per condition, never by rank.
+export const CONDITION_COLOR: Record<string, string> = {
+  A: '#257de0',
+  'B-vec': '#f47230',
+  'B-Acc': '#00b894',
+  'C-Acc': '#f2a600',
+  'C-Acc+Vote': '#ee7fac',
+}

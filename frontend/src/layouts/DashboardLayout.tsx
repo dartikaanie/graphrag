@@ -8,7 +8,6 @@ import {
   Settings,
   BookOpen,
   Workflow,
-  FileBarChart,
   Play,
   ListChecks,
   Columns3,
@@ -23,28 +22,31 @@ interface NavItem {
   end?: boolean
 }
 
-const demoNav: NavItem[] = [
-  { to: '/demo', label: 'Ringkasan kondisi', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-  { to: '/demo/run', label: 'Jalankan (single)', icon: <Play className="h-4 w-4" /> },
-  { to: '/demo/records', label: 'Record & evaluasi', icon: <ListChecks className="h-4 w-4" /> },
-  { to: '/demo/compare', label: 'Bandingkan run', icon: <Columns3 className="h-4 w-4" /> },
-]
-
-const mainNav: NavItem[] = [
-  { to: '/methodology', label: 'Methodology', icon: <BookOpen className="h-4 w-4" /> },
-  { to: '/process', label: 'Process & Parameters', icon: <Workflow className="h-4 w-4" /> },
-  { to: '/report', label: 'Official Report', icon: <FileBarChart className="h-4 w-4" /> },
-  { to: '/docs/metrics', label: 'Metrik Evaluasi', icon: <BookOpen className="h-4 w-4" /> },
-]
-
 const masterDataNav: NavItem[] = [
   { to: '/questions', label: 'Questions', icon: <MessageSquare className="h-4 w-4" /> },
   { to: '/answers', label: 'Answers', icon: <MessageSquareText className="h-4 w-4" /> },
   { to: '/tags', label: 'Tags', icon: <Tag className="h-4 w-4" /> },
 ]
 
+const experimentNav: NavItem[] = [
+  { to: '/demo/run', label: 'Jalankan (single)', icon: <Play className="h-4 w-4" /> },
+  { to: '/demo/records', label: 'Record & evaluasi', icon: <ListChecks className="h-4 w-4" /> },
+  { to: '/demo/compare', label: 'Bandingkan run', icon: <Columns3 className="h-4 w-4" /> },
+]
+
+const historyNav: NavItem[] = [
+  { to: '/demo/results', label: 'Hasil Eksperimen Uji', icon: <LayoutDashboard className="h-4 w-4" /> },
+  { to: '/history', label: 'Run batch (n=384)', icon: <History className="h-4 w-4" /> },
+  { to: '/demo/history', label: 'Run single (demo)', icon: <History className="h-4 w-4" /> },
+]
+
+const docsNav: NavItem[] = [
+  { to: '/methodology', label: 'Methodology', icon: <BookOpen className="h-4 w-4" /> },
+  { to: '/process', label: 'Process & Parameters', icon: <Workflow className="h-4 w-4" /> },
+  { to: '/docs/metrics', label: 'Metrik Evaluasi', icon: <BookOpen className="h-4 w-4" /> },
+]
+
 const footerNav: NavItem[] = [
-  { to: '/history', label: 'History', icon: <History className="h-4 w-4" /> },
   { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
 ]
 
@@ -84,10 +86,11 @@ export function DashboardLayout() {
           <div className="text-sm font-semibold text-text-primary">GraphRAG Dashboard</div>
           <div className="text-xs text-text-muted">Thesis research console</div>
         </div>
-        <NavGroup title="Demo: A · B-vec · B-Acc · C-Acc · C-Acc+Vote" items={demoNav} />
-        <NavGroup title="Dokumentasi" items={mainNav} />
         <NavGroup title="Master Data" items={masterDataNav} />
-        {/* Experiments (legacy pages, D, exploratory variants) are hidden from the menu; routes still work. */}
+        <NavGroup title="Eksperimen" items={experimentNav} />
+        <NavGroup title="History" items={historyNav} />
+        <NavGroup title="Dokumentasi" items={docsNav} />
+        {/* Legacy pages (old history, D, exploratory variants) are hidden from the menu; routes still work. */}
         <div className="mt-auto">
           <NavGroup items={footerNav} />
         </div>

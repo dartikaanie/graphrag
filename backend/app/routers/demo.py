@@ -2,8 +2,9 @@
 
 GET  /api/demo/conditions                         presets + official summary (HR, FR, citation, latency)
 GET  /api/demo/questions?q=                        the 384 test questions (id, title, tags) for the picker
-POST /api/demo/run            {condition, question_id}               -> {job_id}   (paid: one generation call)
+POST /api/demo/run            {condition, question_id | custom{title, body, tags}}  -> {job_id, question_id}  (paid)
 GET  /api/demo/jobs/{job_id}                       status of a run / evaluation job
+GET  /api/demo/history                             every demo run, newest first
 GET  /api/demo/records?condition=&source=official|demo
 GET  /api/demo/record?condition=&question_id=&source=&demo_run_id=
 GET  /api/demo/question-records?question_id=       every record of a question (official + demo runs)
@@ -21,7 +22,7 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.demo import evaluation, records, runner
+from app.demo import consistency, evaluation, records, runner
 from app.demo.presets import PRESETS_BY_KEY
 from app.services import run_registry
 
@@ -63,20 +64,29 @@ def questions(q: str | None = Query(None, description="filter judul / tag / id")
     return qs
 
 
+class CustomQuestion(BaseModel):
+    title: str = Field(min_length=10, max_length=300)
+    body: str = Field("", max_length=8000)
+    tags: str = Field("", max_length=200)
+
+
 class RunBody(BaseModel):
     condition: str
-    question_id: int
+    question_id: int | None = None          # one of the 384 test questions ...
+    custom: CustomQuestion | None = None    # ... or a question written by the user
 
 
 @router.post("/run")
 def run(body: RunBody):
     _check_condition(body.condition)
+    if (body.question_id is None) == (body.custom is None):
+        raise HTTPException(400, "isi salah satu: question_id (soal uji) atau custom (pertanyaan sendiri)")
     try:
-        job_id = runner.start(body.condition, body.question_id)
+        job_id = runner.start(body.condition, body.question_id, body.custom.model_dump() if body.custom else None)
     except runner.DemoError as e:
         raise HTTPException(400, str(e)) from e
-    threading.Thread(target=runner.execute, args=(job_id, body.condition, body.question_id), daemon=True).start()
-    return {"job_id": job_id}
+    threading.Thread(target=runner.execute, args=(job_id, body.condition), daemon=True).start()
+    return {"job_id": job_id, "question_id": run_registry.get_run(job_id)["params"]["question_id"]}
 
 
 @router.get("/jobs/{job_id}")
@@ -95,6 +105,28 @@ def job(job_id: str):
 def list_records(condition: str, source: str = Query("official", pattern="^(official|demo)$")):
     _check_condition(condition)
     return records.list_records(condition, source)
+
+
+@router.get("/consistency")
+def consistency_summary():
+    """Hallucination panel repeated 3x on the frozen answers (penilaian ke-1/2/3), from analysis_3runs."""
+    return consistency.summary()
+
+
+@router.get("/consistency/item")
+def consistency_item(condition: str, question_id: int):
+    _check_condition(condition)
+    out = consistency.item_labels(condition, question_id)
+    if out is None:
+        raise HTTPException(404, "tidak ada data konsistensi")
+    return out
+
+
+@router.get("/history")
+def history():
+    """Every demo run (all conditions), newest first."""
+    rows = [row for key in PRESETS_BY_KEY for row in records.list_records(key, "demo")]
+    return sorted(rows, key=lambda r: r.get("finished_at") or "", reverse=True)
 
 
 @router.get("/record")

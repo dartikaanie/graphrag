@@ -34,10 +34,12 @@ def get_history(
     show_superseded: bool = Query(False, description="Include runs superseded by a later re-run of the same config"),
     include_archive: bool = Query(False, description="Also list pre-official archived runs (2026-10-19)"),
     show_dev: bool = Query(False, description="Include the dev/diagnostic group: dev/devlarge runs, retrieval-only runs, the filter-on diagnostic, D and earlier C versions"),
+    official_only: bool = Query(False, description="Only the five official n=384 thesis runs (A, B-vec, B-Acc, C-Acc, C-Acc+Vote)"),
 ):
     if condition and condition.upper() not in ("A", "B", "C", "D"):
         raise HTTPException(status_code=400, detail="condition must be A, B, C, or D")
-    items, total = svc.list_history(condition, date_from, date_to, page, page_size, show_superseded, include_archive, show_dev)
+    items, total = svc.list_history(condition, date_from, date_to, page, page_size, show_superseded, include_archive, show_dev,
+                                    official_only)
     labels = panel_results_service._panel_labels_by_run()
     for it in items:
         it["nf2_excl_abstain"] = panel_results_service.nf2_excl_abstain(

@@ -29,11 +29,12 @@ export function HistoryPage() {
   // judge run completes) -- still overridable via the dropdown below.
   const [condition, setCondition] = useState<string | undefined>(searchParams.get('condition') ?? undefined)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [showSuperseded, setShowSuperseded] = useState(false)
+  // Default: every run ever made (superseded included, dev/diagnostic shown); "Run resmi" narrows to the official n=384 runs.
+  const [officialOnly, setOfficialOnly] = useState(false)
   const [showArchive, setShowArchive] = useState(false)
-  const [showDev, setShowDev] = useState(false)
+  const [showDev, setShowDev] = useState(true)
   const navigate = useNavigate()
-  const { data, isLoading, isError } = useHistory(condition, page, PAGE_SIZE, showSuperseded, showArchive, showDev)
+  const { data, isLoading, isError } = useHistory(condition, page, PAGE_SIZE, true, showArchive, showDev, officialOnly)
   const deleteHistory = useDeleteHistory()
   const { data: panelHall } = usePanelHallucination()
   const { data: panelEval } = usePanelEvaluation((data?.items ?? []).map((i) => i.history_id))
@@ -115,10 +116,10 @@ export function HistoryPage() {
         <label className="flex items-center gap-1.5 text-xs text-text-secondary ml-auto">
           <input
             type="checkbox"
-            checked={showSuperseded}
-            onChange={(e) => { setShowSuperseded(e.target.checked); setPage(1) }}
+            checked={officialOnly}
+            onChange={(e) => { setOfficialOnly(e.target.checked); setPage(1) }}
           />
-          Show superseded runs (replaced by a later re-run of the same config)
+          <span title="Hanya lima run resmi n=384: A, B-vec, B-Acc, C-Acc, C-Acc+Vote">Run resmi</span>
         </label>
         <label className="flex items-center gap-1.5 text-xs text-text-secondary">
           <input
@@ -126,7 +127,7 @@ export function HistoryPage() {
             checked={showArchive}
             onChange={(e) => { setShowArchive(e.target.checked); setPage(1) }}
           />
-          Show archive (pre-official runs, archived 2026-10-19)
+          Show archive
         </label>
         <label className="flex items-center gap-1.5 text-xs text-text-secondary">
           <input
@@ -183,6 +184,14 @@ export function HistoryPage() {
                       title="Main C cell (Amendment 20): C-Acc = accepted 1 else 0; C-Acc+Vote = 0.7*accepted + 0.3*log-normalised upvotes. No author reputation."
                     >
                       {item.variant ?? 'C-Acc'}
+                    </span>
+                  )}
+                  {item.condition === 'B' && item.variant && (
+                    <span
+                      className="ml-1 px-1.5 py-0.5 text-xs rounded bg-white border border-border-strong text-text-secondary"
+                      title="B-vec = FAISS top-5; B-Acc = pool 10 reranked with accepted (1/0); B-Acc+Vote = reranked with 0.7*accepted + 0.3*vote (exploratory)"
+                    >
+                      {item.variant}
                     </span>
                   )}
                   {!isCAcc(item.condition, item.binary_trust, item.vote_trust) && isCV2(item.condition, item.c_retrieval_version) && (

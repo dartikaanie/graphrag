@@ -21,21 +21,21 @@ export function DemoRecordPage() {
 
   const m = r.metrics
   const selfRef = `${r.condition}|${source}|${source === 'demo' ? (r.demo_run_id ?? '') : ''}`
-  const officialRefs = CONDITION_ORDER.map((k) => `${k}|official|`).filter((x) => x !== selfRef)
+  const officialRefs = r.custom_question ? [] : CONDITION_ORDER.map((k) => `${k}|official|`).filter((x) => x !== selfRef)
   const compareLink = `/demo/compare?q=${questionId}&refs=${encodeURIComponent([selfRef, ...officialRefs].join(','))}`
-  const otherSource = source === 'official' ? null : `/demo/record/${encodeURIComponent(condition)}/${questionId}?source=official`
+  const otherSource = source === 'official' || r.custom_question ? null : `/demo/record/${encodeURIComponent(condition)}/${questionId}?source=official`
 
   return (
     <div className="space-y-5">
       <header className="space-y-2">
         <div className="text-xs text-text-muted">
-          <Link to="/demo" className="hover:underline">Ringkasan</Link> /{' '}
+          <Link to="/demo/results" className="hover:underline">Hasil</Link> /{' '}
           <Link to={`/demo/records?condition=${encodeURIComponent(condition)}&source=${source}`} className="hover:underline">{condition}</Link> / {questionId}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-semibold text-text-primary">{r.condition_label}</h1>
           <Chip tone={source === 'official' ? 'blue' : 'amber'}>{source === 'official' ? 'run official' : `run demo ${r.demo_run_id}`}</Chip>
-          <Chip>config_hash {r.config_hash}</Chip>
+          {r.custom_question && <Chip tone="amber">pertanyaan sendiri</Chip>}
           {otherSource && <Link to={otherSource} className="text-sm text-primary hover:underline">lihat record official soal ini</Link>}
           <Link to={compareLink} className="text-sm text-primary hover:underline">bandingkan run ini dengan yang lain</Link>
         </div>
@@ -45,11 +45,15 @@ export function DemoRecordPage() {
       <Card title="1. Pertanyaan" right={<span className="text-xs text-text-muted">{r.question.tags} · {r.question.n_tokens} token</span>}>
         <div className="mb-2 text-base font-medium text-text-primary">{r.question.title}</div>
         <SafeHtml html={r.question.body_html} />
-        <div className="mt-3">
-          <Collapsible title="Accepted answer (ground truth, hanya untuk judge, tidak diberikan ke LLM)">
-            <SafeHtml html={r.question.ground_truth_html} />
-          </Collapsible>
-        </div>
+        {r.custom_question ? (
+          <p className="mt-3 text-xs text-text-muted">Pertanyaan ditulis pengguna: tidak ada accepted answer sebagai acuan.</p>
+        ) : (
+          <div className="mt-3">
+            <Collapsible title="Accepted answer (ground truth, hanya untuk judge, tidak diberikan ke LLM)">
+              <SafeHtml html={r.question.ground_truth_html} />
+            </Collapsible>
+          </div>
+        )}
       </Card>
 
       <Card title="2. Konteks retrieval">

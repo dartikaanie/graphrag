@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.archive import archive_paths
-from app.services import invalid_runs_service, judge_lookup_service, superseded_runs_service
+from app.services import archived_runs_service, invalid_runs_service, judge_lookup_service, superseded_runs_service
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -84,10 +84,22 @@ _HISTORICAL_DEFAULT_GROUNDING = {"A": None, "B": "off", "C": "on", "D": "on"}
 
 
 def derive_variant(condition: str, record: dict[str, Any]) -> str | None:
-    """Variant flag shown in History/Compare (Amendment 20; docs/ABLATION_CV2_BINARYTRUST.md). Kept apart from run_label on
+    """Variant flag shown in History/Compare. B: "B-vec" (grounded, KG answer corpus), "B-Acc" / "B-Acc+Vote" (--rerank
+    acc / acc_vote). C (Amendment 20; docs/ABLATION_CV2_BINARYTRUST.md). Kept apart from run_label on
     purpose (run_label is a synced copy of llm/evaluation/_run_metadata.py). "C-Acc" = binary answer weight (accepted = 1,
     else 0; formerly called C-noTrust); "C-Acc+Vote" = 0.7 * accepted + 0.3 * norm_log(upvote score). Net-score filter off;
     the filter-on retrieval-only run is a diagnostic."""
+    if condition == "B":
+        out = str(record.get("output_path") or "")
+        rerank = record.get("rerank")
+        if rerank == "acc_vote" or "rerank-acc-vote" in out:
+            return "B-Acc+Vote"
+        if rerank == "acc" or "rerank-acc" in out:
+            return "B-Acc"
+        if (record.get("corpus") == "kg_answers" or "kg_answers" in str(record.get("corpus_cache_key") or "")) \
+                and record.get("require_grounding"):
+            return "B-vec"
+        return None
     if condition != "C" or not (record.get("binary_trust") or record.get("vote_trust")):
         return None
     name = "C-Acc+Vote" if record.get("vote_trust") else "C-Acc"
@@ -109,7 +121,7 @@ def _is_cv2_reference(condition: str, record: dict[str, Any]) -> bool:
 
 def default_visibility(condition: str, record: dict[str, Any]) -> str | None:
     """None = shown by default. Otherwise a short reason the run sits in the dev/diagnostic group (hidden unless
-    show_dev). Visible by default: A, B (non-dev), C-Acc / C-Acc+Vote (test, n=384, v5, with generation), and the
+    show_dev). Visible by default: A, B (non-dev, except the exploratory B-Acc+Vote), C-Acc / C-Acc+Vote (test, n=384, v5, with generation), and the
     C-v2 reference. Display-only: no run data or run_history.jsonl line is changed."""
     if record.get("sample_split") in ("dev", "devlarge") or record.get("is_dev"):
         return "development-set run"
@@ -117,6 +129,8 @@ def default_visibility(condition: str, record: dict[str, Any]) -> str | None:
         return "retrieval-only run"
     if record.get("net_score_filter"):
         return "filter-on diagnostic"
+    if condition == "B" and (record.get("rerank") == "acc_vote" or "rerank-acc-vote" in str(record.get("output_path") or "")):
+        return "B-Acc+Vote (exploratory)"
     if condition in ("A", "B"):
         return None
     if condition == "D":
@@ -205,6 +219,14 @@ def _load_condition_history(condition: str, include_archive: bool = False) -> li
     for path, archived in _history_sources(condition, include_archive):
         if path.exists():
             records.extend(_read_history_file(path, condition, archived))
+    # Archived from the dashboard (logs/archived_runs.jsonl): files stay in place, the entry is treated as archived.
+    dash_archived = archived_runs_service.load_archived_run_ids()
+    if dash_archived:
+        for r in records:
+            if r.get("history_id") in dash_archived:
+                r["archived"] = True
+        if not include_archive:
+            records = [r for r in records if r.get("history_id") not in dash_archived]
     return records
 
 
@@ -242,7 +264,7 @@ def _read_history_file(path: Path, condition: str, archived: bool) -> list[dict[
 
 def list_history(
     condition: str | None, date_from: str | None, date_to: str | None, page: int, page_size: int,
-    show_superseded: bool = False, include_archive: bool = False, show_dev: bool = True,
+    show_superseded: bool = False, include_archive: bool = False, show_dev: bool = True, official_only: bool = False,
 ) -> tuple[list[dict[str, Any]], int]:
     conditions = [condition.upper()] if condition else list(HISTORY_PATHS.keys())
     all_records: list[dict[str, Any]] = []
@@ -271,6 +293,14 @@ def list_history(
     # run_history.jsonl and the run files are untouched.
     if not show_dev:
         all_records = [r for r in all_records if not r["hidden_by_default"]]
+
+    # "Run resmi": only the five official n=384 thesis runs (A, B-vec, B-Acc, C-Acc, C-Acc+Vote), by config hash.
+    if official_only:
+        from app.demo.presets import PRESETS
+        official = {p.config_hash for p in PRESETS}
+        all_records = [r for r in all_records
+                       if Path(str(r.get("output_path") or "")).stem.rsplit("_", 1)[-1] in official
+                       and not _is_retrieval_only(r)]
 
     if date_from:
         all_records = [r for r in all_records if str(r.get("run_started_at", "")) >= date_from]

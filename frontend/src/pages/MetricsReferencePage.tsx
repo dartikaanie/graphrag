@@ -1,333 +1,220 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { Badge } from '@/components/Badge'
-import {
-  CATEGORY_LABELS,
-  EVALUATION_METRICS,
-  type Language,
-  type MetricCategory,
-} from '@/content/evaluationMetrics'
-import type { RunCondition } from '@/types/run'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { cx } from '@/lib/demoFormat'
 
-const CATEGORIES: MetricCategory[] = [
-  'Semantic Quality',
-  'Citation & Grounding',
-  'Hallucination & Faithfulness',
-  'Retrieval Quality',
-  'Efficiency',
+interface Metric {
+  id: string
+  name: string
+  role: 'Utama' | 'Pendukung' | 'Diagnostik'
+  group: string
+  what: string
+  how: string
+  formula?: string
+  read: string
+  scope: string
+  limits: string
+}
+
+const METRICS: Metric[] = [
+  {
+    id: 'hallucination-rate',
+    name: 'Hallucination Rate (HR)',
+    role: 'Utama',
+    group: 'Halusinasi',
+    what: 'Proporsi jawaban yang mengandung klaim salah atau dikarang, di antara jawaban yang benar-benar mencoba menjawab.',
+    how: 'Setiap jawaban diberi label panel (lihat “Label halusinasi”). H = jumlah label HALUSINASI_PENUH + HALUSINASI_SEBAGIAN, A = ABSTAIN, U = panel tidak sepakat. Persentase dibulatkan sekali ke 1 desimal (half-up) dari hitungan, tanpa pembulatan antara.',
+    formula: 'HR = H / (N − A − U)',
+    read: 'Makin rendah makin baik. ABSTAIN dikeluarkan dari penyebut: menolak menjawab tidak dihitung sebagai halusinasi.',
+    scope: 'Semua kondisi (A tidak pernah ABSTAIN).',
+    limits: 'Kondisi yang sering ABSTAIN bisa tampak lebih baik pada HR; karena itu FR selalu dilaporkan berdampingan.',
+  },
+  {
+    id: 'failure-rate',
+    name: 'Failure Rate (FR)',
+    role: 'Utama',
+    group: 'Halusinasi',
+    what: 'Proporsi pertanyaan yang tidak dijawab dengan benar: berhalusinasi atau menolak menjawab.',
+    how: 'Sama dengan HR, tetapi ABSTAIN dihitung sebagai kegagalan.',
+    formula: 'FR = (H + A) / (N − U)',
+    read: 'Makin rendah makin baik. Selisih FR − HR memperlihatkan seberapa besar peran ABSTAIN.',
+    scope: 'Semua kondisi.',
+    limits: 'Memperlakukan ABSTAIN yang tepat (konteks memang tidak cukup) sama dengan jawaban salah.',
+  },
+  {
+    id: 'hallucination-labels',
+    name: 'Label halusinasi (panel)',
+    role: 'Utama',
+    group: 'Halusinasi',
+    what: 'Klasifikasi setiap jawaban: FAKTUAL, HALUSINASI_SEBAGIAN, HALUSINASI_PENUH atau ABSTAIN.',
+    how: 'Judge memecah jawaban menjadi maksimal 8 klaim dan menilai tiap klaim terhadap accepted answer dan pengetahuan mapan: SUPPORTED, UNVERIFIABLE, CONTRADICTED atau FABRICATED, dengan tingkat CORE (bagian solusi utama) atau MINOR. Label diturunkan dengan aturan tetap di kode, bukan dari label yang dilaporkan judge: tidak mencoba menjawab → ABSTAIN; tidak ada klaim salah → FAKTUAL; ada klaim CORE yang CONTRADICTED/FABRICATED → HALUSINASI_PENUH; semua klaim salah MINOR → HALUSINASI_SEBAGIAN. Label panel = mayoritas 2 dari 3 judge.',
+    read: 'FAKTUAL tidak berarti jawaban sama dengan accepted answer; pendekatan berbeda yang valid tetap FAKTUAL.',
+    scope: 'Semua kondisi.',
+    limits: 'Penilaian LLM, bukan anotasi manusia; divalidasi dengan controlled injection, kesepakatan antar judge dan uji ulang (folder llm_validation).',
+  },
+  {
+    id: 'faithfulness',
+    name: 'Faithfulness',
+    role: 'Pendukung',
+    group: 'Grounding',
+    what: 'Seberapa jauh klaim jawaban didukung oleh konteks yang diberikan ke LLM.',
+    how: 'Untuk setiap klaim judge menilai supported_by_context (YES/NO).',
+    formula: 'faithfulness = klaim dengan supported_by_context = YES / klaim yang dinilai',
+    read: '0–1, makin tinggi makin setia pada konteks. Dilaporkan per judge.',
+    scope: 'B-vec, B-Acc, C-Acc, C-Acc+Vote. Kosong untuk A, ABSTAIN dan jawaban tanpa klaim (kosong ≠ 0).',
+    limits: 'Jawaban bisa setia pada konteks yang salah; faithfulness mengukur groundedness, bukan kebenaran.',
+  },
+  {
+    id: 'citation-support',
+    name: 'Citation support',
+    role: 'Pendukung',
+    group: 'Grounding',
+    what: 'Apakah sumber yang dikutip benar-benar mendukung klaim yang mengutipnya.',
+    how: 'Untuk klaim yang membawa sitasi, judge menilai cited_item_supports (YES/NO) terhadap item konteks yang dikutip.',
+    formula: 'citation support = klaim bersitasi yang didukung sumbernya / klaim bersitasi',
+    read: '0–1, makin tinggi makin baik.',
+    scope: 'Kondisi dengan retrieval; kosong bila tidak ada klaim bersitasi.',
+    limits: 'Hanya menilai klaim yang diberi sitasi.',
+  },
+  {
+    id: 'valid-citation',
+    name: 'Sitasi valid (NF2)',
+    role: 'Pendukung',
+    group: 'Grounding',
+    what: 'Apakah jawaban mengutip minimal satu sumber [SO-<id>] yang benar-benar ada di konteks yang diberikan.',
+    how: 'Regex mencari token sitasi ([SO-1234] dan variasinya); setiap id dicocokkan dengan question_id item konteks. Hanya id yang cocok yang dihitung valid.',
+    formula: 'sitasi valid = jawaban dengan ≥1 sitasi valid / N',
+    read: 'Makin tinggi makin baik. Selisih antara “ada sitasi” dan “sitasi valid” menunjukkan id yang dikarang.',
+    scope: 'Kondisi dengan retrieval.',
+    limits: 'Pemeriksaan format dan keberadaan sumber, bukan isi; isi diukur oleh citation support. ABSTAIN biasanya tanpa sitasi.',
+  },
+  {
+    id: 'answer-relevance',
+    name: 'Answer relevance (Ansrel)',
+    role: 'Pendukung',
+    group: 'Relevansi',
+    what: 'Seberapa langsung jawaban menjawab pertanyaan, terlepas dari benar atau salahnya.',
+    how: 'Panel 3 judge (prompt ansrel-v1) memberi label MENJAWAB, MENJAWAB_SEBAGIAN atau TIDAK_MENJAWAB tanpa melihat kondisi. Label panel = mayoritas; bila ketiganya berbeda dipakai label tengah.',
+    formula: 'skor: MENJAWAB = 1, SEBAGIAN = 0,5, TIDAK = 0; Ansrel = rata-rata skor panel per jawaban',
+    read: 'Makin tinggi makin baik. A cenderung tinggi karena selalu menjawab (tidak pernah ABSTAIN).',
+    scope: 'Semua kondisi.',
+    limits: 'Jawaban yang relevan tetap bisa berhalusinasi; baca bersama HR.',
+  },
+  {
+    id: 'context-relevance',
+    name: 'Context relevance (Ctxrel)',
+    role: 'Pendukung',
+    group: 'Relevansi',
+    what: 'Kualitas retrieval: seberapa relevan setiap item konteks terhadap pertanyaan.',
+    how: 'Panel 3 judge (prompt ctxrel-v2) menilai satu item konteks per panggilan, tanpa mengetahui peringkat atau kondisinya: RELEVANT, PARTIAL atau IRRELEVANT. Item yang sama (pertanyaan, jawaban, teks) dinilai sekali dan dipakai bersama antar kondisi.',
+    formula: 'skor: RELEVANT = 1, PARTIAL = 0,5, IRRELEVANT = 0; Ctxrel = rata-rata skor panel per item konteks',
+    read: 'Makin tinggi makin baik. Dilengkapi persentase pertanyaan yang minimal satu konteksnya RELEVANT.',
+    scope: 'Kondisi dengan retrieval.',
+    limits: 'Relevansi topik tidak sama dengan kebenaran isi jawaban sumber.',
+  },
+  {
+    id: 'latency',
+    name: 'Latensi',
+    role: 'Pendukung',
+    group: 'Efisiensi',
+    what: 'Waktu per pertanyaan.',
+    how: 'Retrieval: dari pertanyaan masuk sampai konteks siap. Generasi: panggilan LLM. Total: dari pertanyaan masuk sampai jawaban selesai. Dirata-rata per run.',
+    read: 'Makin rendah makin baik. Target NF3: retrieval ≤ 15 detik.',
+    scope: 'Semua kondisi (A tanpa retrieval).',
+    limits: 'Bergantung pada mesin, Neo4j lokal dan jaringan API saat run; bukan benchmark terkontrol.',
+  },
+  {
+    id: 'tokens',
+    name: 'Token prompt',
+    role: 'Diagnostik',
+    group: 'Efisiensi',
+    what: 'Ukuran input ke LLM (pertanyaan + konteks + instruksi), sebagai indikator biaya.',
+    how: 'Diambil dari usage yang dilaporkan API OpenAI per jawaban.',
+    read: 'Konteks 5 jawaban menambah sekitar 1.700 token dibanding A.',
+    scope: 'Semua kondisi.',
+    limits: 'Tidak memengaruhi kualitas secara langsung.',
+  },
+  {
+    id: 'cosine-similarity',
+    name: 'Cosine similarity',
+    role: 'Diagnostik',
+    group: 'Kemiripan',
+    what: 'Kemiripan semantik jawaban LLM dengan accepted answer.',
+    how: 'Kedua teks di-embed dengan all-MiniLM-L6-v2, lalu dihitung cosine-nya.',
+    read: '0–1; bandingkan selisih antar kondisi, bukan nilai absolut.',
+    scope: 'Semua kondisi; tidak tersedia untuk pertanyaan tulisan pengguna (tanpa acuan).',
+    limits: 'Proksi kemiripan kata/makna, bukan kebenaran; metrik baseline dari studi yang direplikasi, bukan metrik utama tesis ini.',
+  },
 ]
 
-const ALL_CONDITIONS: RunCondition[] = ['A', 'B', 'C', 'D']
+const GROUPS = ['Halusinasi', 'Grounding', 'Relevansi', 'Efisiensi', 'Kemiripan']
 
-const LANGUAGE_STORAGE_KEY = 'metrics-reference-language'
-
-function readStoredLanguage(): Language {
-  try {
-    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY)
-    return stored === 'en' ? 'en' : 'id'
-  } catch {
-    return 'id'
-  }
-}
-
-// UI copy for chrome that isn't per-metric content (headings, labels,
-// buttons). Per-metric content (whatItMeasures, limitations, etc.) is
-// localized directly on EVALUATION_METRICS via LocalizedText.
-const UI_TEXT: Record<Language, Record<string, string>> = {
-  id: {
-    pageTitle: 'Metrik Evaluasi',
-    pageIntro:
-      'Referensi definisi setiap metrik evaluasi yang dipakai di penelitian ini — apa yang diukur, bagaimana dihitung, di kondisi mana berlaku, dan batasannya. Halaman ini bersifat dokumentasi saja (tidak menjalankan apa pun); untuk desain retrieval/prompting tiap kondisi, lihat halaman Methodology.',
-    methodologyLink: 'Methodology',
-    all: 'Semua',
-    condition: 'Kondisi:',
-    onlyWithReferences: 'Tampilkan hanya metrik dengan referensi akademik',
-    noMatch: 'Tidak ada metrik yang cocok dengan filter ini.',
-    validationMetric: 'Metrik validasi',
-    howComputed: "Bagaimana dihitung",
-    formula: 'Formula',
-    howToRead: 'Cara membaca',
-    limitations: 'Batasan',
-    references: 'Referensi',
-    seeAlso: 'Lihat juga:',
-    implementedIn: 'Diimplementasikan di:',
-  },
-  en: {
-    pageTitle: 'Evaluation Metrics',
-    pageIntro:
-      "Reference definitions for every evaluation metric used in this research — what it measures, how it's computed, which conditions it applies to, and its limitations. This page is documentation only (it doesn't run anything); for each condition's retrieval/prompting design, see the Methodology page.",
-    methodologyLink: 'Methodology',
-    all: 'All',
-    condition: 'Condition:',
-    onlyWithReferences: 'Show only metrics with academic references',
-    noMatch: 'No metrics match this filter.',
-    validationMetric: 'Validation metric',
-    howComputed: "How it's computed",
-    formula: 'Formula',
-    howToRead: 'How to read it',
-    limitations: 'Limitations',
-    references: 'References',
-    seeAlso: 'See also:',
-    implementedIn: 'Implemented in:',
-  },
-}
-
-// Same condition -> tone mapping used on MethodologyPage's border accents
-// (A=neutral/muted, B=primary, C=success, D=warning), reused here for the
-// small per-metric condition badges so the color coding stays consistent
-// across the two reference pages.
-const CONDITION_BADGE_TONE: Record<RunCondition, 'neutral' | 'primary' | 'success' | 'warning'> = {
-  A: 'neutral',
-  B: 'primary',
-  C: 'success',
-  D: 'warning',
-}
-
-function MetricCard({
-  id,
-  isOpen,
-  onToggle,
-  lang,
-}: {
-  id: string
-  isOpen: boolean
-  onToggle: () => void
-  lang: Language
-}) {
-  const metric = EVALUATION_METRICS.find((m) => m.id === id)
-  if (!metric) return null
-
-  const t = UI_TEXT[lang]
-  const related = (metric.relatedTo ?? [])
-    .map((relId) => EVALUATION_METRICS.find((m) => m.id === relId))
-    .filter((m): m is (typeof EVALUATION_METRICS)[number] => !!m)
-
-  return (
-    <div id={metric.id} className="border border-border rounded-lg bg-surface scroll-mt-4">
-      <button
-        onClick={onToggle}
-        className="w-full flex items-start justify-between gap-4 text-left px-4 py-3"
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="text-sm font-semibold text-text-primary">{metric.name}</span>
-            {metric.isValidationMetric && <Badge tone="neutral">{t.validationMetric}</Badge>}
-            {metric.appliesTo.map((c) => (
-              <Badge key={c} tone={CONDITION_BADGE_TONE[c]}>{c}</Badge>
-            ))}
-          </div>
-          <p className="text-sm text-text-secondary">{metric.whatItMeasures[lang]}</p>
-        </div>
-        <span className="text-text-muted text-sm shrink-0 mt-0.5">{isOpen ? '−' : '+'}</span>
-      </button>
-
-      {isOpen && (
-        <div className="px-4 pb-4 flex flex-col gap-3 border-t border-border pt-3">
-          <div>
-            <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-1">{t.howComputed}</h3>
-            <p className="text-sm text-text-secondary">{metric.howComputed[lang]}</p>
-          </div>
-
-          {metric.formula && (
-            <div>
-              <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-1">{t.formula}</h3>
-              <code className="block text-xs bg-bg border border-border rounded-md px-3 py-2 text-text-primary whitespace-pre-wrap">
-                {metric.formula}
-              </code>
-            </div>
-          )}
-
-          <div>
-            <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-1">{t.howToRead}</h3>
-            <p className="text-sm text-text-secondary">{metric.interpretationGuide[lang]}</p>
-          </div>
-
-          <div className="border-l-2 border-border-strong pl-3">
-            <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-1">{t.limitations}</h3>
-            <p className="text-sm text-text-secondary">{metric.limitations[lang]}</p>
-          </div>
-
-          {(metric.references?.length ?? 0) > 0 && (
-            <div>
-              <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-1">{t.references}</h3>
-              <div className="flex flex-col gap-2">
-                {metric.references!.map((ref, i) => (
-                  <div key={i} className="text-sm text-text-secondary">
-                    <p>
-                      {ref.authors} {ref.title} — {ref.year}. {ref.venue}.
-                    </p>
-                    {ref.doi && (
-                      <a
-                        href={`https://doi.org/${ref.doi}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-primary hover:underline"
-                      >
-                        https://doi.org/{ref.doi}
-                      </a>
-                    )}
-                    <p className="text-xs text-text-muted italic mt-0.5">{ref.relevance[lang]}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {related.length > 0 && (
-            <div className="text-xs text-text-secondary">
-              {t.seeAlso}{' '}
-              {related.map((r, i) => (
-                <span key={r.id}>
-                  <a href={`#${r.id}`} className="text-primary hover:underline">{r.name}</a>
-                  {i < related.length - 1 ? ', ' : ''}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="text-xs text-text-muted font-mono">
-            {t.implementedIn} {metric.implementedIn.join(', ')}
-          </div>
-        </div>
-      )}
-    </div>
-  )
+const ROLE_STYLE: Record<Metric['role'], string> = {
+  Utama: 'bg-primary-soft text-primary border-primary-border',
+  Pendukung: 'bg-bg text-text-secondary border-border',
+  Diagnostik: 'bg-bg text-text-muted border-border',
 }
 
 export function MetricsReferencePage() {
-  const location = useLocation()
-  const initialOpenId = location.hash ? location.hash.slice(1) : undefined
-
-  const [activeCategory, setActiveCategory] = useState<MetricCategory | 'All'>('All')
-  const [activeConditions, setActiveConditions] = useState<Set<RunCondition>>(new Set(ALL_CONDITIONS))
-  const [openIds, setOpenIds] = useState<Set<string>>(new Set(initialOpenId ? [initialOpenId] : []))
-  const [onlyWithReferences, setOnlyWithReferences] = useState(false)
-  const [lang, setLang] = useState<Language>(readStoredLanguage)
-  const t = UI_TEXT[lang]
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LANGUAGE_STORAGE_KEY, lang)
-    } catch {
-      // localStorage unavailable (private mode, etc.) -- language choice
-      // just won't persist across reloads, which is fine.
-    }
-  }, [lang])
-
-  // Client-side route changes don't auto-scroll to a #hash the way a full
-  // page load does -- scroll to it manually once the target card has
-  // rendered (it's conditionally shown by category/condition filters, so
-  // wait a tick rather than assuming it's present on the very first paint).
-  useEffect(() => {
-    if (!initialOpenId) return
-    const el = document.getElementById(initialOpenId)
-    el?.scrollIntoView({ block: 'start' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const toggle = (id: string) => {
-    setOpenIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleCondition = (c: RunCondition) => {
-    setActiveConditions((prev) => {
-      const next = new Set(prev)
-      if (next.has(c)) next.delete(c)
-      else next.add(c)
-      return next
-    })
-  }
-
-  const filtered = useMemo(
-    () =>
-      EVALUATION_METRICS.filter(
-        (m) =>
-          (activeCategory === 'All' || m.category === activeCategory) &&
-          m.appliesTo.some((c) => activeConditions.has(c)) &&
-          (!onlyWithReferences || (m.references?.length ?? 0) > 0),
-      ),
-    [activeCategory, activeConditions, onlyWithReferences],
-  )
+  const [group, setGroup] = useState<string>('')
+  const shown = METRICS.filter((m) => !group || m.group === group)
 
   return (
-    <div className="max-w-4xl">
-      <div className="flex items-start justify-between gap-4 mb-1">
-        <h1 className="text-lg font-semibold text-text-primary">{t.pageTitle}</h1>
-        <div className="flex items-center gap-1 text-xs shrink-0 border border-border rounded-md overflow-hidden">
-          {(['id', 'en'] as Language[]).map((l) => (
-            <button
-              key={l}
-              onClick={() => setLang(l)}
-              className={`px-2 py-1 uppercase ${
-                lang === l ? 'bg-primary text-white' : 'text-text-secondary hover:bg-bg'
-              }`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="text-sm text-text-secondary mb-6">
-        {t.pageIntro}{' '}
-        <a href="/methodology" className="text-primary hover:underline">{t.methodologyLink}</a>.
-      </p>
+    <div className="max-w-5xl space-y-6">
+      <header>
+        <h1 className="text-xl font-semibold text-text-primary">Metrik evaluasi</h1>
+        <p className="mt-1 text-sm text-text-secondary">
+          Definisi setiap metrik: apa yang diukur, cara menghitung, cara membaca dan batasannya. Nilai per kondisi ada di{' '}
+          <Link to="/demo/results" className="text-primary hover:underline">Hasil Eksperimen Uji</Link>; desain kondisi di{' '}
+          <Link to="/methodology" className="text-primary hover:underline">Methodology</Link>.
+        </p>
+      </header>
 
-      <div className="flex gap-1 mb-4 border-b border-border overflow-x-auto">
-        <button
-          onClick={() => setActiveCategory('All')}
-          className={`px-3 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${
-            activeCategory === 'All' ? 'border-primary text-primary font-medium' : 'border-transparent text-text-secondary'
-          }`}
-        >
-          {t.all}
-        </button>
-        {CATEGORIES.map((cat) => (
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <h2 className="mb-2 text-sm font-semibold text-text-primary">Instrumen penilaian: panel 3 judge</h2>
+        <div className="grid gap-4 text-sm text-text-secondary md:grid-cols-2">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Judge: <b>Llama-3.3-70B</b>, <b>DeepSeek-V3.2</b>, <b>Qwen3-235B</b> (tiga keluarga model berbeda, lewat DeepInfra).</li>
+            <li>Prompt halusinasi <b>judge-v2.3</b>; relevansi <b>ansrel-v1</b> dan <b>ctxrel-v2</b>. Suhu 0, keluaran JSON.</li>
+            <li>Judge menerima pertanyaan, accepted answer sebagai acuan, konteks yang diambil dan jawaban kandidat.</li>
+          </ul>
+          <ul className="list-disc space-y-1 pl-5">
+            <li><b>Blinding</b>: judge tidak tahu kondisi atau model; sitasi [SO-id] diganti penanda netral [K1]–[K5].</li>
+            <li><b>Agregasi</b>: label panel = mayoritas 2 dari 3. Tanpa mayoritas → U (tidak sepakat), dikeluarkan dari penyebut.</li>
+            <li>Demo dashboard boleh memakai 1 atau 2 judge: 1 judge = label judge; 2 judge = label bila sepakat, “tidak sepakat” bila berbeda. Itu bukan konfigurasi panel tesis.</li>
+          </ul>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-1">
+        {['', ...GROUPS].map((g) => (
           <button
-            key={cat}
-            onClick={() => setActiveCategory(cat)}
-            className={`px-3 py-2 text-sm border-b-2 -mb-px whitespace-nowrap ${
-              activeCategory === cat ? 'border-primary text-primary font-medium' : 'border-transparent text-text-secondary'
-            }`}
+            key={g || 'all'}
+            type="button"
+            onClick={() => setGroup(g)}
+            className={cx('rounded-md border px-3 py-1 text-sm', group === g ? 'border-primary bg-primary-soft font-medium text-primary' : 'border-border hover:bg-bg')}
           >
-            {CATEGORY_LABELS[cat][lang]}
+            {g || 'Semua'}
           </button>
         ))}
       </div>
 
-      <div className="flex items-center gap-4 mb-2 text-sm">
-        <span className="text-text-secondary">{t.condition}</span>
-        {ALL_CONDITIONS.map((c) => (
-          <label key={c} className="flex items-center gap-1.5">
-            <input type="checkbox" checked={activeConditions.has(c)} onChange={() => toggleCondition(c)} />
-            <Badge tone={CONDITION_BADGE_TONE[c]}>{c}</Badge>
-          </label>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-1.5 mb-4 text-sm">
-        <label className="flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={onlyWithReferences}
-            onChange={() => setOnlyWithReferences((v) => !v)}
-          />
-          <span className="text-text-secondary">{t.onlyWithReferences}</span>
-        </label>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        {filtered.length === 0 && (
-          <div className="text-sm text-text-muted border border-border rounded-lg px-4 py-6 text-center">
-            {t.noMatch}
-          </div>
-        )}
-        {filtered.map((m) => (
-          <MetricCard key={m.id} id={m.id} isOpen={openIds.has(m.id)} onToggle={() => toggle(m.id)} lang={lang} />
+      <div className="space-y-4">
+        {shown.map((m) => (
+          <article key={m.id} id={m.id} className="scroll-mt-6 rounded-lg border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-text-primary">{m.name}</h2>
+              <span className={cx('rounded border px-1.5 py-0.5 text-[11px] font-medium', ROLE_STYLE[m.role])}>Metrik {m.role.toLowerCase()}</span>
+              <span className="text-[11px] text-text-muted">{m.group}</span>
+            </div>
+            <p className="mt-1 text-sm text-text-primary">{m.what}</p>
+            {m.formula && <div className="mt-2 rounded-md bg-bg px-3 py-2 font-mono text-sm text-text-primary">{m.formula}</div>}
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Cara menghitung</dt><dd className="text-text-secondary">{m.how}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Cara membaca</dt><dd className="text-text-secondary">{m.read}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Berlaku untuk</dt><dd className="text-text-secondary">{m.scope}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-text-muted">Batasan</dt><dd className="text-text-secondary">{m.limits}</dd></div>
+            </dl>
+          </article>
         ))}
       </div>
     </div>

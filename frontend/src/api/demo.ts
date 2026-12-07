@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from './client'
 import type {
   CompareResponse,
+  ConsistencyItem,
+  ConsistencySummary,
   DemoCondition,
   DemoJob,
   DemoQuestion,
@@ -81,8 +83,8 @@ export function useDemoJob(jobId: string | null) {
 
 export function useStartDemoRun() {
   return useMutation({
-    mutationFn: (body: { condition: string; question_id: number }) =>
-      apiPost<{ job_id: string }>('/api/demo/run', body),
+    mutationFn: (body: { condition: string; question_id?: number; custom?: { title: string; body: string; tags: string } }) =>
+      apiPost<{ job_id: string; question_id: number }>('/api/demo/run', body),
   })
 }
 
@@ -104,5 +106,17 @@ export function useStartEvaluation() {
   return useMutation({
     mutationFn: (body: EvalBody) => apiPost<{ job_id: string; plan: EvalPlan }>('/api/demo/evaluate', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['demo', 'records'] }),
+  })
+}
+
+export function useConsistency() {
+  return useQuery({ queryKey: ['demo', 'consistency'], queryFn: () => apiGet<ConsistencySummary>('/api/demo/consistency') })
+}
+
+export function useConsistencyItem(condition: string, questionId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['demo', 'consistency-item', condition, questionId],
+    queryFn: () => apiGet<ConsistencyItem>('/api/demo/consistency/item', { condition, question_id: questionId }),
+    enabled,
   })
 }

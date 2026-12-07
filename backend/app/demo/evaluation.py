@@ -45,6 +45,18 @@ def available_judges() -> list[dict]:
             for j in cfg.PANEL_V2_JUDGES]
 
 
+def _metrics_for(raw: dict, requested: list[str]) -> list[str]:
+    """Hallucination is always evaluated for a test question; a user-written question has no ground truth, and the
+    hallucination judge (judge-v2.3) is reference-based, so only answer / context relevance apply there."""
+    if raw.get("custom_question"):
+        out = [m for m in METRICS if m in set(requested) and m != "halluc"]
+        if not out:
+            raise ValueError("pertanyaan buatan pengguna tidak punya ground truth: pilih answer relevance "
+                             "dan/atau context relevance (judge halusinasi butuh accepted answer)")
+        return out
+    return [m for m in METRICS if m in set(requested) | {"halluc"}]
+
+
 def _judges(selected: list[str]):
     cfg = _cfg()
     by = {j.judge_id: j for j in cfg.PANEL_V2_JUDGES}
@@ -150,8 +162,8 @@ def plan(condition_key: str, question_id: int, demo_run_id: str | None, judges_s
     """What would be called (pairs without a stored result) and its projected cost. Calls nothing."""
     preset = get_preset(condition_key)
     judges = _judges(judges_sel)
-    metrics = [m for m in METRICS if m in set(metrics) | {"halluc"}]  # hallucination is always evaluated
     raw, path = rec_mod.get_raw_record(condition_key, question_id, "demo", demo_run_id)
+    metrics = _metrics_for(raw, metrics)
     demo_run_id = demo_run_id or path.stem.rsplit("_", 1)[-1]
     stored = rec_mod.stored_evaluation(condition_key, question_id, "demo", demo_run_id, raw=raw)
     _eval_path()
@@ -199,7 +211,8 @@ def plan(condition_key: str, question_id: int, demo_run_id: str | None, judges_s
 def start(condition_key: str, question_id: int, demo_run_id: str | None, judges_sel: list[str],
           metrics: list[str]) -> str:
     _judges(judges_sel)
-    rec_mod.get_raw_record(condition_key, question_id, "demo", demo_run_id)  # exists
+    raw, _ = rec_mod.get_raw_record(condition_key, question_id, "demo", demo_run_id)
+    _metrics_for(raw, metrics)
     return run_registry.create_run("EVAL", "single", {"demo": True, "condition_key": condition_key,
                                                       "question_id": int(question_id), "demo_run_id": demo_run_id,
                                                       "judges": judges_sel, "metrics": metrics, "mode": "single"})
@@ -225,8 +238,8 @@ def _evaluate(condition_key: str, question_id: int, demo_run_id: str | None, jud
               metrics: list[str]) -> dict:
     preset = get_preset(condition_key)
     judges = _judges(judges_sel)
-    metrics = [m for m in METRICS if m in set(metrics) | {"halluc"}]
     raw, path = rec_mod.get_raw_record(condition_key, question_id, "demo", demo_run_id)
+    metrics = _metrics_for(raw, metrics)
     demo_run_id = demo_run_id or path.stem.rsplit("_", 1)[-1]
     stored = rec_mod.stored_evaluation(condition_key, question_id, "demo", demo_run_id, raw=raw)
     _eval_path()

@@ -15,6 +15,15 @@ export interface ConditionSummary {
   citation_valid_pct: number | null
   mean_total_latency_sec: number | null
   mean_retrieval_latency_sec: number | null
+  mean_generation_latency_sec?: number | null
+  mean_prompt_tokens?: number | null
+  per_judge_hr_pct?: Record<string, number | null>
+  ansrel_mean?: number | null
+  ansrel_labels?: Record<string, number> | null
+  ctxrel_mean?: number | null
+  ctxrel_labels?: Record<string, number> | null
+  questions_with_relevant_pct?: number | null
+  mean_context_items?: number | null
   error?: string
 }
 
@@ -62,6 +71,8 @@ export interface RecordRow {
   finished_at: string | null
   panel_label: string | null
   evaluated: boolean
+  custom_question?: boolean
+  stages?: string[]
 }
 
 export interface PathStep {
@@ -150,6 +161,7 @@ export interface DemoRecord {
   run_id: string
   config_hash: string
   config: Record<string, unknown>
+  custom_question?: boolean
   question: {
     id: number
     title: string
@@ -242,6 +254,13 @@ export interface CompareColumn {
   halluc_panel: PanelResult
   halluc_judges: Record<string, string>
   faithfulness: Record<string, number | null>
+  citation_support: Record<string, number | null>
+  ansrel_judges: Record<string, string>
+  ctxrel_labels: Record<string, number>
+  ctxrel_n_scored: number
+  n_context_items: number
+  custom_question: boolean
+  run_id: string
   ansrel_panel: PanelResult
   ctxrel_mean: number | null
   diff: CompareDiff | null
@@ -253,4 +272,32 @@ export interface CompareResponse {
   question: DemoRecord['question']
   baseline: string
   columns: CompareColumn[]
+}
+
+export interface ConsistencyUnit {
+  runs: { penilaian: number; hr_pct: number | null; hallucinated: number; denominator: number; abstain: number }[]
+  mean_pct: number | null
+  min_pct: number | null
+  max_pct: number | null
+  run1_minus_mean_pp: number | null
+  items_same_label: number | null
+  n_items: number | null
+  pct_same_label: number | null
+  kappa_4class: number | null
+  kappa_3class: number | null
+}
+
+export interface ConsistencySummary {
+  available: boolean
+  units: string[]
+  conditions: { key: ConditionKey; units: Record<string, ConsistencyUnit> }[]
+  ordering: { unit: string; penilaian: number; order: string[] }[]
+  kendall_tau: { unit: string; ordering: string; tau_mean: number | null; tau_1_2: number | null; tau_1_3: number | null; tau_2_3: number | null }[]
+  source: string
+}
+
+export interface ConsistencyItem {
+  rows: { penilaian: number; judges: Record<string, string>; panel: string | null }[]
+  stable: boolean
+  n_penilaian: number
 }
