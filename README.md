@@ -7,7 +7,7 @@ Dokumen ini adalah **peta**: tahap penelitian → folder/skrip → output → la
 
 ## 0. Struktur per kategori (mulai dari sini)
 
-Repo dibagi menjadi empat tahap penelitian dan satu alat bantu. Folder kategori berisi **README dan symlink** ke lokasi asli; code tidak dipindah, sehingga import, path, dan provenance run tetap berlaku.
+Repo dibagi menjadi empat tahap penelitian, satu alat bantu, dan satu folder hasil. Folder kategori berisi **README dan symlink** ke lokasi asli; code tidak dipindah, sehingga import, path, dan provenance run tetap berlaku.
 
 | Folder | Isi | README |
 |---|---|---|
@@ -16,6 +16,7 @@ Repo dibagi menjadi empat tahap penelitian dan satu alat bantu. Folder kategori 
 | `03_evaluasi/` | LLM-as-Judge (panel-v2, judge-v2.3), metrik utama, konsistensi dan validasi judge | [03_evaluasi/README.md](03_evaluasi/README.md) |
 | `04_report/` | hasil semua run, analisis, bahan Bab 5, verifikasi angka, lampiran | [04_report/README.md](04_report/README.md) |
 | `05_dashboard/` | backend dan frontend (terpisah, tidak diperlukan untuk reproduksi) | [05_dashboard/README.md](05_dashboard/README.md) |
+| `06_hasil/` | semua hasil pengujian: jawaban generasi, panel judge, laporan akhir, validasi judge | [06_hasil/README.md](06_hasil/README.md) |
 
 **Kondisi D (LightRAG) tidak termasuk tesis** (`docs/AMENDMENT21_DRAFT_D_REMOVED.md`). Code-nya tetap di `llm/d_lightrag/` karena masih diimpor.
 
@@ -93,7 +94,7 @@ Run yang memanggil LLM berbayar hanya dijalankan atas keputusan eksplisit penuli
 
 ## 5. Catatan penting untuk pembaca/penguji
 
-- **Konfigurasi C.** C yang dilaporkan adalah **C-Acc** (= run C-v2, retrieval v5, α = 0,25, direklasifikasi pada Amendment 20) dan **C-Acc+Vote**. C-primary (retrieval v4, α = 0,5) di `docs/OFFICIAL_RUN_MATRIX.md` adalah desain resmi sebelumnya dan kini termasuk eksperimen tambahan.
+- **Konfigurasi C.** C yang dilaporkan adalah **C-Acc** (`--binary-trust`, run `..._binarytrust_v3_7048606315`, direklasifikasi dari ablasi C-noTrust pada Amendment 20) dan **C-Acc+Vote** (`--vote-trust`). C-v2 (`..._v3_dc94ff58f6`, trust kontinu, post-hoc) dan C-primary (retrieval v4, α = 0,5) adalah eksperimen tambahan. Perhatian: `results/bab5_common.py` saat ini memakai C-v2 sebagai C.
 - `run.py` memanggil C dengan retrieval `v3` secara default; versi lain dijalankan langsung dengan `--c-retrieval-version`.
 - Versi lama prompt dan judge (`judge_prompt_v1`, `v2_1`, `v2_2`, `llm_judge_hallucination_*`) tetap ada karena masih diimpor; versi final adalah **judge-v2.3**.
 - `results/_archive/`, `results/archive/`, `logs/_archive/`, dan `results_old*` berisi hasil sebelum run resmi.
