@@ -20,6 +20,8 @@ Repo dibagi menjadi empat tahap penelitian, satu alat bantu, dan satu folder has
 
 **Kondisi D (LightRAG) tidak termasuk tesis** (`docs/AMENDMENT21_DRAFT_D_REMOVED.md`). Code-nya tetap di `llm/d_lightrag/` karena masih diimpor.
 
+**Belajar code inti** (fitur → lokasi `file:baris` → rumus, plus 30 tanya-jawab untuk ujian): [docs/PANDUAN_CODE_INTI.md](docs/PANDUAN_CODE_INTI.md).
+
 Tabel di bawah adalah peta rinci per langkah dengan lokasi asli file.
 
 ## 1. Ringkasan pipeline

@@ -13,6 +13,8 @@ Isi folder ini adalah **symlink** ke lokasi asli di `llm/`.
 | `run.py` | menu peluncur di root |
 | `docs/` | keputusan desain dan setup tiap sel |
 
+Penjelasan code inti per tahap (anchoring, traversal berbobot, ekspansi, fusi) beserta tanya-jawab: [docs/PANDUAN_CODE_INTI.md](../docs/PANDUAN_CODE_INTI.md).
+
 ## Kondisi dan varian yang dilaporkan
 
 Varian B dan C **bukan file terpisah**: satu skrip per kondisi, varian dipilih dengan flag.
