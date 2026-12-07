@@ -163,6 +163,12 @@ export function DemoRunPage() {
                     >
                       bandingkan dengan record official
                     </Link>
+                    <Link
+                      to={`/demo/compare?q=${questionId}&refs=${encodeURIComponent(`${condition}|demo|${job.data.run_id},${condition}|official|`)}`}
+                      className="text-primary hover:underline"
+                    >
+                      bandingkan dengan run lain
+                    </Link>
                   </div>
                 )}
                 {job.data.error && <div className="mt-2"><ErrorBox error={job.data.error} /></div>}

@@ -3,8 +3,8 @@ import { useDemoRecord } from '@/api/demo'
 import { ContextSection } from '@/components/demo/ContextSection'
 import { EvaluationPanel } from '@/components/demo/EvaluationPanel'
 import { AnswerText, Card, Chip, Collapsible, ErrorBox, SafeHtml, Spinner, Stat } from '@/components/demo/ui'
-import { fmtNum } from '@/lib/demoFormat'
 import type { Source } from '@/types/demo'
+import { CONDITION_ORDER, fmtNum } from '@/lib/demoFormat'
 
 const ROLE_TEXT: Record<string, string> = { system: 'System', user: 'User', assistant: 'Assistant' }
 
@@ -20,6 +20,9 @@ export function DemoRecordPage() {
   if (!r) return null
 
   const m = r.metrics
+  const selfRef = `${r.condition}|${source}|${source === 'demo' ? (r.demo_run_id ?? '') : ''}`
+  const officialRefs = CONDITION_ORDER.map((k) => `${k}|official|`).filter((x) => x !== selfRef)
+  const compareLink = `/demo/compare?q=${questionId}&refs=${encodeURIComponent([selfRef, ...officialRefs].join(','))}`
   const otherSource = source === 'official' ? null : `/demo/record/${encodeURIComponent(condition)}/${questionId}?source=official`
 
   return (
@@ -34,7 +37,7 @@ export function DemoRecordPage() {
           <Chip tone={source === 'official' ? 'blue' : 'amber'}>{source === 'official' ? 'run official' : `run demo ${r.demo_run_id}`}</Chip>
           <Chip>config_hash {r.config_hash}</Chip>
           {otherSource && <Link to={otherSource} className="text-sm text-primary hover:underline">lihat record official soal ini</Link>}
-          <Link to={`/demo/compare?q=${questionId}`} className="text-sm text-primary hover:underline">bandingkan 5 kondisi</Link>
+          <Link to={compareLink} className="text-sm text-primary hover:underline">bandingkan run ini dengan yang lain</Link>
         </div>
         <p className="text-sm text-text-secondary">{r.description}</p>
       </header>

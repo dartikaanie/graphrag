@@ -211,18 +211,46 @@ export interface EvalPlan {
   note: string
 }
 
+export interface QuestionRecordRef {
+  ref: string
+  condition: ConditionKey
+  source: Source
+  demo_run_id: string | null
+  finished_at: string | null
+}
+
+export interface CompareDiff {
+  same_label: boolean
+  ctx_shared: number
+  ctx_new: number
+  ctx_dropped: number
+  ctx_identical_order: boolean
+  same_answer: boolean
+  latency_delta_sec: number | null
+}
+
+export interface CompareColumn {
+  ref: string
+  condition: ConditionKey
+  source: Source
+  demo_run_id: string | null
+  answer: string | null
+  context_groups: ContextGroup[]
+  citations: DemoRecord['citations']
+  metrics: DemoRecord['metrics']
+  config_hash: string
+  halluc_panel: PanelResult
+  halluc_judges: Record<string, string>
+  faithfulness: Record<string, number | null>
+  ansrel_panel: PanelResult
+  ctxrel_mean: number | null
+  diff: CompareDiff | null
+  ctx_in_baseline: boolean[]
+}
+
 export interface CompareResponse {
   question_id: number
   question: DemoRecord['question']
-  conditions: {
-    condition: ConditionKey
-    answer: string | null
-    context_groups: ContextGroup[]
-    citations: DemoRecord['citations']
-    metrics: DemoRecord['metrics']
-    halluc_panel: PanelResult
-    halluc_judges: Record<string, string>
-    ansrel_panel: PanelResult
-    ctxrel_mean: number | null
-  }[]
+  baseline: string
+  columns: CompareColumn[]
 }

@@ -422,3 +422,74 @@ def summary(condition_key: str) -> dict:
             "citation_valid_pct": pct(cit, len(gen)) if preset.engine_condition != "A" else None,
             "mean_total_latency_sec": round(sum(lat) / len(lat), 2) if lat else None,
             "mean_retrieval_latency_sec": round(sum(ret) / len(ret), 2) if ret else None}
+
+
+# ---------------------------------------------------------------- comparison of records of one question
+
+def records_for_question(question_id: int) -> list[dict]:
+    """Every record of one question: the official record of each condition and every demo run, newest first."""
+    out = []
+    for p in PRESETS:
+        for r in read_jsonl(official_path(p)):
+            if int(r["question_id"]) == int(question_id):
+                out.append({"ref": f"{p.key}|official|", "condition": p.key, "source": "official", "demo_run_id": None,
+                            "finished_at": r.get("answer_finished_at_utc")})
+                break
+        for path in demo_files(p):
+            run_id = path.stem.rsplit("_", 1)[-1]
+            for r in read_jsonl(path):
+                if int(r["question_id"]) == int(question_id):
+                    out.append({"ref": f"{p.key}|demo|{run_id}", "condition": p.key, "source": "demo",
+                                "demo_run_id": run_id, "finished_at": r.get("answer_finished_at_utc")})
+    return out
+
+
+def parse_ref(ref: str) -> tuple[str, str, str | None]:
+    """"<condition>|<official|demo>|<demo_run_id or empty>"."""
+    parts = ref.split("|")
+    if len(parts) != 3 or parts[1] not in ("official", "demo"):
+        raise KeyError(f"ref tidak valid: {ref!r} (format: kondisi|official|  atau  kondisi|demo|run_id)")
+    get_preset(parts[0])
+    return parts[0], parts[1], parts[2] or None
+
+
+def compare_records(question_id: int, refs: list[str]) -> dict:
+    """The selected records side by side; the first is the baseline and every other one carries its difference
+    to it (panel label, context items shared / new / dropped, citation, latency)."""
+    if not refs:
+        refs = [f"{p.key}|official|" for p in PRESETS]
+    cols = []
+    for ref in refs:
+        cond, source, run = parse_ref(ref)
+        rec = get_record(cond, question_id, source, run)
+        ev = rec["evaluation"]
+        items = [it for g in rec["context_groups"] for it in g["items"]]
+        cols.append({
+            "ref": ref, "condition": cond, "source": source, "demo_run_id": rec["demo_run_id"],
+            "answer": rec["answer"], "context_groups": rec["context_groups"], "citations": rec["citations"],
+            "metrics": rec["metrics"], "config_hash": rec["config_hash"],
+            "halluc_panel": ev["halluc"]["panel"],
+            "halluc_judges": {k: v["label"] for k, v in ev["halluc"]["judges"].items()},
+            "faithfulness": {k: v["faithfulness"] for k, v in ev["halluc"]["judges"].items()},
+            "ansrel_panel": ev["ansrel"]["panel"], "ctxrel_mean": ev["ctxrel"]["mean_score"],
+            "_ctx": [(it["answer_id"], it["text_hash"]) for it in items],
+        })
+    base = cols[0]
+    base_list = list(base["_ctx"])
+    base_ctx = set(base_list)
+    for c in cols:
+        ctx = set(c["_ctx"])
+        c["diff"] = None if c is base else {
+            "same_label": c["halluc_panel"].get("panel_label") == base["halluc_panel"].get("panel_label"),
+            "ctx_shared": len(ctx & base_ctx), "ctx_new": len(ctx - base_ctx), "ctx_dropped": len(base_ctx - ctx),
+            "ctx_identical_order": c["_ctx"] == base_list,
+            "same_answer": (c["answer"] or "") == (base["answer"] or ""),
+            "latency_delta_sec": (round(c["metrics"]["total_latency_sec"] - base["metrics"]["total_latency_sec"], 2)
+                                  if c["metrics"]["total_latency_sec"] is not None
+                                  and base["metrics"]["total_latency_sec"] is not None else None),
+        }
+        c["ctx_in_baseline"] = [k in base_ctx for k in c["_ctx"]]
+    for c in cols:
+        del c["_ctx"]
+    q = get_record(cols[0]["condition"], question_id, cols[0]["source"], cols[0]["demo_run_id"])["question"]
+    return {"question_id": int(question_id), "question": q, "baseline": base["ref"], "columns": cols}

@@ -6,7 +6,8 @@ POST /api/demo/run            {condition, question_id}               -> {job_id}
 GET  /api/demo/jobs/{job_id}                       status of a run / evaluation job
 GET  /api/demo/records?condition=&source=official|demo
 GET  /api/demo/record?condition=&question_id=&source=&demo_run_id=
-GET  /api/demo/compare?question_id=                the five official records side by side (light view)
+GET  /api/demo/question-records?question_id=       every record of a question (official + demo runs)
+GET  /api/demo/compare?question_id=&refs=          selected records side by side, first = baseline
 GET  /api/demo/judges                              panel-v2 judges for the checklist
 POST /api/demo/evaluate/plan  {condition, question_id, demo_run_id, judges, metrics}   (no call)
 POST /api/demo/evaluate       same body, plus confirm_usd (must be >= plan total)     -> {job_id}  (paid)
@@ -106,24 +107,19 @@ def record(condition: str, question_id: int, source: str = Query("official", pat
         raise HTTPException(404, str(e)) from e
 
 
+@router.get("/question-records")
+def question_records(question_id: int):
+    """Every record of one question (official per condition + demo runs) for the compare picker."""
+    return records.records_for_question(question_id)
+
+
 @router.get("/compare")
-def compare(question_id: int):
-    out = []
-    for key in PRESETS_BY_KEY:
-        try:
-            r = records.get_record(key, question_id, "official")
-        except KeyError:
-            continue
-        ev = r["evaluation"]
-        out.append({"condition": key, "answer": r["answer"], "context_groups": r["context_groups"],
-                    "citations": r["citations"], "metrics": r["metrics"],
-                    "halluc_panel": ev["halluc"]["panel"], "halluc_judges": {k: v["label"] for k, v in
-                                                                             ev["halluc"]["judges"].items()},
-                    "ansrel_panel": ev["ansrel"]["panel"], "ctxrel_mean": ev["ctxrel"]["mean_score"]})
-    if not out:
-        raise HTTPException(404, f"question {question_id} tidak ada di run official")
-    return {"question_id": question_id, "question": records.get_record("A", question_id)["question"]
-            if out else None, "conditions": out}
+def compare(question_id: int, refs: str | None = Query(None, description="kondisi|official|  atau  kondisi|demo|run_id, "
+                                                                     "dipisah koma; yang pertama = baseline")):
+    try:
+        return records.compare_records(question_id, [r for r in (refs or "").split(",") if r])
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
 
 
 @router.get("/judges")

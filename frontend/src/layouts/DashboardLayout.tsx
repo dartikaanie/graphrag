@@ -27,7 +27,7 @@ const demoNav: NavItem[] = [
   { to: '/demo', label: 'Ringkasan kondisi', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
   { to: '/demo/run', label: 'Jalankan (single)', icon: <Play className="h-4 w-4" /> },
   { to: '/demo/records', label: 'Record & evaluasi', icon: <ListChecks className="h-4 w-4" /> },
-  { to: '/demo/compare', label: 'Bandingkan kondisi', icon: <Columns3 className="h-4 w-4" /> },
+  { to: '/demo/compare', label: 'Bandingkan run', icon: <Columns3 className="h-4 w-4" /> },
 ]
 
 const mainNav: NavItem[] = [

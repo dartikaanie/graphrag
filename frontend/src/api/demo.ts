@@ -9,6 +9,7 @@ import type {
   EvalMetric,
   EvalPlan,
   JudgeInfo,
+  QuestionRecordRef,
   RecordRow,
   Source,
 } from '@/types/demo'
@@ -42,11 +43,22 @@ export function useDemoRecord(condition: string, questionId: number, source: Sou
   })
 }
 
-export function useDemoCompare(questionId: number | null) {
+export function useQuestionRecords(questionId: number | null) {
   return useQuery({
-    queryKey: ['demo', 'compare', questionId],
-    queryFn: () => apiGet<CompareResponse>('/api/demo/compare', { question_id: questionId ?? undefined }),
+    queryKey: ['demo', 'question-records', questionId],
+    queryFn: () => apiGet<QuestionRecordRef[]>('/api/demo/question-records', { question_id: questionId ?? undefined }),
     enabled: !!questionId,
+  })
+}
+
+/** refs: "<condition>|official|" or "<condition>|demo|<run_id>"; the first is the baseline. */
+export function useDemoCompare(questionId: number | null, refs: string[]) {
+  return useQuery({
+    queryKey: ['demo', 'compare', questionId, refs.join(',')],
+    queryFn: () =>
+      apiGet<CompareResponse>('/api/demo/compare', { question_id: questionId ?? undefined, refs: refs.join(',') || undefined }),
+    enabled: !!questionId,
+    placeholderData: (prev) => prev,
   })
 }
 

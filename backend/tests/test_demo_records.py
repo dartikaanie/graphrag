@@ -45,3 +45,21 @@ def test_summary_matches_thesis_counts():
     s = R.summary("C-Acc+Vote")
     assert (s["n"], s["H"], s["A"], s["U"]) == (384, 54, 66, 0)
     assert s["hr_pct"] == 17.0 and s["fr_pct"] == 31.3
+
+
+def test_parse_ref():
+    assert R.parse_ref("C-Acc+Vote|demo|abc") == ("C-Acc+Vote", "demo", "abc")
+    assert R.parse_ref("A|official|") == ("A", "official", None)
+    with pytest.raises(KeyError):
+        R.parse_ref("A|other|")
+    with pytest.raises(KeyError):
+        R.parse_ref("D|official|")
+
+
+@pytest.mark.skipif(not R.official_path(R.get_preset("C-Acc+Vote")).exists(), reason="official files not present")
+def test_compare_baseline_and_diff():
+    out = R.compare_records(38118194, ["C-Acc+Vote|official|", "C-Acc+Vote|official|", "A|official|"])
+    base, same, a = out["columns"]
+    assert out["baseline"] == "C-Acc+Vote|official|" and base["diff"] is None
+    assert same["diff"]["ctx_identical_order"] and same["diff"]["same_answer"] and same["ctx_in_baseline"] == [True] * 5
+    assert a["diff"]["ctx_shared"] == 0 and a["diff"]["ctx_dropped"] == 5 and a["ctx_in_baseline"] == []
