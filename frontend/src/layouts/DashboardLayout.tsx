@@ -4,13 +4,14 @@ import {
   MessageSquare,
   MessageSquareText,
   Tag,
-  FlaskConical,
-  Layers,
   History,
   Settings,
   BookOpen,
   Workflow,
   FileBarChart,
+  Play,
+  ListChecks,
+  Columns3,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -22,8 +23,14 @@ interface NavItem {
   end?: boolean
 }
 
+const demoNav: NavItem[] = [
+  { to: '/demo', label: 'Ringkasan kondisi', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+  { to: '/demo/run', label: 'Jalankan (single)', icon: <Play className="h-4 w-4" /> },
+  { to: '/demo/records', label: 'Record & evaluasi', icon: <ListChecks className="h-4 w-4" /> },
+  { to: '/demo/compare', label: 'Bandingkan kondisi', icon: <Columns3 className="h-4 w-4" /> },
+]
+
 const mainNav: NavItem[] = [
-  { to: '/', label: 'Home', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
   { to: '/methodology', label: 'Methodology', icon: <BookOpen className="h-4 w-4" /> },
   { to: '/process', label: 'Process & Parameters', icon: <Workflow className="h-4 w-4" /> },
   { to: '/report', label: 'Official Report', icon: <FileBarChart className="h-4 w-4" /> },
@@ -34,17 +41,6 @@ const masterDataNav: NavItem[] = [
   { to: '/questions', label: 'Questions', icon: <MessageSquare className="h-4 w-4" /> },
   { to: '/answers', label: 'Answers', icon: <MessageSquareText className="h-4 w-4" /> },
   { to: '/tags', label: 'Tags', icon: <Tag className="h-4 w-4" /> },
-]
-
-const experimentNav: NavItem[] = [
-  { to: '/experiment/all', label: 'Run All (A + B + C + D)', icon: <Layers className="h-4 w-4" /> },
-  { to: '/experiment/a', label: 'A — Pure LLM', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/experiment/b', label: 'B — LLM + RAG', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/experiment/c', label: 'C — LLM + GraphRAG', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/experiment/d', label: 'D — Dual-Level Retrieval (LightRAG-adapted)', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/evaluation/judge', label: 'Faithfulness Judge (legacy)', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/evaluation/judge-v1', label: 'Hallucination Judge (judge-v1)', icon: <FlaskConical className="h-4 w-4" /> },
-  { to: '/evaluation/secondary-panel', label: 'Secondary Metrics Panel', icon: <FlaskConical className="h-4 w-4" /> },
 ]
 
 const footerNav: NavItem[] = [
@@ -88,9 +84,10 @@ export function DashboardLayout() {
           <div className="text-sm font-semibold text-text-primary">GraphRAG Dashboard</div>
           <div className="text-xs text-text-muted">Thesis research console</div>
         </div>
-        <NavGroup items={mainNav} />
+        <NavGroup title="Demo: A · B-vec · B-Acc · C-Acc · C-Acc+Vote" items={demoNav} />
+        <NavGroup title="Dokumentasi" items={mainNav} />
         <NavGroup title="Master Data" items={masterDataNav} />
-        <NavGroup title="Experiments" items={experimentNav} />
+        {/* Experiments (legacy pages, D, exploratory variants) are hidden from the menu; routes still work. */}
         <div className="mt-auto">
           <NavGroup items={footerNav} />
         </div>

@@ -10,3 +10,5 @@ Isi folder ini adalah **symlink**.
 | `docs/PLAN_UI_UX.md` | `docs/PLAN_UI_UX.md` | rancangan arsitektur dan UI |
 
 Test backend: `cd backend && pytest tests`.
+
+**Demo sidang** (lima kondisi tesis, run single, detail mekanisme, evaluasi 1–3 judge): lihat [DEMO_SIDANG.md](DEMO_SIDANG.md).

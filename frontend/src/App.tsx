@@ -27,12 +27,23 @@ import { RunJudgePage } from '@/pages/RunJudgePage'
 import { RunJudgeV1Page } from '@/pages/RunJudgeV1Page'
 import { JudgeV1ResultsPage } from '@/pages/JudgeV1ResultsPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { DemoSummaryPage } from '@/pages/demo/DemoSummaryPage'
+import { DemoRunPage } from '@/pages/demo/DemoRunPage'
+import { DemoRecordsPage } from '@/pages/demo/DemoRecordsPage'
+import { DemoRecordPage } from '@/pages/demo/DemoRecordPage'
+import { DemoComparePage } from '@/pages/demo/DemoComparePage'
 
 export default function App() {
   return (
     <Routes>
       <Route element={<DashboardLayout />}>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<Navigate to="/demo" replace />} />
+        <Route path="/home" element={<HomePage />} />
+        <Route path="/demo" element={<DemoSummaryPage />} />
+        <Route path="/demo/run" element={<DemoRunPage />} />
+        <Route path="/demo/records" element={<DemoRecordsPage />} />
+        <Route path="/demo/record/:condition/:questionId" element={<DemoRecordPage />} />
+        <Route path="/demo/compare" element={<DemoComparePage />} />
         <Route path="/methodology" element={<MethodologyPage />} />
         <Route path="/process" element={<ProcessPage />} />
         <Route path="/report" element={<ReportPage />} />

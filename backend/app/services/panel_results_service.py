@@ -180,14 +180,19 @@ def _dist_stats(labels: list[str | None]) -> dict[str, Any]:
 
 
 def _hall_rates(dist: dict[str, int], n: int) -> dict[str, Any]:
+    # Thesis definitions: HR = H / (N - A - U), FR = (H + A) / (N - U); U = panel UNRESOLVED.
+    # Fractions are returned unrounded (6 dp) so the frontend's single rounding step gives e.g. 120/384 -> 31.3,
+    # not 31.2 from an earlier round(0.3125, 3) = 0.312.
     n_abs = dist.get("ABSTAIN", 0)
+    n_unres = dist.get("UNRESOLVED", 0)
     n_hall = dist.get("HALUSINASI_SEBAGIAN", 0) + dist.get("HALUSINASI_PENUH", 0)
-    non_abs = n - n_abs
+    hr_den = n - n_abs - n_unres
+    fr_den = n - n_unres
     return {
-        "n": n, "label_distribution": dist,
-        "abstention_rate": round(n_abs / n, 3) if n else None,
-        "hall_rate_excl_abstain": round(n_hall / non_abs, 3) if non_abs else None,
-        "hall_rate_incl_abstain": round((n_hall + n_abs) / n, 3) if n else None,
+        "n": n, "label_distribution": dist, "n_unresolved": n_unres,
+        "abstention_rate": round(n_abs / n, 6) if n else None,
+        "hall_rate_excl_abstain": round(n_hall / hr_den, 6) if hr_den else None,
+        "hall_rate_incl_abstain": round((n_hall + n_abs) / fr_den, 6) if fr_den else None,
     }
 
 
